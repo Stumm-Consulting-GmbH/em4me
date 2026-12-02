@@ -4,7 +4,7 @@ Doce ayudantes para el trabajo diario con el texto: linter, corrección ortográ
 
 ## Linter Markdown
 
-El linter marca discretamente nueve defectos típicos en el editor (vistas Código, Dividida y En vivo); pasar el ratón sobre una marca muestra la explicación. Los ejemplos están en bloques de código para que esta página quede libre de marcas.
+El linter marca discretamente diez defectos típicos en el editor (vistas Código, Dividida y En vivo); pasar el ratón sobre una marca muestra la explicación. Los ejemplos están en bloques de código para que esta página quede libre de marcas.
 
 | Regla | Infracción | Corrección |
 |---|---|---|
@@ -13,6 +13,7 @@ El linter marca discretamente nueve defectos típicos en el editor (vistas Códi
 | Texto alternativo ausente | `![](imagen.png)` | `![Boceto de arquitectura](imagen.png)` |
 | Enlace wiki sin destino | `[[Nombre-erróneo]]` | `[[Plan de proyecto]]` (archivo existente) |
 | Ancla wiki rota | `[[Plan de proyecto#Falta]]` | `[[Plan de proyecto#Hitos]]` (ancla existente) |
+| El nombre coincide con varios archivos | `[[Acta]]` (`Proyecto-A/Acta.md` y `Proyecto-B/Acta.md` en el área) | `[[Proyecto-A/Acta]]` (ruta en el enlace) |
 | Nombre de registro ambiguo | `[[Personen#^Anna Muster]]` (dos registros con esta forma de visualización) | `[[Personen#^r-00042]]` (identificador del registro buscado) |
 | Un ancla de bloque oculta un registro | `[[Personen#^Bert]]` (ancla de bloque `^Bert` en el archivo de tabla) | `[[Personen#^r-00002]]` (identificador del registro) |
 | Tipo de callout desconocido | `> [!importante] Título` | `> [!warning] Título` (tipo de la lista blanca) |

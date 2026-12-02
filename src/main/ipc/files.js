@@ -377,6 +377,12 @@ function registerFilesIpc(handle, deps) {
       if (!isInFolder(zielPfad, path.dirname(absolute))) {
         return { ok: false, error: 'outside-folder' };
       }
+      // 4T-002891 (Epic 3E-000454): Der Merker eigener Schreibvorgaenge nimmt die
+      // Kennung des speichernden Fensters mit. Die Datei-Beobachtung unterdrueckt
+      // den Stand dann nur fuer dieses Fenster; die anderen Fenster derselben
+      // Datei erfahren, dass hier gespeichert wurde (documents/file-watching.js).
+      const fensterKennung = event && event.sender ? event.sender.id : null;
+      const merkeFuerFenster = (pfad, inhalt) => markSelfWriting(pfad, inhalt, fensterKennung);
       const teilung = teilungsOptionen(normalized); // 4T-001550: dreifach gebraucht
       const plan = planeZerlegung({
         text: normalized,
@@ -415,7 +421,9 @@ function registerFilesIpc(handle, deps) {
         if (mehrDateien && !recordHistory && previousText !== null) {
           await recordMddOnSave(owner, zielPfad, previousText, previousText);
         }
-        const res = await writeDocumentParts(zielPfad, plan.teile, { markSelfWriting });
+        const res = await writeDocumentParts(zielPfad, plan.teile, {
+          markSelfWriting: merkeFuerFenster,
+        });
         if (!res.ok) return { ok: false, error: res.error };
         // Der geschriebene Stand ist nicht der Puffer: Beim ersten Teilen
         // bekommt die Kopf-Datei ihre Zuordnungs-Zeile, das Dokument ist also
@@ -425,7 +433,7 @@ function registerFilesIpc(handle, deps) {
           plan.teile.map((t) => ({ index: t.index, content: t.text })),
         ).text;
       } else {
-        await ersetzeDateiOderWirf(zielPfad, normalized, { markSelfWriting });
+        await ersetzeDateiOderWirf(zielPfad, normalized, { markSelfWriting: merkeFuerFenster });
       }
       // Beim erzwungenen Schreiben wird die ueberschriebene fremde Fassung
       // auch dann in die Historie gelegt, wenn diese abgeschaltet ist (ab Werk

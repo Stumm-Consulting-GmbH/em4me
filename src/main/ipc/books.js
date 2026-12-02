@@ -10,6 +10,9 @@
 'use strict';
 
 const path = require('node:path');
+// 4T-002889 (Story 4S-001102): Schutz der Definition beim Verschieben einer
+// Kapitel-Datei, die eine Datenbank beschreibt.
+const { eingriffsAbweisung } = require('../database/eingriffs-schutz');
 const books = require('../books/books');
 // 4T-002068 (Epic 3E-000344): Regal eines Buches für die Grenze des Titelbilds.
 const { shelfDirOfBook } = require('../books/shelves');
@@ -61,6 +64,8 @@ function registerBooksIpc(handle, deps) {
     // 4T-002827: Pruefung eines im Dialog gewaehlten Ziels gegen die
     // geschuetzten Ordner (channel-guard.js).
     checkTarget,
+    areaOfWindow,
+    eingriffsSchutz,
   } = deps;
 
   // --- 4T-000843 (Epic 3E-000147): Buecher ----------------------------------------
@@ -195,6 +200,17 @@ function registerBooksIpc(handle, deps) {
     if (!bookDir) return { ok: false, error: 'no-book' };
     const plan = await books.planChapterFileMove(bookDir, relPath, targetDir);
     if (!plan.ok) return { ok: false, error: plan.error };
+    // 4T-002889: Vor der Bewegung das Recht «Definition ändern», wenn die
+    // Kapitel-Datei eine Tabelle oder einen Steckbrief trägt. Eine Abweisung
+    // lässt die Datei an ihrem Ort.
+    if (eingriffsSchutz) {
+      const area = typeof areaOfWindow === 'function' ? areaOfWindow(owner) : null;
+      const urteil = await eingriffsSchutz.pruefeDatei({
+        pfad: plan.sourcePath,
+        bereichsWurzel: area ? area.rootPath : null,
+      });
+      if (urteil.abgewiesen) return eingriffsAbweisung(urteil, (k) => tForWindow(owner, k));
+    }
     const moved = await renameSingleFile(plan.sourcePath, plan.targetPath);
     if (!moved.ok) {
       // 4T-001789 (Epic 3E-000255): Der Code des Mitziehens wird als `error`

@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table as LezerTable } from '@lezer/markdown';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { zustandMitVollemBaum } from './syntax-baum-helfer.js';
 import {
   extractHeadingText,
   tocQuelleAus,
@@ -16,16 +16,18 @@ import {
   verweisDefinitionenAusBaum,
 } from '../../../src/renderer/modules/editor/ueberschriften.js';
 
+// 4T-002944: Der Zustand kommt über die gemeinsame Hilfe, die den zu Ende
+// zerlegten Baum per Transaktion in einen neuen Zustand übernimmt
+// (Stabilitätsregel 38). Die frühere Schleife über `ensureSyntaxTree` zerlegte
+// zu Ende, gab aber den Zustand mit dem Baum seiner Anlage zurück; mit
+// erschöpftem Zerlege-Budget waren drei Fälle dieser Datei rot.
 function mdState(doc) {
-  const state = EditorState.create({
-    doc,
-    extensions: [markdown({ extensions: [LezerTable] })],
-  });
-  let guard = 0;
-  while (!ensureSyntaxTree(state, state.doc.length, 50) && guard++ < 400) {
-    /* weiter */
-  }
-  return state;
+  return zustandMitVollemBaum(
+    EditorState.create({
+      doc,
+      extensions: [markdown({ extensions: [LezerTable] })],
+    }),
+  );
 }
 
 describe('Überschriften aus dem Lezer-Baum (4T-002558)', () => {

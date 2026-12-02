@@ -81,6 +81,8 @@
   "settings.renameLinks.preview": "Mostrar una vista previa antes de actualizar",
   "embed.notFound": "No se puede incrustar: «{path}» no se encuentra",
   "embed.linkedArea": "No se puede incrustar: «{path}» está en un área vinculada, desde la que no se puede incrustar nada",
+  "embed.ambiguous": "No se puede incrustar: «{path}» coincide con varios archivos ({candidates}). Una ruta en el enlace hace que el destino sea único.",
   "embed.depthExceeded": "Profundidad de incrustación excedida",
-  "outgoing.notOpenable": "No se puede abrir el destino enlazado"
+  "outgoing.notOpenable": "No se puede abrir el destino enlazado",
+  "outgoing.outsideDocumentFolder": "No abierto: el destino está fuera de la carpeta de este documento. Es accesible cuando una carpeta que contiene ambos está abierta como área con «Abrir área…»."
 }

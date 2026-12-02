@@ -42,7 +42,7 @@ El estado **Trasladado** (`»`) lleva el tipo No es una tarea y lo pone el trasl
 
 ## Estados propios, tipo y símbolo siguiente
 
-La sección **Estados de tarea** de la página de configuración (Archivo → Configuración…) gestiona el conjunto: los estados predefinidos se pueden desactivar o recolorear, y se pueden añadir estados propios con carácter, etiqueta y color libres. No se permiten espacio, `x`, `X`, corchetes ni la barra invertida; una advertencia señala los caracteres usados más de una vez.
+La sección **Estados de tarea** de la página de configuración (Archivo → Configuración…) gestiona el conjunto: los estados predefinidos se pueden desactivar o recolorear, y se pueden añadir estados propios con carácter, etiqueta y color libres. No se permiten espacio, `x`, `X`, corchetes ni la barra invertida; una advertencia señala los caracteres usados más de una vez. Si un estado propio ocupa aun así el carácter de uno predefinido, por ejemplo tras leer la configuración desde un archivo o porque una versión más reciente de la aplicación predefine ese carácter, vale el predefinido, aunque esté desactivado. El estado propio se conserva, la página lo muestra con la advertencia y solo se puede guardar cuando se ha cambiado su carácter o se ha eliminado.
 
 Cada estado lleva además un **tipo** y un **símbolo siguiente**:
 

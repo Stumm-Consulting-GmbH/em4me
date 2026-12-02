@@ -9,7 +9,7 @@
   "settings.taskStates.add": "Añadir estado",
   "settings.taskStates.remove": "Eliminar",
   "settings.taskStates.invalid": "Carácter no válido o duplicado. Se requiere exactamente un carácter; no se permiten espacio, x, X, corchetes ni la barra invertida.",
-  "settings.taskStates.duplicateWarning": "Caracteres duplicados: {chars}",
+  "settings.taskStates.duplicateWarning": "Caracteres duplicados: {chars}. Cambie el carácter de un estado propio o elimine ese estado; un estado predefinido conserva su carácter.",
   "taskState.inProgress.label": "En curso",
   "taskState.cancelled.label": "Cancelado",
   "taskState.forwarded.label": "Delegado",

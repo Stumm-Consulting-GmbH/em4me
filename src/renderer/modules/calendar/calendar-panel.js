@@ -19,6 +19,7 @@ import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
 import { applySidebarVisibility } from '../panels/panels.js';
+import { attachExtensionRuntime, isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
 import { isAllEmpty, persistSetting, showStatusbarHint } from '../views/views.js';
 import { openJournalEntry, pickJournal } from './journals.js';
@@ -231,10 +232,21 @@ export async function renderCalendarPanel(paneIdx) {
 
 // --- Sichtbarkeit, Toggle, Persistenz (Muster Notizen-Panel) ---------------------
 
+// 4T-002893 (Epic 3E-000454): Effektive Sichtbarkeit. Im Aus-Zustand der
+// Erweiterung «Journale» bleibt das Panel verborgen; der gemerkte Wunsch des
+// Anwenders bleibt erhalten und gilt nach dem Einschalten wieder.
+function getCalendarVisible(paneIdx) {
+  return (
+    !isAllEmpty() &&
+    isExtensionActive('journals') &&
+    !!(state.calendar && state.calendar.visibleByPane[paneIdx])
+  );
+}
+
 export function applyCalendarVisibility(paneIdx) {
   const els = getPaneEls(paneIdx);
   if (!els || !els.calendarSection) return;
-  const visible = !isAllEmpty() && !!state.calendar.visibleByPane[paneIdx];
+  const visible = getCalendarVisible(paneIdx);
   els.calendarSection.hidden = !visible;
   applySidebarVisibility(paneIdx);
   if (visible) renderCalendarPanel(paneIdx);
@@ -307,6 +319,12 @@ export function initCalendarPanel() {
   if (typeof api.onAreaChanged === 'function') {
     api.onAreaChanged(() => refreshCalendarPanels());
   }
+  // 4T-002893: Schalt-Zustand der Erweiterung «Journale» (Muster Uhr-Panel):
+  // Abschalten schließt ein offenes Panel, Einschalten stellt es wieder her.
+  const folgeSchalter = () => {
+    for (let i = 0; i < state.panes.length; i++) applyCalendarVisibility(i);
+  };
+  attachExtensionRuntime('journals', { activate: folgeSchalter, deactivate: folgeSchalter });
 }
 
 // --- Registrierung ------------------------------------------------------------
@@ -316,8 +334,7 @@ registerSidebarPanel({
   titleKey: 'calendar.title',
   buttonId: 'btn-calendar',
   sectionClass: 'sidebar-calendar',
-  getVisible: (paneIdx) =>
-    !isAllEmpty() && !!(state.calendar && state.calendar.visibleByPane[paneIdx]),
+  getVisible: (paneIdx) => getCalendarVisible(paneIdx),
   applyVisibility: applyCalendarVisibility,
   toggle: toggleCalendarPanel,
 });

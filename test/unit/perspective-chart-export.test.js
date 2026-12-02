@@ -468,4 +468,14 @@ describe('kursiveZeile — der Satz als eigener Absatz ohne Nebenwirkung', () =>
     expect(kursiveZeile('a, b; c.')).toBe('*a, b; c\\.*');
     expect(kursiveZeile('ä « » é')).toBe('*ä « » é*');
   });
+
+  // 4T-002894: Backtick, Raute und senkrechter Strich als Zeichen-Entität; die
+  // Zeile zeigt genau den Satz, ohne Code-Spanne.
+  it('setzt Backtick, Raute und senkrechten Strich als Entität und zeigt sie als Text', () => {
+    const zeile = kursiveZeile('Wert a`b #c x|y');
+    expect(zeile).toBe('*Wert a&#96;b &#35;c x&#124;y*');
+    const { html, text } = gerenderteZeile(zeile);
+    expect(text, html).toBe('Wert a`b #c x|y');
+    expect(html).not.toMatch(/<(a|code|span)\b/);
+  });
 });

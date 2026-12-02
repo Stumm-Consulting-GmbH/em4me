@@ -21,7 +21,6 @@ import { t } from '../../i18n.js';
 
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
-import { showAliasDialog } from '../dialogs/dialogs.js';
 // 4T-000294 (Epic 3E-000052): Outgoing-Links gehören zur Wiki-Link-Erweiterung —
 // ihre Auswertung ist Wiki-Syntax-Auswertung. Deaktiviert verschwindet das
 // Panel; die Sichtbarkeits-Preference bleibt persistiert und greift beim
@@ -30,15 +29,10 @@ import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
 import { openInPane, reportMenuStateNow } from '../tabs/tabs.js';
 import { normalizedAnchorId, scrollToAnchorAfterOpen } from '../views/anchor-navigation.js';
-import { tryResolveByAlias } from '../views/link-navigation.js';
-import { isAllEmpty, persistSetting, showStatusbarHint } from '../views/views.js';
-// 4T-000337 (Epic 3E-000061): Unterseiten — relative Ziele expandieren und
-// Index-Fallback im Outgoing-Klick (Paritaet zum Wiki-Link-Klick-Pfad).
-import {
-  expandRelativeTarget,
-  isRelativeTarget,
-  toFileBasename,
-} from '../../../shared/subpages.js';
+// 4T-002935 (Epic 3E-000454): Der Klick folgt der gemeinsamen Ziel-Suche,
+// derselben wie der Klick in Ansicht und Editor.
+import { folgeVerweis } from '../views/link-navigation.js';
+import { isAllEmpty, persistSetting } from '../views/views.js';
 // 4T-001749 (Epic 3E-000289): Verweis-Karten einer Canvas-Flaeche erscheinen in
 // den ausgehenden Verweisen. Die Erkennung der Angabe kommt aus derselben
 // geteilten Quelle, aus der auch der Bereichs-Index und der Umbenennungs-Nachzug
@@ -88,10 +82,10 @@ import { applySidebarVisibility } from './panels.js';
 // wird ausgenommen, weil sie Asset-Einbettung ist und nicht in den Vernetzungs-
 // Blick gehoert; Wiki-Bild-Embeds werden hingegen mitgelistet.
 // 4T-001749 (Epic 3E-000289): Die Arten, deren Ziel ueber einen NAMEN steht und
-// nicht als expliziter Pfad — der Klick-Pfad ergaenzt fuer sie die
-// `.md`-Endung, expandiert relative Unterseiten-Ziele und faellt auf Index und
-// Alias zurueck. Der Verweis einer Karte nennt sein Ziel wie eine Einbettung und
-// gehoert deshalb hierher; ein Markdown-Link traegt seinen Pfad selbst.
+// nicht als expliziter Pfad; sie sucht die gemeinsame Ziel-Suche mit der Art
+// `name` (4T-002935). Der Verweis einer Karte nennt sein Ziel wie eine
+// Einbettung und gehoert deshalb hierher; ein Markdown-Link traegt seinen Pfad
+// selbst.
 const NAMENS_ARTEN = new Set(['wikiLink', 'embed', 'canvasCard']);
 
 export function extractOutgoingLinks(text) {
@@ -305,7 +299,13 @@ function scanneZeile(links, original, scanZeile, i) {
   while ((m = mdRe.exec(line)) !== null) {
     if (m.index > 0 && line[m.index - 1] === '!') continue;
     const label = m[1].trim();
-    const url = m[2].trim();
+    // 4T-002935 (Epic 3E-000454): Die Form mit spitzen Klammern
+    // `[x](<Pfad mit Leerzeichen.md>)` nennt den Pfad ohne die Klammern, wie
+    // CommonMark und die Lese-Ansicht ihn lesen.
+    const url = m[2]
+      .trim()
+      .replace(/^<([^<>]*)>$/, '$1')
+      .trim();
     // Externe URLs und Schema-Pseudo-URLs ausnehmen.
     if (/^(?:https?:|mailto:|tel:|ftp:|file:|#)/i.test(url)) continue;
     // In-Page-Anker `[Text](#anker)` werden oben durch `^#` schon ausgesperrt.
@@ -431,89 +431,18 @@ export function renderOutgoingLinks(paneIdx) {
 export async function openOutgoingTarget(paneIdx, link, sourcePath) {
   if (!link || !sourcePath) return;
   try {
-    // resolveLink resolvt nur den Dateipfad gegen das Quelldatei-Verzeichnis;
-    // die `.md`-Ergaenzung fuer Wiki-Links/Embeds ohne Extension liegt sonst
-    // im wikiLinksPlugin (src/shared/markdown/plugins.js). Hier muessen wir die gleiche Logik
-    // anwenden, sonst zeigt resolveLink auf `<dir>/ziel` und fileExists
-    // schlaegt fehl. Markdown-Links tragen die Extension bereits im Quelltext.
-    let resolveTarget = link.target;
-    if (NAMENS_ARTEN.has(link.type)) {
-      // 4T-000337 (Epic 3E-000061): relative Unterseiten-Ziele ('/Name', '..')
-      // gegen die Quell-Datei expandieren (U+2215-Form).
-      if (isRelativeTarget(resolveTarget)) {
-        const ownBase = api.basename(sourcePath).replace(/\.(md|markdown|mdown|mkd)$/i, '');
-        const expanded = expandRelativeTarget(ownBase, resolveTarget);
-        if (!expanded) {
-          showStatusbarHint('outgoing.notOpenable', { duration: 2500, error: true });
-          return;
-        }
-        resolveTarget = expanded;
-      }
-      const hasExtension = /\.[a-z0-9]{1,8}$/i.test(resolveTarget);
-      if (!hasExtension) resolveTarget += '.md';
-    }
-    const resolved = await api.resolveLink(sourcePath, resolveTarget);
-    if (!resolved) return;
-    const exists = await api.fileExists(resolved);
-    if (!exists) {
-      // Alias-Fallback nur fuer Wiki-Links und Embeds (Markdown-Links sind
-      // explizite Pfade, dort gibt es keine Aliases).
-      if (NAMENS_ARTEN.has(link.type)) {
-        // 4T-000337: deterministischer Same-Dir-Versuch ('/' -> U+2215) vor
-        // dem Index-Fallback, wie im Wiki-Link-Klick-Pfad.
-        if (/[/\\]/.test(resolveTarget)) {
-          const translated = toFileBasename(resolveTarget.replace(/\\/g, '/'));
-          const cand = await api.resolveLink(sourcePath, translated);
-          if (cand && (await api.fileExists(cand))) {
-            const realPane = await openInPane(paneIdx, [cand], { zielFolgt: !!link.anchor });
-            if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
-            return;
-          }
-        }
-        // 4T-000337: Index-Fallback wie im Wiki-Link-Klick-Pfad (B-13 plus
-        // Unterseiten-Form), damit Panel-Klicks dieselben Ziele erreichen.
-        const logical = resolveTarget
-          .replace(/\.(md|markdown|mdown|mkd)$/i, '')
-          .replace(/\\/g, '/')
-          .replace(/^(\.\.?\/)+/, '');
-        try {
-          const idx = await api.resolveWikiTargetInIndex(sourcePath, logical);
-          if (idx && idx.status === 'ready' && idx.candidates.length > 0) {
-            const target =
-              idx.candidates.length === 1
-                ? idx.candidates[0]
-                : await showAliasDialog(logical, idx.candidates);
-            if (target) {
-              const realPane = await openInPane(paneIdx, [target], { zielFolgt: !!link.anchor });
-              if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
-            }
-            return;
-          }
-        } catch {
-          /* Index nicht verfuegbar — weiter zum Alias-Fallback */
-        }
-        const aliasTarget = await tryResolveByAlias(sourcePath, resolved);
-        if (aliasTarget) {
-          // R3-06/R4-09 (4T-000186): Anker normalisieren (Slug bzw. ^-Strip)
-          // und der tatsaechlichen Ziel-Pane folgen.
-          const realPane = await openInPane(paneIdx, [aliasTarget], { zielFolgt: !!link.anchor });
-          if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
-          return;
-        }
-      }
-      // W-16 (4T-000309): kein stiller No-op — Ziel existiert nicht (und kein
-      // Alias-Treffer). Rueckmeldung wie bei Backlinks/Bookmarks.
-      showStatusbarHint('outgoing.notOpenable', { duration: 2500, error: true });
-      return;
-    }
-    const isMd = await api.isMarkdownPath(resolved);
-    if (!isMd) {
-      // W-16 (4T-000309): Nicht-Markdown-Ziel — Klick blieb sonst reaktionslos.
-      showStatusbarHint('outgoing.notOpenable', { duration: 2500, error: true });
-      return;
-    }
-    const realPane = await openInPane(paneIdx, [resolved], { zielFolgt: !!link.anchor });
-    if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
+    // 4T-002935 (Epic 3E-000454): Welche Datei der Eintrag meint, sagt die
+    // gemeinsame Ziel-Suche, dieselbe wie für den Klick in der Ansicht. Bis
+    // dahin führte das Panel eine eigene Kette (Unterseite, Index, Zweitname)
+    // und meldete jedes Bild, jedes PDF und jeden Ordner als nicht zu öffnen.
+    // R3-06/R4-09 (4T-000186): Anker normalisieren (Slug bzw. ^-Strip) und der
+    // tatsaechlichen Ziel-Pane folgen.
+    const oeffne = async (ziel) => {
+      const realPane = await openInPane(paneIdx, [ziel], { zielFolgt: !!link.anchor });
+      if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
+    };
+    const art = NAMENS_ARTEN.has(link.type) ? 'name' : 'pfad';
+    await folgeVerweis(paneIdx, sourcePath, link.target, art, oeffne);
   } catch (err) {
     console.warn('[4T-000073] Outgoing-Link konnte nicht geoeffnet werden', err);
   }

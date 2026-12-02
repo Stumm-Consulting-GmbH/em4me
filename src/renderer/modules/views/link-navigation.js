@@ -1,18 +1,12 @@
 // --- Link-Aktivierung und Render-Klick --------------------------------------
 // 4T-000989 (Epic 3E-000196): aus views.js in den Ordner views/ ausgezogen.
 // Gemeinsame Klick-Strecke von Render-Pane und Live-Modus: href aufloesen und
-// oeffnen (Datei, Anlage, Bild, Handbuch-Seite, Tag), Task-Status im
-// Quelltext toggeln und der Alias-Rueckfall des Wiki-Links.
+// oeffnen (Datei, Anlage, Bild, Handbuch-Seite, Tag) und Task-Status im
+// Quelltext toggeln. Welche Datei ein Verweis meint, sagt seit 4T-002935 die
+// gemeinsame Ziel-Suche des Hauptprozesses (`folgeVerweis`).
 'use strict';
 
 import { api } from '../app/api.js';
-// 4T-000336 (Epic 3E-000061): Unterseiten-Namens-Logik — Expansion relativer
-// Ziele ('/Name', '..') gegen den Basename der aktiven Datei.
-import {
-  expandRelativeTarget,
-  isRelativeTarget,
-  toFileBasename,
-} from '../../../shared/subpages.js';
 import { state } from '../app/app-state.js';
 // 4T-001452 (Epic 3E-000190): Kuerzel eines Verknuepfungs-Links abtrennen —
 // dieselbe Regel wie im Render-Pfad und in den drei uebrigen Parse-Stellen.
@@ -44,6 +38,7 @@ import {
   scrollToAnchorAfterOpen,
   scrollToLineAfterOpen,
   normalizedAnchorId,
+  ankerAusMarkdownVerweis,
 } from './anchor-navigation.js';
 import { renderPaneContent } from './pane-render.js';
 import { showStatusbarHint } from './views.js';
@@ -93,6 +88,9 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
     const realPane = await openInPane(paneIdx, [ziel], { inheritGroup: true, zielFolgt: !!anker });
     if (anker) scrollToAnchorAfterOpen(realPane, anker);
   };
+  // 4T-002935 (Gruppe 8): Anker-Teil je Verweis-Art, siehe
+  // `ankerAusMarkdownVerweis`.
+  const ankerOf = (fragment) => (isWikilink ? fragment : ankerAusMarkdownVerweis(fragment));
   activatePane(paneIdx);
 
   if (/^https?:\/\//i.test(href)) {
@@ -117,10 +115,17 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
     // 4T-000054: Anker im selben Dokument. K-02 (4T-000186): modusbewusst —
     // im Live-/Source-Modus wird die Heading- bzw. Block-Anker-Zeile im
     // Editor angesprungen statt ins unsichtbare Render-DOM zu scrollen.
-    navigateToAnchorInPane(paneIdx, href.slice(1));
+    // 4T-002935 (Gruppe 8): Der Markdown-Verweis trägt den Anker roh, der
+    // Wiki-Verweis schon so, wie Lese-Fläche und Text ihn kennen.
+    navigateToAnchorInPane(paneIdx, ankerOf(href.slice(1)));
     return;
   }
-  if (/^[a-z]+:/i.test(href)) {
+  // 4T-002935 (Review Runde 2, Zweitblick Nr. 1): Ein Laufwerks-Pfad wie
+  // `D:/a.md` oder `D:\a.md` (in der Ansicht `D:%5Ca.md`) ist kein Schema,
+  // sondern ein Datei-Pfad. Er geht an die gemeinsame Ziel-Suche, die ihn
+  // gegen die Grenze prüft und außerhalb mit Grund und Ausweg meldet, statt
+  // dass der Klick hier still endet.
+  if (/^[a-z]+:/i.test(href) && !LAUFWERKS_PFAD_RE.test(href)) {
     if (href.startsWith('mailto:')) api.openExternal(href);
     return;
   }
@@ -128,7 +133,7 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
   // scrollen wir zum Anker (Heading-Slug oder Block-ID).
   const hashIdx = href.indexOf('#');
   const pathPart = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
-  const anchorPart = hashIdx >= 0 ? href.slice(hashIdx + 1) : '';
+  const anchorPart = hashIdx >= 0 ? ankerOf(href.slice(hashIdx + 1)) : '';
   const pane = state.panes[paneIdx];
   if (!pane || pane.activeIndex < 0) return;
   const baseTab = pane.tabs[pane.activeIndex];
@@ -174,88 +179,61 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
   // R2-02 (4T-000174): Links in Markdown-Embeds loesen gegen die Embed-Datei
   // auf (baseOverride aus data-embed-base), nicht gegen den Pane-Tab.
   const basePath = baseOverride || baseTab.path;
-  // 4T-000336 (Epic 3E-000061): relative Unterseiten-Links ('/Name.md', '..')
-  // gegen den Basename der aktiven bzw. Embed-Basis-Datei expandieren.
-  // Ergebnis ist die U+2215-Dateinamens-Form; danach laeuft der normale
-  // Aufloesungs-Weg (dokument-relativ, dann Index-Fallback).
-  let effectivePath = pathPart;
-  if (isWikilink && isRelativeTarget(pathPart)) {
-    if (!basePath) return;
-    const activeBase = api.basename(basePath).replace(/\.(md|markdown|mdown|mkd)$/i, '');
-    const targetNoExt = pathPart.replace(/\.(md|markdown|mdown|mkd)$/i, '');
-    const expanded = expandRelativeTarget(activeBase, targetNoExt);
-    if (!expanded) return; // '..' auf einer Top-Level-Seite
-    effectivePath = expanded + '.md';
+  if (!basePath) return;
+  // 4T-002935 (Epic 3E-000454): Welche Datei der Verweis meint, sagt die
+  // gemeinsame Ziel-Suche des Hauptprozesses, dieselbe wie für Einbettung,
+  // Anstreichung und Panel. Bis dahin stand hier eine eigene Kette aus
+  // dokument-relativem Pfad (4T-000336), Unterseite (4T-000337), Index (B-13)
+  // und Zweitname (4T-000050), die an fünf Stellen anders entschied.
+  await folgeVerweis(paneIdx, basePath, pathPart, isWikilink ? 'name' : 'pfad', (ziel) =>
+    oeffneZiel(ziel, anchorPart),
+  );
+}
+
+const MD_ENDUNG_RE = /\.(md|markdown|mdown|mkd)$/i;
+// Laufwerks-Buchstabe mit Doppelpunkt und Trenner, auch als kodierter
+// Backslash; ein Schema hat nie nur einen Buchstaben.
+const LAUFWERKS_PFAD_RE = /^[a-z]:(?:[\\/]|%5c)/i;
+
+/**
+ * 4T-002935 (Epic 3E-000454): Ein Verweis-Ziel über die gemeinsame Ziel-Suche
+ * finden und öffnen, für den Klick in Ansicht und Editor und für das Panel
+ * «Ausgehende Verweise». Ein Markdown-Dokument öffnet `oeffne` (jeder Weg mit
+ * seiner Behandlung des Ankers), jede andere Datei die Standardanwendung über
+ * `oeffneAnlage`, mehrere Treffer legt der Auswahl-Dialog vor, und ein Ziel,
+ * das es nicht gibt oder das außerhalb des Bereichs liegt, meldet die
+ * Statusleiste, statt dass der Klick still verpufft.
+ *
+ * @param {number} paneIdx Spalte des Klicks.
+ * @param {string} basePath Dokument, in dem der Verweis steht.
+ * @param {string} ziel Geschriebenes Ziel ohne Anker.
+ * @param {'name'|'pfad'} art Wiki-Verweis (`name`) oder Markdown-Verweis (`pfad`).
+ * @param {(pfad: string) => Promise<unknown>} oeffne Öffnet ein Markdown-Dokument.
+ */
+export async function folgeVerweis(paneIdx, basePath, ziel, art, oeffne) {
+  let antwort;
+  try {
+    antwort = await api.resolveEmbedTarget(basePath, ziel, `verweis-${art}`);
+  } catch {
+    antwort = null;
   }
-  const resolved = await api.resolveLink(basePath, effectivePath);
-  if (!resolved) return;
-  const exists = await api.fileExists(resolved);
-  if (!exists) {
-    if (isWikilink && basePath) {
-      // 4T-000337 (Epic 3E-000061): deterministischer Versuch ohne Index —
-      // Unterseiten liegen konventionell im Ordner der Elternseite, also
-      // '/' -> U+2215 im selben Ordner uebersetzen (Ordner-Pfad-Match hat
-      // durch den fileExists-Check oben weiterhin Vorrang).
-      if (/[/\\]/.test(effectivePath)) {
-        const translated = toFileBasename(effectivePath.replace(/\\/g, '/'));
-        const cand = await api.resolveLink(basePath, translated);
-        if (cand && (await api.fileExists(cand))) {
-          // 4T-000631 (Epic 3E-000102): Link-Klicks im Dokument-Inhalt erben die
-          // Tab-Gruppe des Quell-Tabs (gilt fuer alle openInPane-Aufrufe der
-          // Link-Aufloesung hier; activateLink wird nur von den Klick-Pfaden
-          // des Render-Panes, des Live-Modus und, seit 4T-002185, des
-          // Masken-Körpers gerufen). Geöffnet wird über `oeffneZiel`.
-          await oeffneZiel(cand, anchorPart);
-          return;
-        }
-      }
-      // B-13 (4T-000175): Suchraum-Fallback ueber den Backlinks-Index —
-      // was das Panel als Treffer meldet (Aufloesung ueber den ganzen
-      // Suchraum), muss auch klickbar sein. Erst Datei-Treffer im Index,
-      // dann der bestehende Alias-Fallback.
-      // 4T-000336: volle logische Ziel-Form statt nur des Basenames — der
-      // Resolver matcht Pfad-Form (B-13) und Unterseiten-Form; fuehrende
-      // './'-/'../'-Ordner-Segmente traegt der Suffix-Match nicht.
-      const basename = effectivePath
-        .replace(/\.(md|markdown|mdown|mkd)$/i, '')
-        .replace(/\\/g, '/')
-        .replace(/^(\.\.?\/)+/, '');
-      try {
-        const idx = await api.resolveWikiTargetInIndex(basePath, basename);
-        if (idx && idx.status === 'ready' && idx.candidates.length > 0) {
-          const target =
-            idx.candidates.length === 1
-              ? idx.candidates[0]
-              : await showAliasDialog(basename, idx.candidates);
-          if (target) {
-            // R4-09 (4T-000186): tatsaechliche Ziel-Pane verwenden — die
-            // Datei kann in der anderen Spalte bereits offen sein.
-            await oeffneZiel(target, anchorPart);
-          }
-          return;
-        }
-      } catch {
-        /* Index nicht verfuegbar — weiter zum Alias-Fallback */
-      }
-      // 4T-000050 (Epic 3E-000010): Alias-Fallback. Eindeutiger Treffer oeffnet
-      // direkt; mehrdeutiger Treffer zeigt den Disambiguation-Dialog.
-      const aliasTarget = await tryResolveByAlias(basePath, resolved);
-      if (aliasTarget) await oeffneZiel(aliasTarget, anchorPart);
-    }
+  const weiter = (pfad) => (MD_ENDUNG_RE.test(pfad) ? oeffne(pfad) : oeffneAnlage(paneIdx, pfad));
+  if (antwort && antwort.ok && antwort.path) {
+    await weiter(antwort.path);
     return;
   }
-  const isMd = await api.isMarkdownPath(resolved);
-  if (!isMd) {
-    // 4T-000790 (Epic 3E-000125): Ein Verweis auf eine Nicht-Markdown-Datei blieb
-    // hier bisher wirkungslos — eine eingefuegte Anlage waere damit sichtbar,
-    // aber unerreichbar gewesen. Jetzt oeffnet sie die Standardanwendung. Die
-    // beiden Grenzen (Wurzel, Rueckfrage bei ausfuehrbaren Endungen) liegen im
-    // Hauptprozess, damit sie fuer jeden Aufrufer identisch gelten.
-    await oeffneAnlage(paneIdx, resolved);
+  if (antwort && antwort.error === 'ambiguous' && Array.isArray(antwort.kandidaten)) {
+    const wahl = await showAliasDialog(ziel.replace(MD_ENDUNG_RE, ''), antwort.kandidaten);
+    if (wahl) await weiter(wahl);
     return;
   }
-  // R4-09 (4T-000186): tatsaechliche Ziel-Pane verwenden (in `oeffneZiel`).
-  await oeffneZiel(resolved, anchorPart);
+  // Antwort 5 der Steuerung vom 2026-11-27: Ohne Bereich endet die Grenze am
+  // Ordner des Dokuments; die Meldung nennt den Grund und den Ausweg.
+  if (antwort && antwort.error === 'outside document folder') {
+    showStatusbarHint('outgoing.outsideDocumentFolder', { duration: 6000, error: true });
+    return;
+  }
+  showStatusbarHint('outgoing.notOpenable', { duration: 2500, error: true });
 }
 
 // 4T-002333 (Epic 3E-000264, T3): Ob ein aufgelöstes Ziel mit Anker ein
@@ -484,31 +462,4 @@ export function toggleTaskFromRendered(paneIdx, checkboxEl) {
   if (toggle.ergaenzt || !isBasicTaskChar(toggle.fromChar) || !isBasicTaskChar(toggle.toChar)) {
     renderPaneContent(paneIdx);
   }
-}
-
-// 4T-000050: Hilfsfunktion fuer den Wiki-Link-Alias-Fallback. Bekommt den
-// auf den Basispfad aufgeloesten Datei-Pfad (der nicht existiert) und
-// extrahiert daraus den Wiki-Link-Basename. Dann Backend-Lookup im
-// Alias-Index. Bei keinem Treffer liefert die Funktion null (Renderer
-// macht nichts weiter, Linter markiert den Link als broken). Bei einem
-// Treffer den Pfad; bei mehreren den vom Nutzer im Dialog gewaehlten.
-export async function tryResolveByAlias(activeFilePath, resolvedPath) {
-  // Wiki-Link-Plugin (src/shared/markdown/plugins.js) haengt '.md' an, wenn das Ziel keine
-  // Extension hat. Wir muessen den Basename ohne Extension extrahieren,
-  // damit er gegen die Alias-Eintraege gematcht werden kann (Aliases sind
-  // ohne Extension).
-  const basename = api.basename(resolvedPath).replace(/\.(md|markdown|mdown|mkd)$/i, '');
-  if (!basename) return null;
-  let result;
-  try {
-    result = await api.resolveWikiTargetByAlias(activeFilePath, basename);
-  } catch {
-    return null;
-  }
-  if (!result || result.status !== 'ready') return null;
-  const candidates = result.candidates || [];
-  if (candidates.length === 0) return null;
-  if (candidates.length === 1) return candidates[0];
-  // Mehrdeutigkeit: Auswahl-Dialog.
-  return await showAliasDialog(result.viaAlias || basename, candidates);
 }

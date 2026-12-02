@@ -418,8 +418,9 @@ export function taskMarkerCompletionSource(context) {
     });
   }
   // Status-Wechsel (aktivierte Status der task-states-Konfiguration).
+  // 4T-002892: ohne eigene Status im Konflikt um ein Zeichen (wirken nicht).
   for (const s of taskStatesResolved) {
-    if (!s.enabled || s.char === model.statusChar) continue;
+    if (!s.enabled || s.konflikt || s.char === model.statusChar) continue;
     options.push({
       label: `${t('taskDialog.status')}: ${s.label}`,
       type: 'keyword',

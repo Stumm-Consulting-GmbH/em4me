@@ -76,6 +76,10 @@ export async function trashFileAtPath(absPath, anzeigeName) {
     api.areaConfirmTrashFile(anzeigeName || absPath, absPath),
   );
   if (!bestaetigt) return;
+  // 4T-002889 (Story 4S-001263): Erst das Recht, dann die Reiter. Fehlt das
+  // Recht «Definition ändern», bleibt alles, wie es ist: kein Reiter wird
+  // gesichert oder geschlossen, die Datei liegt unverändert da.
+  if (!(await eingriffErlaubt(absPath, anzeigeName))) return;
   const karteikarte = await istKarteikarte(absPath);
   if (karteikarte) {
     if (!(await sichereOffeneReiter(absPath))) return;
@@ -127,6 +131,29 @@ export async function trashFileAtPath(absPath, anzeigeName) {
     return;
   }
   showStatusbarHint('areaPanel.deleteDone', { duration: 3000 });
+}
+
+// 4T-002889: Fragt den Haupt-Prozess, ob die Datei entfernt werden darf. Eine
+// Abweisung meldet den Grund und gibt false; ohne Antwort gilt true, weil
+// der Kanal `area:trashFile` dieselbe Prüfung vor dem Löschen noch einmal
+// fährt und dann abweist.
+async function eingriffErlaubt(absPath, anzeigeName) {
+  let antwort;
+  try {
+    antwort = await api.areaEingriffPruefen(absPath);
+  } catch {
+    return true;
+  }
+  const grund = grundDerDatenbank(antwort);
+  if (grund === null) return true;
+  showStatusbarHint('areaPanel.deleteRefused', {
+    duration: 8000,
+    error: true,
+    text: t('areaPanel.deleteRefused')
+      .replace('{name}', anzeigeName || dateiName(absPath))
+      .replace('{grund}', grund),
+  });
+  return false;
 }
 
 // 4T-002405: Fragt den Haupt-Prozess, ob die Datei eine Karteikarte ist, die

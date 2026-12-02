@@ -6,14 +6,14 @@ Wiki links, anchors, embeds and tags connect Markdown files into a network. The 
 
 ## Wiki links
 
-`[[Target]]` links a file by its name, without path and without extension; the search covers the file's folder and up to two sub-folder levels. The `.md` extension may be omitted or written out.
+`[[Target]]` links a file by its name, without path and without extension; in an open area the search covers the whole area, without an area the file's folder and up to two sub-folder levels. The `.md` extension may be omitted or written out.
 
 ```markdown
 [[Project plan]] opens project plan.md from the search scope.
 [[Project plan|the plan]] shows custom display text.
 ```
 
-If the name does not hit a file directly, two fallbacks apply: the index hit across the search scope and the [alias resolution](frontmatter.md) via the frontmatter field `aliases:`; with several candidates a picker dialog asks. In pipe table cells escape the display-text pipe as `\|`.
+If the name does not hit a file directly, two fallbacks apply: the index hit across the search scope and the [alias resolution](frontmatter.md) via the frontmatter field `aliases:`; with several candidates a picker dialog asks. A link to an image, a PDF or another attachment opens it as an attachment, even when written without extension like `[[image]]`; if the target does not exist, the status bar says so. Clicking in the reading and live view and the outgoing links panel judge alike. In pipe table cells escape the display-text pipe as `\|`.
 
 **Links in the frontmatter count too.** A wiki link that is the value of a property in the [frontmatter](frontmatter.md), on its own or as an item of a list, counts like a link in the text: it appears in the target's backlinks, in the [graph view](graph.md) and in the link fields `file.inlinks` and `file.outlinks` of the [Perspective query](frontmatter-query.md), and when the target file is renamed, the link update rewrites it. The value is enclosed in quotation marks because without them the double square brackets would be read as a nested list:
 
@@ -125,9 +125,9 @@ A raw space without angle brackets ends the target, so the link is not recognise
 
 For block anchors the full surrounding block is embedded (list item with sub-lists, fenced code, table row, blockquote), for an identifier on its own line below a table and for the name of a data table the whole table. An anchor inside a code example does not count. Embedded Markdown renders with its own source as base; links inside resolve against the embedded file.
 
-**Where the target is looked for.** The app searches in three steps, the same way for every file type: first the path relative to your own file, then the subpage spelling, finally the plain **name** across the whole area. So `![[image.png]]` finds the file even when it sits in a different folder — you do not have to get the path right. The search ends at the area root: anything outside is not embedded. Without a bound area, the folder of your own file remains the limit.
+**Where the target is looked for.** The app searches in three steps, the same way for every file type: first the path relative to your own file, then the subpage spelling, finally the plain **name** across the whole area. So `![[image.png]]` finds the file even when it sits in a different folder — you do not have to get the path right. The search ends at the area root: anything outside is not embedded. Without a bound area, the folder of your own file remains the limit. The same limit applies to clicking a link: without an open area, it only opens what lies in the folder of your own file or below it. A target in a folder above, on another drive or on another computer in the network does not open; the status bar names the reason and the way out, opening a folder that contains both as an area with “Open Area…”. If no file name matches in the third step, the application also finds the file by its alias from the frontmatter field `aliases:`.
 
-**When the target does not appear.** If the app cannot find the target, a notice with the name of the target takes the place of the embed — the same in the reading view, live mode and split view.
+**When the target does not appear.** If the app cannot find the target, a notice with the name of the target takes the place of the embed — the same in the reading view, live mode and split view. If the name matches several files, the notice “Cannot embed” with the candidates appears there instead of an arbitrary one of them; a path in the link makes the target unique.
 
 If a Markdown file carries the same name as an attachment, the Markdown file wins; written with its extension (`![[image.png]]`) the case is unambiguous. Plain Markdown images `![](path.png)` are unaffected — their spelling means a path, not a name.
 ## Area links

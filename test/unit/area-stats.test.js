@@ -39,6 +39,33 @@ function makeRoot() {
   return dir;
 }
 
+// 4T-002977: Fängt allein die Warnung ab, die mit `anfang` beginnt, und reicht
+// jede andere unverändert weiter. Bis zum 2026-11-28 schluckte der Spion der
+// beiden Fälle unten jede Warnung des Prozesses, und die Fälle verlangten genau
+// einen Aufruf. Das Programm schreibt aber den Zwischenspeicher des Index
+// eines früheren Falls noch, nachdem das Aufräumen dessen Wegwerf-Ordner
+// gelöscht hat, und meldet dann «Area_Cache schreiben fehlgeschlagen …
+// ENOENT»: gemessen am 2026-11-28 rund zwanzigmal je Lauf dieser Prüfdatei,
+// verteilt über sechzehn Fälle. Welcher Schreibweg den Abbau des Index
+// überlebt, ist offen (Zeile vom 2026-11-28 im Befund-Eingang von 3E-000156,
+// Herkunft 4T-002977). Fiel die Meldung unter Last
+// in das Fenster des Spions, zählte der Fall zwei Warnungen statt einer
+// (dreimal am 2026-11-28 in Läufen der Zusammenführung). Die fremde Meldung
+// bleibt sichtbar; geprüft wird allein die erwartete.
+function fangeWarnung(anfang) {
+  const echt = console.warn;
+  const erwartet = [];
+  const spion = vi.spyOn(console, 'warn').mockImplementation((...args) => {
+    if (String(args[0]).startsWith(anfang)) erwartet.push(args);
+    else echt.apply(console, args);
+  });
+  return { erwartet, ende: () => spion.mockRestore() };
+}
+
+// Anfang der Warnung, mit der die Erhebung einen Fehler der Beurteilung der
+// Verweise in verknüpfte Bereiche meldet (src/main/area/area-stats.js).
+const WARNUNG_BEURTEILUNG = 'Bereichs-Statistik: Beurteilung der Verweise in verknüpfte Bereiche';
+
 function write(root, rel, content) {
   const p = path.join(root, rel);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -527,7 +554,7 @@ describe('collectAreaStats — Verweise ohne Ziel (4T-002782)', () => {
   it('zählt bei einem Fehler der Beurteilung die Verweise als nicht erreichbar und liefert den Rest', async () => {
     const { root, start } = bereichMitToten();
     await indexFor(start, 'test:stats-verknuepft-fehler', root);
-    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnung = fangeWarnung(WARNUNG_BEURTEILUNG);
     try {
       const stats = await collectAreaStats(
         root,
@@ -550,11 +577,10 @@ describe('collectAreaStats — Verweise ohne Ziel (4T-002782)', () => {
         { prefix: 'xx', anzahl: 1 },
         { prefix: 'zt', anzahl: 2 },
       ]);
-      expect(warnung).toHaveBeenCalledTimes(1);
-      expect(String(warnung.mock.calls[0][0])).toContain('verknüpfte Bereiche');
-      expect(warnung.mock.calls[0]).toContain('Freigabe getrennt');
+      expect(warnung.erwartet).toHaveLength(1);
+      expect(warnung.erwartet[0]).toContain('Freigabe getrennt');
     } finally {
-      warnung.mockRestore();
+      warnung.ende();
     }
   });
 
@@ -563,7 +589,7 @@ describe('collectAreaStats — Verweise ohne Ziel (4T-002782)', () => {
   it('zählt bei einem Lesefehler der Verknüpfungen die Verweise als nicht erreichbar', async () => {
     const { root, start } = bereichMitToten();
     await indexFor(start, 'test:stats-verknuepft-lesefehler', root);
-    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warnung = fangeWarnung(WARNUNG_BEURTEILUNG);
     try {
       const stats = await collectAreaStats(
         root,
@@ -583,10 +609,10 @@ describe('collectAreaStats — Verweise ohne Ziel (4T-002782)', () => {
         { prefix: 'xx', anzahl: 1 },
         { prefix: 'zt', anzahl: 2 },
       ]);
-      expect(warnung).toHaveBeenCalledTimes(1);
-      expect(warnung.mock.calls[0]).toContain('Bereichsdatei nicht lesbar');
+      expect(warnung.erwartet).toHaveLength(1);
+      expect(warnung.erwartet[0]).toContain('Bereichsdatei nicht lesbar');
     } finally {
-      warnung.mockRestore();
+      warnung.ende();
     }
   });
 

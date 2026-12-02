@@ -129,6 +129,8 @@ The calendar panel (status bar calendar symbol) shows the monthly view of the ar
 - Clicking a **day** opens or creates the daily entry, clicking the **week cell** the weekly entry; with several matching journals a picker appears.
 - The header filter narrows down to **all journals**, one **shelf** or a **single journal**; arrows page through the months, the today button jumps back.
 
+If the “Journals” extension is switched off, the status bar symbol, the entry in the View menu and the command of the calendar panel disappear; an open calendar panel closes and reappears as soon as the extension is switched on again.
+
 ## Navigation block
 
 The navigation block sits in the entry as a code block, typically via the journal template:

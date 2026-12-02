@@ -343,23 +343,54 @@ describe('Maskierter Anker am Ende einer Tabellen-Zelle bleibt Text (4T-002778)'
     });
   }
 
-  // Unverändert (AK2 der Aufgabe): hält das bisherige Verhalten erstmals fest.
-  // Ein unmaskierter Anker am Zellende wird die Kennung der Zelle, ohne Text;
-  // dass der Index ihn nicht kennt, ist ein eigener Nebenbefund.
-  it('unmaskierter Anker am Ende einer Daten-Zelle: Kennung an der Zelle wie bisher', () => {
+  // 4T-002895 (Epic 3E-000454, Story 4S-000205 AK7 nach Option Z1): Ein
+  // unmaskierter Anker am Ende einer Zelle, auf die noch ein Spalten-Strich
+  // folgt, bleibt sichtbarer Text und bildet kein Sprungziel, wie im
+  // Verzeichnis. Bis dahin wurde er die Kennung der Zelle (hier zuvor als
+  // «wie bisher» festgehalten).
+  it('unmaskierter Anker am Ende einer Daten-Zelle: Text vollständig, keine Kennung', () => {
     const html = render(tabelle('H', 'foo ^anker'));
-    expect(zellen(html, 'td')).toEqual([{ attr: ' id="anker"', text: 'foo' }]);
-    expect(ids(html)).toEqual(['anker']);
+    expect(zellen(html, 'td')).toEqual([{ attr: '', text: 'foo ^anker' }]);
+    expect(ids(html)).toEqual([]);
   });
 
-  it('unmaskierter Anker am Ende einer Kopf-Zelle: Kennung an der Zelle wie bisher', () => {
+  it('unmaskierter Anker am Ende einer Kopf-Zelle: Text vollständig, keine Kennung', () => {
     const html = render(tabelle('Kopf ^k', 'x'));
-    expect(zellen(html, 'th')).toEqual([{ attr: ' id="k"', text: 'Kopf' }]);
+    expect(zellen(html, 'th')).toEqual([{ attr: '', text: 'Kopf ^k' }]);
+    expect(ids(html)).toEqual([]);
   });
 
-  it('unmaskierter Anker hinter Fett am Zellende: Kennung an der Zelle wie bisher', () => {
+  it('unmaskierter Anker hinter Fett am Zellende: Text vollständig, keine Kennung', () => {
     const html = render(tabelle('H', '**fett** ^anker'));
-    expect(zellen(html, 'td')).toEqual([{ attr: ' id="anker"', text: 'fett' }]);
+    expect(zellen(html, 'td')).toEqual([{ attr: '', text: 'fett ^anker' }]);
+    expect(ids(html)).toEqual([]);
+  });
+
+  it('unmaskierter Anker in einer mittleren Zelle: Text vollständig, keine Kennung', () => {
+    const html = render('| A | B |\n| --- | --- |\n| foo ^mitte | b |\n');
+    expect(zellen(html, 'td')).toEqual([
+      { attr: '', text: 'foo ^mitte' },
+      { attr: '', text: 'b' },
+    ]);
+    expect(ids(html)).toEqual([]);
+  });
+
+  // Gegenprobe (Story 4S-000205 AK6): Endet die Tabellen-Zeile selbst mit der
+  // Kennung, ohne Strich dahinter, ist das der Zeilen-Anker; er bleibt, wie er
+  // war, und das Verzeichnis kennt ihn ebenso.
+  it('Kennung am Ende der Zeile ohne Strich dahinter: Kennung wie bisher, Verzeichnis gleich', () => {
+    const text = '| A | B |\n| --- | --- |\n| a | b ^zeile\n';
+    const html = render(text);
+    expect(ids(html)).toEqual(['zeile']);
+    expect(sichtbar(html)).not.toContain('^zeile');
+    expect(extractBlockAnchors(text).order).toEqual(['zeile']);
+  });
+
+  it('Gleichlauf: den unmaskierten Anker vor einem Spalten-Strich kennt weder Anzeige noch Verzeichnis', () => {
+    for (const text of [tabelle('H', 'foo ^anker'), tabelle('Kopf ^anker', 'x')]) {
+      expect(extractBlockAnchors(text).order, text).toEqual([]);
+      expect(ids(render(text)), text).toEqual([]);
+    }
   });
 
   it('Kennung hinter dem letzten Strich: an der Tabellen-Zeile wie bisher', () => {
@@ -387,6 +418,54 @@ describe('Maskierter Anker am Ende einer Tabellen-Zelle bleibt Text (4T-002778)'
       expect(extractEmbedSnippet(text, '^anker'), quelle).toBe(null);
       expect(ids(render(text)), quelle).toEqual([]);
     }
+  });
+});
+
+// 4T-002895 (Epic 3E-000454, Story 4S-000205 AK8): Ein maskiertes
+// Dach-Zeichen am Ende einer Überschrift und jedes anderen Inline-Blocks bleibt
+// Text. Bis dahin prüfte die Anker-Regel den rohen Quelltext nur im Absatz und
+// in der Zelle gegen; `# Titel \^h` zeigte «Titel» und bildete ein Sprungziel.
+describe('Maskierter Anker am Ende einer Überschrift und einer Begriffs-Zeile bleibt Text (4T-002895)', () => {
+  const ids = (html) => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  const entitaeten = (t) => t.replace(/&#94;/g, '^').replace(/&amp;/g, '&');
+
+  for (const [name, quelle] of [
+    ['Rückstrich', '\\^h'],
+    ['Zeichen-Entität', '&#94;h'],
+  ]) {
+    it(`Überschrift, ${name}: Text «Titel ^h», kein Sprungziel h`, () => {
+      const text = `# Titel ${quelle}\n\nNachsatz.\n`;
+      const html = render(text);
+      expect(ids(html)).not.toContain('h');
+      expect(entitaeten(sichtbar(html))).toContain('Titel ^h');
+      expect(extractBlockAnchors(text).order).toEqual([]);
+    });
+
+    it(`Begriffs-Zeile einer Definitionsliste, ${name}: Text bleibt, kein Sprungziel d`, () => {
+      const text = `Begriff ${quelle.replace('h', 'd')}\n: Erklärung\n`;
+      const html = render(text);
+      expect(html).toContain('<dt');
+      expect(ids(html)).not.toContain('d');
+      expect(entitaeten(sichtbar(html))).toContain('Begriff ^d');
+      expect(extractBlockAnchors(text).order).toEqual([]);
+    });
+  }
+
+  it('Gegenprobe: ein unmaskierter Anker am Ende einer Überschrift bleibt Sprungziel', () => {
+    const html = render('# Titel ^h\n\nNachsatz.\n');
+    expect(ids(html)).toContain('h');
+    expect(sichtbar(html)).not.toContain('^h');
+  });
+
+  it('Gegenprobe: ein unmaskierter Anker am Ende einer Begriffs-Zeile bleibt Sprungziel', () => {
+    const html = render('Begriff ^d\n: Erklärung\n');
+    expect(ids(html)).toContain('d');
+    expect(sichtbar(html)).not.toContain('^d');
+  });
+
+  it('Gegenprobe: Überschrift mit schließenden Rauten und Anker davor bleibt Sprungziel', () => {
+    const html = render('# Titel ^h #\n');
+    expect(ids(html)).toContain('h');
   });
 });
 

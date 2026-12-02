@@ -485,6 +485,9 @@ export async function openTodayJournalEntry() {
 // (`openForGranularity`); `journalsConfigOrHint` bleibt für die Kommandos,
 // die ihren Hinweis brauchen, unverändert.
 export async function tagesJournaleStill() {
+  // 4T-002893 (Epic 3E-000454): Im Aus-Zustand der Erweiterung gibt es keine
+  // Tagesnotiz; das Karten-Datum bleibt Text, und der Weg legt nichts an.
+  if (!isExtensionActive('journals')) return [];
   let result;
   try {
     result = await api.journalsGetConfig();

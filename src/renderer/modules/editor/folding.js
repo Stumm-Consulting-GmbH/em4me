@@ -29,6 +29,9 @@ import { createListFoldTrackLine } from './list-fold-track-zeile.js';
 // 4T-002558 (Epic 3E-000390): Erkennung der Überschriften-Knoten, gemeinsam mit
 // Panel und Inhaltsverzeichnis-Block.
 import { ueberschriftEbene } from './ueberschriften.js';
+// 4T-002932 AK7: Grenze des Dateikopfs, dieselbe Erkennung wie der
+// Inhaltsverzeichnis-Block (live/live-toc.js).
+import { detectFrontmatterLines } from '../live/live-marker-fields.js';
 
 // 4T-000013: Folding-Struktur-Cache. Wird bei jeder Doc-Aenderung aus dem
 // CodeMirror-syntaxTree neu aufgebaut. Enthaelt:
@@ -66,8 +69,18 @@ export const FOLDABLE_BLOCK_TYPES = new Set([
 export function computeFoldStructure(state) {
   const headings = [];
   const blocks = [];
+  // 4T-002932 AK7 (Fehler 5 der Abnahme vom 2026-11-28): Der Syntax-Baum liest
+  // `schlüssel: wert` vor der schließenden `---`-Zeile als Überschrift mit
+  // Unterstrich-Zeile. Die gerenderte Ansicht schneidet den Dateikopf vorher ab;
+  // hier beginnen Überschriften und Falt-Bereiche deshalb erst hinter ihm. Das
+  // Inhaltsverzeichnis-Panel liest seine Einträge aus dieser Struktur.
+  const kopf = detectFrontmatterLines(state.doc);
+  // Ende des Kopfs einmal als Position, damit der Vergleich je Knoten keine
+  // Zeilen-Suche braucht.
+  const kopfEndePos = kopf ? state.doc.line(kopf.toLine).to : -1;
   syntaxTree(state).iterate({
     enter(node) {
+      if (node.from <= kopfEndePos) return;
       const level = ueberschriftEbene(node.name);
       if (level) {
         const fromLine = state.doc.lineAt(node.from).number;

@@ -33,8 +33,12 @@ vi.mock(
   }),
 );
 
-const { navigateToAnchorInPane, findBlockAnchorLine, scrollRenderedToLine } =
-  await import('../../../src/renderer/modules/views/anchor-navigation.js');
+const {
+  navigateToAnchorInPane,
+  findBlockAnchorLine,
+  scrollRenderedToLine,
+  ankerAusMarkdownVerweis,
+} = await import('../../../src/renderer/modules/views/anchor-navigation.js');
 const { state } = await import('../../../src/renderer/modules/app/app-state.js');
 const { paneEditors } = await import('../../../src/renderer/modules/editor/editor.js');
 
@@ -352,5 +356,32 @@ describe('Lese-Ansicht: Sprungziel nicht unter der Titelzeile (4T-002783)', () =
     await mitEchtenPaneEls(() => updateTitleLineForPane(0));
     expect(kopf.hidden).toBe(true);
     expect(flaeche.style.scrollPaddingTop).toBe('');
+  });
+});
+
+// 4T-002935 (Epic 3E-000454, Gruppe 8): Ein Markdown-Sprung auf einen
+// Block-Anker trägt die Kennung roh, in der Lese-Ansicht kodiert. Die Fläche und
+// das Anker-Verzeichnis kennen sie ohne '^'.
+describe('ankerAusMarkdownVerweis: Anker-Teil eines Markdown-Verweises (4T-002935)', () => {
+  it('Block-Anker der Lese-Ansicht (kodiert) und der Live-Ansicht (roh) ohne Dach', () => {
+    expect(ankerAusMarkdownVerweis('%5Eziel')).toBe('ziel');
+    expect(ankerAusMarkdownVerweis('^ziel')).toBe('ziel');
+  });
+
+  it('Überschriften-Anker bleibt, ein kodierter wird dekodiert', () => {
+    expect(ankerAusMarkdownVerweis('kapitel-2')).toBe('kapitel-2');
+    expect(ankerAusMarkdownVerweis('%C3%BCbersicht')).toBe('übersicht');
+  });
+
+  it('ungültiges Prozent-Muster: die Rohform gilt, ohne Ausnahme', () => {
+    expect(ankerAusMarkdownVerweis('50%-marke')).toBe('50%-marke');
+    expect(ankerAusMarkdownVerweis('')).toBe('');
+  });
+
+  it('der bereinigte Anker trifft die Block-Kennung im Editor', () => {
+    const text = 'Absatz.\n\nZiel-Absatz. ^ziel\n';
+    const view = { state: EditorState.create({ doc: text, extensions: [markdown()] }) };
+    expect(findBlockAnchorLine(view, ankerAusMarkdownVerweis('%5Eziel'))).toBe(3);
+    expect(findBlockAnchorLine(view, '%5Eziel')).toBe(0);
   });
 });

@@ -132,6 +132,8 @@ const { createChannelGuard } = require('./ipc/channel-guard');
 const { createSenderCheck } = require('./ipc/channel-sender');
 // 4T-002292 (Epic 3E-000349): Bild je Folie über das Render-Fenster.
 const { createFolienBilder, bildSchemaPrivilegien } = require('./slide-images');
+// 4T-002890 (Epic 3E-000454): Regel für Berechtigungs-Anfragen der Fenster.
+const { setzeGeraeteRechte } = require('./app/geraete-rechte');
 
 // 4T-000375: volle Version aus package.json-Version und Build-Info; fehlende
 // oder defekte Build-Info fällt auf die dreiteilige Version zurück.
@@ -575,7 +577,20 @@ if (!START_ABGEBROCHEN) {
 }
 
 // 4T-001990: Nach abgebrochenem Start laedt nichts den Einstellungs-Speicher.
-if (!START_ABGEBROCHEN) app.whenReady().then(starteApp);
+// 4T-002890 (Epic 3E-000454): Die Regel für Berechtigungs-Anfragen der Fenster
+// (app/geraete-rechte.js) steht an der Standard-Sitzung, bevor der Start-Ablauf
+// das erste Fenster baut, deshalb im selben Rückruf vor starteApp. Alle
+// Fenster des Programms teilen diese Sitzung; ein Wächter hält die Reihenfolge
+// fest (test/unit/geraete-rechte.test.js).
+if (!START_ABGEBROCHEN) {
+  app.whenReady().then(() => {
+    setzeGeraeteRechte(session.defaultSession, {
+      kindOf: senderCheck.kindOf,
+      istEigeneSeite: senderCheck.isOwnPage,
+    });
+    return starteApp();
+  });
+}
 
 // 4T-001214 (Epic 3E-000225): Ausfall des Anzeige-Prozesses. Zwei getrennte
 // Faelle: `render-process-gone` meldet den verschwundenen Prozess samt Grund,

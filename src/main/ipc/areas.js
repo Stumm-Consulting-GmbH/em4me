@@ -34,6 +34,8 @@ const { isExtensionEnabled } = require('../../shared/extensions/extensions-core'
 // Liste der Begleit-Datei-Arten, nicht dieser Kanal. 4T-002389: Der Weg in den
 // Papierkorb samt dieser Liste steht im geteilten Modul.
 const { verschiebeInPapierkorb } = require('../documents/papierkorb');
+// 4T-002889: Antwort einer Abweisung des Schutzes der Definition.
+const { eingriffsAbweisung, eingriffsFehlschlag } = require('../database/eingriffs-schutz');
 // 4T-001452 (Epic 3E-000190): Aufloesung eines Verknuepfungs-Links ueber die
 // Bereichs-Grenze.
 const {
@@ -114,6 +116,8 @@ function registerAreasIpc(handle, deps) {
     sperrVerwaltung,
     // 4T-002405 (Epic 3E-000266, F4 A): Löschen einer Karteikarte über die Datenbank.
     karteiWeichen,
+    // 4T-002889 (Story 4S-001263): Schutz der Definition beim Entfernen.
+    eingriffsSchutz,
     // 4T-002827: Pruefung eines im Dialog gewaehlten Ziels gegen die
     // geschuetzten Ordner (channel-guard.js).
     checkTarget,
@@ -453,6 +457,12 @@ function registerAreasIpc(handle, deps) {
     // die Schnittstelle (`kartei-weichen.js`); eine Abweisung lässt sie unberührt.
     const karte = karteiWeichen ? await karteiWeichen.karteikarteVon(filePath) : null;
     if (karte) return karteiWeichen.loescheKarteikarte(karte, area.rootPath);
+    // 4T-002889 (Story 4S-001263): Eine Tabellen-Datei und der Steckbrief
+    // verlangen das Recht «Definition ändern»; eine Abweisung lässt die Datei
+    // unberührt. Das Panel hat vorab gefragt (`area:eingriffPruefen`); geprüft
+    // wird hier noch einmal, weil sich der Steckbrief dazwischen ändern kann.
+    const abweisung = await eingriffAbgewiesen(event, filePath, area.rootPath);
+    if (abweisung) return abweisung;
     // 4T-002389 (Epic 3E-000265): Reihenfolge, Begleit-Dateien und Meldung
     // stehen in `verschiebeInPapierkorb`, den auch das Löschen einer
     // Karteikarte über die Datenbank nutzt; der Papierkorb bleibt
@@ -481,6 +491,50 @@ function registerAreasIpc(handle, deps) {
     }
     if (!isMarkdownPath(filePath)) return false;
     return (await karteiWeichen.karteikarteVon(filePath)) !== null;
+  });
+
+  // 4T-002889 (Story 4S-001263): Der Schutz der Definition für die Datei, oder
+  // null, wenn der Eingriff erlaubt ist oder kein Schutz verdrahtet ist.
+  async function eingriffAbgewiesen(event, filePath, rootPath) {
+    if (!eingriffsSchutz) return null;
+    const urteil = await eingriffsSchutz.pruefeDatei({ pfad: filePath, bereichsWurzel: rootPath });
+    if (!urteil.abgewiesen) return null;
+    const owner = senderWindow(event);
+    return eingriffsAbweisung(urteil, (k) => tForWindow(owner, k));
+  }
+
+  // 4T-002889 (Story 4S-001263, Auflage 2 der Antwort 1): Darf die Datei oder
+  // der Ordner des Bereichs entfernt werden? Der Lösch-Weg des Bereichs-Panels
+  // (`views/file-trash.js`) und der Schritt `delete` im Workflow-Fenster
+  // (`workflows/workflow-start.js`) fragen **vor** dem Sichern oder Schließen
+  // der Reiter, damit eine Abweisung keine Nebenwirkung hat. Ein Ordner gilt
+  // ganz oder gar nicht. Die Wurzel selbst beantwortet der Schritt im
+  // Hauptprozess (Zusatz `allow-root`), hier ist sie erlaubt.
+  // Antwort `{ ok: true }` oder die Abweisung wie bei `area:trashFile`, dazu
+  // `fehlschlag` mit Code und Angaben in der Form der Workflow-Schritte.
+  handle('area:eingriffPruefen', async (event, filePath) => {
+    const area = areaOfWindow(senderWindow(event));
+    if (!area) return { ok: false, error: 'no area' };
+    if (typeof filePath !== 'string' || !filePath || !isInsideArea(area.rootPath, filePath)) {
+      return { ok: false, error: 'outside-area' };
+    }
+    const abs = path.resolve(filePath);
+    if (!eingriffsSchutz || isSamePath(abs, area.rootPath)) return { ok: true };
+    let ordner;
+    try {
+      ordner = (await fs.stat(abs)).isDirectory();
+    } catch {
+      return { ok: true }; // Fehlt das Ziel, meldet es der eigentliche Schritt.
+    }
+    const urteil = ordner
+      ? await eingriffsSchutz.pruefeOrdner({ ordner: abs, bereichsWurzel: area.rootPath })
+      : await eingriffsSchutz.pruefeDatei({ pfad: abs, bereichsWurzel: area.rootPath });
+    if (!urteil.abgewiesen) return { ok: true };
+    const owner = senderWindow(event);
+    return {
+      ...eingriffsAbweisung(urteil, (k) => tForWindow(owner, k)),
+      fehlschlag: eingriffsFehlschlag(urteil),
+    };
   });
 
   // "Bereich schliessen": alle Fenster der Bereichs-App des Absenders.

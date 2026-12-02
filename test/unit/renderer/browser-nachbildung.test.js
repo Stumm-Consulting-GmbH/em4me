@@ -14,13 +14,6 @@ import { EditorView } from '@codemirror/view';
 import { ergaenzeTextBereiche } from '../../browser-nachbildung.js';
 
 const FUNKTIONEN = ['getClientRects', 'getBoundingClientRect'];
-// In der Unit-Suite hat die gemeinsame Vorbereitung die Funktionen schon
-// ergänzt, und der Aufruf ändert nichts. Die Eingaben-Messung des Commit-Tors
-// fährt eine Prüfdatei ohne die gemeinsame Vorbereitung
-// (test/vitest.messung.config.mjs); dort ergänzt die Prüfdatei selbst. Dass
-// die Vorbereitung ergänzt, belegt der Lauf am realen Aufbau in
-// test/unit/bild-rueckrufe.test.js.
-ergaenzeTextBereiche();
 const ansichten = [];
 const gemerkt = new Map(FUNKTIONEN.map((name) => [name, Range.prototype[name]]));
 

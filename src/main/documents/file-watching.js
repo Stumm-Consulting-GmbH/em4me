@@ -11,14 +11,55 @@
 // Fenster-Verwaltung ihrerseits unwatchAllForOwner braucht.
 'use strict';
 
+const crypto = require('node:crypto');
+const fsp = require('node:fs/promises');
 const chokidar = require('chokidar');
 const netzPfade = require('./network-paths');
 const selbstSchreib = require('./self-write');
 const { pathCompareKey } = require('../../shared/platform.js');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
-// Require-Cache).
-const isOwnWriteState = selbstSchreib.istEigenerStand;
+// Require-Cache). Seit 4T-002891 (Epic 3E-000454) der eigene Stand samt
+// speicherndem Fenster statt nur der Ja-Nein-Auskunft.
+const eigenerStand = selbstSchreib.eigenerStand;
+
+// 4T-002891: Grund, den eine Meldung 'file:changed' an ein Fenster mitgibt,
+// wenn die Datei in einem anderen Fenster derselben Anwendung gespeichert wurde.
+const GRUND_ANDERES_FENSTER = 'anderesFenster';
+
+// 4T-002932 AK6 (Fehler 4 der Abnahme vom 2026-11-28): Die Bibliothek meldet
+// eine Änderung nur, wenn die Änderungszeit von der zuletzt gesehenen abweicht
+// (Datei-Ereignisse) oder jünger ist (Abfrage-Betrieb), im Abfrage-Betrieb auch
+// bei anderer Größe. Eine Kopie von außen, die die Änderungszeit ihrer Quelle
+// mitnimmt, fiel damit durch, und das Fenster zeigte weiter den alten Stand.
+// Seither entscheidet der Inhalt: Jedes Ereignis der Bibliothek, auch das rohe
+// vor ihrem Zeit-Filter, stößt eine Prüfung an, und gemeldet wird, wenn die
+// Prüfsumme des Inhalts von der zuletzt gesehenen abweicht. Das rohe Ereignis
+// wartet länger als die Bibliothek bis zum Abschluss des Schreibens
+// (`awaitWriteFinish` unten), damit sie den gewöhnlichen Fall zuerst meldet;
+// derselbe Inhalt geht danach kein zweites Mal hinaus.
+const ROH_NACHLAUF_MS = 400;
+
+/**
+ * Prüfsumme des Datei-Inhalts, null, wenn die Datei nicht lesbar ist.
+ *
+ * @param {string} filePath Pfad der Datei.
+ * @returns {Promise<string|null>} SHA-256 als Hex-Text.
+ */
+async function inhaltsKennung(filePath) {
+  try {
+    const inhalt = await fsp.readFile(filePath);
+    return crypto.createHash('sha256').update(inhalt).digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+// 4T-002932 AK6: Ein geschlossener Beobachter löst keine Prüfung mehr aus.
+function stoppeNachlauf(entry) {
+  if (entry && entry.rohTimer) clearTimeout(entry.rohTimer);
+  if (entry) entry.rohTimer = null;
+}
 
 /**
  * Baut die Datei-Beobachtung.
@@ -45,19 +86,73 @@ function createFileWatching(deps) {
         ignoreInitial: true,
         ...netzPfade.watchOptionenFuer(filePath),
       });
-      entry = { watcher, owners: new Set(), polling: !!netzPfade.istNetzPfad(filePath) };
+      entry = {
+        watcher,
+        owners: new Set(),
+        polling: !!netzPfade.istNetzPfad(filePath),
+        // 4T-002932 AK6: zuletzt gesehener Inhalt, Kette der Prüfungen und
+        // Nachlauf des rohen Ereignisses.
+        kennung: inhaltsKennung(filePath),
+        pruefung: Promise.resolve(),
+        rohTimer: null,
+      };
       watchers.set(filePath, entry);
+      const eintrag = entry;
 
-      watcher.on('change', async () => {
+      // 4T-002932 AK6: Gemeldet wird, wenn der Inhalt von dem zuletzt
+      // gesehenen abweicht. Die Prüfungen laufen nacheinander, damit Bibliothek
+      // und rohes Ereignis denselben Inhalt nicht beide melden.
+      // Ein gescheitertes Glied wird am Kettenende gefangen und protokolliert;
+      // ohne den Fang liefe die abgelehnte Kette in die Auffang-Ebene des
+      // Haupt-Prozesses, die das Programm beendet (Zweitblick, Behebungen der
+      // Abnahme 001, Runde 1, Nr. 1). Als gesehen gilt ein Inhalt erst nach
+      // gelungener Meldung; scheitert sie, meldet die nächste Prüfung ihn
+      // erneut (Runde 2, Nr. 1).
+      const pruefe = () => {
+        eintrag.pruefung = eintrag.pruefung
+          .then(async () => {
+            if (watchers.get(filePath) !== eintrag) return;
+            const vorher = await eintrag.kennung;
+            const jetzt = await inhaltsKennung(filePath);
+            if (jetzt === null || jetzt === vorher) return;
+            await melde();
+            eintrag.kennung = jetzt;
+          })
+          .catch((err) => {
+            console.warn('Datei-Beobachtung: Prüfung gescheitert:', filePath, err && err.message);
+          });
+        return eintrag.pruefung;
+      };
+      watcher.on('change', pruefe);
+      watcher.on('raw', (ereignis) => {
+        if (ereignis !== 'change' && ereignis !== 'rename') return;
+        clearTimeout(eintrag.rohTimer);
+        eintrag.rohTimer = setTimeout(pruefe, ROH_NACHLAUF_MS);
+      });
+
+      const melde = async () => {
         // Eigene Schreibvorgaenge nicht als externer Change melden; eine
         // abweichende (echte externe) Aenderung im Self-Writing-Fenster
         // wird durchgelassen (M-15, 4T-000173).
-        if (await isOwnWriteState(filePath)) return;
-        for (const id of entry.owners) {
+        //
+        // 4T-002891 (Epic 3E-000454, Entscheidung des Auftraggebers «102 A»):
+        // Hat ein Fenster gespeichert, gilt die Unterdrueckung nur fuer dieses
+        // Fenster. Die uebrigen Fenster derselben Datei gehen den Weg einer
+        // fremden Aenderung (unveraendert: still nachladen; geaendert: sofort
+        // der Konflikt-Dialog), mit dem Grund «anderes Fenster» fuer den Satz
+        // im Dialog. Vorher erfuhren sie nichts und zeigten weiter den alten
+        // Stand. Ein eigener Stand ohne Fenster bleibt fuer alle unterdrueckt.
+        const eigen = await eigenerStand(filePath);
+        if (eigen && eigen.fenster == null) return;
+        for (const id of eintrag.owners) {
+          if (eigen && id === eigen.fenster) continue;
           const win = windows().get(id);
-          if (win && !win.isDestroyed()) win.webContents.send('file:changed', filePath);
+          if (!win || win.isDestroyed()) continue;
+          if (eigen)
+            win.webContents.send('file:changed', filePath, { grund: GRUND_ANDERES_FENSTER });
+          else win.webContents.send('file:changed', filePath);
         }
-      });
+      };
       watcher.on('unlink', () => {
         for (const id of entry.owners) {
           const win = windows().get(id);
@@ -70,6 +165,7 @@ function createFileWatching(deps) {
       // behandelt denselben Fall bereits (B-21).
       watcher.on('error', (err) => {
         console.warn('Datei-Watcher-Fehler:', filePath, err && err.message);
+        stoppeNachlauf(eintrag);
         try {
           watcher.close();
         } catch {
@@ -93,6 +189,7 @@ function createFileWatching(deps) {
     if (!entry || entry.polling) return;
     if (!netzPfade.istNetzPfad(filePath)) return;
     const owners = entry.owners;
+    stoppeNachlauf(entry);
     try {
       entry.watcher.close();
     } catch {
@@ -111,6 +208,7 @@ function createFileWatching(deps) {
     if (!entry) return;
     entry.owners.delete(ownerId);
     if (entry.owners.size === 0) {
+      stoppeNachlauf(entry);
       await entry.watcher.close();
       watchers.delete(filePath);
       // 4T-000947: Mit dem Ende der Beobachtung wird der gemerkte Eigen-Stand
@@ -130,6 +228,7 @@ function createFileWatching(deps) {
     for (const p of toClose) {
       const entry = watchers.get(p);
       if (entry) {
+        stoppeNachlauf(entry);
         await entry.watcher.close();
         watchers.delete(p);
         selbstSchreib.vergiss(p);
@@ -139,6 +238,7 @@ function createFileWatching(deps) {
 
   async function unwatchAll() {
     for (const [p, entry] of watchers.entries()) {
+      stoppeNachlauf(entry);
       await entry.watcher.close();
       selbstSchreib.vergiss(p);
     }
@@ -164,6 +264,7 @@ function createFileWatching(deps) {
     const watchEntry = watchers.get(oldPath);
     const watchOwners = watchEntry ? [...watchEntry.owners] : [];
     if (watchEntry) {
+      stoppeNachlauf(watchEntry);
       try {
         await watchEntry.watcher.close();
       } catch {

@@ -928,7 +928,8 @@ async function init() {
   // Datei-Events. onOpenExternal wird bereits beim Modul-Laden synchron
   // registriert (siehe oben), damit das 'file:openExternal' beim kalten Start
   // mit Datei-Argument nicht verpasst wird.
-  api.onFileChanged((p) => reloadFile(p));
+  // 4T-002891 (Epic 3E-000454): Der Grund der Meldung reist zum Konflikt-Dialog.
+  api.onFileChanged((p, info) => reloadFile(p, { grund: info && info.grund }));
   api.onFileRemoved((p) => markFileMissing(p));
   // 4T-000331 (Epic 3E-000060): defekte .mdd — Protokollierung ist main-seitig
   // ausgesetzt, der Nutzer sieht den Grund in der Statusbar.

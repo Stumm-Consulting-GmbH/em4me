@@ -81,6 +81,8 @@
   "settings.renameLinks.preview": "Show a preview before updating",
   "embed.notFound": "Cannot embed: “{path}” was not found",
   "embed.linkedArea": "Cannot embed: “{path}” is in a linked area, from which nothing can be embedded",
+  "embed.ambiguous": "Cannot embed: “{path}” matches several files ({candidates}). A path in the link makes the target unique.",
   "embed.depthExceeded": "Embed depth exceeded",
-  "outgoing.notOpenable": "Linked target cannot be opened"
+  "outgoing.notOpenable": "Linked target cannot be opened",
+  "outgoing.outsideDocumentFolder": "Not opened: the target lies outside the folder of this document. It can be reached once a folder containing both is opened as an area with “Open Area…”."
 }

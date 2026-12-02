@@ -10,6 +10,7 @@
   "save.btnCancel": "Cancelar",
   "save.conflictTitle": "Archivo modificado externamente",
   "save.conflictMessage": "El archivo se modificó fuera de la aplicación, pero aquí hay ediciones sin guardar. ¿Cómo deseas continuar?",
+  "save.conflictMessageOtherWindow": "El archivo se guardó en otra ventana, pero aquí hay ediciones sin guardar. ¿Cómo deseas continuar?",
   "save.conflictReload": "Recargar desde el disco",
   "save.conflictKeepOurs": "Mantener mi versión",
   "save.saveAsTitle": "Guardar archivo como",

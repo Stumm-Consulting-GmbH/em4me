@@ -161,6 +161,18 @@ export function grundText(ergebnis) {
  * @returns {string}
  */
 export function abbruchText(ergebnis) {
+  // 4T-002889: Wurzel mit `allow-root` gelöscht oder umgeräumt; der Satz nennt
+  // den Bereich und beim Umräumen den Unterordner, keine Zeile.
+  const ende = ergebnis.areaEnd;
+  if (ergebnis.status === 'stopped' && ende && ende.kind === 'areaTrashed') {
+    return einsetzen(t('workflow.lauf.bereichEntfernt'), { area: ende.area });
+  }
+  if (ergebnis.status === 'stopped' && ende && ende.kind === 'areaContentMoved') {
+    return einsetzen(t('workflow.lauf.bereichUmgeraeumt'), {
+      area: ende.area,
+      target: ende.target,
+    });
+  }
   if (ergebnis.status === 'stopped') {
     // 4T-002424: `confirm` mit «Nein» endet wie `stop`; der Text nennt die Frage.
     const text = ergebnis.declined

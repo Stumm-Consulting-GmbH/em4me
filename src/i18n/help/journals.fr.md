@@ -129,6 +129,8 @@ Le panneau calendrier (symbole calendrier de la barre d'état) montre la vue men
 - Un clic sur un **jour** ouvre ou crée l'entrée quotidienne, un clic sur la **cellule de semaine** l'entrée hebdomadaire ; avec plusieurs journaux correspondants, une sélection apparaît.
 - Le filtre d'en-tête restreint à **tous les journaux**, une **étagère** ou un **seul journal** ; les flèches feuillettent les mois, le bouton Aujourd'hui revient au mois actuel.
 
+Si l'extension « Journaux » est désactivée, le symbole de la barre d'état, l'entrée du menu Affichage et la commande du panneau calendrier disparaissent ; un panneau calendrier ouvert se ferme et réapparaît dès que l'extension est réactivée.
+
 ## Bloc de navigation
 
 Le bloc de navigation se place dans l'entrée comme bloc de code, typiquement via le modèle du journal :

@@ -247,7 +247,11 @@ export function saveScroll(paneIdx) {
 // opts.alreadyConfirmed (4T-000945): Der Aufrufer hat den Konflikt-Dialog
 // bereits gezeigt und die Antwort 'neu laden' erhalten. Ohne diese Angabe
 // fragte der Speicher-Weg zweimal dasselbe.
+// opts.grund (4T-002891, Epic 3E-000454): Grund der Meldung der
+// Datei-Beobachtung; 'anderesFenster' wählt im Konflikt-Dialog den Satz
+// «in einem anderen Fenster gespeichert» statt «außerhalb der App geändert».
 export async function reloadFile(filePath, opts = {}) {
+  const konfliktFrage = { detail: filePath, grund: opts.grund };
   for (let p = 0; p < state.panes.length; p++) {
     const idx = state.panes[p].tabs.findIndex((t) => t.path === filePath);
     if (idx < 0) continue;
@@ -255,7 +259,7 @@ export async function reloadFile(filePath, opts = {}) {
 
     // Dirty-Buffer: nicht stillschweigend ueberschreiben, sondern Nutzer fragen.
     if (tab.dirty && !opts.alreadyConfirmed) {
-      const choice = await withDialog(() => api.confirmConflict({ detail: filePath }));
+      const choice = await withDialog(() => api.confirmConflict(konfliktFrage));
       if (choice !== 'reload') {
         // 'keepOurs': Buffer behalten. Der externe Stand wird beim naechsten
         // Speichern ueberschrieben; das ist die bewusste Entscheidung.
@@ -283,7 +287,7 @@ export async function reloadFile(filePath, opts = {}) {
       // catch (markFileMissing) statt frueherer IPC-Exception.
       if (!data || !data.ok) throw new Error((data && data.error) || 'read failed');
       if (tab.content !== contentBeforeRead) {
-        const choice = await withDialog(() => api.confirmConflict({ detail: filePath }));
+        const choice = await withDialog(() => api.confirmConflict(konfliktFrage));
         if (choice !== 'reload') continue;
       }
       tab.content = data.content;

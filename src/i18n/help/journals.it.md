@@ -129,6 +129,8 @@ Il pannello calendario (simbolo del calendario nella barra di stato) mostra la v
 - Un clic su un **giorno** apre o crea la voce giornaliera; un clic sulla **cella della settimana**, la voce settimanale; con più diari corrispondenti compare una selezione.
 - Il filtro dell'intestazione limita a **tutti i diari**, uno **scaffale** o un **singolo diario**; le frecce sfogliano i mesi e il pulsante Oggi torna al mese attuale.
 
+Se l'estensione «Diari» è disattivata, scompaiono il simbolo nella barra di stato, la voce nel menu Visualizza e il comando del pannello calendario; un pannello calendario aperto si chiude e ricompare non appena l'estensione viene riattivata.
+
 ## Blocco di navigazione
 
 Il blocco di navigazione sta nella voce come blocco di codice, tipicamente tramite il modello del diario:

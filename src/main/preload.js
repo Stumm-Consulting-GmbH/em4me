@@ -726,7 +726,9 @@ contextBridge.exposeInMainWorld('api', {
   onWorkspacesChanged: (cb) => ipcRenderer.on('workspaces:changed', () => cb()),
 
   // Events vom Main-Prozess
-  onFileChanged: (cb) => ipcRenderer.on('file:changed', (_e, p) => cb(p)),
+  // 4T-002891 (Epic 3E-000454): Die Meldung trägt optional einen Grund
+  // ({ grund: 'anderesFenster' }), wenn in einem anderen Fenster gespeichert wurde.
+  onFileChanged: (cb) => ipcRenderer.on('file:changed', (_e, p, info) => cb(p, info)),
   onFileRemoved: (cb) => ipcRenderer.on('file:removed', (_e, p) => cb(p)),
   // 4T-000331 (Epic 3E-000060): Main meldet eine defekte .mdd (Protokollierung
   // fuer das Dokument ausgesetzt); der Renderer zeigt den Statusbar-Hinweis.

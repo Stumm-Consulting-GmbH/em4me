@@ -42,7 +42,7 @@ Der Status **Übertragen** (`»`) trägt den Typ Keine Aufgabe und wird vom Übe
 
 ## Eigene Status, Typ und Folge-Symbol
 
-Der Bereich **Task-Status** der Einstellungs-Seite (Datei → Einstellungen…) verwaltet das Set: vorbelegte Status lassen sich deaktivieren oder umfärben, eigene Status mit frei gewähltem Zeichen, Bezeichnung und Farbe kommen dazu. Nicht erlaubt sind Leerzeichen, `x`, `X`, eckige Klammern und der Backslash; doppelt belegte Zeichen meldet eine Warnung.
+Der Bereich **Task-Status** der Einstellungs-Seite (Datei → Einstellungen…) verwaltet das Set: vorbelegte Status lassen sich deaktivieren oder umfärben, eigene Status mit frei gewähltem Zeichen, Bezeichnung und Farbe kommen dazu. Nicht erlaubt sind Leerzeichen, `x`, `X`, eckige Klammern und der Backslash; doppelt belegte Zeichen meldet eine Warnung. Liegt ein eigener Status dennoch auf dem Zeichen eines vorbelegten, etwa nach dem Einlesen von Einstellungen aus einer Datei oder weil eine neue Programmfassung das Zeichen vorbelegt, gilt der vorbelegte, auch wenn er ausgeschaltet ist. Der eigene Status bleibt erhalten, die Seite zeigt ihn mit der Warnung, und gespeichert werden kann erst, wenn sein Zeichen geändert oder er entfernt ist.
 
 Jeder Status trägt zusätzlich einen **Typ** und ein **Folge-Symbol**:
 

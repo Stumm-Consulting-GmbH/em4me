@@ -235,7 +235,8 @@ function ersetzeDiagrammBloecke(text, build, sprache = CHART_FENCE_INFO) {
  * Ersetzung von Anführungszeichen und Strichen (beide in der Anwendung
  * eingeschaltet). Ausgenommen sind allein Komma und Semikolon: Sie deutet
  * weder CommonMark noch eine Erweiterung, und der Satz bleibt im Quelltext
- * lesbar. Ein Zeilenumbruch im Satz wird zum Leerzeichen.
+ * lesbar. Ein Zeilenumbruch im Satz wird zum Leerzeichen. Backtick, Raute und
+ * senkrechter Strich stehen als Zeichen-Entität (`woertlicheZeichen`).
  *
  * @param {string} satz Der Satz, übersetzt und gefüllt.
  * @returns {string} Die Zeile ohne Zeilenende; leer bei leerem Satz.
@@ -246,12 +247,40 @@ function kursiveZeile(satz) {
     .filter((w) => w !== '')
     .join(' ');
   if (text === '') return '';
+  return `*${woertlicheZeichen(text)}*`;
+}
+
+// 4T-002894: Drei Zeichen bekommen statt des Rückstrichs eine Zeichen-Entität,
+// nach dem Vorbild von `datenText` in `src/shared/query/result-set-markdown.js`.
+// Den Rückstrich vor dem Backtick achtet der Abtaster der privaten Kommentare
+// nicht: Ein Backtick aus Daten konnte mit einem Backtick davor im selben Absatz
+// eine Code-Spanne bilden, und ein privater Kommentar darin blieb im Export und
+// in der Anzeige stehen. Den Rückstrich vor der Raute achtet die
+// Schlagwort-Erkennung des Index nicht (`TAG_RE` in `tag-erkennung.js`): Ein
+// Export im Bereich trug sonst die Schlagwörter seiner Werte. Den senkrechten
+// Strich lesen die Tabellen-Werkzeuge des Editors (`table-edit.js`) erst als
+// Entität sicher nicht als Spalten-Trenner. Alle drei Entitäten zeigt die
+// Anzeige als genau dieses Zeichen.
+const ZEICHEN_ENTITAET = { '`': '&#96;', '#': '&#35;', '|': '&#124;' };
+
+/**
+ * Ein Text als wörtliches Markdown: jedes ASCII-Satzzeichen außer Komma und
+ * Semikolon bekommt einen Rückstrich, Backtick, Raute und senkrechter Strich
+ * stehen als Zeichen-Entität. Gemeinsame Regel der kursiven Zeile und des
+ * portablen Dashboard-Exports (`woertlich` in `dashboard-portabel.js`).
+ *
+ * @param {string} text Text ohne Zeilenumbruch.
+ * @returns {string}
+ */
+function woertlicheZeichen(text) {
   let aus = '';
-  for (const zeichen of text) {
-    const deutbar = /[!-/:-@[-`{-~]/.test(zeichen) && zeichen !== ',' && zeichen !== ';';
-    aus += deutbar ? `\\${zeichen}` : zeichen;
+  for (const zeichen of String(text == null ? '' : text)) {
+    if (ZEICHEN_ENTITAET[zeichen]) aus += ZEICHEN_ENTITAET[zeichen];
+    else if (/[!-/:-@[-`{-~]/.test(zeichen) && zeichen !== ',' && zeichen !== ';') {
+      aus += `\\${zeichen}`;
+    } else aus += zeichen;
   }
-  return `*${aus}*`;
+  return aus;
 }
 
 // --- Diagramme in einer Karte ------------------------------------------------
@@ -335,4 +364,5 @@ module.exports = {
   kursiveZeile,
   markiereKartenDiagramme,
   stelleKartenMarkenWiederHer,
+  woertlicheZeichen,
 };

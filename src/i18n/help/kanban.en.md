@@ -266,7 +266,7 @@ The details are only read, never written, and the cards appear at once — the d
 
 **The date leads to the journal entry for the day** when the setting **Date leads to the journal entry for the day** applies to the board (off by default) and the open area has at least one [journal](journals.md) with the granularity “day”. The due-date badge is then underlined, the pointer turns into a hand, and the tooltip reads “Open the journal entry for this day”. A click opens the entry for that day and creates it if it does not exist yet — like **Today's Journal Entry** for today's; with several such journals you are asked which one. The time plays no role. This also holds for a due date in the notation of the other tool and in a document that cannot be changed, because the board changes nothing in the process. The date is then changed through **Set date…** in the context menu of the card.
 
-Without an open area or without a journal with the granularity “day”, the badge stays what it was: the click opens the date picker, and no notice appears. The same holds when the setting is off.
+Without an open area, without a journal with the granularity “day” or with the “Journals” extension switched off, the badge stays what it was: the click opens the date picker, and no notice appears. The same holds when the setting is off.
 
 ## Undo
 
@@ -412,6 +412,6 @@ An example of the line in the block, with an entry of the other tool's own at th
 - **There is no way back from the archive on the board.** Archived cards do not appear there and can only be brought back in the document itself; by default the archive keeps the latest 100 cards.
 - **Details of the linked note are text.** Markdown in a value is not rendered; only a value that as a whole points to an image file appears as an image, not a list of images and not the image notation `![](…)`. Search and filter of the board do not include the details.
 - **The details do not follow the link everywhere.** A link into a linked area and a note that could only be found through its alias stay without details; if there are several notes of the same name, the first one counts. The details become up to date the next time the board is drawn anew, not when the note is saved.
-- **The date leads only to a journal with the granularity “day”.** Without an open area or without such a journal the date stays an ordinary badge whose click opens the date picker.
+- **The date leads only to a journal with the granularity “day”.** Without an open area, without such a journal or with the “Journals” extension switched off the date stays an ordinary badge whose click opens the date picker.
 - **The name of a created note is a file name.** Slashes become underscores, no subpage is created; a date marker in the middle of the text with more text after it counts as text and becomes part of the name.
 - **A column without a heading does not exist.** Task lines that stand before the first heading belong to no column and therefore do not appear on the board; in the document they stay where they are.

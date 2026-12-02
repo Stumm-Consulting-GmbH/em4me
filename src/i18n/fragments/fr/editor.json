@@ -67,6 +67,8 @@
   "linter.ambiguousRecordName.tooltip": "Plusieurs enregistrements de la table portent le nom {target} ; le lien est valide et le clic ouvre la table. L'identifiant de l'enregistrement le rend univoque.",
   "linter.blockAnchorShadowsRecord.short": "Une ancre de bloc masque un enregistrement",
   "linter.blockAnchorShadowsRecord.tooltip": "L'ancre de bloc {target} l'emporte sur l'enregistrement du même nom ; le clic mène au paragraphe. Le lien atteint l'enregistrement par son identifiant.",
+  "linter.duplicateWikiName.short": "Le nom correspond à plusieurs fichiers",
+  "linter.duplicateWikiName.tooltip": "« {target} » correspond à plusieurs fichiers ({candidates}). Le clic demande lequel ouvrir ; un chemin dans le lien rend la cible unique.",
   "codeBlock.copy.button": "Copier",
   "codeBlock.copy.copied": "Copié",
   "codeBlock.copy.title": "Copier le code dans le presse-papiers",

@@ -59,6 +59,12 @@ let verweisZiel = () => null;
 window.api.databaseVerweisZiel = async (params) => verweisZiel(params);
 window.api.resolveLink = async (basis, ziel) => basis.replace(/[^/]*$/, '') + ziel;
 window.api.fileExists = async () => true;
+// 4T-002935: Klick und Panel fragen die gemeinsame Ziel-Suche; die Attrappe
+// antwortet wie bisher Pfad-Auflösung und Vorhandensein.
+window.api.resolveEmbedTarget = async (basis, ziel) => ({
+  ok: true,
+  path: basis.replace(/[^/]*$/, '') + (/\.[a-z0-9]{1,8}$/i.test(ziel) ? ziel : ziel + '.md'),
+});
 window.api.isMarkdownPath = async (pfad) => /\.md$/.test(pfad);
 window.api.onBacklinksInvalidated = () => {};
 window.api.reportMenuState = () => {};

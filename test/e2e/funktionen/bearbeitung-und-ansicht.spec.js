@@ -576,12 +576,28 @@ test.describe('FA-06: Zentrierte Editor- und Ansicht-Schalter', () => {
         const win = BrowserWindow.getAllWindows()[0];
         if (win) win.setSize(1800, 800);
       });
+      // 4T-002982: Erst die eigene Breite abwarten, dann messen. Die Bedingung
+      // «Gruppe mittig» taugt nicht als Warte-Bedingung für den Größen-Wechsel:
+      // Kurz nach dem Start ist die linke Zone noch 12 Pixel schmaler (gemessen
+      // am 2026-11-29 im Linux-Container: 604 statt 616 Pixel in 4 von 20
+      // Starts), und die Gruppe steht dann schon bei den 1600 Pixeln des
+      // Start-Helfers mittig. Die Warte-Schleife bestand so vor dem
+      // Größen-Wechsel, und die Messung danach sah bei 1600 Pixeln die 12 Pixel
+      // Versatz des Ruhezustands (rot am 2026-11-27 und am 2026-11-28 im
+      // Linux-Container). 1700 liegt über den 1600 des Helfers und über der
+      // Zentrier-Grenze (am 2026-11-14 mit 1640 Pixeln gemessen, nach den
+      // 12 Pixeln Versatz bei 1600 Pixeln vom 2026-11-29 gerechnet rund 1624)
+      // und lässt dem Fenster-Rahmen unter Windows Raum.
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeGreaterThan(1700);
       const readGeometry = () =>
         page.evaluate(() => {
           const box = (sel) => document.querySelector(sel).getBoundingClientRect();
           const bar = box('footer.statusbar');
           const center = box('.statusbar .statusbar-center');
           return {
+            // Breite der Seite in derselben Messung: Die Zusicherung unten haelt
+            // fest, dass die gepruefte Lage bei der eigenen Breite entstand.
+            breite: window.innerWidth,
             // Abstand der Gruppen-Mitte zur Leisten-Mitte.
             offset: Math.abs((center.left + center.right) / 2 - (bar.left + bar.right) / 2),
             ids: [
@@ -593,9 +609,13 @@ test.describe('FA-06: Zentrierte Editor- und Ansicht-Schalter', () => {
             overlapsRight: box('.statusbar-right').left < center.right,
           };
         });
-      // Nach dem Resize auf die neue Geometrie warten.
-      await expect.poll(async () => (await readGeometry()).offset).toBeLessThanOrEqual(1);
-      const geo = await readGeometry();
+      // Nach dem Resize auf die neue Geometrie warten. Die Zusicherungen unten
+      // gelten derselben Messung, die die Warte-Bedingung erfüllt hat, nicht
+      // einer zweiten danach.
+      let geo;
+      const versatz = async () => (geo = await readGeometry()).offset;
+      await expect.poll(versatz).toBeLessThanOrEqual(1);
+      expect(geo.breite).toBeGreaterThan(1700);
       // Genau diese Schalter in Anzeige-Reihenfolge.
       expect(geo.ids).toEqual([
         'btn-fold-gutter',

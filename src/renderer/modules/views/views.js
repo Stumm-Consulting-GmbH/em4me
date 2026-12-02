@@ -99,6 +99,10 @@ import { verlasseAnzeige } from './lese-position.js';
 // kein beschreibbarer Export (Entwicklungsrichtlinien).
 let autoSaveTimer = null;
 let hintTimer = null;
+// 4T-002935: Zustand der gekürzten Statusleisten-Meldung unter dem Zeiger.
+let hintDauer = 1000;
+let hintUnterZeiger = false;
+let hintZeigerGebunden = false;
 
 // --- View-Modus + Toggles (alle pro Tab) ------------------------------------
 export function setViewMode(mode) {
@@ -343,17 +347,60 @@ export async function persistSetting(key, value) {
   return settingWriteAccepted(key, antwort);
 }
 
+// 4T-002935 (Fehler 2 der Abnahme vom 2026-11-28): Eine Meldung, die auch nach
+// dem Umbruch auf drei Zeilen nicht passt (styles.css, .statusbar-hint), steht
+// vollständig im Hinweistext beim Überfahren und bleibt stehen, solange der
+// Zeiger auf ihr liegt. Wächter: test/unit/renderer/statusbar-meldung-lesbar.test.js.
+function planeHinweisEnde(duration) {
+  if (hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    hintTimer = null;
+    if (hintUnterZeiger) return;
+    statusbarHint.classList.remove('visible');
+  }, duration);
+}
+
+function bindeHinweisZeiger() {
+  if (hintZeigerGebunden) return;
+  hintZeigerGebunden = true;
+  statusbarHint.addEventListener('mouseenter', () => {
+    if (!statusbarHint.classList.contains('gekuerzt')) return;
+    hintUnterZeiger = true;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = null;
+  });
+  statusbarHint.addEventListener('mouseleave', () => {
+    if (!hintUnterZeiger) return;
+    hintUnterZeiger = false;
+    planeHinweisEnde(hintDauer);
+  });
+}
+
 export function showStatusbarHint(messageKey, opts = {}) {
   if (!statusbarHint) return;
   const { error = false, duration = 1000, text } = opts;
-  statusbarHint.textContent = text != null ? text : t(messageKey);
+  const inhalt = text != null ? text : t(messageKey);
+  bindeHinweisZeiger();
+  statusbarHint.textContent = inhalt;
   statusbarHint.classList.toggle('error', error);
   statusbarHint.classList.add('visible');
-  if (hintTimer) clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => {
-    statusbarHint.classList.remove('visible');
+  // Gekürzt ist die Meldung, wenn ihr Inhalt höher ist als die begrenzte Fläche.
+  const gekuerzt = statusbarHint.scrollHeight > statusbarHint.clientHeight + 1;
+  statusbarHint.classList.toggle('gekuerzt', gekuerzt);
+  if (gekuerzt) statusbarHint.title = inhalt;
+  else {
+    statusbarHint.removeAttribute('title');
+    // Eine ungekürzte Meldung nimmt den Zeiger nicht an; ein Verlassen käme
+    // nie an, deshalb gilt der Zeiger hier als fort.
+    hintUnterZeiger = false;
+  }
+  hintDauer = duration;
+  if (hintUnterZeiger) {
+    if (hintTimer) clearTimeout(hintTimer);
     hintTimer = null;
-  }, duration);
+    return;
+  }
+  planeHinweisEnde(duration);
 }
 
 export function scheduleAutoSave() {

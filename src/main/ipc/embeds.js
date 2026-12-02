@@ -26,7 +26,12 @@ const fs = require('node:fs/promises');
 const { containmentWurzel } = require('../documents/embed-path');
 // 4T-002517 (Epic 3E-000402): die drei Stufen der Ziel-Auflösung, gemeinsam mit
 // der Kachel mit Abfrage-Datei.
-const { loeseZielDreistufig, mitMarkdownEndung } = require('../index/ziel-aufloesung.js');
+// 4T-002935 (Epic 3E-000454): dazu die gemeinsame Ziel-Suche der Verweise.
+const {
+  loeseZielDreistufig,
+  mitMarkdownEndung,
+  sucheVerweisZiel,
+} = require('../index/ziel-aufloesung.js');
 // 4T-001957 (Epic 3E-000319): Kopf-Leser mit Puffer-Vorrang und die Auswahl
 // der Angaben einer verlinkten Notiz.
 const { leseFrontmatterKopf } = require('../database/frontmatter-kopf.js');
@@ -76,7 +81,13 @@ function registerEmbedsIpc(handle, deps) {
    * Abfrage-Datei; hier bleibt die Anbindung an Fenster und Index, mit
    * unveraendertem Verhalten.
    *
-   * @returns {Promise<{ok: true, abs: string}|{ok: false, error: string}>}
+   * 4T-002935 (Epic 3E-000454): Die Namens-Suche kennt seither den Zweitnamen
+   * (`zielImIndex`), und mehrere Treffer innerhalb der Grenze ergeben
+   * `error: 'ambiguous'` mit `kandidaten` statt des ersten Treffers. Das gilt
+   * für jeden Kanal dieser Gruppe; die Kanäle ohne eigene Anzeige behandeln den
+   * Fall wie ein nicht gefundenes Ziel.
+   *
+   * @returns {Promise<{ok: true, abs: string}|{ok: false, error: string, kandidaten?: string[]}>}
    */
   async function loeseEmbedZiel(event, basePath, embedPathRoh, kind) {
     const areaRoot = areaRootForEvent(event);
@@ -86,11 +97,19 @@ function registerEmbedsIpc(handle, deps) {
       areaRoot,
       kind,
       subpages,
-      resolveWikiTargetInIndex: (...args) => backlinks.resolveWikiTargetInIndex(...args),
+      resolveWikiTargetInIndex: (...args) => backlinks.zielImIndex(...args),
       vorNamensSuche: () =>
         backlinks.ensureIndexForDemand(basePath, `${event.sender.id}:demand`, areaRoot),
+      mehrdeutigMelden: true,
     });
   }
+
+  // 4T-002935: Fehlschlag einer Einbettung an das Fenster, bei Mehrdeutigkeit
+  // mit den Kandidaten für den Hinweis.
+  const fehlschlag = (ziel) =>
+    ziel.kandidaten
+      ? { ok: false, error: ziel.error, kandidaten: ziel.kandidaten }
+      : { ok: false, error: ziel.error };
 
   // 4T-002023: Ohne Endung ist `.md` gemeint (`mitMarkdownEndung`); die Regel
   // steht seit der Review-Runde 1 von 3E-000402 in ziel-aufloesung.js, eine
@@ -100,15 +119,38 @@ function registerEmbedsIpc(handle, deps) {
   // Loest PDF- und sonstige Ziele ueber dieselben drei Stufen auf wie eine
   // Markdown-Einbettung; vorher lief das ueber file:resolveLink, das nichts
   // als path.resolve macht und keine Grenze kennt.
+  //
+  // 4T-002935 (Epic 3E-000454): Mit `kind: 'verweis-name'` oder
+  // `'verweis-pfad'` antwortet derselbe Kanal auf die Frage, welche Datei ein
+  // Wiki- oder Markdown-Verweis öffnet (`sucheVerweisZiel`); die Brücke
+  // `resolveEmbedTarget` bleibt dieselbe. Der Kanal und nicht ein neuer, weil
+  // ein neuer Kanal mit Pfad-Angabe eine Lese-Erklärung bräuchte, die es erst
+  // mit Stufe 2 der Kanal-Erklärungen gibt, und die Übergangs-Liste nicht
+  // wachsen darf (src/main/ipc/channel-declarations.js). Die Antwort erreicht
+  // nicht mehr als die Kanäle, die der Klick bisher fragte: Pfad auflösen,
+  // Vorhandensein und Namens-Suche im Index.
   handle('embed:resolveTarget', async (event, params) => {
     const basePath = params && params.basePath;
     const embedPath = params && params.embedPath;
-    const kind = params && params.kind === 'pdf' ? 'pdf' : 'other';
     if (typeof basePath !== 'string' || typeof embedPath !== 'string') {
       return { ok: false, error: 'missing params' };
     }
+    if (params.kind === 'verweis-name' || params.kind === 'verweis-pfad') {
+      const areaRoot = areaRootForEvent(event);
+      return sucheVerweisZiel({
+        basePath,
+        ziel: embedPath,
+        art: params.kind === 'verweis-pfad' ? 'pfad' : 'name',
+        areaRoot,
+        subpages,
+        zielImIndex: (...args) => backlinks.zielImIndex(...args),
+        vorNamensSuche: () =>
+          backlinks.ensureIndexForDemand(basePath, `${event.sender.id}:demand`, areaRoot),
+      });
+    }
+    const kind = params.kind === 'pdf' ? 'pdf' : 'other';
     const ziel = await loeseEmbedZiel(event, basePath, embedPath, kind);
-    if (!ziel.ok) return { ok: false, error: ziel.error };
+    if (!ziel.ok) return fehlschlag(ziel);
     return { ok: true, path: ziel.abs };
   });
 
@@ -131,7 +173,7 @@ function registerEmbedsIpc(handle, deps) {
       return { ok: false, error: 'missing params' };
     }
     const ziel = await loeseEmbedZiel(event, basePath, embedPath, 'image');
-    if (!ziel.ok) return { ok: false, error: ziel.error };
+    if (!ziel.ok) return fehlschlag(ziel);
     try {
       const stat = await fs.stat(ziel.abs);
       if (stat.size > MAX_EMBED_IMAGE_BYTES) return { ok: false, error: 'too large' };
@@ -162,7 +204,7 @@ function registerEmbedsIpc(handle, deps) {
     // Abbruch — die Datei kann als ungespeicherter Stand im Puffer liegen,
     // und den liest liesEmbedInhalt weiter unten. Ein Containment- oder
     // Endungs-Verstoss dagegen bricht ab; er liefert bewusst kein abs.
-    if (!ziel.ok && !ziel.abs) return { ok: false, error: ziel.error };
+    if (!ziel.ok && !ziel.abs) return fehlschlag(ziel);
     const abs = ziel.abs;
     try {
       // 4T-000948 (Befund E-01): geschriebener Stand vor Platten-Stand (Wahl und

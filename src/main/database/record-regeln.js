@@ -92,6 +92,12 @@ const REGEL_LAGEN = Object.freeze({
   // nicht bestimmbar (Sicht nicht bereit, Steckbrief nicht lesbar oder
   // fehlerhaft); abgewiesen wird wie beim Lösch-Schutz ohne Sicht.
   rechteNichtBestimmbar: 'regelRechteNichtBestimmbar',
+  // 4T-002931 (Story 4S-001267): Die Erlaubnis-Menge ist nicht bestimmbar, weil
+  // der Bereich mehr als einen Steckbrief führt. Der Befund nennt die
+  // Dateinamen aller Steckbriefe (`steckbriefe`), damit der Anwender weiß, was
+  // er auflösen muss. Gewählt wird er in `rechteMeldung`
+  // (`record-regel-berechtigung.js`).
+  steckbriefMehrdeutig: 'regelSteckbriefMehrdeutig',
   // Die Sicht auf die Tabellen des Bereichs ist noch nicht bereit (B5).
   katalogNichtBereit: 'regelKatalogNichtBereit',
   // Ein Regel-Modul ist gescheitert oder hat eine unbrauchbare Antwort geliefert.
@@ -136,12 +142,17 @@ function regelBefund(code, angaben) {
  *
  * @param {*} antwort Die Antwort von `rechteFuer`.
  * @returns {{bestimmt: true, rolle: string|null, rechte: Object<string, object>}
- *   |{bestimmt: false, grund: string}}
+ *   |{bestimmt: false, grund: string, steckbriefe?: string[]}} `steckbriefe`
+ *   (4T-002931) reicht die Pfade aller Steckbriefe weiter, wenn die Antwort sie trägt.
  */
 function leseRechteAntwort(antwort) {
   if (!istEinfachesObjekt(antwort)) return { bestimmt: false, grund: 'antwortUngueltig' };
   if (antwort.status !== 'ready') {
     const grund = typeof antwort.status === 'string' ? antwort.status : 'antwortUngueltig';
+    // 4T-002931 (Story 4S-001267): Die Pfade der Steckbriefe reisen mit, damit
+    // die Meldung sie nennen kann; ohne Liste bleibt die Antwort wie bisher.
+    if (Array.isArray(antwort.steckbriefe))
+      return { bestimmt: false, grund, steckbriefe: antwort.steckbriefe.map(String) };
     return { bestimmt: false, grund };
   }
   if (!istEinfachesObjekt(antwort.rechte)) return { bestimmt: false, grund: 'antwortUngueltig' };
@@ -242,8 +253,14 @@ function erzeugePruefNaht({ regeln = [], tabellenSicht, fsp, rechteFuer } = {}) 
     if (rechteFuer === undefined) return { rechte: undefined, rolle: null };
     try {
       const gelesen = leseRechteAntwort(await rechteFuer(bereichsWurzel));
+      // 4T-002931: die Steckbriefe als `rechteSteckbriefe` zur Regel, wenn es sie gibt.
       if (!gelesen.bestimmt)
-        return { rechte: null, rolle: null, rechteNichtBestimmbar: gelesen.grund };
+        return {
+          rechte: null,
+          rolle: null,
+          rechteNichtBestimmbar: gelesen.grund,
+          ...(gelesen.steckbriefe ? { rechteSteckbriefe: gelesen.steckbriefe } : {}),
+        };
       return { rechte: gelesen.rechte, rolle: gelesen.rolle };
     } catch (err) {
       return { rechte: null, rolle: null, rechteFehler: alsText(err) };

@@ -15,7 +15,15 @@
 // ist die des Panels: erst die Datei, dann die Begleiter; scheitert ein
 // Begleiter, ist die Datei dennoch weg, der Schritt gelingt, und der Rest wird
 // im Protokoll und im Ergebnis genannt (`companionLeft`). Ein Ordner geht als
-// Ganzes, samt allem darin. Die Bereichs-Wurzel selbst wird nie gelöscht.
+// Ganzes, samt allem darin. Die Bereichs-Wurzel selbst wird nur mit dem
+// Zusatz `allow-root` gelöscht (4T-002889, Entscheidung 109), sonst scheitert
+// der Schritt mit `deleteAreaRoot`; erkannt wird sie am aufgelösten Pfad. Mit
+// dem Zusatz trägt die Wirkung `areaEnd`, an dem die Lauf-Schleife endet.
+//
+// **Recht «Definition ändern»** (4T-002889, Story 4S-001135): Eine
+// Tabellen-Datei, ein Steckbrief und jeder Ordner, der eine davon enthält,
+// gehen nur mit diesem Recht in den Papierkorb (`database/eingriffs-schutz.js`);
+// ein Ordner ganz oder gar nicht. Die Prüfung läuft vor jedem Eingriff.
 // Die Bestätigung aller Ziele vor dem ersten Schritt und das Schließen der
 // Reiter dieses Fensters vor dem Löschen leistet das Fenster
 // (`workflow-start.js`, `workflow-window.js`).
@@ -63,7 +71,8 @@
 // Karte, und der Schritt scheitert mit `dbRejected` und den Lagen. Die
 // Begleitdatei `.mdd`, die die Weiche liegen ließe, nimmt der Schritt danach mit,
 // damit `delete` einer Karteikarte dieselben Dateien entfernt wie bei jeder
-// anderen Datei. Ein Ordner mit einer ganzen Kartei-Tabelle bleibt wie von Hand.
+// anderen Datei. Ein Ordner mit einer ganzen Kartei-Tabelle ruft dieselbe
+// Prüfung wie von Hand (4T-002889).
 //
 // Eigener Zustand: keiner.
 'use strict';
@@ -83,6 +92,7 @@ const { resolveAreaPath } = require('./workflow-area-path.js');
 // auch wenn es in Teile zerlegt ist und ein Folgeteil genannt wird.
 const { liesDokument } = require('./workflow-platten-schreibweg.js');
 const { createWorkflowKarteiWeiche } = require('./workflow-kartei-weiche.js');
+const { eingriffsFehlschlag } = require('../database/eingriffs-schutz');
 
 /** Die Befehle dieses Moduls. */
 const MAINTENANCE_KEYWORDS = Object.freeze(['delete', 'complete-task']);
@@ -193,14 +203,30 @@ function createWorkflowMaintenanceSteps(deps) {
     return liegenGeblieben;
   }
 
+  // 4T-002889: Abweisung durch den Schutz der Definition als Fehlschlag, oder
+  // null. Ein Ordner wird ganz geprüft, bevor etwas den Ort verlässt.
+  async function eingriffHalt(ctx, abs, ordner) {
+    const schutz = deps.eingriffsSchutz;
+    if (!schutz) return null;
+    const urteil = ordner
+      ? await schutz.pruefeOrdner({ ordner: abs, bereichsWurzel: ctx.root })
+      : await schutz.pruefeDatei({ pfad: abs, bereichsWurzel: ctx.root });
+    if (!urteil || !urteil.abgewiesen) return null;
+    const { code, detail } = eingriffsFehlschlag(urteil);
+    return fehlschlag(code, detail);
+  }
+
   async function loeschen(ctx, step) {
     const ziel = await resolveAreaPath(ctx.root, step.args[0]);
     if (!ziel.ok) return ziel;
-    if (isSamePath(path.resolve(ctx.root), ziel.abs)) {
+    const istWurzel = isSamePath(path.resolve(ctx.root), ziel.abs);
+    if (istWurzel && step.allowRoot !== true) {
       return fehlschlag('deleteAreaRoot', { path: step.args[0] });
     }
     const stat = await statOderNull(ziel.abs);
     if (!stat) return fehlschlag('targetMissing', { path: step.args[0] });
+    const recht = await eingriffHalt(ctx, ziel.abs, stat.isDirectory());
+    if (recht) return recht;
     // 4T-002691: Eine Karteikarte geht über die Weiche; ein Ordner nie.
     const karte = stat.isFile() ? await kartei.karteikarteVon(ziel.abs) : null;
     if (karte) {
@@ -217,6 +243,10 @@ function createWorkflowMaintenanceSteps(deps) {
       }
     }
     const effect = { kind: 'trashed', paths: [ziel.abs], via: 'disk' };
+    // 4T-002889: Mit der Wurzel ist der Bereich fort; der Lauf endet hier.
+    if (istWurzel) {
+      effect.areaEnd = { kind: 'areaTrashed', area: path.basename(ziel.abs), root: ziel.abs };
+    }
     if (stat.isFile()) {
       const liegenGeblieben = await begleiterMitnehmen(ziel.abs, { nurMdd: karte !== null });
       if (liegenGeblieben.length > 0) effect.companionLeft = liegenGeblieben;

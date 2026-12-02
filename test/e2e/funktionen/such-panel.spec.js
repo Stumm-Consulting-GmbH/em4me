@@ -381,9 +381,12 @@ test.describe('SP-06: Eingabe, Fokus und Roll-Lage beim Sprachwechsel (4T-002129
       await warteAufDokument(page);
       const sprache = await zweitesFenster(app, page);
       await reiterKlick(page, 'outline');
-      await expect.poll(() => rollLage(page, 'outline', 800)).toBe(800);
+      // Ziel mit Abstand zum Ende der Liste: Seit der Dateikopf nicht mehr als
+      // Überschrift zählt (4T-002932, AK7), reicht die Liste nur noch bis rund
+      // 780 Pixel; 800 lag zuvor knapp innerhalb (3E-000454, rot am 2026-11-29).
+      await expect.poll(() => rollLage(page, 'outline', 600)).toBe(600);
       await sprache('en');
-      expect(await rollLage(page, 'outline', null)).toBe(800);
+      expect(await rollLage(page, 'outline', null)).toBe(600);
       await reiterKlick(page, 'tags');
       await expect(page.locator(`${PANE0} .sidebar-tags .tags-tree-item`)).toHaveCount(61);
       await expect.poll(() => rollLage(page, 'tags', 300)).toBe(300);

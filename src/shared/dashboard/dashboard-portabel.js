@@ -33,7 +33,8 @@
 //
 // **Text des Bestands wird wörtlich gesetzt:** Werte, Titel und Hinweise
 // bekommen vor jedem ASCII-Satzzeichen außer Komma und Semikolon einen
-// Rückstrich, nach der Regel von `kursiveZeile`. So löst ein Wert nichts aus,
+// Rückstrich, nach der Regel von `kursiveZeile`; Backtick, Raute und
+// senkrechter Strich stehen seit 4T-002894 als Zeichen-Entität. So löst ein Wert nichts aus,
 // auch nicht im Umwandlungs-Schritt danach (Kommentar `%%`, Inline-Berechnung).
 // Verweise auf Treffer und verwiesene Dokumente stehen als `[[Name]]` wie im
 // übrigen Text des Exports.
@@ -44,6 +45,7 @@ const {
   ersetzeDiagrammBloecke,
   findeDiagrammBloecke,
   kursiveZeile,
+  woertlicheZeichen,
 } = require('../markdown/perspective-chart-export.js');
 const { DASHBOARD_FENCE } = require('./dashboard-core.js');
 const {
@@ -77,18 +79,14 @@ function fuelle(vorlage, platz, wert) {
 /**
  * Ein Text als wörtliches Markdown einer Zeile: Zeilenumbrüche werden zu
  * Leerzeichen, jedes ASCII-Satzzeichen außer Komma und Semikolon bekommt einen
- * Rückstrich (Regel von `kursiveZeile`).
+ * Rückstrich, Backtick, Raute und senkrechter Strich stehen als Zeichen-Entität
+ * (gemeinsame Regel `woertlicheZeichen` mit `kursiveZeile`, 4T-002894).
  *
  * @param {string} text
  * @returns {string}
  */
 function woertlich(text) {
-  let aus = '';
-  for (const zeichen of String(text == null ? '' : text).replace(/[\r\n]+/g, ' ')) {
-    const deutbar = /[!-/:-@[-`{-~]/.test(zeichen) && zeichen !== ',' && zeichen !== ';';
-    aus += deutbar ? `\\${zeichen}` : zeichen;
-  }
-  return aus;
+  return woertlicheZeichen(String(text == null ? '' : text).replace(/[\r\n]+/g, ' '));
 }
 
 // Ein Verweis in der Wiki-Form des Dokuments. Ein Name, der die Form brechen

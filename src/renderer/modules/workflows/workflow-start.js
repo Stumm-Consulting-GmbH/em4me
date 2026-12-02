@@ -101,6 +101,7 @@ import {
   schliesseVorDemLoeschen,
 } from './workflow-window.js';
 import { MD_EXT_RE } from '../../../shared/markdown/link-scan.js';
+import { pathCompareKey } from '../../../shared/platform.js';
 import { toLogicalName } from '../../../shared/subpages.js';
 import {
   MANUAL_ONLY_COMMANDS,
@@ -114,6 +115,7 @@ import {
   MAX_CALL_DEPTH,
   dbDeleteTargets,
   deleteTargets,
+  deletesAreaRoot,
   runWorkflow,
 } from '../../../shared/workflows/workflow-runner.js';
 
@@ -156,6 +158,39 @@ function dateiName(pfad) {
 function gleicherPfad(a, b) {
   const norm = (p) => String(p).replace(/\\/g, '/').toLowerCase();
   return norm(a) === norm(b);
+}
+
+// 4T-002889: Der Pfad einer Workflow-Datei nach dem Umräumen der Wurzel in
+// den Unterordner (`rename . <Ziel> allow-root`): unter `root` wird er auf
+// `newRoot` umgeschrieben, jeder andere bleibt.
+// 4T-002889 (Review Runde 1, Nr. 7): Groß- und Kleinschreibung nach der
+// zentralen Auskunft der Plattform (`pathCompareKey`), unter Linux also genau.
+function pfadNachUmraeumen(pfad, ende) {
+  const norm = (p) => String(p).replace(/\\/g, '/');
+  const wurzel = norm(ende.root).replace(/\/+$/, '');
+  const p = norm(pfad);
+  if (!pathCompareKey(p).startsWith(pathCompareKey(`${wurzel}/`))) return pfad;
+  const neu = norm(ende.newRoot).replace(/\/+$/, '');
+  const ergebnis = neu + p.slice(wurzel.length);
+  return String(pfad).includes('\\') ? ergebnis.replace(/\//g, '\\') : ergebnis;
+}
+
+// 4T-002889 (Auflage 2 der Antwort 1): Vor dem Schließen der Reiter fragt der
+// Lauf das Recht «Definition ändern» ab, damit ein abgewiesener `delete` keinen
+// Reiter schließt. Antwort ist der Fehlschlag des Schritts oder null; ohne
+// Antwort des Kanals entscheidet der Schritt im Hauptprozess allein.
+async function rechtVorDemLoeschen(step) {
+  if (!state.areaPath || typeof api.areaEingriffPruefen !== 'function') return null;
+  const rel = String(step.args[0]).replace(/\\/g, '/');
+  let antwort;
+  try {
+    antwort = await api.areaEingriffPruefen(`${state.areaPath}/${rel}`);
+  } catch {
+    return null;
+  }
+  if (!antwort || antwort.ok || !antwort.fehlschlag) return null;
+  const { code, detail } = antwort.fehlschlag;
+  return { ok: false, line: step.line, keyword: step.keyword, code, detail: detail || {} };
 }
 
 function hinweis(key, text, fehler, dauer) {
@@ -430,6 +465,10 @@ function neuesJournal() {
   return {
     async step(pfad, step) {
       letzteDatei = pfad;
+      if (step.keyword === 'delete') {
+        const abgewiesen = await rechtVorDemLoeschen(step);
+        if (abgewiesen) return abgewiesen;
+      }
       if (step.keyword === 'delete' && !(await schliesseVorDemLoeschen(step.args[0]))) {
         const detail = { path: step.args[0] };
         return { ok: false, line: step.line, keyword: step.keyword, code: 'closeCanceled', detail };
@@ -507,16 +546,24 @@ function laufDeps(startedAt, herkunft, ereignis) {
     dbRead: (pfad, anfrage) => api.workflowDbRead(pfad, anfrage),
     // 4T-002423: nach Zeitplan zusätzlich als Benachrichtigung des Betriebssystems.
     notify: (text) => meldeNotify(text, { name: laufName, herkunft }),
-    finish: (plan, ergebnis) =>
-      merke(
-        plan.path,
+    finish: (plan, ergebnis) => {
+      // 4T-002889: Liegt der Bereich im Papierkorb, liegt dort auch die
+      // Workflow-Datei; ihr Lauf-Stand entfällt ohne Fehler-Eintrag. Nach dem
+      // Umräumen in den Unterordner wird er am neuen Ort der Datei geschrieben.
+      const ende = ergebnis && ergebnis.areaEnd;
+      if (ende && ende.kind === 'areaTrashed') return undefined;
+      const ort =
+        ende && ende.kind === 'areaContentMoved' ? pfadNachUmraeumen(plan.path, ende) : plan.path;
+      return merke(
+        ort,
         laufStand(ergebnis, startedAt, {
           origin: herkunft,
           ereignis,
           journal: journal.von(plan.path),
         }),
         ergebnis,
-      ),
+      );
+    },
   };
 }
 
@@ -558,7 +605,11 @@ async function lauf(pfad, text, herkunft, ereignis) {
   // 4T-002545 (D3): dieselbe eine Bestätigung nennt auch die Ziele der `db-delete`.
   const datensaetze = dbDeleteTargets(vorbereitet.plan);
   const zuLoeschen = ziele.length > 0 || datensaetze.length > 0;
-  if (zuLoeschen && !(await bestaetigeLoeschZiele(laufName, ziele, datensaetze))) {
+  // 4T-002889: Löscht ein Schritt mit `allow-root` die Wurzel, nennt die eine
+  // Bestätigung den Bereich beim Namen.
+  const bereich =
+    state.areaPath && deletesAreaRoot(vorbereitet.plan) ? dateiName(state.areaPath) : null;
+  if (zuLoeschen && !(await bestaetigeLoeschZiele(laufName, ziele, datensaetze, { bereich }))) {
     await merke(pfad, laufStand({ status: 'canceled' }, startedAt, { origin: herkunft, ereignis }));
     return false;
   }

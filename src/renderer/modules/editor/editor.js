@@ -627,6 +627,20 @@ export function createEditorState(opts = {}) {
           if (state.blockProps && state.blockProps.visibleByPane[pIdx])
             scheduleBlockPropsRender(pIdx);
         }
+        // 4T-002932: Der Syntax-Baum wird nach einem Neuladen oft erst in
+        // einem späteren Schritt ohne Text-Änderung fertig. Das Feld der
+        // Überschriften-Struktur entsteht bei jedem neuen Baum neu; die
+        // Gliederung zeichnet deshalb bei jedem Fortschritt der Zerlegung neu,
+        // gebündelt über ihre Verzögerung (Vergleich wie beim Faltungs-Rand in
+        // folding.js).
+        if (
+          !update.docChanged &&
+          state.outline.visibleByPane[pIdx] &&
+          update.startState.field(foldStructureField, false) !==
+            update.state.field(foldStructureField, false)
+        ) {
+          scheduleOutlineRender(pIdx);
+        }
         // 4T-000014: Cursor-Bewegung triggert Aktiv-Sektion-Update mit
         // 100 ms Debounce. Selection-Change reicht — Doc-Change-Pfad oben
         // setzt ohnehin neu auf, weil die Heading-Struktur sich aendern kann.

@@ -42,8 +42,21 @@
 // dem Ordner ihrer Tabelle hält an (`dbCardLeavesTable`), denn das käme einem
 // Löschen ohne Prüfung gleich. `rename` mit Endungswechsel hält mit eigenen
 // Codes an (`dbCardRenamedAway`, `dbRecordRenamedIn`); `rename` mit
-// Markdown-Endung und alle Befehle auf
-// ganze Ordner, Tabellen-Dateien und den Steckbrief bleiben wie von Hand.
+// Markdown-Endung und alle Befehle auf ganze Ordner unterhalb der Wurzel
+// bleiben wie von Hand. Befehle auf Tabellen-Dateien und den Steckbrief rufen
+// dieselbe Prüfung wie von Hand (4T-002889, Story 4S-001102): `rename` und
+// `move` einer solchen Datei verlangen das Recht «Definition ändern»
+// (`database/eingriffs-schutz.js`); fehlt es, scheitert der Schritt mit
+// `dbDefineMissing`, `dbDefineMissingDatabase`, `dbDefineMissingCopy` oder
+// `dbRightsUndetermined`, bevor sich etwas bewegt.
+//
+// **Wurzel des Bereichs** (4T-002889, Entscheidung 109 des Auftraggebers):
+// `rename` auf die Wurzel scheitert ohne den Zusatz `allow-root` mit
+// `renameAreaRoot`; erkannt wird sie am aufgelösten Pfad, nie an der
+// Schreibweise. Mit dem Zusatz räumt der Schritt den Inhalt wie bisher in den
+// Unterordner, in einer Datenbank nur mit «Definition ändern» an allen
+// Tabellen, und die Wirkung trägt `areaEnd`, an dem die Lauf-Schleife endet.
+// An jedem anderen Pfad ist der Zusatz wirkungslos.
 // `create`, `copy` und `move` einer Markdown-Datei, deren Dateikopf eine
 // Kennung `db-record` trägt, in den Ordner einer Kartei-Tabelle halten an
 // (`dbRecordIntoTable`), denn das käme einem Anlegen ohne Prüfung gleich; den
@@ -65,6 +78,7 @@ const { resolveAreaPath } = require('./workflow-area-path.js');
 const { readStepSource } = require('./workflow-content-steps.js');
 const { createWorkflowKarteiWeiche } = require('./workflow-kartei-weiche.js');
 const { tabellenName } = require('../database/table-catalog.js');
+const { eingriffsFehlschlag } = require('../database/eingriffs-schutz');
 
 /** Die Befehle dieses Moduls. */
 const FILE_KEYWORDS = Object.freeze(['create', 'mkdir', 'rename', 'move', 'copy', 'open', 'close']);
@@ -137,6 +151,9 @@ async function ordnerInhalt(wurzel) {
 function createWorkflowFileSteps(deps) {
   const { isMarkdownPath, cascade, renameSingleFile, sendBookStateForDirs } = deps;
   const { applyLinkUpdatesForRename, renamesFromPairs, broadcast } = deps;
+  // 4T-002889: Schutz der Definition (`database/eingriffs-schutz.js`); ohne
+  // ihn prüft der Schritt nichts, wie ohne Erweiterung «Datenbank».
+  const { eingriffsSchutz } = deps;
   const kartei = createWorkflowKarteiWeiche(deps);
 
   // 4T-002691: Liegt der Pfad im Ordner der Tabelle einer Karteikarte?
@@ -296,9 +313,54 @@ function createWorkflowFileSteps(deps) {
     };
   }
 
+  // 4T-002889: Abweisung durch den Schutz der Definition als Fehlschlag, oder
+  // null, wenn der Eingriff erlaubt ist.
+  async function eingriffHalt(pruefung) {
+    if (!eingriffsSchutz) return null;
+    const urteil = await pruefung(eingriffsSchutz);
+    if (!urteil || !urteil.abgewiesen) return null;
+    const { code, detail } = eingriffsFehlschlag(urteil);
+    return fehlschlag(code, detail);
+  }
+
+  // 4T-002889 (Review Runde 1, Nr. 1): Die Unterseiten und Teile wandern mit;
+  // jede Datei der Kaskade braucht das Recht, wie beim Umbenennen von Hand
+  // (`ipc/rename.js`). Geprüft wird vor jeder Wirkung, auch vor dem Anlegen
+  // des Ziel-Ordners.
+  async function dateiHalt(ctx, von, nach) {
+    const paare = await cascade.cascadePairs(von, nach);
+    const pfade = paare.map((p) => p.from);
+    return eingriffHalt((s) => s.pruefeDateien({ pfade, bereichsWurzel: ctx.root }));
+  }
+
+  // 4T-002889: `rename . <Ziel> allow-root` räumt den Inhalt der Wurzel in den
+  // Unterordner `ziel`; der Ordner des Bereichs behält seinen Namen. In einer
+  // Datenbank verlangt das «Definition ändern» an allen Tabellen.
+  async function wurzelUmraeumen(ctx, wurzel, ziel, name) {
+    const halt = await eingriffHalt((s) =>
+      s.pruefeOrdner({ ordner: wurzel, bereichsWurzel: ctx.root }),
+    );
+    if (halt) return halt;
+    const res = await ordnerBewegen(ctx, wurzel, ziel, 'renamed');
+    if (!res.ok) return res;
+    const areaEnd = {
+      kind: 'areaContentMoved',
+      area: path.basename(wurzel),
+      target: name,
+      root: wurzel,
+      newRoot: ziel,
+    };
+    return { ...res, effect: { ...res.effect, areaEnd } };
+  }
+
   async function umbenennen(ctx, step) {
     const quelle = await resolveAreaPath(ctx.root, step.args[0]);
     if (!quelle.ok) return quelle;
+    // 4T-002889: Die Wurzel nur mit dem Zusatz `allow-root`.
+    const istWurzel = isSamePath(path.resolve(ctx.root), quelle.abs);
+    if (istWurzel && step.allowRoot !== true) {
+      return fehlschlag('renameAreaRoot', { path: step.args[0] });
+    }
     const name = String(step.args[1]);
     if (checkFileName(name)) return fehlschlag('invalidStep', { name });
     const stat = await statOderNull(quelle.abs);
@@ -309,7 +371,10 @@ function createWorkflowFileSteps(deps) {
     if (ziel.abs === quelle.abs) {
       return { ok: true, effect: { kind: 'unchanged', paths: [quelle.abs], via: 'disk' } };
     }
+    if (stat.isDirectory() && istWurzel) return wurzelUmraeumen(ctx, quelle.abs, ziel.abs, name);
     if (stat.isDirectory()) return ordnerBewegen(ctx, quelle.abs, ziel.abs, 'renamed');
+    const recht = await dateiHalt(ctx, quelle.abs, ziel.abs);
+    if (recht) return recht;
     const halt = await umbenennenHalt(quelle.abs, ziel.abs, step.args[0], name);
     if (halt) return halt;
     if (!isSamePath(ziel.abs, quelle.abs) && (await statOderNull(ziel.abs))) {
@@ -334,6 +399,12 @@ function createWorkflowFileSteps(deps) {
     }
     if (stat.isDirectory() && isInsideArea(quelle.abs, ordner.abs)) {
       return fehlschlag('invalidStep', { path: step.args[1] });
+    }
+    // 4T-002889: Eine Tabellen-Datei oder ein Steckbrief verlässt den Ort nur
+    // mit «Definition ändern»; ein Ordner unterhalb der Wurzel bleibt ungeprüft.
+    if (stat.isFile()) {
+      const recht = await dateiHalt(ctx, quelle.abs, ziel);
+      if (recht) return recht;
     }
     // 4T-002691: Eine Karteikarte verlässt den Ordner ihrer Tabelle nicht ungeprüft.
     const karte = stat.isFile() ? await kartei.karteikarteVon(quelle.abs) : null;

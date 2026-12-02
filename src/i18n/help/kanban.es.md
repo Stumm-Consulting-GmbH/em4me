@@ -266,7 +266,7 @@ Los datos solo se leen, nunca se escriben, y las tarjetas aparecen de inmediato:
 
 **La fecha lleva a la entrada de diario del día** cuando el ajuste **La fecha lleva a la entrada de diario del día** rige para el tablero (por omisión desactivado) y el área abierta tiene al menos un [diario](journals.md) con la granularidad «día». Entonces la insignia de fecha aparece subrayada, el puntero se convierte en una mano y la información emergente dice «Abrir la entrada de diario de este día». Un clic abre la entrada de ese día y la crea si todavía no existe, como **Entrada de diario de hoy** para la de hoy; si hay varios diarios así, se pregunta cuál. La hora no importa. Esto vale también para una fecha en la notación de la otra herramienta y en un documento no modificable, porque el tablero no cambia nada con ello. La fecha se cambia entonces con **Establecer fecha…** en el menú contextual de la tarjeta.
 
-Sin área abierta o sin diario con la granularidad «día», la insignia sigue siendo lo que era: el clic abre el selector de fecha y no aparece ningún aviso. Lo mismo ocurre si el ajuste está desactivado.
+Sin área abierta, sin diario con la granularidad «día» o con la extensión «Diarios» desactivada, la insignia sigue siendo lo que era: el clic abre el selector de fecha y no aparece ningún aviso. Lo mismo ocurre si el ajuste está desactivado.
 
 ## Deshacer
 
@@ -412,6 +412,6 @@ Un ejemplo de la línea del bloque, con una indicación propia de la otra herram
 - **En el tablero no hay camino de vuelta desde el archivo.** Las tarjetas archivadas no aparecen allí y solo se recuperan en el propio documento; de forma predeterminada, el archivo conserva las 100 tarjetas más recientes.
 - **Los datos de la nota enlazada son texto.** El Markdown de un valor no se representa; como imagen solo aparece un valor que en su totalidad apunta a un archivo de imagen, no una lista de imágenes ni la notación de imagen `![](…)`. La búsqueda y el filtro del tablero no incluyen los datos.
 - **Los datos no siguen al enlace a todas partes.** Un enlace a un área vinculada y una nota que solo se encontraría por su alias quedan sin datos; si hay varias notas con el mismo nombre, cuenta la primera. Los datos se actualizan en el siguiente redibujado del tablero, no al guardar la nota.
-- **La fecha solo lleva a un diario con la granularidad «día».** Sin área abierta o sin un diario así, la fecha sigue siendo una insignia corriente cuyo clic abre el selector de fecha.
+- **La fecha solo lleva a un diario con la granularidad «día».** Sin área abierta, sin un diario así o con la extensión «Diarios» desactivada, la fecha sigue siendo una insignia corriente cuyo clic abre el selector de fecha.
 - **El nombre de una nota creada es un nombre de archivo.** Las barras se convierten en guiones bajos y no se crea ninguna subpágina; un marcador de fecha en medio del texto, tras el cual sigue más texto, cuenta como texto y forma parte del nombre.
 - **Una columna sin encabezado no existe.** Las líneas de tarea que están antes del primer encabezado no pertenecen a ninguna columna y por eso no aparecen en el tablero; en el documento permanecen donde están.

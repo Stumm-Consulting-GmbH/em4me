@@ -25,8 +25,11 @@
 // warten. Alle anderen Aufrufer sehen die echte Uhr.
 //
 // **Grenzen.** Eine gestellte Uhr von Vitest (`vi.useFakeTimers`) ersetzt
-// `Date` für ihre Dauer; in dieser Zeit wirkt der Schalter nicht. Der Schalter
-// ist ein Mess-Werkzeug und in keinem Gate eingehängt.
+// `Date` für ihre Dauer; in dieser Zeit wirkt der Schalter nicht.
+//
+// **Gate.** Seit dem 2026-11-28 fahren die vollen Gates den Lauf als Schritt
+// `test:zerlege` über die Prüfdateien mit Editor-Bezug (scripts/gate-zerlege.js,
+// 4T-002944).
 
 export const BUDGET_VARIABLE = 'EM4ME_ZERLEGE_BUDGET';
 export const BUDGET_ERSCHOEPFT = 'erschoepft';

@@ -58,6 +58,8 @@ module.exports = {
   releaseAllForOwner: lifecycle.releaseAllForOwner,
   // B-13 (4T-000175): Index-Fallback fuer den Klick-Pfad.
   resolveWikiTargetInIndex: resolve.resolveWikiTargetInIndex,
+  // 4T-002935 (Epic 3E-000454): Namens-Suche der gemeinsamen Ziel-Suche.
+  zielImIndex: resolve.zielImIndex,
   rootForActiveFile: store.rootForActiveFile,
   // 4T-002545 (Epic 3E-000368): Dateien, die dieser Prozess selbst geschrieben
   // hat, sofort in den Index nachtragen (index/build.js).

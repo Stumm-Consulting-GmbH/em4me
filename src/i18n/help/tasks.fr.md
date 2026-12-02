@@ -42,7 +42,7 @@ Le statut **Reporté** (`»`) porte le type Pas une tâche et est posé par le r
 
 ## Statuts personnalisés, type et symbole suivant
 
-La section **Statuts de tâche** de la page des paramètres (Fichier → Paramètres…) gère le jeu : les statuts prédéfinis peuvent être désactivés ou recolorés, des statuts personnalisés avec caractère, libellé et couleur librement choisis peuvent s'ajouter. Sont interdits l'espace, `x`, `X`, les crochets et la barre oblique inverse ; un avertissement signale les caractères utilisés plusieurs fois.
+La section **Statuts de tâche** de la page des paramètres (Fichier → Paramètres…) gère le jeu : les statuts prédéfinis peuvent être désactivés ou recolorés, des statuts personnalisés avec caractère, libellé et couleur librement choisis peuvent s'ajouter. Sont interdits l'espace, `x`, `X`, les crochets et la barre oblique inverse ; un avertissement signale les caractères utilisés plusieurs fois. Si un statut personnalisé occupe malgré tout le caractère d'un statut prédéfini, par exemple après la lecture de paramètres depuis un fichier ou parce qu'une version plus récente de l'application prédéfinit ce caractère, le statut prédéfini s'applique, même désactivé. Le statut personnalisé est conservé, la page l'affiche avec l'avertissement, et l'enregistrement n'est possible qu'une fois son caractère modifié ou le statut supprimé.
 
 Chaque statut porte en plus un **type** et un **symbole suivant** :
 

@@ -13,6 +13,8 @@ import { showStatusbarHint } from '../views/views.js';
 // 4T-001789 (Epic 3E-000255): dieselbe Meldung wie im Umbenennen-Dialog und in
 // der Titel-Zeile; das Verschieben im Buch läuft über dieselbe Strecke.
 import { begleitFehlerMeldung } from '../views/rename-companion.js';
+// 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
+import { grundDesEingriffs } from '../views/datenbank-abweisung.js';
 
 import { pathKey } from './book-helpers.js';
 import { activeBook, activeChapter, booksApi } from './book-state.js';
@@ -52,6 +54,13 @@ export async function moveChapterFile(relPath) {
   // 4T-001789 (Epic 3E-000255): Der Hauptprozess reicht die Kennung des
   // gescheiterten Mitziehens als `error` durch; sie trägt ihren eigenen Text
   // samt Dateinamen und fällt deshalb nicht auf den allgemeinen Hinweis.
+  // 4T-002889: Fehlt das Recht «Definition ändern», nennt der Hinweis Rolle,
+  // Tabelle und Recht; die Datei liegt unverändert da.
+  const eingriff = grundDesEingriffs(result);
+  if (eingriff) {
+    showStatusbarHint(null, { text: eingriff, duration: 8000, error: true });
+    return false;
+  }
   const begleit = begleitFehlerMeldung(error, result || {});
   if (begleit) {
     showStatusbarHint(null, { text: begleit.text, duration: begleit.dauerMs, error: true });

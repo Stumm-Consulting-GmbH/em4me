@@ -9,7 +9,7 @@
   "settings.taskStates.add": "Status hinzufügen",
   "settings.taskStates.remove": "Entfernen",
   "settings.taskStates.invalid": "Ungültiges oder doppelt belegtes Zeichen. Erlaubt ist genau ein Zeichen; nicht erlaubt sind Leerzeichen, x, X, eckige Klammern und der Backslash.",
-  "settings.taskStates.duplicateWarning": "Doppelt belegte Zeichen: {chars}",
+  "settings.taskStates.duplicateWarning": "Doppelt belegte Zeichen: {chars}. Das Zeichen eines eigenen Status ändern oder den Status entfernen; ein vorbelegter Status behält sein Zeichen.",
   "taskState.inProgress.label": "In Arbeit",
   "taskState.cancelled.label": "Abgebrochen",
   "taskState.forwarded.label": "Delegiert",

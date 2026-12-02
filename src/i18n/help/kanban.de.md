@@ -266,7 +266,7 @@ Die Angaben werden nur gelesen, nie geschrieben, und die Karten erscheinen sofor
 
 **Das Datum führt zum Journal-Eintrag des Tages**, wenn die Einstellung **Datum führt zum Journal-Eintrag des Tages** für die Tafel gilt (ab Werk aus) und der geöffnete Bereich mindestens ein [Journal](journals.md) mit der Granularität «Tag» hat. Dann ist das Termin-Abzeichen unterstrichen, der Zeiger wird zur Hand, und der Hinweistext nennt «Journal-Eintrag des Tages öffnen». Ein Klick öffnet den Eintrag dieses Tages und legt ihn an, wenn es ihn noch nicht gibt — wie **Heutiger Journal-Eintrag** für den heutigen; bei mehreren solchen Journalen wird gefragt, welches. Die Uhrzeit spielt keine Rolle. Das gilt auch für einen Termin in der Schreibweise des anderen Werkzeugs und in einem nicht änderbaren Dokument, denn die Tafel ändert dabei nichts. Den Termin ändert dann **Termin setzen…** im Kontextmenü der Karte.
 
-Ohne geöffneten Bereich oder ohne Journal mit der Granularität «Tag» bleibt das Abzeichen, was es war: Der Klick öffnet den Datums-Kalender, und ein Hinweis erscheint nicht. Ist die Einstellung aus, ebenso.
+Ohne geöffneten Bereich, ohne Journal mit der Granularität «Tag» oder bei ausgeschalteter Erweiterung «Journale» bleibt das Abzeichen, was es war: Der Klick öffnet den Datums-Kalender, und ein Hinweis erscheint nicht. Ist die Einstellung aus, ebenso.
 
 ## Rückgängig
 
@@ -412,6 +412,6 @@ Ein Beispiel für die Zeile im Block, mit einer eigenen Angabe des anderen Werkz
 - **Aus dem Archiv führt auf der Tafel kein Weg zurück.** Archivierte Karten erscheinen dort nicht und lassen sich nur im Dokument selbst zurückholen; ab Werk behält das Archiv die jüngsten 100 Karten.
 - **Angaben der verlinkten Notiz sind Text.** Markdown in einem Wert wird nicht dargestellt; als Bild erscheint nur ein Wert, der als Ganzes auf eine Bilddatei zeigt, keine Liste von Bildern und keine Bild-Schreibweise `![](…)`. Suche und Filter der Tafel beziehen die Angaben nicht ein.
 - **Die Angaben folgen dem Verweis nicht überall hin.** Ein Verweis in einen verknüpften Bereich und eine Notiz, die sich nur über ihren Alias finden ließe, bleiben ohne Angaben; gibt es mehrere Notizen gleichen Namens, gilt die erste. Aktuell werden die Angaben beim nächsten Neuzeichnen der Tafel, nicht beim Speichern der Notiz.
-- **Das Datum führt nur zu einem Journal mit der Granularität «Tag».** Ohne geöffneten Bereich oder ohne ein solches Journal bleibt das Datum ein gewöhnliches Abzeichen, dessen Klick den Datums-Kalender öffnet.
+- **Das Datum führt nur zu einem Journal mit der Granularität «Tag».** Ohne geöffneten Bereich, ohne ein solches Journal oder bei ausgeschalteter Erweiterung «Journale» bleibt das Datum ein gewöhnliches Abzeichen, dessen Klick den Datums-Kalender öffnet.
 - **Der Name einer erzeugten Notiz ist ein Dateiname.** Schrägstriche werden zu Unterstrichen, eine Unterseite entsteht nicht; ein Termin-Marker mitten im Text, hinter dem noch Text folgt, gilt als Text und steht mit im Namen.
 - **Eine Spalte ohne Überschrift gibt es nicht.** Aufgaben-Zeilen, die vor der ersten Überschrift stehen, gehören zu keiner Spalte und erscheinen deshalb nicht auf der Tafel; im Dokument bleiben sie stehen.

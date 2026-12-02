@@ -251,7 +251,7 @@ describe('Katalog: Fehlerlagen (AK4)', () => {
     for (const t of u.tabellen) expect(t.hints.map((h) => h.code)).toContain('duplicateTable');
   });
 
-  it('meldet einen zweiten Steckbrief und benutzt den ersten', async () => {
+  it('meldet einen zweiten Steckbrief und zeigt den ersten nach Pfad (Sperre: 4T-002931)', async () => {
     const zweiter = '/db/Zweite-Datenbank.md';
     const { fsp } = fakeFs({
       ...DATEIEN,

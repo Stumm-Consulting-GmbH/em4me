@@ -368,6 +368,8 @@ function fuelleSchritt(step, context, answers, templates, options, findings) {
   };
   if (typeof step.script === 'string') gefuellt.script = step.script;
   if (typeof step.result === 'string') gefuellt.result = step.result;
+  // 4T-002889: der Zusatz `allow-root` reist mit dem gefüllten Schritt.
+  if (typeof step.allowRoot === 'boolean') gefuellt.allowRoot = step.allowRoot;
   datenbankTeile(step, gefuellt, context, answers, findings);
   dbFilledFindings(step, args, options, (code, detail) =>
     findings.push(befund(step, code, detail)),

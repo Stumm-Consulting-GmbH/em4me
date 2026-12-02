@@ -9,7 +9,7 @@
   "settings.taskStates.add": "Aggiungi stato",
   "settings.taskStates.remove": "Rimuovi",
   "settings.taskStates.invalid": "Carattere non valido o duplicato. È richiesto esattamente un carattere; spazio, x, X, parentesi quadre e backslash non sono ammessi.",
-  "settings.taskStates.duplicateWarning": "Caratteri duplicati: {chars}",
+  "settings.taskStates.duplicateWarning": "Caratteri duplicati: {chars}. Modificare il carattere di uno stato personalizzato o rimuovere lo stato; uno stato predefinito mantiene il suo carattere.",
   "taskState.inProgress.label": "In corso",
   "taskState.cancelled.label": "Annullato",
   "taskState.forwarded.label": "Delegato",

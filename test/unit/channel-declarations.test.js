@@ -38,8 +38,8 @@ const MAIN = fs.readFileSync(path.join(REPO, 'src', 'main', 'main.js'), 'utf8');
 // extensions:setEnabled, extensions:reportError und settings:setScriptsRun; seit
 // der Zusammenführung des Funktions-Releases am 2026-11-25 dazu die drei Kanäle
 // des Zuges 3E-000410 (journals:uebertrageAufgaben, lesePosition:lesen,
-// lesePosition:merken).
-const REGISTERED_COUNT = 294;
+// lesePosition:merken); seit 4T-002889 dazu area:eingriffPruefen, erklärt.
+const REGISTERED_COUNT = 295;
 // Obergrenze der Übergangs-Liste: ihre Länge am 2026-11-21 (163). Sie darf nur
 // sinken; 4T-002649 hat theme:setPref und workflow:setFolder erklärt,
 // 4T-002650 settings:get, settings:set und drei Add-on-Kanäle (Art `keys`).
@@ -94,6 +94,8 @@ const WRITE_CHANNELS = [
   // 4T-002649: die beiden Ordner-Einstellungen (Umfang `bind`).
   'templates:setGlobalConfig',
   'workflow:setFolder',
+  // 4T-002889: die Vorab-Frage nach dem Recht «Definition ändern» (Umfang `read`).
+  'area:eingriffPruefen',
 ];
 
 // Stellvertreter für die Abhängigkeiten: jeder Zugriff und jeder Aufruf liefert
@@ -282,7 +284,7 @@ describe('Erklärungs-Pflicht: Anmelde-Stelle', () => {
   });
 });
 
-describe('Erklärungen der schreibenden Endpunkte (21 aus 4T-002648, 2 aus 4T-002649)', () => {
+describe('Erklärungen der Endpunkte mit Pfad (21 aus 4T-002648, 2 aus 4T-002649, 1 aus 4T-002889)', () => {
   it.each(WRITE_CHANNELS)('%s ist mit seinen Pfad-Angaben erklärt', (channel) => {
     const decl = declarationOf(channel);
     expect(decl && decl.kind).toBe('paths');
@@ -324,7 +326,7 @@ describe('Erklärungen der schreibenden Endpunkte (21 aus 4T-002648, 2 aus 4T-00
     },
   );
 
-  it('es gibt genau 23 Erklärungen mit Pfad-Angaben', () => {
+  it('es gibt genau 24 Erklärungen mit Pfad-Angaben', () => {
     const withPaths = [...DECLARATIONS].filter(([, d]) => d.kind === 'paths').map(([c]) => c);
     expect(withPaths.sort()).toEqual([...WRITE_CHANNELS].sort());
   });

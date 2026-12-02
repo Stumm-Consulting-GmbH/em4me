@@ -68,6 +68,7 @@ function zielKanal(areaRoot) {
     backlinks: {
       ensureIndexForDemand: () => {},
       resolveWikiTargetInIndex: () => null,
+      zielImIndex: () => null,
       bufferTextFor: () => null,
     },
     subpages: {

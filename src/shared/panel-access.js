@@ -109,7 +109,9 @@ const PANEL_ACCESS = [
     titleKey: 'calendar.title',
     buttonId: 'btn-calendar',
     commandId: 'view.toggleCalendarPanel',
-    extensionId: null,
+    // 4T-002893 (Epic 3E-000454): Das Kalender-Panel gehört zur Erweiterung
+    // «Journale» (4S-000347 AK3); im Aus-Zustand entfallen Knopf und Menü-Eintrag.
+    extensionId: 'journals',
   },
   {
     id: 'reminders',

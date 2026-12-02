@@ -230,6 +230,19 @@ async function hauptprozessSchritt(plan, step, deps) {
     if (typeof antwort.notify !== 'string') return fehlschlag(plan, step, 'unexpected', {});
     deps.notify(antwort.notify);
   }
+  // 4T-002889: Ist die Wurzel des Bereichs fort oder ihr Inhalt umgeräumt
+  // (`delete` oder `rename` mit `allow-root`), endet der Lauf hier; kein
+  // weiterer Schritt fände seine Pfade. `areaEnd` trägt Art, Bereich und Orte.
+  const bereichsEnde = antwort && antwort.ok && antwort.effect && antwort.effect.areaEnd;
+  if (bereichsEnde) {
+    return {
+      status: 'stopped',
+      workflow: plan.name,
+      path: plan.path,
+      line: step.line,
+      areaEnd: bereichsEnde,
+    };
+  }
   if (antwort && antwort.ok) return null;
   const code = antwort && typeof antwort.code === 'string' ? antwort.code : 'unexpected';
   return fehlschlag(plan, step, code, (antwort && antwort.detail) || {});
@@ -584,6 +597,36 @@ function deleteTargets(plan) {
   return sammleZiele(plan, 'delete', (step) => String(step.args && step.args[0]));
 }
 
+/**
+ * 4T-002889: Ob ein `delete`-Schritt mit dem Zusatz `allow-root` die Wurzel
+ * des Bereichs trifft, damit die eine Bestätigung den Bereich beim Namen nennt.
+ * Erkannt an der Schreibweise relativ zur Wurzel (`.`, `./`, `a/..`); der
+ * Hauptprozess entscheidet im Schritt am aufgelösten Pfad.
+ *
+ * @param {{steps?: object[], children?: object}} plan wie bei `runWorkflow`.
+ * @returns {boolean}
+ */
+function deletesAreaRoot(plan) {
+  return sammleZiele(
+    plan,
+    'delete',
+    (step) => step.allowRoot === true && isRootSpelling(argumentText(step, 0)),
+  ).includes(true);
+}
+
+// Ob ein Pfad relativ zur Wurzel die Wurzel selbst meint.
+function isRootSpelling(text) {
+  const teile = [];
+  for (const seg of String(text).split(/[\\/]+/)) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') {
+      if (teile.length === 0) return false;
+      teile.pop();
+    } else teile.push(seg);
+  }
+  return teile.length === 0 && String(text).trim() !== '';
+}
+
 // Die Ziele aller Schritte `keyword` samt der aufgerufenen Workflows, in
 // Lauf-Reihenfolge und ohne Doppel. `zielVon` bekommt dazu den Schritt der
 // umgebenden Schleife `db-for-each` oder null (4T-002547).
@@ -678,6 +721,7 @@ module.exports = {
   compareLoopPaths,
   dbDeleteTargets,
   deleteTargets,
+  deletesAreaRoot,
   runWorkflow,
   scriptResultText,
   scriptResultTrue,

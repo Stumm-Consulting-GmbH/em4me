@@ -87,7 +87,7 @@ const { teileWachsendeTabellen } = require('./record-auftrag-teilung.js');
 // 4T-001926 (Epic 3E-000256, B3): die Ersetzungen der Prüf-Naht anwenden.
 const { wendeErsetzungenAn, leseRechteAntwort } = require('./record-regeln.js');
 // 4T-002309 (Epic 3E-000263): dieselbe Antwort auf «erlaubt?» wie die Regel der Naht.
-const { istErlaubt, nameDerAngabe } = require('./record-regel-berechtigung.js');
+const { istErlaubt, nameDerAngabe, rechteMeldung } = require('./record-regel-berechtigung.js');
 // 4T-002389 (Epic 3E-000265): das zweite Schreib-Ziel, die Datei einer Karteikarte.
 const {
   ergaenzeKarteiWerte,
@@ -755,8 +755,11 @@ function erzeugeSchreibSchnittstelle(deps) {
     } catch (err) {
       return abgewiesenMit(LAGEN.unerwartet, { grund: alsText(err) });
     }
-    if (!gelesen.bestimmt)
-      return abgewiesenMit(LAGEN.rechteNichtBestimmbar, { tabelle, grund: gelesen.grund });
+    // 4T-002931 (Story 4S-001267): Lage und Angaben wählt `rechteMeldung`.
+    if (!gelesen.bestimmt) {
+      const meldung = rechteMeldung(gelesen, 'auftrag');
+      return abgewiesenMit(meldung.code, { tabelle, ...meldung.werte });
+    }
     if (istErlaubt(gelesen, nameDerAngabe(bereichsWurzel, tabelle), ART_ANLEGEN)) return null;
     return abgewiesenMit(LAGEN.nichtErlaubt, {
       tabelle,

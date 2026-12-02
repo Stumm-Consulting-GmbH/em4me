@@ -439,9 +439,9 @@ test.describe('VZ-06 b: Buch-Panel', () => {
       await erwarteAktiv(page, 'Aufbruch');
       const vorher = menuNav(await menuZustand(app, ''));
       expect(vorher).toEqual({ zurueck: true, vor: false });
-      // Der Verlauf bleibt: geprüft an den Knöpfen der Statusleiste. Eine zweite
-      // Erfassung des Menüs könnte die erste zurückgeben (der Helfer hält sie
-      // im Hauptprozess vor), bevor das Menü neu gebaut ist.
+      // Der Verlauf bleibt: geprüft an den Knöpfen der Statusleiste. Herkunft:
+      // Bis 4T-002952 konnte eine zweite Erfassung des Menüs die erste
+      // zurückgeben, bevor das Menü neu gebaut war; der Fall blieb bei den Knöpfen.
       const erwarteKnoepfeWieVorher = async () => {
         await expect(page.locator(KNOPF_ZURUECK)).toBeEnabled();
         await expect(page.locator(KNOPF_VOR)).toBeDisabled();

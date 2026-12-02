@@ -224,6 +224,10 @@ function isValidStep(step) {
   if (!argsGueltig) return false;
   if (!paareGueltig(eintrag, step.pairs) || !ergebnisGueltig(eintrag, step.result)) return false;
   if (!zielGueltig(eintrag, step.target)) return false;
+  // 4T-002889: der Zusatz `allow-root` nur, wo das Schema ihn kennt, und nur
+  // als Wahrheitswert.
+  if (step.allowRoot !== undefined && (!eintrag.groups.root || typeof step.allowRoot !== 'boolean'))
+    return false;
   const source = step.source === undefined ? null : step.source;
   const position = step.position === undefined ? null : step.position;
   if (!quelleGueltig(source) || !positionGueltig(position)) return false;

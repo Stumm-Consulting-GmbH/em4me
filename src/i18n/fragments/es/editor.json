@@ -67,6 +67,8 @@
   "linter.ambiguousRecordName.tooltip": "Varios registros de la tabla llevan el nombre {target}; el enlace es válido y al hacer clic se abre la tabla. El identificador del registro lo hace unívoco.",
   "linter.blockAnchorShadowsRecord.short": "Un ancla de bloque oculta un registro",
   "linter.blockAnchorShadowsRecord.tooltip": "El ancla de bloque {target} tiene prioridad sobre el registro del mismo nombre; al hacer clic se llega al párrafo. El enlace alcanza el registro mediante su identificador.",
+  "linter.duplicateWikiName.short": "El nombre coincide con varios archivos",
+  "linter.duplicateWikiName.tooltip": "«{target}» coincide con varios archivos ({candidates}). Al hacer clic se pregunta cuál abrir; una ruta en el enlace hace que el destino sea único.",
   "codeBlock.copy.button": "Copiar",
   "codeBlock.copy.copied": "Copiado",
   "codeBlock.copy.title": "Copiar el código al portapapeles",

@@ -61,6 +61,23 @@ const MAX_STAENDE_JE_PFAD = 8;
 // filePath -> Hashes der eigenen Staende, aeltester zuerst (4T-001923).
 const eintraege = new Map();
 
+// 4T-002891 (Epic 3E-000454): filePath -> Map(Hash -> Kennung des Fensters),
+// fuer Staende, die ein Fenster gespeichert hat. Die Datei-Beobachtung
+// unterdrueckt einen solchen Stand nur fuer dieses Fenster; die uebrigen
+// Fenster derselben Datei erfahren, dass in einem anderen Fenster gespeichert
+// wurde. Ein Stand ohne Eintrag hier stammt von einem Schreibweg ohne Fenster
+// und bleibt fuer alle Fenster unterdrueckt. Gepflegt im Gleichschritt mit
+// `eintraege`: Faellt dort ein Hash, faellt er auch hier.
+const fensterJeStand = new Map();
+
+function fensterNachziehen(filePath) {
+  const jeStand = fensterJeStand.get(filePath);
+  if (!jeStand) return;
+  const staende = eintraege.get(filePath) || [];
+  for (const hash of [...jeStand.keys()]) if (!staende.includes(hash)) jeStand.delete(hash);
+  if (jeStand.size === 0) fensterJeStand.delete(filePath);
+}
+
 function hashContent(s) {
   return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');
 }
@@ -68,7 +85,11 @@ function hashContent(s) {
 // Haelt fest, was gerade selbst geschrieben wird. Der Stand kommt als
 // juengster ans Ende der Liste des Pfads; ein gleicher Inhalt steht nur
 // einmal darin.
-function merke(filePath, content) {
+//
+// 4T-002891: `fenster` ist die Kennung des speichernden Fensters (Kennung
+// seines Anzeige-Prozesses), nur beim Speichern aus einem Fenster gesetzt;
+// ohne sie gilt der Stand fuer alle Fenster als eigener.
+function merke(filePath, content, fenster) {
   if (!filePath) return;
   // 4T-002461: Im Lauf eines Workflows zusätzlich die Lauf-Marke (Abschnitt
   // «Lauf-Marke» unten); das Register dieses Merkers bleibt davon unberührt.
@@ -81,10 +102,22 @@ function merke(filePath, content) {
   // der Verfalls-Reihenfolge nach hinten rueckt und nicht als aeltester gilt.
   eintraege.delete(filePath);
   eintraege.set(filePath, staende);
+  let jeStand = fensterJeStand.get(filePath);
+  if (fenster != null) {
+    if (!jeStand) {
+      jeStand = new Map();
+      fensterJeStand.set(filePath, jeStand);
+    }
+    jeStand.set(hash, fenster);
+  } else if (jeStand) {
+    jeStand.delete(hash);
+  }
+  fensterNachziehen(filePath);
   while (eintraege.size > MAX_EINTRAEGE) {
     const aeltester = eintraege.keys().next().value;
     if (aeltester === undefined) break;
     eintraege.delete(aeltester);
+    fensterJeStand.delete(aeltester);
   }
 }
 
@@ -96,11 +129,13 @@ function abgeschlossen(filePath, content) {
   if (!staende) return;
   const stelle = staende.lastIndexOf(hashContent(content));
   if (stelle > 0) staende.splice(0, stelle);
+  fensterNachziehen(filePath);
 }
 
 // Wird gerufen, wenn die Beobachtung einer Datei endet.
 function vergiss(filePath) {
   eintraege.delete(filePath);
+  fensterJeStand.delete(filePath);
 }
 
 /**
@@ -111,14 +146,31 @@ function vergiss(filePath) {
  * als fremd: Dann greift der Weg fuer geloeschte oder unlesbare Dateien.
  */
 async function istEigenerStand(filePath) {
+  return (await eigenerStand(filePath)) !== null;
+}
+
+/**
+ * 4T-002891 (Epic 3E-000454): Wie istEigenerStand, nennt aber zusaetzlich, aus
+ * welchem Fenster der Stand gespeichert wurde.
+ *
+ * @param {string} filePath
+ * @returns {Promise<{fenster: number|null}|null>} null, wenn der aktuelle
+ *   Datei-Stand kein eigener ist (oder nicht lesbar); sonst die Kennung des
+ *   speichernden Fensters, `null` fuer einen Schreibweg ohne Fenster.
+ */
+async function eigenerStand(filePath) {
   const staende = eintraege.get(filePath);
-  if (!staende || staende.length === 0) return false;
+  if (!staende || staende.length === 0) return null;
+  let hash;
   try {
-    const aktuell = await fs.readFile(filePath, 'utf8');
-    return staende.includes(hashContent(aktuell));
+    hash = hashContent(await fs.readFile(filePath, 'utf8'));
   } catch {
-    return false;
+    return null;
   }
+  if (!staende.includes(hash)) return null;
+  const jeStand = fensterJeStand.get(filePath);
+  const fenster = jeStand && jeStand.has(hash) ? jeStand.get(hash) : null;
+  return { fenster };
 }
 
 // Nur fuer Tests: Fuellstand, Vorhandensein und Ruecksetzen.
@@ -132,6 +184,7 @@ function _hat(filePath) {
 
 function _leeren() {
   eintraege.clear();
+  fensterJeStand.clear();
 }
 
 // --- Lauf-Marke der Workflows (4T-002461) -------------------------------------
@@ -376,6 +429,7 @@ module.exports = {
   abgeschlossen,
   vergiss,
   istEigenerStand,
+  eigenerStand,
   _anzahl,
   _hat,
   _leeren,

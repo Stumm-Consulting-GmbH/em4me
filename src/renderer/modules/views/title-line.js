@@ -61,6 +61,8 @@ import { activatePane } from '../tabs/tabs.js';
 import { saveTab, saveTabAs } from './save-export.js';
 // 4T-001789 (Epic 3E-000255): gemeinsame Meldung der Begleit-Fehlschläge.
 import { begleitFehlerMeldung } from './rename-companion.js';
+// 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
+import { grundDesEingriffs } from './datenbank-abweisung.js';
 
 const TITLE_LINE_EXTENSION_ID = 'title-line';
 
@@ -357,6 +359,13 @@ async function commitEdit() {
     // 4T-001789 (Epic 3E-000255): Der Begleit-Zweig steht vor dem
     // Teilfehler-Zweig; sonst erschiene der Fehlschlag des Mitziehens als
     // blosse Stückzahl und verschwiege seinen Grund.
+    // 4T-002889: Abweisung durch den Schutz der Definition, der Name bleibt.
+    const eingriff = grundDesEingriffs(result);
+    if (eingriff) {
+      showTitleLineHint(s.el, eingriff, true, 8000);
+      finishEdit(s, s.original);
+      return;
+    }
     const begleit = begleitFehlerMeldung(result && result.code, result || {});
     if (begleit) {
       showTitleLineHint(s.el, begleit.text, true, begleit.dauerMs);

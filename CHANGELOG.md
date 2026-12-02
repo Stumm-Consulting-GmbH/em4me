@@ -14,6 +14,274 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.163.0.7031] - 2026-12-02 — Sicherheit: Rechte beim Entfernen von Tabellen und Geräte-Zugriffe des Programmfensters, Grenze für Verweise ohne Bereich, dazu zehn Fehlerbehebungen
+
+Zug
+3E-000453,
+der Zug der Anwendungs-Fehler von Ende November 2026, mit einem Mitglied:
+3E-000454,
+das Bündel der Anwendungs-Fehler von Ende November 2026. Es schließt zwei
+Sicherheitslücken, beim Entfernen einer Tabelle oder des Steckbriefs einer
+Datenbank und bei den Geräte-Rechten des Programmfensters, und behebt zehn
+weitere Fehler, von der gemeinsamen Ziel-Suche aller Verweis-Wege über zwei
+Fenster mit demselben Dokument bis zur Gliederung langer Dokumente; dazu nennt
+jede Programmdatei den Commit ihres Baus (Abschluss-Anteil in
+4T-002901).
+
+**Was der Zug als Ganzes zeigt:** Eine Rolle ohne das Recht «Definition ändern»
+konnte sich bisher über das Entfernen einer Tabelle oder des Steckbriefs Rechte
+verschaffen, und das Programmfenster galt jeder Geräte-Anfrage gegenüber als
+zugestimmt; beides ist geschlossen. An zehn weiteren Stellen stellt der Zug
+zugesagtes Verhalten her, vier davon sind unter «Behoben» als
+**Verhaltensänderung** gekennzeichnet. Zwei bewusste Änderungen stehen unter
+«Geändert»: Ein Workflow löscht oder räumt den obersten Ordner des Bereichs nur
+noch mit dem Zusatz `allow-root`, und ohne geöffneten Bereich öffnet ein Klick
+auf einen Verweis nur noch Ziele im Ordner des Dokuments und darunter. Neu ist
+allein der Zusatz `allow-root` selbst: Mit ihm kann ein Workflow den obersten
+Ordner des Bereichs löschen, was bisher immer abgewiesen wurde.
+
+### Neu
+
+- **Zusatz `allow-root` für die Workflow-Befehle `delete` und `rename`**
+  (`4T-002889`). Mit `delete "." allow-root` kann ein Workflow den ganzen
+  Bereich in den Papierkorb legen; bisher wurde `delete "."` immer abgewiesen.
+  Vorher fragt das Programm nach und nennt den Bereich beim Namen. Was der
+  Zusatz an `rename` ändert, steht unter «Geändert».
+
+### Geändert
+
+- **Workflow löscht oder räumt den obersten Ordner des Bereichs nur mit
+  `allow-root`** (`4T-002889`). Ein Workflow kann den obersten Ordner des
+  Bereichs nur noch mit dem Zusatz `allow-root` löschen oder in einen
+  Unterordner räumen. Vorher räumte `rename "." "Ziel"` den ganzen Inhalt samt
+  Einstellungen und Steckbrief ohne Rückfrage in einen Unterordner, und
+  `delete "."` wurde immer abgewiesen. Jetzt scheitern beide ohne den Zusatz,
+  und die Meldung nennt ihn. Mit dem Zusatz nennt die Bestätigung vor
+  `delete "."` den Bereich beim Namen und sagt, dass der ganze Bereich mit allen
+  Dateien in den Papierkorb geht; `rename "."` räumt wie bisher in den
+  Unterordner. Danach endet der Lauf mit der Meldung «Der Bereich ‹Name› liegt
+  im Papierkorb; der Workflow endet hier.» beziehungsweise «Der Inhalt des
+  Bereichs ‹Name› liegt jetzt im Unterordner ‹Ziel›; der Workflow endet hier.»
+  In einem Bereich mit Datenbank verlangen beide das Recht «Definition ändern»
+  an allen Tabellen. An jedem anderen Pfad ist der Zusatz wirkungslos.
+- **Klick auf einen Verweis ohne geöffneten Bereich bleibt im Ordner des
+  Dokuments** (`4T-002935`). Ohne geöffneten Bereich öffnet ein Klick auf einen
+  Verweis in der Lese- und der Live-Ansicht und im Panel «Outgoing-Links» nur
+  noch Ziele im Ordner des Dokuments und in seinen Unterordnern. Ziele in einem
+  Ordner darüber, auf einem anderen Laufwerk oder auf einem anderen Rechner im
+  Netz öffnen nicht mehr. Die Statusleiste nennt dann den Grund und den Ausweg:
+  «Nicht geöffnet: Das Ziel liegt außerhalb des Ordners dieses Dokuments.
+  Erreichbar ist es, wenn ein Ordner, der beide enthält, mit «Bereich öffnen…»
+  als Bereich geöffnet ist.» Mit geöffnetem Bereich ändert sich nichts. Vorher
+  hatte der Klick ohne Bereich keine Grenze; jetzt gilt für ihn dieselbe Grenze
+  wie für Einbettungen und Anlagen. Sie wird vor jedem Zugriff geprüft, zu einem
+  fremden Rechner entsteht keine Verbindung.
+
+### Behoben
+
+- **Sicherheit: Entfernen einer Tabelle oder des Steckbriefs verlangt das Recht
+  «Definition ändern»** (`4T-002889`). Vorher konnte eine Rolle ohne dieses
+  Recht eine Tabellen-Datei oder den Steckbrief einer Datenbank im
+  Bereichs-Panel in den Papierkorb legen oder umbenennen, als Kapitel eines
+  Buchs verschieben oder mit einem Workflow löschen, verschieben oder umbenennen
+  und sich so Rechte verschaffen. Ursache: Diese Datei-Wege gingen am
+  Rechte-Modell der Datenbank vorbei. Jetzt verlangt jeder von ihnen «Definition
+  ändern», an der Tabelle beziehungsweise für den Steckbrief an allen Tabellen,
+  bei mehreren Steckbriefen in jedem von ihnen. Sind die Rechte nicht
+  feststellbar, wird abgewiesen. Eine Abweisung ändert nichts, auch kein
+  geöffnetes Dokument wird geschlossen; die Meldung nennt Rolle, Tabelle und
+  Recht. Bei ausgeschalteter Erweiterung «Datenbank» entfällt die Prüfung.
+- **Sicherheit: Das Programmfenster gewährt Geräte-Rechte nicht mehr ungefragt**
+  (`4T-002890`). Vorher galten im Hauptfenster und im Publikums-Fenster alle
+  achtzehn abgefragten Geräte-Rechte als gewährt, darunter Kamera, Mikrofon,
+  Benachrichtigungen, Standort und das Lesen der Zwischenablage. Ursache: Das
+  Programm setzte für Geräte-Anfragen keine eigene Regel. Jetzt gewährt es allein
+  das Schreiben in die Zwischenablage, und nur der eigenen Seite des Haupt- oder
+  Publikums-Fensters; alles andere, auch künftige Arten, wird abgewiesen und
+  protokolliert. Der Kopieren-Knopf am Code-Block arbeitet weiter.
+- **Mehrere Steckbriefe einer Datenbank** (`4T-002931`). Vorher galt bei
+  mehreren Steckbriefen still der erste; eine Kopie des Steckbriefs, etwa aus
+  dem Bereichs-Panel, konnte so die Rechte verschieben. Ursache: Die
+  Rechte-Prüfung beim Schreiben las den ersten gefundenen Steckbrief. Jetzt
+  gelten die Berechtigungen als nicht bestimmbar, solange es mehr als einen
+  gibt; die Meldung nennt alle Steckbriefe und den Weg zur Auflösung, und der
+  Hinweis der Datenbank sagt nicht mehr, der erste gelte.
+  **Verhaltensänderung:** Jede Änderung, die eine Berechtigung verlangt, ist
+  gesperrt, bis genau ein Steckbrief bleibt.
+- **Eine Ziel-Suche für alle Wege eines Verweises** (`4T-002935`). Vorher
+  urteilten Einbettung, Klick, das Panel «Outgoing-Links» und das Umbenennen
+  eines Ankers für dieselbe Schreibweise verschieden. Eine Einbettung fand ein
+  Dokument nicht über seinen Zweitnamen und nahm bei doppeltem Namen still das
+  erste. Das Umbenennen eines Ankers zog Verweise über den Zweitnamen nicht mit
+  und schrieb bei doppeltem Namen Verweise auf das andere Dokument um. Ein Klick
+  in der Lese-Ansicht auf ein fehlendes Ziel tat nichts, das Panel öffnete
+  Bilder und PDF nicht und kannte Pfade in spitzen Klammern nicht, `[[bild]]`
+  ohne Endung öffnete als Text-Dokument, und ein Markdown-Sprung auf einen
+  Block-Anker (`[t](#^name)`) blieb in Lese- und Live-Ansicht stehen. Ursache:
+  Jeder Weg suchte das Ziel mit eigenem Code. Jetzt fragen alle dieselbe Suche:
+  Die Einbettung findet Zweitnamen und zeigt bei doppeltem Namen den Hinweis
+  «Einbetten nicht möglich» mit den Kandidaten, das Umbenennen zieht nur
+  Verweise mit, die eindeutig das eigene Dokument meinen, Klick und Panel melden
+  ein fehlendes Ziel in der Statusleiste und öffnen Bilder und PDF als Anlage,
+  und der Markdown-Sprung trifft den Block. **Verhaltensänderung:** Canvas,
+  Kanban und die Angabe `table:` der Diagramme behandeln einen doppelten Namen
+  als nicht gefunden, statt still das erste Dokument zu nehmen.
+- **Zwei Fenster mit demselben Dokument** (`4T-002891`). Vorher vergaß das
+  Programm den ungespeicherten Stand eines Fensters, sobald ein anderes Fenster
+  dasselbe Dokument speicherte: Aufgaben-Abfragen, Erinnerungen und
+  Rückverweise lasen wieder den gespeicherten Stand. Das andere Fenster erfuhr
+  nichts; ungeändert lud es nicht nach, geändert zeigte es erst beim eigenen
+  Speichern den Konflikt-Dialog mit dem unpassenden Satz, die Datei sei
+  außerhalb der App geändert worden. Ursache: Das Programm führte je Datei nur
+  einen ungespeicherten Stand und blendete das eigene Speichern für alle Fenster
+  aus. Jetzt sehen Abfragen, Erinnerungen und Rückverweise weiter den
+  ungespeicherten Stand des anderen Fensters. Ein ungeändertes Fenster lädt still
+  nach, ein geändertes zeigt sofort den Konflikt-Dialog mit dem Satz «Die Datei
+  wurde in einem anderen Fenster gespeichert, hier gibt es aber noch
+  ungespeicherte Bearbeitungen. Wie möchtest du fortfahren?»
+- **Eigener Aufgaben-Status auf dem Zeichen eines vorbelegten** (`4T-002892`).
+  Vorher fiel ein eigener Status, dessen Zeichen schon ein vorbelegter Status
+  trägt, still weg; war der vorbelegte ausgeschaltet, urteilten Dokument und
+  Aufgaben-Abfrage verschieden, und beim nächsten Speichern der Einstellungen
+  ging der eigene Status verloren. Ein solcher Stand entsteht beim Einlesen von
+  Einstellungen aus einer Datei, durch eine von Hand geänderte
+  Einstellungs-Datei oder durch einen neuen vorbelegten Status einer späteren
+  Fassung. Ursache: Dokument und Abfrage nutzten zwei Fassungen derselben Regel.
+  Jetzt hat der vorbelegte Status Vorrang, in Dokument und Abfrage gleich. Der
+  eigene bleibt gespeichert, erscheint auf der Einstellungs-Seite mit einer
+  Warnung, die den Ausweg nennt, und wirkt nicht; gespeichert wird die Seite
+  erst, wenn sein Zeichen geändert oder er entfernt ist.
+  **Verhaltensänderung:** Ein vorbelegter Status behält sein Zeichen auch
+  ausgeschaltet; ein eigener Status auf demselben Zeichen wirkt nicht mehr.
+- **Kalender-Panel und Karten-Datum bei ausgeschalteten Journalen**
+  (`4T-002893`). Vorher blieben bei ausgeschalteter Erweiterung «Journale» das
+  Kalender-Panel erreichbar und das Datum einer Karte der Kanban-Tafel ein
+  Verweis, und ein Klick legte Journal-Einträge an. Ursache: Panel, Kommando und
+  Karten-Datum hingen nicht an der Erweiterung. Jetzt entfallen Statusbar-Symbol,
+  Eintrag im Ansichtsmenü und Kommando; ein offenes Panel schließt sich und
+  erscheint beim Einschalten wieder. Das Karten-Datum ist gewöhnlicher Text, und
+  der Klick auf das Termin-Abzeichen führt zur Termin-Wahl.
+- **Sonderzeichen im portablen Dashboard-Export** (`4T-002894`). Vorher setzte
+  der portable Export eines Dashboards vor Backtick, Raute und senkrechten
+  Strich nur einen Rückstrich; in der exportierten Datei entstanden daraus
+  Schlagworte, und in einer Lage wurde ein privater Kommentar sichtbar. Ursache:
+  Die Erkennung privater Kommentare beachtet einen Rückstrich vor einem Backtick
+  nicht, die Schlagwort-Erkennung einen Rückstrich vor einer Raute ebenso wenig.
+  Jetzt stehen die drei Zeichen als Zeichen-Referenz in der Datei und bleiben in
+  jeder Lage Text. Der Diagramm-Export war nicht betroffen, weil er keine Daten
+  schreibt; er nutzt jetzt dieselbe Regel.
+- **Dach-Zeichen in Tabellen-Zelle und Überschrift** (`4T-002895`). Vorher
+  verschluckte eine Zelle wie in `| foo ^anker | x |` den Text « ^anker» in der
+  Anzeige und setzte ein Sprungziel, das kein Verweis erreichte; `# Titel \^h`
+  und `# Titel &#94;h`, ebenso die Begriffs-Zeile einer Definitionsliste,
+  bildeten trotz Maskierung ein Sprungziel und verloren den Text. Ursache: Die
+  Anker-Regel nahm in einer Zelle vor einem weiteren Strich das Dach-Zeichen als
+  Anker der Zelle und prüfte in Überschriften und Begriffs-Zeilen nicht gegen
+  den geschriebenen Text. Jetzt zeigt eine Zelle vor einem weiteren Strich ihren
+  Text ohne Sprungziel, und ein maskiertes Dach-Zeichen bleibt Text. Der Anker am
+  Ende einer Tabellen-Zeile wirkt unverändert.
+- **Beobachtung des Workflow-Ordners** (`4T-002897`). Vorher öffnete die
+  Beobachtung des Workflow-Ordners eine Überwachung je Datei und je Ordner,
+  gemessen 1.021 für 1.000 Dateien in 20 Ordnern, und auf einer Netzfreigabe
+  wurde jede Datei im Sekundentakt abgefragt. Ursache: Sie lief getrennt von der
+  Beobachtung des Bereichs und ohne Tiefen-Grenze. Jetzt hängt sie an der
+  gemeinsamen Beobachtung: unter Windows eine Überwachung für den ganzen Ordner,
+  unter Linux eine je Ordner, auf einer Netzfreigabe ohne Abfrage je Datei, dafür
+  mit einem Abgleich mindestens alle 30 Sekunden. **Verhaltensänderung:** Eine
+  Änderung von außen, die das Betriebssystem auf einer Netzfreigabe nicht
+  meldet, erscheint im Workflow-Menü spätestens mit dem nächsten Abgleich statt
+  nach rund einer Sekunde.
+- **Code-Block im Live-Modus bricht um** (`4T-002732`). Vorher rollte ein
+  Code-Block im Live-Modus waagerecht, obwohl der Zeilenumbruch eingeschaltet
+  war. Ursache: Für den Code-Block im Live-Modus fehlte die Regel zum Umbruch.
+  Jetzt bricht er wie der übrige Text um.
+- **Gliederung zeigt bei langen Dokumenten alle Überschriften** (`4T-002932`).
+  Vorher zeigte die Gliederung langer Dokumente nach dem Neuladen einer von
+  außen geänderten Datei, bei knapper Rechenleistung und vor allem in der
+  Lese-Ansicht nicht alle Überschriften, gemessen 559 von 923. Ursache: Das
+  Dokument war erst teilweise zerlegt, und die Gliederung zeichnete nur nach
+  einer Text-Änderung neu. Jetzt zeichnet sie neu, sobald die Zerlegung
+  fortschreitet, und treibt sie in kleinen Schritten im Leerlauf voran. Davon
+  profitieren auch die Nummern der Überschriften im Live-Modus, der Sprung zu
+  einer Überschrift und die aktive Zeile.
+
+### Dokumentation
+
+- **Handbuch zu den Fehlerbehebungen** (`4T-002900`). In allen fünf Sprachen:
+  Die Seite «Journale» sagt, was bei ausgeschalteter Erweiterung entfällt und
+  dass ein offenes Kalender-Panel beim Einschalten wiederkommt. Die Seite
+  «Kanban-Tafel» sagt an zwei Stellen, dass das Karten-Datum dann ein
+  gewöhnliches Abzeichen bleibt. Die Seite «Vernetzung» berichtigt den Suchraum
+  eines Wiki-Verweises (im geöffneten Bereich der ganze Bereich, ohne Bereich
+  der Ordner der Datei und zwei Unterordner-Ebenen) und nennt Anlagen ohne
+  Endung, die Meldung bei fehlendem Ziel, den Zweitnamen beim Einbetten und den
+  Hinweis «Einbetten nicht möglich». Die Seite «Aufgaben-Listen» nennt den
+  Vorrang des vorbelegten Status, die Seite «Datenbank» das Recht «Definition
+  ändern» vor Entfernen, Verschieben und Umbenennen einer Tabellen-Datei oder
+  des Steckbriefs. Im Funktions-Katalog nennt die Zeile zum automatischen
+  Neuladen das Speichern in einem anderen Fenster. Keine neue Seite, keine
+  Struktur-Änderung.
+- **Grenze des Klicks auf der Seite «Vernetzung»** (`4T-002935`). Neben der
+  Aussage zur Einbettung steht in allen fünf Sprachen, dass ein Klick auf einen
+  Verweis ohne geöffneten Bereich nur öffnet, was im Ordner der eigenen Datei
+  oder darunter liegt, und dass die Statusleiste Grund und Ausweg nennt.
+- **Zusatz `allow-root` und Recht an Tabellen-Dateien auf der Seite
+  «Workflows»** (`4T-002889`). In allen fünf Sprachen beschreiben `delete` und
+  `rename` die Wurzel des Bereichs mit dem Zusatz `allow-root`, die Bestätigung
+  nennt den Bereich, und die Tafel der Datenbank-Befehle nennt das Recht
+  `define` vor `move`, `rename` und `delete` einer Tabellen-Datei oder des
+  Steckbriefs.
+
+### i18n
+
+- Achtzehn neue Schlüssel je Sprache in allen fünf Sprachfassungen, gezählt am
+  Unterschied der deutschen Fragmente des Epic-Zweigs gegen `092069fa1`: im
+  Fragment `database` sieben, `database.eingriff.tabelle`, `…steckbrief`,
+  `…restfall` und `…nichtBestimmbar` (`4T-002889`) sowie
+  `database.schutz.defineSteckbriefMehrdeutig`,
+  `database.auftrag.regelSteckbriefMehrdeutig` und
+  `…auftragSteckbriefMehrdeutig` (`4T-002931`); im Fragment `workflows` acht,
+  `workflow.fehlschlag.renameAreaRoot`, `…dbDefineMissing`,
+  `…dbDefineMissingDatabase`, `…dbDefineMissingCopy`, `…dbRightsUndetermined`,
+  `workflow.lauf.bereichEntfernt`, `…bereichUmgeraeumt` und
+  `workflow.loeschen.wurzel` (`4T-002889`); im Fragment `document`
+  `save.conflictMessageOtherWindow` (`4T-002891`); im Fragment `links`
+  `embed.ambiguous` und `outgoing.outsideDocumentFolder` (`4T-002935`).
+- Vier geänderte Werte: `database.hint.duplicateDatabase` (`4T-002931`, sagt
+  nicht mehr, der erste Steckbrief gelte), `workflow.fehlschlag.deleteAreaRoot`
+  (`4T-002889`, nennt den Zusatz `allow-root`),
+  `settings.taskStates.duplicateWarning` (`4T-002892`, nennt den Ausweg) und
+  `help.feature.autoReload` (`4T-002900`, nennt das Speichern in einem anderen
+  Fenster).
+
+### Intern
+
+- **Herkunft jedes Baus in der Programmdatei** (`4T-002898`).
+  `scripts/build-app.js` schreibt `bauCommit`, `bauZeitpunkt` (UTC) und `bauArbeitsbaum` (`sauber` oder
+  `geaendert`) in die eingepackte `package.json`; ohne ermittelbaren Commit
+  bricht jeder Bau ab. Die reinen Funktionen stehen in
+  `src/shared/build-version.js`, das Lese-Werkzeug ist
+  `node scripts/bau-herkunft.js <Programmdatei|Ordner|app.asar> [--json]`, dafür
+  ist `7zip-bin` neu in den Entwicklungs-Abhängigkeiten. Der Dialog «Über…»
+  bleibt unverändert.
+- **Gemeinsame Ziel-Suche im Hauptprozess** (`4T-002935`, Bestands-Tafel aus
+  der Klärung `4T-002896`). `zielKandidaten` in `src/main/index/resolve.js` ist
+  der eine Kern der Namens-Suche, `sucheVerweisZiel` in
+  `src/main/index/ziel-aufloesung.js` die eine Suche für Öffnen und Einbetten;
+  Klick, Panel und Anker-Umbenennen fragen über den bestehenden Kanal
+  `embed:resolveTarget`, ein neuer Kanal entsteht nicht. `zielIstEigenesDokument`
+  und `tryResolveByAlias` sind entfallen. Eine Wächter-Tafel hält je
+  Schreibweise das Ergebnis jedes Wegs fest.
+- **Eigene Module für Eingriffs-Schutz und Geräte-Rechte** (`4T-002889`,
+  `4T-002890`). `src/main/database/eingriffs-schutz.js` prüft die Datei-Wege
+  vor einem Eingriff, über den neuen Kanal `area:eingriffPruefen` vor dem
+  Schließen geöffneter Dokumente; `src/main/app/geraete-rechte.js` setzt die
+  Regel an allen vier Haken der Geräte-Anfragen. Das Bedrohungsmodell der
+  Architektur ist für beide und für die Grenze des Klicks (`4T-002935`)
+  fortgeschrieben.
+- **Workflow-Ordner an der gemeinsamen Beobachtung** (`4T-002897`). Die
+  Beobachtung des Workflow-Ordners nutzt die gemeinsame Bereichs-Beobachtung;
+  die Bibliothek chokidar beobachtet nur noch einzelne Dokumente.
 ## [1.162.1.6561] - 2026-11-27 — Private Kommentare in Datentabelle, Canvas-Fläche, Abfragen und Erinnerungen
 
 Fehler-Release ohne neue Funktionen, Vorhaben

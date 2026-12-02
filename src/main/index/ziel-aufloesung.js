@@ -29,6 +29,13 @@
 //   - `vorNamensSuche`: Anstoß vor Stufe 3 (Einbettung: Bedarf am Index
 //     anmelden). Die Kachel meldet ihn schon an ihrem Kanal an.
 //
+// 4T-002935 (Epic 3E-000454): Eine weitere Angabe für die gemeinsame Ziel-Suche
+// der Verweise; die Kachel setzt sie nicht und behält ihr Verhalten:
+//   - `mehrdeutigMelden`: Treffen in Stufe 3 mehrere Dateien innerhalb der
+//     Grenze, ist das Ergebnis `{ ok: false, error: 'ambiguous', kandidaten }`
+//     statt still des ersten Treffers. Zeigen Pfad- und Unterseiten-Form auf
+//     verschiedene Dateien, zählen beide (`konflikt` der Namens-Suche).
+//
 // Prozess-neutral gegenüber Electron: Index und Unterseiten-Logik kommen als
 // Angaben, damit Prüffälle sie stellen können wie bei der Einbettung. Liest
 // keine Datei, prüft nur ihr Vorhandensein.
@@ -101,8 +108,9 @@ function expandiereRelativ(basePath, ziel, subpages, stetsMarkdown) {
  * @param {Function} [p.pufferText] Puffer-Stand eines Pfads oder null (Stufe 1).
  * @param {boolean} [p.relativStetsMarkdown] Siehe Kopf des Moduls.
  * @param {boolean} [p.trefferNurMarkdown] Siehe Kopf des Moduls.
+ * @param {boolean} [p.mehrdeutigMelden] Siehe Kopf des Moduls.
  * @returns {Promise<{ok: true, abs: string}
- *   |{ok: false, error: string, abs?: string, indexBereit?: boolean}>}
+ *   |{ok: false, error: string, abs?: string, indexBereit?: boolean, kandidaten?: string[]}>}
  */
 async function loeseZielDreistufig(p) {
   const { basePath, areaRoot, subpages } = p;
@@ -143,7 +151,14 @@ async function loeseZielDreistufig(p) {
   const idx = p.resolveWikiTargetInIndex(basePath, logical, areaRoot);
   if (idx && idx.status === 'ready' && idx.candidates.length > 0) {
     const wurzel = containmentWurzel(path.dirname(path.resolve(basePath)), areaRoot);
-    const contained = idx.candidates.find((c) => isInsideArea(wurzel, c));
+    // 4T-002935: Mit `mehrdeutigMelden` entscheidet die Anzeige zwischen
+    // mehreren Treffern, nicht die Reihenfolge des Index.
+    const liste = p.mehrdeutigMelden && idx.konflikt ? idx.konflikt : idx.candidates;
+    const enthalten = liste.filter((c) => isInsideArea(wurzel, c));
+    if (p.mehrdeutigMelden && enthalten.length > 1) {
+      return { ok: false, error: 'ambiguous', kandidaten: enthalten };
+    }
+    const contained = enthalten[0];
     if (contained && p.trefferNurMarkdown) {
       if (MD_ENDUNG_RE.test(contained)) return { ok: true, abs: contained };
     } else if (contained) {
@@ -166,4 +181,75 @@ async function loeseZielDreistufig(p) {
   return { ok: false, error: 'not found', abs, indexBereit: !!(idx && idx.status === 'ready') };
 }
 
-module.exports = { loeseZielDreistufig, mitMarkdownEndung };
+/**
+ * 4T-002935 (Epic 3E-000454): Die gemeinsame Ziel-Suche der Verweise. Das
+ * Öffnen per Klick in Ansicht und Editor und das Öffnen aus dem Panel
+ * «Ausgehende Verweise» fragen hier, statt je eine eigene Kette aus
+ * dokument-relativem Pfad, Unterseite, Index und Zweitname zu führen. Die
+ * Kette ist die der Einbettung (`loeseZielDreistufig`) mit der Namens-Suche
+ * samt Zweitname (`zielImIndex`) und gemeldeter Mehrdeutigkeit; so finden
+ * Anstreichung, Netz, Einbettung und Öffnen dieselbe Datei.
+ *
+ * Zwei Arten, nach der Schreibweise des Verweises:
+ *   - `name` (Wiki-Verweis `[[Ziel]]`): alle drei Stufen. Ohne Endung ist ein
+ *     Markdown-Dokument gemeint; ein Bild oder eine Anlage zählt mit, weil das
+ *     Ziel eines Wiki-Verweises jede Datei sein darf.
+ *   - `pfad` (Markdown-Verweis `[x](ziel)`): allein der dokument-relative
+ *     Pfad. Ein Markdown-Verweis nennt einen Ort und keinen Namen; er sucht
+ *     weder im Index noch über Zweitnamen, wie bisher.
+ *
+ * Grenze: dieselbe wie bei Einbettung und Anlage (`containmentWurzel`), also
+ * die Bereichs-Wurzel des Fensters, wenn sie den Ordner des Dokuments enthält,
+ * sonst der Ordner des Dokuments samt Unterordnern (Entwicklungsrichtlinien,
+ * Kapitel 6). Das Öffnen hatte ohne Bereich vorher keine Grenze; ein Verweis
+ * nach oben, auf ein anderes Laufwerk oder eine Freigabe öffnet ohne Bereich
+ * seither nicht mehr (Antwort 5 der Steuerung vom 2026-11-27, Option A). Die
+ * Grenzprüfung steht vor jedem Zugriff, auch vor der Prüfung auf Vorhandensein,
+ * damit eine Freigabe-Adresse keine Verbindung zum fremden Rechner auslöst.
+ * Liegt ein Ziel außerhalb und gilt der Ordner des Dokuments als Grenze, heißt
+ * der Grund `outside document folder`; das Fenster nennt dann den Ausweg über
+ * einen geöffneten Bereich.
+ *
+ * @param {object} p Parameter.
+ * @param {string} p.basePath Dokument, in dem der Verweis steht.
+ * @param {string} p.ziel Geschriebenes Ziel ohne Anker.
+ * @param {'name'|'pfad'} p.art Schreibweise des Verweises.
+ * @param {string|null} p.areaRoot Bereichs-Wurzel des Fensters.
+ * @param {object} p.subpages Unterseiten-Logik wie bei `loeseZielDreistufig`.
+ * @param {Function} p.zielImIndex Namens-Suche mit Zweitname (resolve.js).
+ * @param {Function} [p.vorNamensSuche] Anstoß vor der Namens-Suche.
+ * @returns {Promise<{ok: true, path: string, markdown: boolean}
+ *   |{ok: false, error: string, kandidaten?: string[]}>}
+ */
+async function sucheVerweisZiel(p) {
+  const { basePath, ziel, areaRoot } = p;
+  if (typeof basePath !== 'string' || !basePath || typeof ziel !== 'string' || !ziel) {
+    return { ok: false, error: 'missing params' };
+  }
+  // Die Grenze bildet `containmentWurzel` aus der Bereichs-Wurzel; enthält sie
+  // den Ordner des Dokuments nicht oder fehlt sie, gilt der Ordner des Dokuments.
+  const bereichGilt = !!areaRoot && isInsideArea(areaRoot, path.dirname(basePath));
+  const grund = (error) =>
+    error === 'outside area root' && !bereichGilt ? 'outside document folder' : error;
+  const gefunden = (abs) => ({ ok: true, path: abs, markdown: MD_ENDUNG_RE.test(abs) });
+  if (p.art === 'pfad') {
+    const guard = resolveContainedEmbedPath(basePath, ziel, areaRoot, 'other');
+    if (!guard.ok) return { ok: false, error: grund(guard.error) };
+    return (await gibtEs(guard.abs)) ? gefunden(guard.abs) : { ok: false, error: 'not found' };
+  }
+  const r = await loeseZielDreistufig({
+    basePath,
+    ziel: mitMarkdownEndung(ziel),
+    areaRoot,
+    kind: 'other',
+    subpages: p.subpages,
+    resolveWikiTargetInIndex: p.zielImIndex,
+    vorNamensSuche: p.vorNamensSuche,
+    mehrdeutigMelden: true,
+  });
+  if (r.ok) return gefunden(r.abs);
+  if (r.error === 'ambiguous') return { ok: false, error: r.error, kandidaten: r.kandidaten };
+  return { ok: false, error: grund(r.error) };
+}
+
+module.exports = { loeseZielDreistufig, mitMarkdownEndung, sucheVerweisZiel };

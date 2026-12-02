@@ -570,9 +570,29 @@ body {
   opacity: 0;
   transition: opacity 0.2s ease-in-out;
   pointer-events: none;
-  white-space: nowrap;
+  /* 4T-002935 (Fehler 2 der Abnahme vom 2026-11-28, Entscheidung der Steuerung
+     vom selben Tag): Lange Meldungen brechen um, statt in einer Zeile mit «…»
+     abzubrechen; eine Meldung mit Ausweg muss ganz lesbar sein. Die Hoehe ist
+     auf drei Zeilen begrenzt, was darueber hinausgeht, steht vollstaendig im
+     Hinweistext (views.js, showStatusbarHint). `width: max-content` haelt
+     kurze Meldungen einzeilig: Ohne die Angabe schrumpft die schwebende
+     Flaeche auf die halbe Leisten-Breite (Bezugs-Punkt `left: 50%`) und bricht
+     schon kurze Saetze um. Die Leiste selbst behaelt ihre Hoehe, weil die
+     Meldung ueber ihr schwebt. Waechter:
+     test/unit/renderer/statusbar-meldung-lesbar.test.js. */
+  width: max-content;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* Gekuerzte Meldung: nimmt den Zeiger an, damit der Hinweistext erscheint und
+   die Meldung stehen bleibt, solange der Zeiger auf ihr liegt. */
+.statusbar-hint.visible.gekuerzt {
+  pointer-events: auto;
 }
 /* Ohne Text keine Flaeche: der leere Zustand zeigt keinen Kasten. */
 .statusbar-hint:empty {

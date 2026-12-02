@@ -83,7 +83,9 @@ export function meldeEnde(ergebnis, herkunft) {
   const key = stop ? 'workflow.lauf.beendet' : 'workflow.lauf.abgebrochen';
   const text = abbruchText(ergebnis);
   showStatusbarHint(key, { text, error: !stop, duration: ABBRUCH_MS });
-  if (ergebnis.status === 'failed' && istLaufOhneZuschauer(herkunft)) {
+  // 4T-002889: Das Ende nach dem Löschen oder Umräumen der Wurzel erfährt
+  // auch, wer dem Lauf nicht zusieht.
+  if ((ergebnis.status === 'failed' || ergebnis.areaEnd) && istLaufOhneZuschauer(herkunft)) {
     anBetriebssystem(ergebnis.workflow, text);
   }
 }

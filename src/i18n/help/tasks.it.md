@@ -42,7 +42,7 @@ Lo stato **Riportato** (`»`) porta il tipo Non è un'attività e viene impostat
 
 ## Stati personalizzati, tipo e simbolo successivo
 
-La sezione **Stati attività** della pagina delle impostazioni (File → Impostazioni…) gestisce il set: gli stati predefiniti possono essere disattivati o ricolorati, stati personalizzati con carattere, etichetta e colore liberi possono essere aggiunti. Non sono ammessi spazio, `x`, `X`, parentesi quadre e backslash; un avviso segnala i caratteri usati più di una volta.
+La sezione **Stati attività** della pagina delle impostazioni (File → Impostazioni…) gestisce il set: gli stati predefiniti possono essere disattivati o ricolorati, stati personalizzati con carattere, etichetta e colore liberi possono essere aggiunti. Non sono ammessi spazio, `x`, `X`, parentesi quadre e backslash; un avviso segnala i caratteri usati più di una volta. Se uno stato personalizzato occupa comunque il carattere di uno predefinito, per esempio dopo la lettura delle impostazioni da un file o perché una versione più recente dell'applicazione predefinisce quel carattere, vale lo stato predefinito, anche se disattivato. Lo stato personalizzato resta conservato, la pagina lo mostra con l'avviso e si può salvare solo dopo averne cambiato il carattere o averlo rimosso.
 
 Ogni stato porta inoltre un **tipo** e un **simbolo successivo**:
 

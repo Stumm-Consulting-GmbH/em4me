@@ -82,15 +82,37 @@ function overlayStand() {
 // Fenster (Speichern, Verwerfen, Schließen, Neuladen) und mit dem Schließen
 // des Fensters. Schlüssel des Fensters ist die Kennung seines
 // Anzeige-Prozesses, `null` für einen Melder ohne Kennung.
-const staendeJeFenster = new Map(); // Datei-Pfad -> Map(Fenster -> Text)
+//
+// 4T-002891 (Epic 3E-000454): Jeder Stand führt neben dem Text das Merkmal
+// «ungespeichert» und eine laufende Folge-Nummer. Nimmt ein Fenster seinen
+// Stand zurück oder schließt es, übernimmt der Eintrag der Schicht daraus den
+// jüngsten ungespeicherten Stand eines anderen Fensters (nachfolgerStand).
+const staendeJeFenster = new Map(); // Datei-Pfad -> Map(Fenster -> { text, ungespeichert, folge })
+let standFolge = 0;
 
-function merkeStandJeFenster(filePath, besitzer, text) {
+function merkeStandJeFenster(filePath, besitzer, text, ungespeichert) {
   let jeFenster = staendeJeFenster.get(filePath);
   if (!jeFenster) {
     jeFenster = new Map();
     staendeJeFenster.set(filePath, jeFenster);
   }
-  jeFenster.set(besitzer, text);
+  standFolge += 1;
+  jeFenster.set(besitzer, { text, ungespeichert: ungespeichert !== false, folge: standFolge });
+}
+
+// 4T-002891: Der jüngste ungespeicherte Stand, den ein Fenster für diese Datei
+// noch hält, als { besitzer, text }; null, wenn keines einen hält. Gerufen,
+// nachdem der Stand des zurücknehmenden Fensters aus der Ablage gefallen ist.
+function nachfolgerStand(filePath) {
+  const jeFenster = staendeJeFenster.get(filePath);
+  if (!jeFenster) return null;
+  let bester = null;
+  for (const [besitzer, stand] of jeFenster) {
+    if (!stand.ungespeichert) continue;
+    if (!bester || stand.folge > bester.folge)
+      bester = { besitzer, text: stand.text, folge: stand.folge };
+  }
+  return bester ? { besitzer: bester.besitzer, text: bester.text } : null;
 }
 
 // Ohne `besitzer` (undefined) fallen alle Stände der Datei.
@@ -112,7 +134,8 @@ function bufferTexteAllerFenster(absPath) {
   const ohneSchreibung = isFilesystemCaseInsensitive();
   const gesucht = ohneSchreibung ? absPath.toLowerCase() : absPath;
   for (const [pfad, jeFenster] of staendeJeFenster) {
-    if ((ohneSchreibung ? pfad.toLowerCase() : pfad) === gesucht) texte.push(...jeFenster.values());
+    if ((ohneSchreibung ? pfad.toLowerCase() : pfad) !== gesucht) continue;
+    for (const stand of jeFenster.values()) texte.push(stand.text);
   }
   return texte;
 }
@@ -130,7 +153,7 @@ function folgeStaendeJeFenster(absPath, alterText, neuerText) {
   for (const [pfad, jeFenster] of staendeJeFenster) {
     if ((ohneSchreibung ? pfad.toLowerCase() : pfad) !== gesucht) continue;
     for (const [fenster, stand] of jeFenster) {
-      if (stand === alterText) jeFenster.set(fenster, neuerText);
+      if (stand.text === alterText) jeFenster.set(fenster, { ...stand, text: neuerText });
     }
   }
 }
@@ -161,7 +184,7 @@ function setBufferOverlay(filePath, content, besitzer = null, ungespeichert = tr
     besitzer: besitzer ?? null,
     ungespeichert: ungespeichert !== false,
   });
-  merkeStandJeFenster(filePath, besitzer ?? null, content);
+  merkeStandJeFenster(filePath, besitzer ?? null, content, ungespeichert);
   overlayZaehler += 1;
   meldePuffer(filePath, parsed.tasks);
   return true;
@@ -214,13 +237,43 @@ function pufferEndeMelden(filePath) {
   );
 }
 
+// 4T-002891 (Epic 3E-000454): Der Eintrag der Schicht übernimmt den Stand
+// eines anderen Fensters. Das Setzen läuft wie bei setBufferOverlay, aber
+// ohne neuen Stand in der Ablage je Fenster, denn der Stand liegt dort schon.
+function uebernimmNachfolger(filePath, nachfolger) {
+  const parsed = mitKarteikarte(
+    filePath,
+    parseContent(filePath, nachfolger.text, definitionFuerSegment(filePath)),
+  );
+  bufferOverlays.set(filePath, {
+    parsed,
+    text: nachfolger.text,
+    besitzer: nachfolger.besitzer,
+    ungespeichert: true,
+  });
+  meldePuffer(filePath, parsed.tasks);
+}
+
 // 4T-002740 (Epic 3E-000396): Mit `besitzer` nimmt ein Fenster in der Ablage
 // je Fenster nur seinen eigenen Stand zurück; ohne ihn (Aufrufer ohne
-// Fenster-Bezug) fallen dort alle Stände der Datei. Am Eintrag der Schicht
-// selbst ändert der Besitzer nichts: Er fällt wie bisher.
+// Fenster-Bezug) fallen dort alle Stände der Datei.
+//
+// 4T-002891 (Epic 3E-000454): Hält danach ein anderes Fenster noch einen
+// ungespeicherten Stand derselben Datei, übernimmt der Eintrag der Schicht den
+// jüngsten davon samt Besitzer. Vorher fiel der Eintrag für alle Fenster:
+// Speicherte ein Fenster, lasen Aufgaben-Abfrage, Erinnerungen und
+// Rückverweise den Platten-Stand, obwohl das andere Fenster ungespeichert
+// geändert war, bis dort wieder getippt wurde. Ohne einen solchen Stand fällt
+// der Eintrag wie bisher.
 function clearBufferOverlay(filePath, besitzer) {
-  const entfernt = bufferOverlays.delete(filePath);
   vergissStandJeFenster(filePath, besitzer);
+  const nachfolger = besitzer === undefined ? null : nachfolgerStand(filePath);
+  if (nachfolger) {
+    uebernimmNachfolger(filePath, nachfolger);
+    overlayZaehler += 1;
+    return true;
+  }
+  const entfernt = bufferOverlays.delete(filePath);
   if (entfernt) overlayZaehler += 1;
   pufferEndeMelden(filePath);
   return entfernt;
@@ -233,23 +286,28 @@ function clearBufferOverlay(filePath, besitzer) {
 // zeigte sonst den verworfenen Stand, bis das Programm endet. Liefert die
 // Pfade, damit der Aufrufer ihre Änderung melden kann.
 //
-// Gilt je Besitzer, also für den zuletzt meldenden: Ist dieselbe Datei in einem
-// zweiten Fenster ungespeichert geändert, fällt ihr Stand mit dem Schließen
-// des Besitzers ebenfalls aus der Schicht, bis dort die nächste Eingabe ihn
-// wieder meldet (benannte Grenze, hingenommen).
+// 4T-002891 (Epic 3E-000454): Ist dieselbe Datei in einem zweiten Fenster
+// ungespeichert geändert, übernimmt der Eintrag dessen Stand wie bei
+// clearBufferOverlay; die frühere Grenze (der Stand fiel bis zur nächsten
+// Eingabe dort aus der Schicht) entfällt damit.
 function clearBufferOverlaysOfOwner(besitzer) {
   if (besitzer == null) return [];
   const pfade = [];
   for (const [pfad, eintrag] of bufferOverlays) {
     if (eintrag.besitzer === besitzer) pfade.push(pfad);
   }
-  for (const pfad of pfade) {
-    bufferOverlays.delete(pfad);
-    pufferEndeMelden(pfad);
-  }
   // Die Ablage je Fenster verliert jeden Stand dieses Fensters, auch für
   // Dateien, deren Eintrag in der Schicht inzwischen ein anderes Fenster hält.
   for (const pfad of [...staendeJeFenster.keys()]) vergissStandJeFenster(pfad, besitzer);
+  for (const pfad of pfade) {
+    const nachfolger = nachfolgerStand(pfad);
+    if (nachfolger) {
+      uebernimmNachfolger(pfad, nachfolger);
+      continue;
+    }
+    bufferOverlays.delete(pfad);
+    pufferEndeMelden(pfad);
+  }
   if (pfade.length > 0) overlayZaehler += 1;
   return pfade;
 }

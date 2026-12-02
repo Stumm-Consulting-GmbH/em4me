@@ -4,7 +4,7 @@ Zwölf Helfer für die tägliche Arbeit am Text: Linter, Rechtschreibprüfung, S
 
 ## Markdown-Linter
 
-Der Linter markiert neun typische Mängel dezent im Editor (Quellcode-, Geteilt- und Live-Ansicht); die Maus über einer Markierung zeigt die Erklärung. Die Beispiele stehen in Code-Blöcken, damit diese Seite selbst markierungsfrei bleibt.
+Der Linter markiert zehn typische Mängel dezent im Editor (Quellcode-, Geteilt- und Live-Ansicht); die Maus über einer Markierung zeigt die Erklärung. Die Beispiele stehen in Code-Blöcken, damit diese Seite selbst markierungsfrei bleibt.
 
 | Regel | Verstoß | Korrektur |
 |---|---|---|
@@ -13,6 +13,7 @@ Der Linter markiert neun typische Mängel dezent im Editor (Quellcode-, Geteilt-
 | Fehlender Alt-Text | `![](bild.png)` | `![Architektur-Skizze](bild.png)` |
 | Wiki-Link ohne Ziel | `[[Tippfehler-Name]]` | `[[Projektplan]]` (existierende Datei) |
 | Defekter Wiki-Anker | `[[Projektplan#Fehlt]]` | `[[Projektplan#Meilensteine]]` (existierender Anker) |
+| Name passt auf mehrere Dateien | `[[Protokoll]]` (`Projekt-A/Protokoll.md` und `Projekt-B/Protokoll.md` im Bereich) | `[[Projekt-A/Protokoll]]` (Pfad im Verweis) |
 | Mehrdeutiger Datensatz-Name | `[[Personen#^Anna Muster]]` (zwei Datensätze mit dieser Anzeige-Form) | `[[Personen#^r-00042]]` (Kennung des gemeinten Datensatzes) |
 | Block-Anker verdeckt einen Datensatz | `[[Personen#^Bert]]` (Block-Anker `^Bert` in der Tabellen-Datei) | `[[Personen#^r-00002]]` (Kennung des Datensatzes) |
 | Unbekannter Callout-Typ | `> [!wichtig] Titel` | `> [!warning] Titel` (Typ aus der Whitelist) |

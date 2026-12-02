@@ -631,6 +631,8 @@ Ogni modifica ai record passa per la via descritta nella sezione «Salvataggio d
 
 La definizione è il contenitore `db-table` di un file di tabella e la scheda `db-database`. Se il salvataggio di un file ne cambia la definizione, l'applicazione richiede `define`: su quella tabella per un file di tabella, su tutte le tabelle per la scheda. Ciò vale nel salvataggio nell'editor, per **«Salva con nome…»** su un file esistente o nuovo e per la sostituzione nell'intera area. Se il permesso manca, non si scrive nulla. Al salvataggio compare la finestra di errore **«Errore di scrittura»** con una frase che nomina ruolo e tabella, e il testo resta non salvato nell'editor; la sostituzione nell'intera area riporta il file nel suo resoconto sotto **«Non sostituiti»**.
 
+L'applicazione richiede lo stesso permesso prima di rimuovere, spostare o rinominare un file di tabella o la scheda, per qualsiasi via nel programma, per esempio nel pannello dell'area o tramite un workflow: su quella tabella per un file di tabella, su tutte le tabelle per la scheda. Se manca, il file resta invariato e un messaggio ne indica il motivo.
+
 Ciò che non tocca la definizione resta libero: il blocco dei record e il resto del testo del file, così come i file di maschera e di query. Un'altra rientranza o un altro ordine delle indicazioni non conta come modifica, l'ordine dei campi invece sì, perché determina le colonne. Il livello di piena `lastId` lo aggiorna l'applicazione stessa; non conta mai come modifica.
 
 ### Nelle maschere e nella panoramica

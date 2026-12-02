@@ -7,7 +7,7 @@
 // unverändert prüft); der Besitzer kommt aus `bufferOwnerFor` des Index. Die
 // Fenster sind Attrappen mit `webContents.send` und den Ereignis-Methoden des
 // BrowserWindow.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -55,6 +55,20 @@ function fenster(id) {
     removeListener: (name, fn) => ereignisse.removeListener(name, fn),
     schliessen: () => ereignisse.emit('closed'),
   };
+}
+
+// 4T-002977: Wartet, bis der Auftrag an das Fenster abgeschickt ist, also sein
+// Posteingang die erwartete Zahl von Nachrichten trägt. Bis zum 2026-11-28
+// warteten die Fälle stattdessen fest 20 Millisekunden; unter Last war der
+// Auftrag dann noch nicht abgeschickt, und die Antwort des Falls ging ins Leere
+// (Stabilitätsregel 2: auf das Ereignis warten, nicht auf die Uhr). Die Wartezeit
+// liegt mit zwei Sekunden unter der Zeitgrenze eines Falls, damit ein
+// ausbleibender Auftrag seine eigene Meldung trägt und nicht nur die Zeitgrenze.
+async function abgeschickt(fensterAttrappe, anzahl = 1) {
+  await vi.waitFor(() => expect(fensterAttrappe.post.length).toBeGreaterThanOrEqual(anzahl), {
+    timeout: 2000,
+    interval: 2,
+  });
 }
 
 function welt({
@@ -151,7 +165,7 @@ describe('Weg eines Inhalts-Schritts', () => {
   it('ein anderes Fenster: Auftrag mit Kennung, Antwort ok', async () => {
     const w = welt({ besitzer: 7 });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     expect(w.andere.post).toEqual([
       { kanal: 'workflow:bufferEdit', daten: { requestId: 'k-1', path: w.ziel, edit: EDIT } },
     ]);
@@ -168,7 +182,7 @@ describe('Weg eines Inhalts-Schritts', () => {
   it('ein anderes Fenster meldet einen Fehlschlag mit seinem Code', async () => {
     const w = welt({ besitzer: 7 });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     w.bufferRequests.answer(
       { sender: { id: 7 } },
       { requestId: 'k-1', ok: false, code: 'textNotFound' },
@@ -185,9 +199,12 @@ describe('Weg eines Inhalts-Schritts', () => {
   });
 
   it('das Fenster wird geschlossen: bufferUnavailable', async () => {
-    const w = welt({ besitzer: 7 });
+    // 4T-002977: Frist weit über der Zeitgrenze des Falls, damit allein das
+    // Schließen den Auftrag beenden kann; mit der Frist von einer Sekunde wäre
+    // der Fall auch grün, wenn das Schließen nichts bewirkte.
+    const w = welt({ besitzer: 7, frist: 600_000 });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     w.andere.schliessen();
     expect((await lauf).code).toBe('bufferUnavailable');
   });
@@ -195,7 +212,7 @@ describe('Weg eines Inhalts-Schritts', () => {
   it('eine Antwort mit fremder Kennung oder von einem anderen Fenster wird verworfen', async () => {
     const w = welt({ besitzer: 7, frist: 80 });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     expect(
       w.bufferRequests.answer({ sender: { id: 7 } }, { requestId: 'fremd', ok: true }),
     ).toEqual({
@@ -210,7 +227,7 @@ describe('Weg eines Inhalts-Schritts', () => {
   it('ein unbekannter Code des Fensters wird zu bufferUnavailable', async () => {
     const w = welt({ besitzer: 7 });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     w.bufferRequests.answer(
       { sender: { id: 7 } },
       { requestId: 'k-1', ok: false, code: '<script>' },
@@ -321,7 +338,7 @@ describe('Schreibziel nach dem Merkmal «ungespeichert» (4T-002812)', () => {
     const w = welt({ backlinks: index });
     index.setBufferOverlay(w.ziel, 'Platte und mehr\n', 7, true);
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     expect(w.andere.post).toEqual([
       { kanal: 'workflow:bufferEdit', daten: { requestId: 'k-1', path: w.ziel, edit: EDIT } },
     ]);
@@ -386,14 +403,13 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
         schritte.runContentStep(ctx, { source: null, position: null, line: 3, ...schritt }),
     };
   }
-  const warte = () => new Promise((r) => setTimeout(r, 20));
   const ERSETZE_DATENSATZ = { keyword: 'replace', args: ['Library.md', 'Solaris', 'Solaris X'] };
   const ERSETZE_FREI = { keyword: 'replace', args: ['Library.md', 'Freier Text.', 'Neu.'] };
 
   it('anderes Fenster, Datensatz-Zeile: Lesen, Halt, keine Bearbeitung geschickt', async () => {
     const w = dbWelt({ besitzer: 7, schritt: ERSETZE_DATENSATZ });
     const lauf = w.lauf();
-    await warte();
+    await abgeschickt(w.andere);
     expect(w.andere.post).toEqual([
       { kanal: 'workflow:bufferEdit', daten: { requestId: 'k-1', path: w.ziel, read: true } },
     ]);
@@ -410,9 +426,9 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
   it('anderes Fenster, freier Text: Bearbeitung mit dem gelesenen Stand als Erwartung', async () => {
     const w = dbWelt({ besitzer: 7, schritt: ERSETZE_FREI });
     const lauf = w.lauf();
-    await warte();
+    await abgeschickt(w.andere);
     w.bufferRequests.answer({ sender: { id: 7 } }, { requestId: 'k-1', ok: true, text: LIBRARY });
-    await warte();
+    await abgeschickt(w.andere, 2);
     expect(w.andere.post[1]).toEqual({
       kanal: 'workflow:bufferEdit',
       daten: {
@@ -429,9 +445,9 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
   it('der Puffer hat sich seit dem Lesen geändert: bufferChanged kommt durch', async () => {
     const w = dbWelt({ besitzer: 7, schritt: ERSETZE_FREI });
     const lauf = w.lauf();
-    await warte();
+    await abgeschickt(w.andere);
     w.bufferRequests.answer({ sender: { id: 7 } }, { requestId: 'k-1', ok: true, text: LIBRARY });
-    await warte();
+    await abgeschickt(w.andere, 2);
     w.bufferRequests.answer(
       { sender: { id: 7 } },
       { requestId: 'k-2', ok: false, code: 'bufferChanged' },
@@ -442,7 +458,7 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
   it('eigenes Fenster: gelesen beim Absender; Halt ohne Handgriff, Freigabe mit Erwartung', async () => {
     const halt = dbWelt({ besitzer: 1, schritt: ERSETZE_DATENSATZ });
     const lauf = halt.lauf();
-    await warte();
+    await abgeschickt(halt.eigenes);
     expect(halt.eigenes.post[0].daten).toEqual({ requestId: 'k-1', path: halt.ziel, read: true });
     halt.bufferRequests.answer(
       { sender: { id: 1 } },
@@ -451,7 +467,7 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
     expect(await lauf).toMatchObject({ ok: false, code: 'dbRecordsByText' });
     const frei = dbWelt({ besitzer: 1, schritt: ERSETZE_FREI });
     const lauf2 = frei.lauf();
-    await warte();
+    await abgeschickt(frei.eigenes);
     frei.bufferRequests.answer(
       { sender: { id: 1 } },
       { requestId: 'k-1', ok: true, text: LIBRARY },
@@ -473,7 +489,7 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
       const w = dbWelt({ besitzer, schritt });
       const fensterDesStands = besitzer === 1 ? w.eigenes : w.andere;
       const lauf = w.lauf();
-      await warte();
+      await abgeschickt(fensterDesStands);
       w.bufferRequests.answer(
         { sender: { id: besitzer } },
         { requestId: 'k-1', ok: true, text: LIBRARY },
@@ -491,7 +507,7 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
   it('eine Lese-Antwort ohne Text gilt als nicht gelesen: bufferUnavailable', async () => {
     const w = dbWelt({ besitzer: 7, schritt: ERSETZE_FREI });
     const lauf = w.lauf();
-    await warte();
+    await abgeschickt(w.andere);
     w.bufferRequests.answer({ sender: { id: 7 } }, { requestId: 'k-1', ok: true });
     expect(await lauf).toMatchObject({ ok: false, code: 'bufferUnavailable' });
     expect(w.andere.post).toHaveLength(1);
@@ -500,7 +516,7 @@ describe('Urteil der Datenbank vor den Fenster-Wegen (4T-002690)', () => {
   it('Erweiterung «Datenbank» aus: der bisherige Weg ohne Lesen und ohne Erwartung', async () => {
     const w = dbWelt({ besitzer: 7, schritt: ERSETZE_DATENSATZ, datenbankAn: false });
     const lauf = w.lauf();
-    await warte();
+    await abgeschickt(w.andere);
     expect(w.andere.post).toEqual([
       {
         kanal: 'workflow:bufferEdit',
@@ -547,7 +563,7 @@ describe('Weg der Schlagwort-Befehle', () => {
   it('ein anderes Fenster hält den Stand: remove-tag als Auftrag, Platte unberührt', async () => {
     const w = welt({ besitzer: 7, schritt: tagSchritt('remove-tag', 'alt') });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     expect(w.andere.post).toEqual([
       {
         kanal: 'workflow:bufferEdit',
@@ -562,7 +578,7 @@ describe('Weg der Schlagwort-Befehle', () => {
   it('der Code tagInvalid des anderen Fensters kommt durch', async () => {
     const w = welt({ besitzer: 7, schritt: tagSchritt('add-tag', 'zwei worte') });
     const lauf = w.lauf();
-    await new Promise((r) => setTimeout(r, 20));
+    await abgeschickt(w.andere);
     w.bufferRequests.answer(
       { sender: { id: 7 } },
       { requestId: 'k-1', ok: false, code: 'tagInvalid' },

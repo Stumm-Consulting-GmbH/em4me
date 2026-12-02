@@ -17,8 +17,8 @@
 // JU-08: Der alte Eintrag ist in einem zweiten Fenster ungespeichert geändert.
 // JU-09: Die Vorlage bringt eine Aufgabe schon mit (ohne und mit Unterpunkten im
 //        alten Eintrag).
-// JU-10: Erweiterung «Journale» aus: Befehl nicht in der Palette, Anlegen über
-//        das Kalender-Panel überträgt nichts.
+// JU-10: Erweiterung «Journale» aus: Befehl nicht in der Palette, das
+//        Kalender-Panel ist nicht erreichbar, kein Eintrag entsteht (4T-002893).
 // JU-11: Die drei Felder der Gruppe «Offene Aufgaben übertragen» im
 //        Journal-Editor der Einstellungen werden gespeichert und wirken.
 // JU-12: Vorgaben eines neuen und eines bestehenden Journals ohne die Felder;
@@ -672,8 +672,13 @@ test.describe('JU-09: Aufgabe aus der Vorlage steht schon da (4T-002738)', () =>
 
 // --- JU-10 ---------------------------------------------------------------------------
 
-test.describe('JU-10: Erweiterung «Journale» aus (4T-002738)', () => {
-  test('der Befehl fehlt in der Palette, das Kalender-Panel legt ohne Übertrag an', async () => {
+// 4T-002893 (Epic 3E-000454): Bei ausgeschalteter Erweiterung ist das
+// Kalender-Panel nicht mehr erreichbar (Story 4S-000347, AK3). Der frühere
+// Weg «Anlegen über das Kalender-Panel ohne Übertrag» besteht damit nicht
+// mehr; der Fall prüft stattdessen, dass weder Befehl noch Panel-Knopf da
+// sind und kein Eintrag entsteht.
+test.describe('JU-10: Erweiterung «Journale» aus (4T-002738, 4T-002893)', () => {
+  test('der Befehl fehlt in der Palette, das Kalender-Panel ist nicht erreichbar', async () => {
     const gestern = `Journal/${iso(-1)}.md`;
     const heute = `Journal/${iso(0)}.md`;
     const areaRoot = makeArea([tagesJournal('tag', 'Tag', 'Journal', { carryOverAuto: true })], {
@@ -700,17 +705,12 @@ test.describe('JU-10: Erweiterung «Journale» aus (4T-002738)', () => {
       await fenster.keyboard.press('Escape');
       await expect(fenster.locator(PALETTE)).toBeHidden();
 
-      const cal = fenster.locator('.pane-group[data-pane="0"] .sidebar-calendar');
-      await expect
-        .poll(async () => {
-          if (!(await cal.isVisible())) await fenster.locator('#btn-calendar').click();
-          return cal.isVisible();
-        }, ZEIT)
-        .toBe(true);
-      await cal.locator('.calendar-day-btn.today').click();
-      await expect.poll(() => fs.existsSync(datei(areaRoot, heute)), ZEIT).toBe(true);
-      await expect(fenster.locator(SEL.activeTab0)).toContainText(iso(0), ZEIT);
-      expect(lies(datei(areaRoot, heute))).not.toContain('Angebot nachfassen');
+      // Der Statusbar-Knopf ist ausgeblendet, das Panel nicht zu sehen.
+      await expect(fenster.locator('#btn-calendar')).toBeHidden(ZEIT);
+      await expect(fenster.locator('.pane-group[data-pane="0"] .sidebar-calendar')).toBeHidden(
+        ZEIT,
+      );
+      expect(fs.existsSync(datei(areaRoot, heute))).toBe(false);
       expect(lies(datei(areaRoot, gestern))).toBe(GESTERN_AUFGABEN);
     } finally {
       await closeApp(app, userData, { force: true });

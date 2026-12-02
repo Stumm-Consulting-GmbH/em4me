@@ -28,6 +28,11 @@ const { entryWithOverlay, overlaysUnder } = require('./overlay.js');
 const { istTabellenDatei, loeseDatensatzVerweis } = require('./datensatz-verweis-aufloesung.js');
 // 4T-001761 (Epic 3E-000253): Der Schalter, mit dem der Datensatz-Bestand ruht.
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
+// 4T-002896 (Epic 3E-000454): Grenze und Pfad-Vergleich wie bei der
+// gemeinsamen Ziel-Suche (ziel-aufloesung.js).
+const { containmentWurzel } = require('../documents/embed-path.js');
+const { isInsideArea } = require('../area/area-path.js');
+const { pathCompareKey } = require('../../shared/platform.js');
 
 // 4T-000050: Liefert alle Dateien im Index, die den gegebenen Alias fuehren.
 // Case-insensitive Lookup. Leeres Array bei keinem Treffer.
@@ -142,6 +147,38 @@ function resolveWikiLink(entry, zielBasename) {
   const d = resolveWikiLinkDetailed(entry, zielBasename);
   if (d.nameMatches.length > 0) return d.nameMatches;
   return d.pathMatches.length > 0 ? d.pathMatches : d.subpageMatches;
+}
+
+// 4T-002935 (Epic 3E-000454): Die eine Kandidaten-Regel eines geschriebenen
+// Namens im Index, für jeden Weg, der ein Ziel über den Index sucht: die
+// Prüfung der Ziele (urteileWikiZiele), das Verweis-Netz (link-graph.js) und
+// die Namens-Suche der Einbettung und des Öffnens (zielImIndex). Bis dahin
+// kannten die Prüfung und das Netz den Zweitnamen, die Einbettung nicht, und
+// die Einbettung nahm bei doppeltem Namen still den ersten Treffer.
+//
+// Reihenfolge wie bisher: Name, dann Pfad-Form, dann Unterseiten-Form, und erst
+// ohne jeden Datei-Treffer der Zweitname (`viaAlias` nennt ihn dann).
+// `konflikt` ist die Vereinigung von Pfad- und Unterseiten-Treffern, wenn
+// beide Formen auf Dateien zeigen (4T-000336); die Prüfung meldet den Fall als
+// mehrdeutig, und die Suche zum Öffnen legt beide zur Auswahl vor.
+function zielKandidaten(entry, lookupName) {
+  const d = resolveWikiLinkDetailed(entry, lookupName);
+  const konflikt =
+    d.pathMatches.length > 0 && d.subpageMatches.length > 0
+      ? [...new Set([...d.pathMatches, ...d.subpageMatches])]
+      : null;
+  let kandidaten =
+    d.nameMatches.length > 0
+      ? d.nameMatches
+      : d.pathMatches.length > 0
+        ? d.pathMatches
+        : d.subpageMatches;
+  let viaAlias = null;
+  if (kandidaten.length === 0) {
+    kandidaten = filesByAlias(entry, lookupName);
+    if (kandidaten.length > 0) viaAlias = lookupName;
+  }
+  return { kandidaten, konflikt, viaAlias };
 }
 
 // Liefert alle Treffer in der Wurzel, deren Ziel die aktive Datei ist.
@@ -289,6 +326,12 @@ function backlinksFor(filePath, ownerKey, areaRoot) {
 // Block-Anker gewinnt, der Datensatz ist verdeckt (E5.2), und auch dieses Ziel
 // steht in `existing`. Die leere Antwort als Funktion, damit jede Rückgabe
 // frische Listen hat.
+//
+// 4T-002896 (Epic 3E-000454, Fehler 3 der Abnahme vom 2026-11-28): Eine sechste
+// Liste, `duplicateName`, nennt je Ziel `{ target, candidates }`, wenn der Name
+// innerhalb der Grenze mehrere Dateien trifft und der Ordner des Dokuments
+// keine davon festlegt. Das Öffnen fragt in diesem Fall nach der Datei; auch
+// dieses Ziel steht in `existing`.
 function ohneZiele(status) {
   return {
     status,
@@ -297,12 +340,13 @@ function ohneZiele(status) {
     ambiguous: [],
     ambiguousRecord: [],
     shadowedRecord: [],
+    duplicateName: [],
   };
 }
 
 function existingWikiTargets(filePath, targets, areaRoot) {
   if (!filePath || !Array.isArray(targets)) return ohneZiele('unavailable');
-  const { root } = resolveRootInfo(filePath, areaRoot);
+  const { root, isArea } = resolveRootInfo(filePath, areaRoot);
   if (!root) return ohneZiele('unavailable');
   const entry = indexes.get(root);
   if (!entry) return ohneZiele('unavailable');
@@ -311,7 +355,10 @@ function existingWikiTargets(filePath, targets, areaRoot) {
   // W-07 (4T-000309): Fehler-Status wie unavailable — sonst markiert der Linter
   // gegen den Stale-Index neue Dateien faelschlich als broken.
   if (entry.status === 'error') return ohneZiele('unavailable');
-  return { status: 'ready', ...urteileWikiZiele(entry, filePath, targets) };
+  // 4T-002896: die Grenze der gemeinsamen Ziel-Suche, Bereichs-Wurzel oder
+  // ersatzweise der Ordner des Dokuments.
+  const grenze = containmentWurzel(path.dirname(path.resolve(filePath)), isArea ? root : null);
+  return { status: 'ready', ...urteileWikiZiele(entry, filePath, targets, grenze) };
 }
 
 // 4T-002782 (Epic 3E-000392, V1): Das Urteil über die Ziele eines Dokuments
@@ -320,7 +367,10 @@ function existingWikiTargets(filePath, targets, areaRoot) {
 // denselben Kern wie die Editor-Prüfung und nicht über einen zweiten
 // Auflösungs-Weg; sie hat den Eintrag schon in der Hand und braucht die
 // Wurzel-Bestimmung nicht. Der Rumpf ist unverändert.
-function urteileWikiZiele(entry, filePath, targets) {
+//
+// 4T-002896: `grenze` begrenzt die Kandidaten eines doppelten Namens wie die
+// gemeinsame Ziel-Suche; ohne Angabe zählen alle Kandidaten des Index.
+function urteileWikiZiele(entry, filePath, targets, grenze = null) {
   const existing = [];
   const brokenAnchor = [];
   // 4T-000336 (Epic 3E-000061): Ziele, bei denen Ordner-Pfad-Form und
@@ -328,6 +378,7 @@ function urteileWikiZiele(entry, filePath, targets) {
   const ambiguous = [];
   const ambiguousRecord = [];
   const shadowedRecord = [];
+  const duplicateName = [];
   // 4T-002333: Die beiden Hinweis-Listen nach dem Urteil der Anker-Prüfung.
   const vermerke = (target, urteil) => {
     if (urteil === MEHRDEUTIG) ambiguousRecord.push(target);
@@ -369,25 +420,22 @@ function urteileWikiZiele(entry, filePath, targets) {
 
     // 4T-000050: Datei direkt oder ueber Alias auflösen.
     // 4T-000336: getrennte Treffer-Mengen fuer die Mehrdeutigkeits-Meldung.
-    const detailed = resolveWikiLinkDetailed(entry, lookupName);
-    if (detailed.pathMatches.length > 0 && detailed.subpageMatches.length > 0) {
+    // 4T-002935: über die eine Kandidaten-Regel, mit unverändertem Ergebnis.
+    const { kandidaten: candidates, konflikt } = zielKandidaten(entry, lookupName);
+    if (konflikt) {
       ambiguous.push(target);
       continue;
-    }
-    let candidates =
-      detailed.nameMatches.length > 0
-        ? detailed.nameMatches
-        : detailed.pathMatches.length > 0
-          ? detailed.pathMatches
-          : detailed.subpageMatches;
-    if (candidates.length === 0) {
-      candidates = filesByAlias(entry, lookupName);
     }
     if (candidates.length === 0) {
       // Datei existiert nicht — kein 'existing'-Eintrag, kein
       // 'brokenAnchor'-Eintrag. Renderer markiert spaeter als broken-link.
       continue;
     }
+
+    // 4T-002896: Der Hinweis auf den doppelten Namen kommt zum Urteil hinzu;
+    // ob das Ziel und sein Anker bestehen, bleibt davon unberührt.
+    const doppelt = doppelteKandidaten(candidates, activeFileAbs, lookupName, grenze);
+    if (doppelt) duplicateName.push({ target, candidates: doppelt });
 
     if (!anchor) {
       existing.push(target);
@@ -411,7 +459,33 @@ function urteileWikiZiele(entry, filePath, targets) {
     else brokenAnchor.push(target);
     vermerke(target, urteil);
   }
-  return { existing, brokenAnchor, ambiguous, ambiguousRecord, shadowedRecord };
+  return { existing, brokenAnchor, ambiguous, ambiguousRecord, shadowedRecord, duplicateName };
+}
+
+// 4T-002896 (Epic 3E-000454, Fehler 3 der Abnahme vom 2026-11-28): Trifft ein
+// geschriebener Name mehrere Dateien, ohne dass eine davon feststeht? Die Regel
+// ist die der gemeinsamen Ziel-Suche beim Öffnen (`sucheVerweisZiel` in
+// ziel-aufloesung.js): Liegt die Datei im Ordner des Dokuments, als Name oder
+// in Unterseiten-Schreibweise, ist das Ziel eindeutig (Stufen 1 und 2). Erst
+// sonst zählen die Treffer des Index innerhalb der Grenze (Stufe 3), und ab
+// zwei fragt das Öffnen nach der Datei. Bis dahin urteilte die Editor-Prüfung
+// still über den ersten Treffer, während Klick, Panel und Einbettung den
+// doppelten Namen meldeten.
+//
+// Liefert die Kandidaten innerhalb der Grenze oder null.
+function doppelteKandidaten(kandidaten, quelleAbs, name, grenze) {
+  if (kandidaten.length < 2) return null;
+  const innen = grenze ? kandidaten.filter((k) => isInsideArea(grenze, k)) : kandidaten;
+  if (innen.length < 2) return null;
+  const ordner = path.dirname(quelleAbs);
+  const roh = String(name).replace(/\\/g, '/');
+  const mitEndung = /\.[a-z0-9]{1,8}$/i.test(roh) ? roh : `${roh}.md`;
+  const feste = new Set([
+    pathCompareKey(path.resolve(ordner, mitEndung)),
+    pathCompareKey(path.resolve(ordner, mitEndung.replace(/\//g, SUBPAGE_SEP))),
+  ]);
+  if (innen.some((k) => feste.has(pathCompareKey(path.resolve(k))))) return null;
+  return innen;
 }
 
 // 4T-000054: Prueft, ob die Datei einen Heading-Slug oder eine Block-ID
@@ -557,6 +631,30 @@ function resolveWikiTargetInIndex(activeFile, basename, areaRoot) {
   return { status: 'ready', candidates: resolveWikiLink(entry, basename) };
 }
 
+// 4T-002935 (Epic 3E-000454): Namens-Suche der gemeinsamen Ziel-Suche
+// (src/main/index/ziel-aufloesung.js, Stufe 3) über die eine Kandidaten-Regel,
+// also mit Zweitname und mit dem Konflikt der Pfad- und Unterseiten-Form.
+// Bezug und Zustände wie resolveWikiTargetInIndex, das für das schnelle
+// Öffnen von Dateien, die Brotkrumen der Unterseiten und die Kachel mit
+// Abfrage-Datei unverändert bleibt.
+//
+// Rückgabe: { status, candidates, konflikt, viaAlias }.
+function zielImIndex(activeFile, basename, areaRoot) {
+  const leer = (status) => ({ status, candidates: [], konflikt: null, viaAlias: null });
+  if ((!activeFile && !areaRoot) || typeof basename !== 'string' || !basename) {
+    return leer('unavailable');
+  }
+  const { root } = resolveRootInfo(activeFile, areaRoot);
+  if (!root) return leer('unavailable');
+  const entry = indexes.get(root);
+  if (!entry) return leer('unavailable');
+  if (entry.status === 'oversized') return leer('unavailable');
+  if (entry.status === 'indexing') return leer('indexing');
+  if (entry.status === 'error') return leer('unavailable');
+  const { kandidaten, konflikt, viaAlias } = zielKandidaten(entry, basename);
+  return { status: 'ready', candidates: kandidaten, konflikt, viaAlias };
+}
+
 module.exports = {
   filesByAlias,
   resolveWikiLink,
@@ -571,4 +669,7 @@ module.exports = {
   anchorExistsInFile,
   resolveWikiTargetByAlias,
   resolveWikiTargetInIndex,
+  // 4T-002935 (Epic 3E-000454): die eine Kandidaten-Regel und ihre Namens-Suche.
+  zielKandidaten,
+  zielImIndex,
 };

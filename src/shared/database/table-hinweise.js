@@ -90,7 +90,7 @@ const HINWEIS_META = {
   // Der Metadaten-Block der Datei ist nicht auslegbar.
   yaml: { key: null, expected: null },
   duplicateTable: { key: null, expected: null }, // name: der doppelte Tabellen-Name
-  duplicateDatabase: { key: null, expected: null }, // name: der zweite Steckbrief
+  duplicateDatabase: { key: null, expected: null }, // expected: alle Steckbriefe (4T-002931)
   // 4T-001545 (E3): Befunde am Datensatz-Block. Sie hängen an keinem
   // Frontmatter-Schlüssel, weil ihr Gegenstand der KÖRPER der Datei ist und
   // nicht ihr Metadaten-Block; ihr Ortsbezug ist die Position des Datensatzes,
@@ -408,10 +408,13 @@ function hinweisSatz(hinweis, uebersetze) {
   if (hatPosition) text = text.replace('{position}', String(h.record + 1));
   // 4T-001938: Ein Befund am Masken-Körper nennt seine Zeile, gezählt ab 1.
   if (typeof h.zeile === 'number') text = text.replace('{zeile}', String(h.zeile));
-  text = text.replace('{name}', h.name || '—');
-  if (text.includes('{key}')) text = text.replace('{key}', h.key || '—');
-  if (text.includes('{wert}')) text = text.replace('{wert}', h.wert || '—');
-  if (text.includes('{expected}')) text = text.replace('{expected}', erwartungText(h.expected));
+  // 4T-002931: ersetzt über Funktionen, weil Namen und Dateinamen aus den Dateien
+  // kommen und ein `$` darin sonst als Ersetzungs-Muster wirkte.
+  text = text.replace('{name}', () => h.name || '—');
+  if (text.includes('{key}')) text = text.replace('{key}', () => h.key || '—');
+  if (text.includes('{wert}')) text = text.replace('{wert}', () => h.wert || '—');
+  if (text.includes('{expected}'))
+    text = text.replace('{expected}', () => erwartungText(h.expected));
   return text;
 }
 

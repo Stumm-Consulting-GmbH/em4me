@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RECHEN_ZEITLIMIT } from '../../zeitlimits.js';
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -243,50 +244,61 @@ describe('HTML-Export ohne Quelltext-Angaben: Aussehen unverändert', () => {
     expect(treffer).toEqual([]);
   });
 
-  it('je Element treffen vor und nach dem Entfernen dieselben Regeln', () => {
-    const selektoren = [];
-    for (const { text } of stilblaetterDerAnwendung()) {
-      const el = document.createElement('style');
-      el.textContent = text;
-      document.head.appendChild(el);
-      selektorenAus(el.sheet.cssRules, selektoren);
-    }
-    expect(selektoren.length).toBeGreaterThan(500);
+  // 4T-002983: Reine Rechnung, jede Regel der Anwendung gegen jedes Element
+  // beider Fassungen. Allein gefahren je nach Rechner 2,0 bis 7,7 s, auf
+  // einem der drei Rechner also schon allein über den voreingestellten 5 s;
+  // im vollen Lauf zweimal in die Zeitgrenze gelaufen (2026-11-28 und
+  // 2026-11-29), ohne verletzte Erwartung. Deshalb das benannte Limit für
+  // reine Rechnungen aus test/zeitlimits.js (Stabilitätsregel 10: benanntes
+  // Limit am teuren Fall); Obergrenze, kein Laufzeit-Ziel.
+  it(
+    'je Element treffen vor und nach dem Entfernen dieselben Regeln',
+    { timeout: RECHEN_ZEITLIMIT },
+    () => {
+      const selektoren = [];
+      for (const { text } of stilblaetterDerAnwendung()) {
+        const el = document.createElement('style');
+        el.textContent = text;
+        document.head.appendChild(el);
+        selektorenAus(el.sheet.cssRules, selektoren);
+      }
+      expect(selektoren.length).toBeGreaterThan(500);
 
-    // Beide Fassungen stehen je in einem eigenen Behälter an gleicher Stelle,
-    // damit Geschwister-Regeln für beide gleich greifen.
-    const html =
-      GERENDERT.map((f) => renderMarkdown(f.text, 'de')).join('\n') +
-      NACHGEBILDET.map((f) => f.html).join('\n');
-    const fassung = () => {
-      const behaelter = document.createElement('div');
-      document.body.appendChild(behaelter);
-      const el = document.createElement('div');
-      el.className = 'markdown-body';
-      el.innerHTML = html;
-      behaelter.appendChild(el);
-      return el;
-    };
-    const vorher = fassung();
-    const nachher = fassung();
-    for (const el of nachher.querySelectorAll('*')) {
-      for (const angabe of QUELLTEXT_ANGABEN) el.removeAttribute(angabe);
-    }
-    // Kein Attribut trägt danach noch den Kommentar.
-    const angaben = [...nachher.querySelectorAll('*')].flatMap((el) =>
-      Array.from(el.attributes).map((a) => a.value),
-    );
-    expect(angaben.filter((w) => w.includes(GEHEIM))).toEqual([]);
+      // Beide Fassungen stehen je in einem eigenen Behälter an gleicher Stelle,
+      // damit Geschwister-Regeln für beide gleich greifen.
+      const html =
+        GERENDERT.map((f) => renderMarkdown(f.text, 'de')).join('\n') +
+        NACHGEBILDET.map((f) => f.html).join('\n');
+      const fassung = () => {
+        const behaelter = document.createElement('div');
+        document.body.appendChild(behaelter);
+        const el = document.createElement('div');
+        el.className = 'markdown-body';
+        el.innerHTML = html;
+        behaelter.appendChild(el);
+        return el;
+      };
+      const vorher = fassung();
+      const nachher = fassung();
+      for (const el of nachher.querySelectorAll('*')) {
+        for (const angabe of QUELLTEXT_ANGABEN) el.removeAttribute(angabe);
+      }
+      // Kein Attribut trägt danach noch den Kommentar.
+      const angaben = [...nachher.querySelectorAll('*')].flatMap((el) =>
+        Array.from(el.attributes).map((a) => a.value),
+      );
+      expect(angaben.filter((w) => w.includes(GEHEIM))).toEqual([]);
 
-    const a = [vorher, ...vorher.querySelectorAll('*')];
-    const b = [nachher, ...nachher.querySelectorAll('*')];
-    expect(b.length).toBe(a.length);
-    const abweichend = [];
-    for (let i = 0; i < a.length; i += 1) {
-      const va = selektoren.filter((s) => trifft(a[i], s)).join('\n');
-      const vb = selektoren.filter((s) => trifft(b[i], s)).join('\n');
-      if (va !== vb) abweichend.push(a[i].outerHTML.slice(0, 80));
-    }
-    expect(abweichend).toEqual([]);
-  });
+      const a = [vorher, ...vorher.querySelectorAll('*')];
+      const b = [nachher, ...nachher.querySelectorAll('*')];
+      expect(b.length).toBe(a.length);
+      const abweichend = [];
+      for (let i = 0; i < a.length; i += 1) {
+        const va = selektoren.filter((s) => trifft(a[i], s)).join('\n');
+        const vb = selektoren.filter((s) => trifft(b[i], s)).join('\n');
+        if (va !== vb) abweichend.push(a[i].outerHTML.slice(0, 80));
+      }
+      expect(abweichend).toEqual([]);
+    },
+  );
 });

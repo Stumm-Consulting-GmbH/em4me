@@ -129,6 +129,8 @@ El panel de calendario (símbolo de calendario en la barra de estado) muestra la
 - Un clic en un **día** abre o crea la entrada diaria; un clic en la **celda de semana**, la entrada semanal; con varios diarios coincidentes aparece una selección.
 - El filtro de la cabecera limita a **todos los diarios**, una **estantería** o un **solo diario**; las flechas hojean los meses y el botón Hoy vuelve al mes actual.
 
+Si la extensión «Diarios» está desactivada, desaparecen el símbolo de la barra de estado, la entrada del menú Ver y el comando del panel de calendario; un panel de calendario abierto se cierra y vuelve a aparecer en cuanto se activa de nuevo la extensión.
+
 ## Bloque de navegación
 
 El bloque de navegación se coloca en la entrada como bloque de código, típicamente mediante la plantilla del diario:

@@ -231,17 +231,18 @@ describe('Befehls-Katalog der Workflows', () => {
   });
 
   // 4T-002424: die Argument-Schemata der fünf Pflege-Befehle (Regeln P1 bis P5).
+  // 4T-002889: `delete` nimmt dazu den Zusatz `allow-root` (Gruppe `root`).
   it.each([
-    ['delete', ['path']],
-    ['add-tag', ['path', 'text']],
-    ['remove-tag', ['path', 'text']],
-    ['complete-task', ['path', 'text']],
-    ['confirm', ['text']],
-  ])('gibt %s das Schema der Regeln P1 bis P5', (befehl, arten) => {
+    ['delete', ['path'], { root: 'optional' }],
+    ['add-tag', ['path', 'text'], {}],
+    ['remove-tag', ['path', 'text'], {}],
+    ['complete-task', ['path', 'text'], {}],
+    ['confirm', ['text'], {}],
+  ])('gibt %s das Schema der Regeln P1 bis P5', (befehl, arten, gruppen) => {
     const eintrag = lookupCommand(befehl);
     expect(eintrag.stage).toBe(2);
     expect(eintrag.args.map((a) => a.type)).toEqual(arten);
-    expect(eintrag.groups).toEqual({});
+    expect(eintrag.groups).toEqual(gruppen);
     // Schlagwort, Suchtext und Frage dürfen nicht leer sein.
     for (const a of eintrag.args.filter((x) => x.type === 'text')) expect(a.nonEmpty).toBe(true);
   });

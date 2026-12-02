@@ -10,6 +10,7 @@
   "save.btnCancel": "Cancel",
   "save.conflictTitle": "File changed externally",
   "save.conflictMessage": "The file was changed outside the app, but there are unsaved edits here. How do you want to proceed?",
+  "save.conflictMessageOtherWindow": "The file was saved in another window, but there are unsaved edits here. How do you want to proceed?",
   "save.conflictReload": "Reload from disk",
   "save.conflictKeepOurs": "Keep my version",
   "save.saveAsTitle": "Save file as",

@@ -232,7 +232,16 @@ describe('Meldungen, eingeordnet gegen das Abbild', () => {
     ruf('rename', path.join('a', 'b', 'ok.md'));
     ruf('rename', path.join('a', 'b', 'c', 'zu-tief.md'));
     ruf('rename', 'weg.tmp');
-    await vi.waitFor(() => expect(ohneTmp.ereignisse).toHaveLength(2), WARTEN);
+    // 4T-003013: Auf beide Empfänger warten. Das Programm ordnet die drei
+    // Meldungen unabhängig voneinander ein, ihre Reihenfolge ist offen. Kommt
+    // weg.tmp zuletzt, hat «ohneTmp» seine zwei Meldungen schon, «flach» erst
+    // eine; wer nur auf «ohneTmp» wartet, prüft «flach» dann zu früh (rot am
+    // 2026-11-25 und am 2026-11-30 im Linux-Container, nachgestellt mit einer
+    // um 300 ms verzögerten Datei-Abfrage für weg.tmp).
+    await vi.waitFor(() => {
+      expect(ohneTmp.ereignisse).toHaveLength(2);
+      expect(flach.ereignisse).toHaveLength(2);
+    }, WARTEN);
     expect(ohneTmp.ereignisse).not.toContainEqual(['add', 'weg.tmp']);
     expect(flach.ereignisse).toContainEqual(['add', 'a/b/ok.md']);
     expect(flach.ereignisse).toContainEqual(['add', 'weg.tmp']);

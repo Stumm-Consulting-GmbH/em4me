@@ -101,6 +101,9 @@ function datenbankBruecke(ipcRenderer) {
     // angenommenen Lösch-Auftrag. Hier und nicht in preload.js, weil jene
     // Datei auf ihrem eingefrorenen Größen-Wert steht.
     areaIstKarteikarte: (filePath) => ipcRenderer.invoke('area:istKarteikarte', filePath),
+    // 4T-002889 (Story 4S-001263): Darf die Datei entfernt werden? Der Lösch-Weg
+    // fragt vor dem Sichern oder Schließen der Reiter (Schutz der Definition).
+    areaEingriffPruefen: (filePath) => ipcRenderer.invoke('area:eingriffPruefen', filePath),
     // 4T-001759 (Epic 3E-000253): Der Menue-Weg zur Uebersichts-Seite. Er steht
     // hier und nicht bei den uebrigen Menue-Kanaelen in preload.js, weil jene
     // Datei exakt auf ihrem Groessen-Budget steht; die Datenbank-Naht ist

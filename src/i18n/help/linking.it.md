@@ -6,14 +6,14 @@ Wiki link, ancore, incorporamenti e tag collegano i file Markdown in una rete. G
 
 ## Wiki link
 
-`[[Destinazione]]` collega un file tramite il nome, senza percorso e senza estensione; la ricerca copre la cartella del file e fino a due livelli di sottocartelle. L'estensione `.md` può essere omessa o scritta.
+`[[Destinazione]]` collega un file tramite il nome, senza percorso e senza estensione; in un'area aperta la ricerca copre l'intera area, senza area la cartella del file e fino a due livelli di sottocartelle. L'estensione `.md` può essere omessa o scritta.
 
 ```markdown
 [[Piano di progetto]] apre piano di progetto.md dall'ambito di ricerca.
 [[Piano di progetto|il piano]] mostra un testo personalizzato.
 ```
 
-Se il nome non trova direttamente un file, si applicano due ripieghi: il riscontro dell'indice sull'ambito di ricerca e la [risoluzione degli alias](frontmatter.md) tramite il campo frontmatter `aliases:`; con più candidati chiede una finestra di selezione. Nelle celle delle tabelle pipe, escapare la barra del testo visualizzato come `\|`.
+Se il nome non trova direttamente un file, si applicano due ripieghi: il riscontro dell'indice sull'ambito di ricerca e la [risoluzione degli alias](frontmatter.md) tramite il campo frontmatter `aliases:`; con più candidati chiede una finestra di selezione. Un collegamento a un'immagine, a un PDF o a un altro allegato lo apre come allegato, anche scritto senza estensione come `[[immagine]]`; se la destinazione non esiste, lo dice la barra di stato. Il clic nella vista di lettura e nella vista live e il pannello dei collegamenti in uscita giudicano allo stesso modo. Nelle celle delle tabelle pipe, escapare la barra del testo visualizzato come `\|`.
 
 **Anche i collegamenti nel frontmatter contano.** Un wiki link inserito come valore di una proprietà nel [frontmatter](frontmatter.md), da solo o come elemento di una lista, vale come un collegamento nel testo: compare nei backlink della destinazione, nella [vista a grafo](graph.md) e nei campi di collegamento `file.inlinks` e `file.outlinks` della [query Perspective](frontmatter-query.md), e quando il file di destinazione viene rinominato, l'aggiornamento dei collegamenti lo adegua. Il valore va tra virgolette perché senza di esse le doppie parentesi quadre verrebbero lette come una lista annidata:
 
@@ -125,9 +125,9 @@ Uno spazio grezzo senza parentesi angolari termina la destinazione, per cui il c
 
 Con le ancore di blocco viene incorporato l'intero blocco circostante (voce di elenco con sotto-elenchi, blocco di codice, riga di tabella, citazione), con un identificatore su una riga a sé sotto una tabella e per il nome di una tabella dati l'intera tabella. Un'ancora in un esempio di codice non conta. Il Markdown incorporato si renderizza con la propria sorgente come base; i collegamenti al suo interno si risolvono rispetto al file incorporato.
 
-**Dove viene cercata la destinazione.** L'applicazione cerca in tre passaggi, allo stesso modo per ogni tipo di file: prima il percorso relativo al proprio file, poi la scrittura delle sottopagine, infine il semplice **nome** nell'intera area. Così `![[immagine.png]]` trova il file anche se si trova in un'altra cartella: non occorre indovinare il percorso. La ricerca termina alla radice dell'area: ciò che sta fuori non viene incorporato. Senza un'area collegata il limite resta la cartella del proprio file.
+**Dove viene cercata la destinazione.** L'applicazione cerca in tre passaggi, allo stesso modo per ogni tipo di file: prima il percorso relativo al proprio file, poi la scrittura delle sottopagine, infine il semplice **nome** nell'intera area. Così `![[immagine.png]]` trova il file anche se si trova in un'altra cartella: non occorre indovinare il percorso. La ricerca termina alla radice dell'area: ciò che sta fuori non viene incorporato. Senza un'area collegata il limite resta la cartella del proprio file. Lo stesso limite vale per il clic su un collegamento: senza un'area aperta apre solo ciò che si trova nella cartella del proprio file o al di sotto. Una destinazione in una cartella superiore, su un'altra unità o su un altro computer della rete non si apre; la barra di stato indica il motivo e la via d'uscita, aprire come area una cartella che contenga entrambi con «Apri area…». Se nel terzo passaggio nessun nome di file corrisponde, l'applicazione trova il file anche tramite il suo alias dal campo frontmatter `aliases:`.
 
-**Quando la destinazione non compare.** Se l’applicazione non trova la destinazione, al posto dell’incorporamento compare un avviso con il nome della destinazione — allo stesso modo nella vista di lettura, nella modalità live e nella vista divisa.
+**Quando la destinazione non compare.** Se l’applicazione non trova la destinazione, al posto dell’incorporamento compare un avviso con il nome della destinazione — allo stesso modo nella vista di lettura, nella modalità live e nella vista divisa. Se il nome corrisponde a più file, al posto di uno qualsiasi di essi compare l'avviso «Impossibile incorporare» con i candidati; un percorso nel collegamento rende univoca la destinazione.
 
 Se un file Markdown porta lo stesso nome di un allegato, vince il file Markdown; scritto con la sua estensione (`![[immagine.png]]`) il caso è inequivocabile. Le immagini Markdown ordinarie `![](percorso.png)` non sono interessate: la loro scrittura indica un percorso e non un nome.
 ## Collegamenti tra aree

@@ -9,7 +9,7 @@
   "settings.taskStates.add": "Ajouter un statut",
   "settings.taskStates.remove": "Supprimer",
   "settings.taskStates.invalid": "Caractère invalide ou déjà utilisé. Exactement un caractère est requis ; espace, x, X, crochets et barre oblique inverse sont interdits.",
-  "settings.taskStates.duplicateWarning": "Caractères en double : {chars}",
+  "settings.taskStates.duplicateWarning": "Caractères en double : {chars}. Modifiez le caractère d'un statut personnalisé ou supprimez ce statut ; un statut prédéfini conserve son caractère.",
   "taskState.inProgress.label": "En cours",
   "taskState.cancelled.label": "Annulé",
   "taskState.forwarded.label": "Délégué",

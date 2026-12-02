@@ -67,6 +67,8 @@
   "linter.ambiguousRecordName.tooltip": "Più record della tabella portano il nome {target}; il link è valido e il clic apre la tabella. L'identificativo del record lo rende univoco.",
   "linter.blockAnchorShadowsRecord.short": "Un'ancora di blocco nasconde un record",
   "linter.blockAnchorShadowsRecord.tooltip": "L'ancora di blocco {target} ha la precedenza sul record con lo stesso nome; il clic porta al paragrafo. Il link raggiunge il record tramite il suo identificativo.",
+  "linter.duplicateWikiName.short": "Il nome corrisponde a più file",
+  "linter.duplicateWikiName.tooltip": "«{target}» corrisponde a più file ({candidates}). Il clic chiede quale aprire; un percorso nel collegamento rende univoca la destinazione.",
   "codeBlock.copy.button": "Copia",
   "codeBlock.copy.copied": "Copiato",
   "codeBlock.copy.title": "Copia il codice negli appunti",

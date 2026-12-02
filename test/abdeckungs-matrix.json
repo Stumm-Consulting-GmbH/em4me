@@ -54,7 +54,7 @@
         "test/unit/haengender-einzug.test.js",
         "test/e2e/funktionen/zeilenumbruch.spec.js"
       ],
-      "hinweis": "FA-02. 4T-001312: haengender Einzug umgebrochener Zeilen — Rechnung im Unit-Test, Darstellung und Schreibmarken-Zuordnung im Pruef-Fall ZU-01."
+      "hinweis": "FA-02. 4T-001312: haengender Einzug umgebrochener Zeilen — Rechnung im Unit-Test, Darstellung und Schreibmarken-Zuordnung im Pruef-Fall ZU-01. 4T-002732 (Epic 3E-000454): ZU-08 prüft, dass ein Code-Block im Live-Modus dem Zeilenumbruch folgt (Stilwert des Blocks an und aus; waagerechter Überstand mit Umbruch weder am Block noch am Editor, ohne Umbruch am Editor), und hält zum Vergleich den Überstand der Quellcode-Ansicht fest."
     },
     {
       "key": "help.feature.foldGutter",
@@ -4869,10 +4869,12 @@
         "test/unit/db-record-auftrag.test.js",
         "test/unit/db-auftrag-text.test.js",
         "test/unit/db-definitions-schutz.test.js",
-        "test/unit/area-replace.test.js"
+        "test/unit/area-replace.test.js",
+        "test/e2e/funktionen/datenbank-steckbrief-mehrdeutig.spec.js",
+        "test/unit/db-steckbrief-mehrdeutig.test.js"
       ],
       "sichtbarkeit": "sichtbar als Abweisung mit Rolle, Tabelle und Handgriff beim Speichern eines Datensatzes und beim Beginnen einer Neuanlage, als Fehler-Dialog des Speicherns bei einer geänderten Definition ohne Erlaubnis und im Bericht des bereichsweiten Ersetzens unter «Nicht ersetzt»",
-      "hinweis": "4T-002309 und 4T-002310 (Epic 3E-000263): die Prüfung der Berechtigung an der Schreib-Schnittstelle und der Schutz der Definition beim Speichern. DB-ROL-02 weist Neuanlage ohne create und Löschen ohne delete an der Schnittstelle ab, DB-ROL-03 eine geänderte Beschriftung ohne define beim Speichern im Editor und lässt eine Änderung im Prosa-Teil durch; db-regel-berechtigung.test.js trägt Regel, Rechte-Funktion und die nicht bestimmbare Erlaubnis-Menge, db-regelwerk-naht.test.js die Verdrahtung, db-record-auftrag.test.js die Neuanlage, db-auftrag-text.test.js die Sätze in fünf Sprachen, db-definitions-schutz.test.js Vergleich und Kanal des Speicherns samt «Speichern unter», area-replace.test.js das bereichsweite Ersetzen. Testart e2e, weil die Erlaubnis-Menge im gebauten Ablauf aus dem echten Index und dem gespeicherten Steckbrief entsteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002313 entstanden."
+      "hinweis": "4T-002309 und 4T-002310 (Epic 3E-000263): die Prüfung der Berechtigung an der Schreib-Schnittstelle und der Schutz der Definition beim Speichern. DB-ROL-02 weist Neuanlage ohne create und Löschen ohne delete an der Schnittstelle ab, DB-ROL-03 eine geänderte Beschriftung ohne define beim Speichern im Editor und lässt eine Änderung im Prosa-Teil durch; db-regel-berechtigung.test.js trägt Regel, Rechte-Funktion und die nicht bestimmbare Erlaubnis-Menge, db-regelwerk-naht.test.js die Verdrahtung, db-record-auftrag.test.js die Neuanlage, db-auftrag-text.test.js die Sätze in fünf Sprachen, db-definitions-schutz.test.js Vergleich und Kanal des Speicherns samt «Speichern unter», area-replace.test.js das bereichsweite Ersetzen. Testart e2e, weil die Erlaubnis-Menge im gebauten Ablauf aus dem echten Index und dem gespeicherten Steckbrief entsteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002313 entstanden. 4T-002931 (Epic 3E-000454): DB-ROL-04 weist mit zwei Steckbriefen eine geänderte Beschriftung mit der eigenen Meldung ab, auch wenn die Kopie alles erlaubt; db-steckbrief-mehrdeutig.test.js trägt die Sperre an Schreib-Schnittstelle, Neuanlage und Schutz der Definition, die Meldungen in fünf Sprachen und die Lese-Kanäle."
     },
     {
       "key": "help.feature.databasePermissionForms",

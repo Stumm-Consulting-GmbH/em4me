@@ -39,6 +39,8 @@ const LISTEN = Object.freeze({
   tabellen: true,
   kennungen: false,
   positionen: false,
+  // 4T-002931 (Story 4S-001267): die Dateinamen der Steckbriefe, in Anführung.
+  steckbriefe: true,
 });
 
 // Die Gründe einer Regel, für die es einen eigenen Satz gibt; jeder andere

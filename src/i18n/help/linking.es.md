@@ -6,14 +6,14 @@ Los enlaces wiki, las anclas, las incrustaciones y las etiquetas conectan los ar
 
 ## Enlaces wiki
 
-`[[Destino]]` enlaza un archivo por su nombre, sin ruta y sin extensión; la búsqueda cubre la carpeta del archivo y hasta dos niveles de subcarpetas. La extensión `.md` puede omitirse o escribirse.
+`[[Destino]]` enlaza un archivo por su nombre, sin ruta y sin extensión; en un área abierta la búsqueda cubre toda el área; sin área, la carpeta del archivo y hasta dos niveles de subcarpetas. La extensión `.md` puede omitirse o escribirse.
 
 ```markdown
 [[Plan de proyecto]] abre plan de proyecto.md del ámbito de búsqueda.
 [[Plan de proyecto|el plan]] muestra texto propio.
 ```
 
-Si el nombre no acierta directamente con un archivo, se aplican dos alternativas: el acierto del índice sobre el ámbito de búsqueda y la [resolución de alias](frontmatter.md) mediante el campo de frontmatter `aliases:`; con varios candidatos pregunta un diálogo de selección. En celdas de tablas pipe, escapar la barra del texto mostrado como `\|`.
+Si el nombre no acierta directamente con un archivo, se aplican dos alternativas: el acierto del índice sobre el ámbito de búsqueda y la [resolución de alias](frontmatter.md) mediante el campo de frontmatter `aliases:`; con varios candidatos pregunta un diálogo de selección. Un enlace a una imagen, un PDF u otro adjunto lo abre como adjunto, también escrito sin extensión como `[[imagen]]`; si el destino no existe, lo dice la barra de estado. El clic en la vista de lectura y en la vista en vivo y el panel de enlaces salientes juzgan igual. En celdas de tablas pipe, escapar la barra del texto mostrado como `\|`.
 
 **Los enlaces del frontmatter también cuentan.** Un enlace wiki que figura como valor de una propiedad en el [frontmatter](frontmatter.md), solo o como elemento de una lista, cuenta igual que un enlace en el texto: aparece en los retroenlaces del destino, en la [vista de grafo](graph.md) y en los campos de enlace `file.inlinks` y `file.outlinks` de la [consulta Perspective](frontmatter-query.md), y al renombrar el archivo de destino, la actualización de enlaces lo ajusta. El valor va entre comillas porque, sin ellas, los dobles corchetes se leerían como una lista anidada:
 
@@ -125,9 +125,9 @@ Un espacio sin corchetes angulares termina el destino, de modo que el enlace no 
 
 Con anclas de bloque se incrusta el bloque envolvente completo (elemento de lista con sublistas, bloque de código, fila de tabla, cita), con un identificador en una línea propia bajo una tabla y con el nombre de una tabla de datos la tabla entera. Un ancla dentro de un ejemplo de código no cuenta. El Markdown incrustado se renderiza con su propia fuente como base; los enlaces internos se resuelven contra el archivo incrustado.
 
-**Dónde se busca el destino.** La aplicación busca en tres pasos, igual para cada tipo de archivo: primero la ruta relativa a su propio archivo, después la escritura de las subpáginas y por último el simple **nombre** en toda el área. Así `![[imagen.png]]` encuentra el archivo aunque esté en otra carpeta: no hace falta acertar la ruta. La búsqueda termina en la raíz del área: lo que quede fuera no se incrusta. Sin un área vinculada, el límite sigue siendo la carpeta del propio archivo.
+**Dónde se busca el destino.** La aplicación busca en tres pasos, igual para cada tipo de archivo: primero la ruta relativa a su propio archivo, después la escritura de las subpáginas y por último el simple **nombre** en toda el área. Así `![[imagen.png]]` encuentra el archivo aunque esté en otra carpeta: no hace falta acertar la ruta. La búsqueda termina en la raíz del área: lo que quede fuera no se incrusta. Sin un área vinculada, el límite sigue siendo la carpeta del propio archivo. El mismo límite rige para el clic en un enlace: sin un área abierta, solo abre lo que está en la carpeta del propio archivo o por debajo. Un destino en una carpeta superior, en otra unidad o en otro equipo de la red no se abre; la barra de estado indica el motivo y la salida, abrir como área una carpeta que contenga ambos con «Abrir área…». Si en el tercer paso no coincide ningún nombre de archivo, la aplicación también encuentra el archivo por su alias del campo de frontmatter `aliases:`.
 
-**Cuando el destino no aparece.** Si la aplicación no encuentra el destino, en el lugar de la incrustación aparece un aviso con el nombre del destino, igual en la vista de lectura, el modo en vivo y la vista dividida.
+**Cuando el destino no aparece.** Si la aplicación no encuentra el destino, en el lugar de la incrustación aparece un aviso con el nombre del destino, igual en la vista de lectura, el modo en vivo y la vista dividida. Si el nombre coincide con varios archivos, aparece allí el aviso «No se puede incrustar» con los candidatos en lugar de uno cualquiera de ellos; una ruta en el enlace hace que el destino sea único.
 
 Si un archivo Markdown lleva el mismo nombre que un adjunto, gana el archivo Markdown; escrito con su extensión (`![[imagen.png]]`) el caso es inequívoco. Las imágenes Markdown corrientes `![](ruta.png)` no se ven afectadas: su escritura significa una ruta, no un nombre.
 ## Vínculos entre áreas

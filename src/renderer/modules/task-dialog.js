@@ -63,7 +63,8 @@ function statusOptions(currentChar) {
     { char: 'x', label: t('taskDialog.status.done') },
   ];
   for (const s of taskStatesResolved) {
-    if (!s.enabled) continue;
+    // 4T-002892: Ein eigener Status im Konflikt wirkt nicht und steht nicht zur Wahl.
+    if (!s.enabled || s.konflikt) continue;
     options.push({ char: s.char, label: `${s.label} [${s.char}]` });
   }
   if (currentChar != null && !options.some((o) => o.char === currentChar)) {

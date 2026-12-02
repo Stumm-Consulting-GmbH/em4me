@@ -81,6 +81,8 @@
   "settings.renameLinks.preview": "Afficher un aperçu avant la mise à jour",
   "embed.notFound": "Incorporation impossible : « {path} » est introuvable",
   "embed.linkedArea": "Incorporation impossible : « {path} » se trouve dans une zone liée, depuis laquelle rien ne peut être incorporé",
+  "embed.ambiguous": "Incorporation impossible : « {path} » correspond à plusieurs fichiers ({candidates}). Un chemin dans le lien rend la cible unique.",
   "embed.depthExceeded": "Profondeur d'imbrication dépassée",
-  "outgoing.notOpenable": "La cible liée ne peut pas être ouverte"
+  "outgoing.notOpenable": "La cible liée ne peut pas être ouverte",
+  "outgoing.outsideDocumentFolder": "Non ouvert : la cible se trouve hors du dossier de ce document. Elle devient accessible lorsqu'un dossier contenant les deux est ouvert comme zone avec « Ouvrir une zone… »."
 }

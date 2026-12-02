@@ -151,6 +151,9 @@ const OPTIONS = Object.freeze({
   as: Object.freeze({ group: 'result', kind: 'result', value: 'text' }),
   // 4T-002544: Ziel-Datei von `db-query` (Db).
   into: Object.freeze({ group: 'target', kind: 'into', value: 'path' }),
+  // 4T-002889 (Entscheidung 109 des Auftraggebers): erlaubt `rename` und
+  // `delete` auf die Wurzel des Bereichs; an jedem anderen Pfad wirkungslos.
+  'allow-root': Object.freeze({ group: 'root', kind: 'allowRoot', value: null }),
 });
 
 // Positions-Argument; `nonEmpty` verlangt einen nicht leeren Text, `optional`
@@ -198,13 +201,13 @@ const RECORD = arg('record', true);
 const WORKFLOW_COMMANDS = Object.freeze({
   // Dateien und Ordner
   create: stufeEins([PATH], { source: 'optional' }),
-  rename: stufeEins([PATH, arg('name')]),
+  rename: stufeEins([PATH, arg('name')], { root: 'optional' }),
   move: stufeEins([PATH, PATH]),
   copy: stufeEins([PATH, PATH]),
   mkdir: stufeEins([PATH]),
   open: stufeEins([PATH]),
   close: stufeEins([PATH]),
-  delete: stufeZwei([PATH]),
+  delete: stufe(2, [PATH], { root: 'optional' }),
   // Inhalte und Dateikopf
   append: stufeEins([PATH], { source: 'required' }),
   insert: stufeEins([PATH], { position: 'required', source: 'required' }),

@@ -631,6 +631,8 @@ Toute modification d'enregistrements passe par la voie que décrit la section «
 
 La définition est le conteneur `db-table` d'un fichier de table et la fiche d'identité `db-database`. Si la sauvegarde d'un fichier modifie sa définition, l'application exige `define` : sur cette table pour un fichier de table, sur toutes les tables pour la fiche d'identité. Cela vaut pour la sauvegarde dans l'éditeur, pour **« Enregistrer sous… »** vers un fichier existant ou nouveau et pour le remplacement dans toute la zone. Si l'autorisation manque, rien n'est écrit. À la sauvegarde apparaît la boîte de dialogue d'erreur **« Erreur d'écriture »** avec une phrase qui nomme le rôle et la table, et le texte reste non enregistré dans l'éditeur ; le remplacement dans toute la zone mentionne le fichier dans son rapport sous **« Non remplacés »**.
 
+L'application exige la même permission avant de supprimer, déplacer ou renommer un fichier de table ou la fiche d'identité, par toutes les voies du programme, par exemple dans le panneau de zone ou par un workflow : sur cette table pour un fichier de table, sur toutes les tables pour la fiche d'identité. Si elle manque, le fichier reste inchangé, et un message en indique la raison.
+
 Ce qui ne touche pas la définition reste libre : le bloc d'enregistrements et le reste du texte du fichier, ainsi que les fichiers de formulaire et de requête. Une autre indentation ou un autre ordre des indications ne compte pas comme modification, l'ordre des champs en revanche oui, car il détermine les colonnes. Le niveau de crue `lastId` est tenu à jour par l'application elle-même ; il ne compte jamais comme modification.
 
 ### Dans les formulaires et la vue d'ensemble

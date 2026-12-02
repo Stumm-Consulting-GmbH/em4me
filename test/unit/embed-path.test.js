@@ -163,6 +163,7 @@ describe('Grund der Einbettung: verknüpfter Bereich (4T-002092)', () => {
       backlinks: {
         ensureIndexForDemand: () => {},
         resolveWikiTargetInIndex: () => null,
+        zielImIndex: () => null,
         bufferTextFor: () => null,
       },
       subpages: {

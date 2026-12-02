@@ -209,6 +209,7 @@ function kanal(areaRoot, { puffer = () => null, index = () => null } = {}) {
     backlinks: {
       ensureIndexForDemand: () => {},
       resolveWikiTargetInIndex: index,
+      zielImIndex: index,
       bufferTextFor: puffer,
     },
     subpages: {

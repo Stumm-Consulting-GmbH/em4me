@@ -110,6 +110,25 @@ export function normalizedAnchorId(anchor) {
   return githubLikeSlug(a) || a;
 }
 
+// 4T-002935 (Epic 3E-000454, Gruppe 8): Anker-Teil eines Markdown-Verweises
+// (`[x](#^name)`, `[x](datei.md#^name)`). Anders als der Wiki-Verweis, dessen
+// Adresse das Wiki-Plugin schon ohne '^' bildet, trägt der Markdown-Verweis den
+// Anker roh: in der Lese-Ansicht als `%5Ename` (markdown-it kodiert das '^'), in
+// der Live-Ansicht als `^name`. DOM-Kennung und Anker-Verzeichnis kennen die
+// Kennung ohne '^'; bis dahin lief der Sprung deshalb ins Leere (gemessen im
+// Linux-Container am 2026-11-27). Dekodiert wird auch ein kodierter
+// Überschriften-Anker; ein Überschriften-Slug bleibt sonst unverändert.
+export function ankerAusMarkdownVerweis(fragment) {
+  let a = String(fragment || '');
+  try {
+    a = decodeURIComponent(a);
+  } catch {
+    // Kein gültiges Prozent-Muster: die Rohform gilt.
+  }
+  a = a.trim();
+  return a.startsWith('^') ? a.slice(1).trim() : a;
+}
+
 export function scrollEditorToLine(paneIdx, lineNumber) {
   verwirfStelle(paneIdx);
   const view = paneEditors[paneIdx];

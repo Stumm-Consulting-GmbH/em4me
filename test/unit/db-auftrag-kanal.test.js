@@ -575,6 +575,8 @@ const PLATZHALTER = new Set([
   'operation',
   'rolle',
   'name',
+  // 4T-002931: die Dateinamen der Steckbriefe bei mehr als einem.
+  'steckbriefe',
 ]);
 
 // 4T-001926 (Epic 3E-000256, B6): Ein Text einer Regel-Lage setzt die Angaben
@@ -598,6 +600,8 @@ const REGEL_PLATZHALTER = new Set([
   // 4T-002309: die Berechtigung.
   'operation',
   'rolle',
+  // 4T-002931: die Dateinamen der Steckbriefe bei mehr als einem.
+  'steckbriefe',
 ]);
 // 4T-001940 (Epic 3E-000257, B3): die zweiten Fassungen zweier Regel-Texte, die
 // der Bedienort nach den Angaben des Befunds wählt (Einzahl beim Lösch-Schutz,

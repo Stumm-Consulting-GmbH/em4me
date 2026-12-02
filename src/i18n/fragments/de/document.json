@@ -10,6 +10,7 @@
   "save.btnCancel": "Abbrechen",
   "save.conflictTitle": "Datei extern geändert",
   "save.conflictMessage": "Die Datei wurde außerhalb der App geändert, hier gibt es aber noch ungespeicherte Bearbeitungen. Wie möchtest du fortfahren?",
+  "save.conflictMessageOtherWindow": "Die Datei wurde in einem anderen Fenster gespeichert, hier gibt es aber noch ungespeicherte Bearbeitungen. Wie möchtest du fortfahren?",
   "save.conflictReload": "Vom Datenträger neu laden",
   "save.conflictKeepOurs": "Eigene Version behalten",
   "save.saveAsTitle": "Datei speichern unter",

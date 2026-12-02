@@ -44,7 +44,8 @@
 
 const path = require('node:path');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
-const { tabellenName, rechteZumSchreiben } = require('./table-catalog.js');
+const { LAGEN } = require('./record-auftrag-pruefung.js');
+const { tabellenName, rechteZumSchreiben, steckbriefNamen } = require('./table-catalog.js');
 
 const REGEL_NAME = 'berechtigung';
 
@@ -69,6 +70,49 @@ function istErlaubt({ rolle, rechte }, name, operation) {
   if (treffer === undefined) return false;
   const satz = rechte[treffer];
   return !!satz && satz[operation] === true;
+}
+
+// --- Die Meldungs-Auswahl (4T-002931, Auflage 1 der Antwort 24) -------------------------
+
+// 4T-002931 (Story 4S-001267): Bei mehr als einem Steckbrief sind die Rechte
+// nicht bestimmbar, und die Meldung nennt alle Steckbriefe samt dem Weg zur
+// Auflösung. Die übrigen Zustände behalten die bisherige Meldung, die auf das
+// Einlesen oder einen unlesbaren Steckbrief zeigt. Die Auswahl steht an dieser
+// einen Stelle für beide Wege, die Regel der Schreib-Schnittstelle und das
+// Eröffnen einer Neuanlage, damit sie als Ganzes weiterziehen kann.
+const MELDUNGEN = Object.freeze({
+  regel: {
+    mehrdeutig: REGEL_LAGEN.steckbriefMehrdeutig,
+    sonst: REGEL_LAGEN.rechteNichtBestimmbar,
+  },
+  auftrag: { mehrdeutig: LAGEN.steckbriefMehrdeutig, sonst: LAGEN.rechteNichtBestimmbar },
+});
+
+/**
+ * Wählt zu einem nicht bestimmbaren Zustand der Rechte Code, Text-Schlüssel und
+ * Platzhalter der Meldung.
+ *
+ * @param {{grund: string, steckbriefe?: string[]}} zustand Der Grund aus
+ *   `leseRechteAntwort` und, bei mehreren Steckbriefen, deren Pfade.
+ * @param {'regel'|'auftrag'} stelle Die Regel der Schreib-Schnittstelle oder das
+ *   Eröffnen einer Neuanlage.
+ * @returns {{code: string, schluessel: string, werte: object}} `werte` trägt
+ *   `grund` und bei mehreren Steckbriefen deren Dateinamen als `steckbriefe`.
+ */
+function rechteMeldung(zustand, stelle) {
+  const satz = MELDUNGEN[stelle];
+  if (!satz) throw new TypeError(`rechteMeldung: unbekannte Stelle ${String(stelle)}`);
+  const z = zustand && typeof zustand === 'object' ? zustand : {};
+  const grund = typeof z.grund === 'string' ? z.grund : null;
+  if (grund === 'steckbriefMehrdeutig' && Array.isArray(z.steckbriefe)) {
+    const steckbriefe = steckbriefNamen(z.steckbriefe);
+    return {
+      code: satz.mehrdeutig,
+      schluessel: `database.auftrag.${satz.mehrdeutig}`,
+      werte: { grund, steckbriefe },
+    };
+  }
+  return { code: satz.sonst, schluessel: `database.auftrag.${satz.sonst}`, werte: { grund } };
 }
 
 /**
@@ -98,6 +142,7 @@ function pruefe({
   rolle,
   rechteFehler,
   rechteNichtBestimmbar,
+  rechteSteckbriefe,
 }) {
   if (!Array.isArray(anweisungen))
     throw new TypeError('berechtigung: anweisungen muss eine Liste von Anweisungen sein');
@@ -108,12 +153,17 @@ function pruefe({
     };
   if (typeof rechteNichtBestimmbar === 'string') {
     // Einmal je Auftrag, an der ersten Anweisung, wie der Lösch-Schutz ohne Sicht.
+    // 4T-002931: Code und Angaben wählt `rechteMeldung`.
     const erste = anweisungen[0] || {};
-    const befund = regelBefund(REGEL_LAGEN.rechteNichtBestimmbar, {
+    const meldung = rechteMeldung(
+      { grund: rechteNichtBestimmbar, steckbriefe: rechteSteckbriefe },
+      'regel',
+    );
+    const befund = regelBefund(meldung.code, {
       position: Number.isInteger(erste.position) ? erste.position : null,
       tabelle: typeof erste.tabelle === 'string' ? erste.tabelle : null,
       id: typeof erste.id === 'string' ? erste.id : null,
-      grund: rechteNichtBestimmbar,
+      ...meldung.werte,
     });
     return { befunde: [befund], ersetzungen: [] };
   }
@@ -167,4 +217,10 @@ function erzeugeRechteFuer({ tabellenSicht, fsp, herkunft = null }) {
   };
 }
 
-module.exports = { berechtigungRegel, istErlaubt, nameDerAngabe, erzeugeRechteFuer };
+module.exports = {
+  berechtigungRegel,
+  istErlaubt,
+  nameDerAngabe,
+  erzeugeRechteFuer,
+  rechteMeldung,
+};

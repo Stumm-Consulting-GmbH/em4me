@@ -22,10 +22,11 @@
 import { api } from './app/api.js';
 import { t } from '../i18n.js';
 import {
-  TASK_STATE_DEFAULTS,
   TASK_STATE_FORBIDDEN_CHARS,
   TASK_STATE_TYPES,
   configureTaskStates,
+  markiereTaskStateKonflikte,
+  mergeStoredTaskStates,
   taskStatusType,
   taskToggleTarget,
 } from '../../shared/markdown/plugins.js';
@@ -57,7 +58,8 @@ function escapeForCharClass(ch) {
 function rebuildDerived() {
   activeMap = new Map();
   for (const s of taskStatesResolved) {
-    if (!s.enabled) continue;
+    // 4T-002892: Ein eigener Status im Konflikt wirkt nicht.
+    if (!s.enabled || s.konflikt) continue;
     // 4T-000497: Typ und Folge-Symbol wandern mit in die aktive Map
     // (Ketten-Toggle und Semantik-Hooks lesen hier).
     activeMap.set(s.char, { color: s.color, label: s.label, type: s.type, next: s.next });
@@ -69,64 +71,19 @@ function rebuildDerived() {
   renderedToggleRe = new RegExp(`^(\\s*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX${extra}])(\\])`);
 }
 
-// 4T-000497: Typ-/Folge-Symbol-Normalisierung der Migration. Bestands-
-// Konfigurationen ohne die neuen Felder erhalten verhaltensneutrale
-// Defaults (builtin: Typ aus dem Default-Set; custom: TODO; Folge-Symbol
-// ueberall 'x' = Abschliessen wie bisher hart kodiert).
-function normalizeType(type, fallback) {
-  return TASK_STATE_TYPES.includes(type) ? type : fallback;
-}
-
-function normalizeNext(next) {
-  const ch = typeof next === 'string' ? next : '';
-  if (ch.length !== 1 || ch === '[' || ch === ']' || ch === '\\') return 'x';
-  return ch;
-}
-
-// Store-Stand mit dem Default-Set mergen. Builtin-Eintraege werden ueber
-// `name` identifiziert (char ist bei builtin fest); Custom-Eintraege
-// werden validiert uebernommen, Kollisionen mit Default-Zeichen
-// verworfen.
+// Store-Stand mit dem Default-Set mergen. 4T-002892 (Epic 3E-000454): Die
+// Zusammenführung samt Vorrang-Regel liegt gemeinsam mit dem Hauptprozess in
+// `mergeStoredTaskStates` (src/shared/markdown/plugins/tasks.js); hier kommt
+// allein das lokalisierte Label der vorbelegten Status dazu. Ein eigener Status
+// auf einem belegten Zeichen bleibt mit `konflikt: true` in der Liste, damit
+// die Einstellungs-Seite ihn zeigt und `toStoredTaskStates` ihn behält; wirken
+// tut er nicht. Bis dahin verwarf diese Funktion ihn still. Typ und Folge-Symbol
+// normalisiert die gemeinsame Funktion wie zuvor (4T-000497): ohne gültigen Typ
+// die Vorgabe bzw. TODO, ohne gültiges Folge-Symbol die Vorgabe bzw. 'x'.
 export function resolveStoredTaskStates(stored) {
-  const list = [];
-  const storedArr = Array.isArray(stored) ? stored.filter((s) => s && typeof s === 'object') : [];
-  const storedBuiltinByName = new Map();
-  const storedCustom = [];
-  for (const s of storedArr) {
-    if (s.builtin && typeof s.name === 'string') storedBuiltinByName.set(s.name, s);
-    else if (!s.builtin) storedCustom.push(s);
-  }
-  for (const d of TASK_STATE_DEFAULTS) {
-    const o = storedBuiltinByName.get(d.name);
-    list.push({
-      char: d.char,
-      name: d.name,
-      builtin: true,
-      color: o && typeof o.color === 'string' ? o.color : d.color,
-      enabled: o ? o.enabled !== false : d.enabled,
-      label: t(`taskState.${d.name}.label`),
-      type: normalizeType(o && o.type, d.type),
-      // 4T-002737 (Epic 3E-000396): Ohne gespeichertes Folge-Symbol gilt das
-      // der Vorgabe, nicht pauschal 'x'; der Status «Übertragen» öffnet die
-      // Aufgabe beim Klick wieder (Folge-Symbol Leerzeichen).
-      next: normalizeNext(o && typeof o.next === 'string' ? o.next : d.next),
-    });
-  }
-  for (const c of storedCustom) {
-    const ch = String(c.char || '');
-    if (ch.length !== 1 || TASK_STATE_FORBIDDEN_CHARS.has(ch)) continue;
-    if (list.some((e) => e.char === ch)) continue;
-    list.push({
-      char: ch,
-      builtin: false,
-      color: typeof c.color === 'string' ? c.color : '#888888',
-      enabled: c.enabled !== false,
-      label: String(c.label || ch),
-      type: normalizeType(c.type, 'TODO'),
-      next: normalizeNext(c.next),
-    });
-  }
-  return list;
+  return mergeStoredTaskStates(stored).map((s) =>
+    s.builtin ? { ...s, label: t(`taskState.${s.name}.label`) } : s,
+  );
 }
 
 // Persistenz-Form (Voll-Array): builtin ohne Label (kommt aus i18n),
@@ -331,11 +288,14 @@ export function isBasicTaskChar(ch) {
 // Aufgeloesten Stand anwenden: Modul-Zustand, beide Pipeline-Instanzen,
 // Event fuer Re-Render-/Rebuild-Hooks.
 export function applyTaskStates(resolved) {
-  taskStatesResolved = resolved;
+  // 4T-002892: Das Konflikt-Merkmal wird hier für jede Quelle neu bestimmt,
+  // auch für den Entwurf der Einstellungs-Seite, in dem ein Zeichen geändert
+  // worden sein kann.
+  taskStatesResolved = markiereTaskStateKonflikte(resolved);
   rebuildDerived();
-  configureTaskStates(resolved);
+  configureTaskStates(taskStatesResolved);
   try {
-    api.configureTaskStates(resolved);
+    api.configureTaskStates(taskStatesResolved);
   } catch (err) {
     console.warn('configureTaskStates (Preload) fehlgeschlagen:', err);
   }

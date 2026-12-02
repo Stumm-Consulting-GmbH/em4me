@@ -202,7 +202,20 @@ async function writeAreaCache(entry) {
   try {
     await ersetzeDateiOderWirf(entry.cachePath, serialized, { markSelfWriting: selfWrite });
   } catch (err) {
+    // 4T-002889: Liegt die Wurzel nicht mehr da (Bereich mit `delete . allow-root`
+    // in den Papierkorb gelegt), gibt es keinen Ort für den Zwischenspeicher;
+    // das ist kein Fehlschlag und bleibt ohne Warnung.
+    if (!wurzelLiegtDa(wurzel)) return;
     console.warn('Area_Cache schreiben fehlgeschlagen:', entry.cachePath, err && err.message);
+  }
+}
+
+// 4T-002889: Ob die Wurzel eines Bereichs noch als Ordner vorhanden ist.
+function wurzelLiegtDa(wurzel) {
+  try {
+    return typeof wurzel === 'string' && wurzel !== '' && fs.statSync(wurzel).isDirectory();
+  } catch {
+    return false;
   }
 }
 

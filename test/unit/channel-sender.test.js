@@ -337,6 +337,28 @@ describe('Absender-Prüfung: Eintragen und Austragen', () => {
     expect(reasonOf(check, 'file:save', ev)).toBe('unknownWindow');
   });
 
+  // 4T-002890 (Review Runde 1, Nr. 3): die Auskunft für die Geräte-Rechte.
+  it('isOwnPage: genau die eingetragene Seite des Fensters, nach dem Vergleich der Kanäle', () => {
+    const { check, main, audience, slides } = setup();
+    expect(check.isOwnPage(main, WIN.mainUrl)).toBe(true);
+    expect(check.isOwnPage(main, `${WIN.mainUrl}#anker`)).toBe(true);
+    expect(check.isOwnPage(main, WIN.mainUrl.toUpperCase().replace('FILE:', 'file:'))).toBe(true);
+    expect(check.isOwnPage(audience, WIN.audienceUrl)).toBe(true);
+    // Die Seite eines anderen Fensters, eine andere Datei-Seite, eine bloße
+    // Herkunft, eine fremde Adresse: keine eigene Seite.
+    expect(check.isOwnPage(main, WIN.audienceUrl)).toBe(false);
+    expect(check.isOwnPage(main, 'file:///C:/Users/x/seite.html')).toBe(false);
+    expect(check.isOwnPage(main, 'file:///')).toBe(false);
+    expect(check.isOwnPage(main, 'https://example.org/')).toBe(false);
+    expect(check.isOwnPage(main, undefined)).toBe(false);
+    // Fenster ohne Seite, nicht eingetragen oder ausgetragen: nie.
+    expect(check.isOwnPage(slides, WIN.mainUrl)).toBe(false);
+    expect(check.isOwnPage(webContents(), WIN.mainUrl)).toBe(false);
+    expect(check.isOwnPage(null, WIN.mainUrl)).toBe(false);
+    main.destroy();
+    expect(check.isOwnPage(main, WIN.mainUrl)).toBe(false);
+  });
+
   it('Neu-Laden derselben Seite: dasselbe webContents bleibt eingetragen', () => {
     const { check, main } = setup();
     // Nach einem Neu-Laden meldet der neue Haupt-Rahmen dieselbe Adresse.

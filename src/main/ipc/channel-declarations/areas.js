@@ -22,6 +22,10 @@ const NO_PATH_CHANNELS = [
 
 const WRITE_DECLARATIONS = {
   'demoArea:createAt': paths({ at: '0', form: 'folder', scope: 'create', grants: ['folder'] }),
+  // 4T-002889: Vorab-Frage vor dem Papierkorb und dem Workflow-Befehl `delete`,
+  // ob das Recht «Definition ändern» den Eingriff an einer Tabellen-Datei
+  // erlaubt. Nimmt eine Datei oder einen Ordner im Bereich und ändert nichts.
+  'area:eingriffPruefen': paths({ at: '0', form: 'path', scope: 'read', grants: ['area'] }),
 };
 
 const NOT_YET_DECLARED = [

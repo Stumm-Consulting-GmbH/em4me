@@ -6,14 +6,14 @@ Liens wiki, ancres, incorporations et tags relient les fichiers Markdown en rés
 
 ## Liens wiki
 
-`[[Cible]]` lie un fichier par son nom, sans chemin ni extension ; la recherche couvre le dossier du fichier et jusqu'à deux niveaux de sous-dossiers. L'extension `.md` peut être omise ou écrite.
+`[[Cible]]` lie un fichier par son nom, sans chemin ni extension ; dans une zone ouverte, la recherche couvre toute la zone, sans zone le dossier du fichier et jusqu'à deux niveaux de sous-dossiers. L'extension `.md` peut être omise ou écrite.
 
 ```markdown
 [[Plan projet]] ouvre plan projet.md depuis la portée de recherche.
 [[Plan projet|le plan]] affiche un texte personnalisé.
 ```
 
-Si le nom ne touche pas directement un fichier, deux replis s'appliquent : le résultat de l'index sur la portée de recherche et la [résolution d'alias](frontmatter.md) via le champ de frontmatter `aliases:` ; avec plusieurs candidats, un dialogue de sélection demande. Dans les cellules de tableaux pipe, échapper la barre du texte affiché avec `\|`.
+Si le nom ne touche pas directement un fichier, deux replis s'appliquent : le résultat de l'index sur la portée de recherche et la [résolution d'alias](frontmatter.md) via le champ de frontmatter `aliases:` ; avec plusieurs candidats, un dialogue de sélection demande. Un lien vers une image, un PDF ou une autre pièce jointe l'ouvre comme pièce jointe, même écrit sans extension comme `[[image]]` ; si la cible n'existe pas, la barre d'état le dit. Le clic dans la vue de lecture et la vue directe et le panneau des liens sortants jugent de la même façon. Dans les cellules de tableaux pipe, échapper la barre du texte affiché avec `\|`.
 
 **Les liens du frontmatter comptent aussi.** Un lien wiki placé comme valeur d'une propriété dans le [frontmatter](frontmatter.md), seul ou comme élément d'une liste, compte comme un lien dans le texte : il apparaît dans les rétroliens de la cible, dans la [vue en graphe](graph.md) et dans les champs de lien `file.inlinks` et `file.outlinks` de la [requête Perspective](frontmatter-query.md), et lors du renommage du fichier cible, la mise à jour des liens le réécrit. La valeur est placée entre guillemets, car sans eux les doubles crochets seraient lus comme une liste imbriquée :
 
@@ -125,9 +125,9 @@ Un espace brut sans chevrons met fin à la cible, de sorte que le lien n'est pas
 
 Pour les ancres de bloc, le bloc englobant complet est incorporé (élément de liste avec sous-listes, bloc de code, ligne de tableau, citation), pour un identifiant sur une ligne à part sous un tableau le tableau entier, pour le nom d'une table de données la table entière. Une ancre dans un exemple de code ne compte pas. Le Markdown incorporé se rend avec sa propre source comme base ; les liens à l'intérieur se résolvent contre le fichier incorporé.
 
-**Où la cible est cherchée.** L'application cherche en trois étapes, de la même manière pour chaque type de fichier : d'abord le chemin relatif à votre propre fichier, puis l'écriture des sous-pages, enfin le simple **nom** dans toute la zone. Ainsi `![[image.png]]` trouve le fichier même s'il se trouve dans un autre dossier — le chemin n'a pas besoin d'être exact. La recherche s'arrête à la racine de la zone : ce qui est en dehors n'est pas incorporé. Sans zone liée, la limite reste le dossier de votre propre fichier.
+**Où la cible est cherchée.** L'application cherche en trois étapes, de la même manière pour chaque type de fichier : d'abord le chemin relatif à votre propre fichier, puis l'écriture des sous-pages, enfin le simple **nom** dans toute la zone. Ainsi `![[image.png]]` trouve le fichier même s'il se trouve dans un autre dossier — le chemin n'a pas besoin d'être exact. La recherche s'arrête à la racine de la zone : ce qui est en dehors n'est pas incorporé. Sans zone liée, la limite reste le dossier de votre propre fichier. La même limite s'applique au clic sur un lien : sans zone ouverte, il n'ouvre que ce qui se trouve dans le dossier de votre propre fichier ou en dessous. Une cible dans un dossier au-dessus, sur un autre lecteur ou sur un autre ordinateur du réseau ne s'ouvre pas ; la barre d'état en donne la raison et l'issue, ouvrir comme zone un dossier contenant les deux avec « Ouvrir une zone… ». Si aucun nom de fichier ne correspond à la troisième étape, l'application trouve aussi le fichier par son alias issu du champ de frontmatter `aliases:`.
 
-**Quand la cible n'apparaît pas.** Si l'application ne trouve pas la cible, un avis portant le nom de la cible prend la place de l'incorporation — de la même manière dans la vue de lecture, le mode direct et la vue partagée.
+**Quand la cible n'apparaît pas.** Si l'application ne trouve pas la cible, un avis portant le nom de la cible prend la place de l'incorporation — de la même manière dans la vue de lecture, le mode direct et la vue partagée. Si le nom correspond à plusieurs fichiers, l'avis « Incorporation impossible » avec les candidats y apparaît au lieu de l'un d'eux pris au hasard ; un chemin dans le lien rend la cible unique.
 
 Si un fichier Markdown porte le même nom qu'une pièce jointe, le fichier Markdown l'emporte ; écrit avec son extension (`![[image.png]]`), le cas est sans ambiguïté. Les images Markdown ordinaires `![](chemin.png)` ne sont pas concernées — leur écriture désigne un chemin et non un nom.
 ## Liens entre zones

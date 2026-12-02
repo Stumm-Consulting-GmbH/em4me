@@ -19,6 +19,9 @@ const { isPartBasename } = require('../../shared/document-parts');
 // als Funktion in documents/rename-cascade.js, weil der Workflow-Befehl
 // `rename` und `move` sie ebenfalls brauchen.
 const { createRenameCascade } = require('../documents/rename-cascade');
+// 4T-002889 (Story 4S-001102): Vor dem Umbenennen fragt der Kanal nach dem
+// Recht «Definition ändern», wenn eine der Dateien eine Datenbank beschreibt.
+const { eingriffsAbweisung } = require('../database/eingriffs-schutz');
 
 /**
  * Registriert die Umbenennen- und Unterseiten-Kanaele.
@@ -46,6 +49,9 @@ function registerRenameIpc(handle, deps) {
     applyLinkUpdatesForRename,
     computeLinkUpdatePreview,
     broadcast,
+    areaOfWindow,
+    tForWindow,
+    eingriffsSchutz,
   } = deps;
   const kaskade = createRenameCascade({
     subpages,
@@ -68,6 +74,21 @@ function registerRenameIpc(handle, deps) {
   // Sitzung nach. Kollisions-Pruefung ueber ALLE Ziele vor der ersten
   // Umbenennung (reine Case-Aenderung auf NTFS bleibt erlaubt); ein
   // Teilfehler stoppt die Kaskade und wird als 'partial' gemeldet.
+
+  // 4T-002889: Abweisung durch den Schutz der Definition oder null. Der
+  // Bereich des Absenders gibt die Wurzel für die Tabellen-Sicht; ohne Bereich
+  // prüft das Modul allein am Inhalt der Dateien.
+  async function eingriffAbgewiesen(event, pfade) {
+    if (!eingriffsSchutz) return null;
+    const owner = senderWindow(event);
+    const area = typeof areaOfWindow === 'function' ? areaOfWindow(owner) : null;
+    const urteil = await eingriffsSchutz.pruefeDateien({
+      pfade,
+      bereichsWurzel: area ? area.rootPath : null,
+    });
+    if (!urteil.abgewiesen) return null;
+    return eingriffsAbweisung(urteil, (k) => tForWindow(owner, k));
+  }
 
   // 4T-000340: Nachfahren-Liste fuer den Dialog-Hinweis des Renderers.
   handle('subpage:descendants', async (_event, filePath) => {
@@ -107,6 +128,13 @@ function registerRenameIpc(handle, deps) {
     // Zuordnungs-Zeilen und Verweis-Nachzug liegen in der ausgezogenen Kaskade;
     // der Workflow-Befehl `rename` nutzt dieselbe.
     const pairs = await kaskade.cascadePairs(absolute, newPath);
+    // 4T-002889: Die Prüfung läuft über alle Dateien der Kaskade, bevor die
+    // erste sich bewegt; eine Abweisung lässt jede Datei an ihrem Ort.
+    const abweisung = await eingriffAbgewiesen(
+      event,
+      pairs.map((p) => p.from),
+    );
+    if (abweisung) return abweisung;
     // 4T-000345 (Epic 3E-000062): Standard aktiv; der Dialog aus 4T-000346
     // schaltet updateLinks um.
     const updateLinks = !(params && params.updateLinks === false);

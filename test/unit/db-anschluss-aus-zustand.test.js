@@ -336,6 +336,12 @@ describe('Zusage 2: Aus-Zustand, ein Datensatz-Verweis führt nicht in die Maske
     const ersetzt = {
       resolveLink: async (basis, ziel) => basis.replace(/[^/]*$/, '') + ziel,
       fileExists: async () => true,
+      // 4T-002935: Klick und Panel fragen die gemeinsame Ziel-Suche; die Attrappe
+      // antwortet wie bisher Pfad-Auflösung und Vorhandensein.
+      resolveEmbedTarget: async (basis, ziel) => ({
+        ok: true,
+        path: basis.replace(/[^/]*$/, '') + (/\.[a-z0-9]{1,8}$/i.test(ziel) ? ziel : ziel + '.md'),
+      }),
       isMarkdownPath: async (pfad) => /\.md$/.test(pfad),
       databaseVerweisZiel: async (params) => {
         ziele.push(params);

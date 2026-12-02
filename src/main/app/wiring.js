@@ -56,6 +56,8 @@ const { bearbeitbarRegel } = require('../database/record-regel-bearbeitbar');
 const { berechtigungRegel, erzeugeRechteFuer } = require('../database/record-regel-berechtigung');
 // 4T-002310 (Epic 3E-000263): der Schutz der Definition für Speichern und Ersetzen.
 const { erzeugeDefinitionsSchutz } = require('../database/definitions-schutz');
+// 4T-002889: Schutz der Definition beim Entfernen, Verschieben und Umbenennen.
+const { erzeugeEingriffsSchutz } = require('../database/eingriffs-schutz');
 // 4T-002404 (Epic 3E-000266): die Prüfung einer Karteikarte beim Speichern.
 const { erzeugeSpeicherPruefung } = require('../database/speicher-pruefung');
 // 4T-002405 (Epic 3E-000266): Löschen und Kopieren einer Karteikarte im Bereichs-Panel.
@@ -250,6 +252,16 @@ function createMainWiring(deps) {
     tabellenSicht: gespeicherteSicht,
     rechteFuer,
     erweiterungAktiv: datenbankAktiv,
+  });
+  // 4T-002889 (Story 4S-001263): Der Schutz der Definition beim Entfernen,
+  // Verschieben und Umbenennen einer Tabellen-Datei oder eines Steckbriefs, für
+  // alle Wege im Programm. Dieselbe Sicht des gespeicherten Stands wie der
+  // Schutz oben; die Auflösung je Steckbrief ist die der Schnittstelle
+  // (Vorgabe des Moduls).
+  const eingriffsSchutz = erzeugeEingriffsSchutz({
+    tabellenSicht: gespeicherteSicht,
+    erweiterungAktiv: datenbankAktiv,
+    fsp: frischerDateizugriff,
   });
   // 4T-002404 (Epic 3E-000266, S3): Die Prüfung einer Karteikarte für
   // `file:save` und `file:saveAs`, an derselben Sicht des gespeicherten Stands;
@@ -693,6 +705,7 @@ function createMainWiring(deps) {
     // lesenden Datensatz-Kanal; EINE Funktion, damit kein Kanal es nachbaut.
     datenbankAktiv,
     definitionsSchutz,
+    eingriffsSchutz,
     speicherPruefung,
     karteiWeichen,
     ...areaConfig,

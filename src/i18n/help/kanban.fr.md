@@ -266,7 +266,7 @@ Les informations sont seulement lues, jamais écrites, et les cartes apparaissen
 
 **La date mène à l'entrée de journal du jour** lorsque le paramètre **La date mène à l’entrée de journal du jour** s'applique au tableau (désactivé en sortie d'usine) et que la zone ouverte possède au moins un [journal](journals.md) de granularité « jour ». Le badge d'échéance est alors souligné, le pointeur devient une main, et l'infobulle indique « Ouvrir l’entrée de journal de ce jour ». Un clic ouvre l'entrée de ce jour et la crée si elle n'existe pas encore — comme **Entrée de journal du jour** pour celle d'aujourd'hui ; avec plusieurs journaux de ce type, une sélection demande lequel. L'heure ne joue aucun rôle. Cela vaut aussi pour une échéance dans l'écriture de l'autre outil et dans un document non modifiable, car le tableau ne change rien. L'échéance se modifie alors par **Définir la date…** dans le menu contextuel de la carte.
 
-Sans zone ouverte ou sans journal de granularité « jour », le badge reste ce qu'il était : le clic ouvre le sélecteur de date, et aucun message n'apparaît. Il en va de même si le paramètre est désactivé.
+Sans zone ouverte, sans journal de granularité « jour » ou avec l'extension « Journaux » désactivée, le badge reste ce qu'il était : le clic ouvre le sélecteur de date, et aucun message n'apparaît. Il en va de même si le paramètre est désactivé.
 
 ## Annuler
 
@@ -412,6 +412,6 @@ Un exemple de la ligne dans le bloc, avec une indication propre de l'autre outil
 - **Sur le tableau, aucun chemin ne ramène de l'archive.** Les cartes archivées n'y apparaissent pas et ne se récupèrent que dans le document lui-même ; en sortie d'usine, l'archive conserve les 100 cartes les plus récentes.
 - **Les informations de la note liée sont du texte.** Le Markdown d'une valeur n'est pas rendu ; seule apparaît comme image une valeur qui, dans son ensemble, pointe vers un fichier image, ni une liste d'images ni l'écriture d'image `![](…)`. La recherche et le filtre du tableau n'incluent pas les informations.
 - **Les informations ne suivent pas le lien partout.** Un lien vers une zone liée et une note qui ne se trouverait que par son alias restent sans informations ; s'il existe plusieurs notes du même nom, la première compte. Les informations sont mises à jour au prochain redessin du tableau, non à l'enregistrement de la note.
-- **La date ne mène qu'à un journal de granularité « jour ».** Sans zone ouverte ou sans un tel journal, la date reste un badge ordinaire dont le clic ouvre le sélecteur de date.
+- **La date ne mène qu'à un journal de granularité « jour ».** Sans zone ouverte, sans un tel journal ou avec l'extension « Journaux » désactivée, la date reste un badge ordinaire dont le clic ouvre le sélecteur de date.
 - **Le nom d'une note créée est un nom de fichier.** Les barres obliques deviennent des tirets bas, aucune sous-page n'est créée ; un marqueur de date au milieu du texte, suivi d'autre texte, compte comme texte et figure dans le nom.
 - **Une colonne sans titre n'existe pas.** Les lignes de tâche placées avant le premier titre n'appartiennent à aucune colonne et n'apparaissent donc pas sur le tableau ; dans le document, elles restent en place.

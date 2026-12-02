@@ -216,10 +216,26 @@ geschlossen; gemessen am 2026-09-03 erscheint der Dialog nach 20,3 bis 20,7 s.
 Beendet wird nur der eigene Prozessbaum, nie pauschal nach Prozessname. Was das
 Werkzeug am 2026-09-03 zutage brachte — das Fenster bleibt nach «Trotzdem
 schließen» stehen —, ist als eigener Vorgang im Pflege-Gefäß der
-Fehlerbehebung verortet. Die Sitzung startet dafür nichts am Bildschirm des
-Rechners; solange die Tafel im Abschnitt
-[«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt) keinen
-abgeschirmten Weg nennt, ist der Schritt für sie angehalten und wird gemeldet.
+Fehlerbehebung verortet.
+
+**Eine Sitzung fährt die Blockade-Hilfe nur in der Prüfmaschine** (seit dem
+2026-11-25), nie am Bildschirm des Rechners:
+
+```bash
+node scripts/test-windows-vm.js blockade
+node scripts/test-windows-vm.js blockade --programmdatei
+```
+
+Ohne Schalter läuft der Entwicklungs-Stand, mit `--programmdatei` die vorher
+am Rechner mit `npm run build` gebaute `EM4me.exe` aus `dist/win-unpacked`,
+nicht die Portable-EXE; für die Portable-Hülle gibt es keinen Weg; die Verweigerungs-Regeln
+des Schalters gelten wie beim Ablauf-Lauf gegen den Bau. Die Maschine fährt
+`node scripts/blockade-probe.js --bestaetigen`, und ihr Beleg kommt als
+`test-berichte/blockade-probe-<zeitstempel>.json` in den Arbeitsbaum zurück;
+das Werkzeug fasst ihn in seiner Ausgabe zusammen (Gegenprobe, Sekunden bis
+zum Hinweis-Dialog, ausgelöste Schaltfläche, Fenster geschlossen). Der Weg ist
+im Abschnitt [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt)
+eingetragen.
 
 ## Linux-Prüfumgebung im Container
 
@@ -255,6 +271,16 @@ verbraucht den Prüfpunkt zu Bestands-Daten; `--pruefen` meldet das Profil danac
 Windows-Rechner kann die Schreibweisen-Kollisionen nicht tragen und wird mit dieser Lücke
 gemeldet. Die Prüfdatei `test/unit/linux-pruefmaterial.test.js` hält beide Richtungen fest.
 
+**Bedient wird die Umgebung bei einer Abnahme nur über `node scripts/abnahme-linux.js`**
+(seit dem 2026-11-28, Zeile «Abnahme der Linux-Pakete» der Tafel im Abschnitt
+[«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt)). Die Abnahme-Sitzung nutzt
+keinen anderen Weg in den Container. **Das Material erzeugt und prüft die Sitzung, die den
+Abnahme-Auftrag anlegt**, vor dem Anlegen und nur bei freier Marke
+`belegt-linux-em4me-nachweis.json`: `docker start em4me-nachweis`, dann
+`node scripts/linux-pruefmaterial.js`, danach `docker stop em4me-nachweis`. Das Zurücksetzen im
+`beginnen` der Abnahme lässt das Material unberührt. Es entfernt nur den Abnahme-Ordner, das
+Profil `~/.config/em4me` und ein installiertes Paket.
+
 **Verhältnis zum Prüfstand-Abbild** (Abschnitt «Das Kommando»): Beide sind Container, aber
 getrennte Dinge. Das Prüfstand-Abbild trägt die **automatisierten** Gates des Linux-Laufs, wird bei
 jedem Lauf neu gestartet und braucht dieses Material nicht; die Prüfumgebung hier dient der
@@ -286,6 +312,7 @@ dorthin (Anforderung `4S-001237`, Einzelheiten im Abschnitt «Das Kommando»).
 | `npm test` | Vitest-Lauf (Unit/Snapshot). Pflicht-Gate zentral in der Merge-Queue vor jeder Integration nach `main`, im Umfang der Änderungsklasse; lokal vor dem Abliefern eines Branches gute Praxis. |
 | `node scripts/gate-lauf.js ausschnitt [--basis <ref>] [--ablauf]` | Prüf-Ausschnitt der Änderungsklasse gegen die Basis des Zweigs (Epic-Zweig gegen seinen Zug-Zweig, sonst gegen `origin/main`), mit derselben Auswahl wie die Merge-Queue; der Werkzeug-Weg für Stufe 2 der Test-Strategie, auch auf Zug- und Epic-Zweigen. Ersetzt das Gate der Queue nicht. Die Umfangs-Zeile nennt die Ablauf-Pflicht der berührten Klassen; `--ablauf` fährt deren Ablauf-Prüfdateien zusätzlich als Gate `e2e (Ausschnitt)`. Ist der Ablauf-Anteil nicht am selben Produkt-Stand grün gelaufen, endet das Gate rot (Abschnitt „Änderungsklassen und Prüf-Ausschnitt", Absatz „Ablauf-Pflicht des Gates ausschnitt"). Unter Linux läuft dasselbe Gate über `node scripts/test-linux-docker.js ausschnitt`, dort ohne Prüfung des Ablauf-Nachweises (Abschnitt „Prüf-Umfang je Plattform", Absatz „Epic-Tor"). Unter Windows läuft der Ablauf-Anteil nie am Bildschirm des Rechners: Der Aufruf mit `--ablauf` ist für eine Sitzung dort nicht zulässig; den abgeschirmten Weg, den Lauf in der Prüfmaschine mit anschließendem Nachweis, nennt die Tafel im Abschnitt [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt). |
 | `node scripts/gate-lauf.js test:uhr` | Wanduhr-Wächter: die Unit-Suite mit einer um fünf Jahre verschobenen Uhr, Bericht nach `test-berichte/unit-uhr.json`. Läuft in den vollen Gates von selbst mit (Stabilitätsregel 33). |
+| `node scripts/gate-lauf.js test:zerlege` | Mess-Lauf mit erschöpftem Zerlege-Budget: die Prüfdateien mit Editor-Bezug (der Ordner `test/unit/renderer/`, die Prüfdateien außerhalb, die `@codemirror` einbinden, und die Positiv-Kontrolle des Schalters) ein weiteres Mal mit `EM4ME_ZERLEGE_BUDGET=erschoepft`, Bericht nach `test-berichte/unit-zerlege.json`. Läuft in den vollen Gates von selbst mit (Stabilitätsregel 38). |
 | `npm run test:watch` | Vitest-Watch-Modus; `.only` ist hier erlaubt (`--allowOnly`). |
 | `npm run test:e2e` | Playwright-E2E-Lauf; baut vorher das Renderer-Bundle (`pretest:e2e`). Umfang pro Task nach Änderungsklasse (Abschnitt „Änderungsklassen und Prüf-Ausschnitt"), Voll-Suite im Release-Sammeltask. Unter Windows läuft dieser Schritt nie am Bildschirm des Rechners, sondern auf dem abgeschirmten Weg der Tafel im Abschnitt [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt). |
 | `npm run build:renderer` | Baut das Renderer-Bundle. Vorbedingung jedes direkten Playwright-Aufrufs und eigenes Gate für Renderer-Importe (Abschnitt „E2E-Praxis"). |
@@ -604,8 +631,12 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     Quellcode-Export rot. Zweitens gehört er in den Prüf-Ausschnitt
     seiner Änderungsklasse in `scripts/aenderungsklassen.json` oder,
     wenn ihm keine zuzuordnen ist, in deren Ausnahme-Liste; der
-    Vollständigkeits-Meta-Test bricht sonst im Queue-Gate ab. Beide
-    Einträge gehören in den Commit, der die Testdatei anlegt.
+    Vollständigkeits-Meta-Test bricht sonst im Queue-Gate ab. Fällt er
+    dabei in den Ausschnitt der Klasse Ä6, gehört er drittens in die fest
+    erwartete Liste des Prüffalls «Ä6 Werkzeuge und Webseite:
+    quellcode-export plus Modul-Graph der Familie» in
+    `test/unit/gate-auswahl-ausschnitte.test.js`. Alle Einträge gehören in
+    den Commit, der die Testdatei anlegt.
 
     Zwei belegte Fälle: ein Werkzeug unter `scripts/`, das der Test
     als Modul lädt (der Regelfall, aus dem die Regel entstand), und der
@@ -1302,8 +1333,24 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     (`test/zerlege-budget.js`): Für den Zerleger läuft `Date.now()` je Abfrage
     eine Sekunde weiter, ausdrückliches Warten arbeitet mit der echten Uhr.
     Der Lauf `EM4ME_ZERLEGE_BUDGET=erschoepft npx vitest run test/unit/renderer/`
-    zeigt, welche Prüffälle am stillschweigenden Budget hängen; er ist ein
-    Mess-Werkzeug und in keinem Gate eingehängt. Anlass: Am 2026-11-21
+    zeigt, welche Prüffälle am stillschweigenden Budget hängen. Seit dem
+    2026-11-28 (`4T-002944`) fahren die vollen Gates ihn als letzten Schritt
+    `test:zerlege` (`scripts/gate-zerlege.js`) über alle Prüfdateien mit
+    Editor-Bezug: den Ordner `test/unit/renderer/`, die Prüfdateien
+    außerhalb, die `@codemirror` einbinden, und die Positiv-Kontrolle
+    `test/unit/zerlege-budget.test.js`. Die Liste außerhalb des Ordners
+    ermittelt das Gate bei jedem Lauf aus dem Bestand; eine neue Prüfdatei
+    kommt von selbst dazu. Erkannt wird allein die wörtliche Einbindung:
+    Eine Prüfdatei außerhalb des Ordners, die den Syntax-Baum nur über eine
+    Hilfsdatei oder ein Modul der Anwendung liest, ohne `@codemirror/` selbst
+    zu nennen, steht nicht im Umfang (am 2026-11-28 kein solcher Fall im
+    Bestand). Der gewählte Ausschnitt fährt den Schritt nicht:
+    Eine neue Prüfdatei mit dieser Schwäche fällt deshalb erst im nächsten
+    vollen Lauf auf, gleich aus welchem Bereich, und sperrt ihn. Empfohlen
+    ist darum vor dem Abliefern einer neuen oder geänderten Prüfdatei mit
+    Editor-Bezug der Einzel-Lauf dieser Datei mit dem Schalter
+    (`EM4ME_ZERLEGE_BUDGET=erschoepft npx vitest run <Prüfdatei>`).
+    Anlass: Am 2026-11-21
     scheiterte ein Klick auf ein Diagramm, das noch nicht dastand, in einem
     vollen Lauf im Linux-Container; mit erschöpftem Budget waren zuerst in
     drei Prüfdateien 26 Fälle rot und danach in zehn weiteren 46, acht davon
@@ -1344,6 +1391,32 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     obwohl kein Fall scheiterte; mit nachgestellter Last warfen ohne die
     Funktionen fünf Prüfdateien in Bild-Rückrufen 161-mal, im gewöhnlichen
     Lauf fragte keine einzige die Funktionen ab.
+
+40. **Wer nach einem eigenen Größen-Wechsel misst, wartet zuerst auf die
+    eigene Größe und prüft an der Messung, die das Warten beendet hat**
+    (seit dem 2026-11-30, `4T-002982`). Ein Prüffall, der das Fenster selbst
+    vergrößert oder verkleinert (Regel 28), wartet danach zuerst, bis die
+    Seite die neue Größe hat; eine Schwelle zwischen alter und neuer Breite
+    genügt. Erst dann wartet er auf die Geometrie, die er prüft. Eine
+    Warte-Bedingung, die schon vor dem Größen-Wechsel gelten kann, sagt
+    nichts über den Zustand danach. Die Zusicherungen gelten der Messung,
+    mit der die Warte-Bedingung erfüllt war; eine zweite Messung danach kann
+    einen anderen Zustand sehen. Sinngemäß gilt das für jede Warte-Bedingung
+    auf eine Folge-Wirkung, deren Ursache der Fall gerade selbst gesetzt
+    hat. Anlass: Der Fall zur Lage der Schalter in der Fenster-Mitte
+    (`FA-06`) fiel am 2026-11-27 und am 2026-11-28 im Linux-Container mit 12
+    Pixeln Versatz. Gemessen am 2026-11-29: Die linke Zone der Statusleiste
+    ist kurz nach dem Start in 4 von 20 Starts noch 12 Pixel schmaler; die
+    Schalter-Gruppe steht dann schon bei 1600 Pixeln mittig. Die
+    Warte-Schleife bestand dadurch vor dem eigenen Größen-Wechsel auf 1800
+    Pixel, und die zweite Messung sah den Ruhezustand bei 1600 Pixeln. Die
+    Erklärung, die Größe des Start-Helfers komme zu spät an, war nicht
+    belegt: Sie war in 40 von 40 Starts bei seiner Rückkehr da. Die
+    Durchsicht aller Stellen mit eigener Fenstergröße am selben Tag fand
+    keine zweite dieser Art. Drei Stellen warten nach ihrem Größen-Wechsel
+    auf gar keine Größe (zwei Fälle zur Höhe der Seitenleiste in
+    `sidebar-layout.spec.js`, die breite Lage in `tabellen-zelle.spec.js`);
+    sie sind kein Vorbild, ob sie je zu früh messen, ist nicht gemessen.
 
 36. **Kopien der Gerätenamen-Erkennung entstehen nicht neu** (seit dem
     2026-11-22, Review-Befund zu `3E-000416`, Fehlerklasse `L5`). Welcher
@@ -1897,7 +1970,10 @@ Form-Prüfung der gestagten Ablauf-Prüfdateien (unten) und seit dem
 2026-09-08 die Budget-Prüfung der gestagten Dateien mit Zeilen-Budget
 (`node scripts/budget-gestagt.js`, aus dem Index; sie bringt den Befund des
 Datei-Größen-Wächters an die Stelle, an der er entsteht, statt in den
-Queue-Lauf unter gehaltener Release-Sperre) und seit dem 2026-10-10 der
+Queue-Lauf unter gehaltener Release-Sperre; seit dem 2026-11-30 prüft sie
+dazu, wenn `CLAUDE.md` oder die Ausnahmeliste gestagt ist, die Obergrenze
+der Leitdatei in Bytes, die nur sinken kann, Konzept «Test-Strategie und
+Qualitätssicherung», Kapitel 9) und seit dem 2026-10-10 der
 Landkarten-Wächter für gestagte **neue** Pflicht-Dateien
 (`node scripts/lint-doku-landkarte.js --gestagt`, aus dem Index: Erreicht der
 Commit-Stand von `DOKUMENTATION.md` jede neu angelegte Datei der
@@ -1987,7 +2063,9 @@ Branch der auf `main` aufgesetzte Stand, bei einem Release-Zweig seit dem
 2026-10-10 das Ergebnis seiner Zusammenführung in `main`. Sein Umfang folgt seit dem 2026-08-14 der
 Änderungsklasse (Absatz „Stand der Umsetzung"). Ein
 lokaler Lauf vor dem Abliefern eines Branches bleibt gute Praxis, das
-Pflicht-Gate ist der Queue-Lauf. Bewusst ist die Suite nicht mehr Teil
+Pflicht-Gate ist der Queue-Lauf; seit dem 2026-11-26 fährt er mit der
+Umgebung der Queue (Abschnitt «Umgebungs-Variablen zwischen Queue, Gate-Weg
+und Prüfdateien»). Bewusst ist die Suite nicht mehr Teil
 des Hooks: Sie kostet pro Commit zu viel Zeit, und am Integrationsstand
 ist ihre Aussage stärker als am Arbeitsbaum einer einzelnen Sitzung.
 
@@ -2105,6 +2183,53 @@ weiter, als die Messung reicht. Jene Erhebung misst je Prüffall den Abstand zu
 benannter Grenze. Die drei Fälle, die am 2026-09-08 das Integrationstor
 schlossen, trugen keine und kamen in ihr nicht vor. Der Widerlegungs-Satz gilt
 für die gemessene Menge und nicht darüber hinaus.
+
+### Umgebungs-Variablen zwischen Queue, Gate-Weg und Prüfdateien
+
+Seit dem 2026-11-26 fährt jeder Lauf über den Gate-Weg mit der Umgebung der
+Integration: `scripts/gate-umgebung.js` bildet die Umgebung jedes
+Gate-Kindprozesses, und `prozessGate` in `scripts/gate-lauf.js` ruft es an
+genau einer Stelle auf. Ein lokaler Lauf vor dem Abliefern sieht damit
+dieselben Fälle rot wie der Queue-Lauf. Die Tafel nennt alle Variablen, die
+zwischen den drei Ebenen wirken (Erhebung vom 2026-11-26 über `scripts/`,
+`test/`, die beiden Test-Konfigurationen und die Hooks).
+
+| Variable | Gesetzt von | Gelesen von | Wirkung |
+|---|---|---|---|
+| `EM4ME_QUEUE_LAUF=1` | Merge-Queue für ihren ganzen Lauf; seit dem 2026-11-26 auch der Gate-Weg für jedes Gate-Kind | PM-Linter und Anforderungs-Linter über `sichtenAktiv` (`scripts/lint-pm-helfer.js`), der Wächter gegen gestagte Überblicke (`scripts/lint-erzeugte-sichten.js`, nur im pre-commit-Hook), der Lesestand-Nachzug in `scripts/stand-der-bereiche.js` (nur nach einem Commit) | schaltet die Prüfung der erzeugten Überblicke ein; lässt gestagte Überblicke im Queue-Commit durch; überspringt den Lesestand-Nachzug |
+| `EM4ME_UEBERBLICKE_UNERZEUGT=1` | Gate-Weg, nur im lokalen Lauf; die Queue setzt sie nie, eine vererbte entfernt der Gate-Weg dort | `sichtenAktiv` über `ueberblickeUnerzeugt` (`scripts/gate-umgebung.js`), nur zusammen mit der Zugangs-Marke | schaltet die Prüfung der erzeugten Überblicke im lokalen Lauf wieder aus, außer mit `--sichten` |
+| `EM4ME_GATE_ZUGANG=1` | Gate-Weg für jedes Gate-Kind | Zugangs-Sperre `scripts/gate-zugang.js` in beiden Test-Konfigurationen | lässt einen Voll-Lauf zu |
+| `EM4ME_UHR_VERSATZ=P5Y` | Gate-Weg, nur im Gate `test:uhr` | `test/uhr-versatz.js` | verschiebt die Uhr der Prüffälle um fünf Jahre |
+| `EM4ME_ZERLEGE_BUDGET=erschoepft` | Gate-Weg, nur im Gate `test:zerlege` | `test/zerlege-budget.js` | lässt den Zerleger des Editors sein Zeitbudget nach dem ersten Schritt als verbraucht sehen |
+| `EM4ME_VERSIONS_ARCHIV`, `EM4ME_RECHNER_ORDNER` | `vitest.config.mjs` für jeden Unit-Lauf | Werkzeuge mit Versions-Archiv oder Rechner-Ordner | hält die Prüffälle vom Versions-Archiv am Ablage-Ort und von den Zugangsdaten des Rechners fern |
+| `EM4ME_RELEASE_SPERRE`, `EM4ME_ZEITGRENZEN_MELDET_WIRT`, `EM4ME_ABLAUF_NACHWEIS` | der Wirt eines Laufs in Container oder Prüfmaschine | Gate-Weg (`scripts/gate-lauf.js`, `scripts/gate-ablauf-nachweis.js`) | Lage der Release-Sperre, Zeitgrenzen-Meldung und Ablauf-Nachweis aus Sicht des Wirts |
+| `EM4ME_VOLLE_GATES`, `EM4ME_REVIEW_PRUEFUNG` | Aufrufer der Queue (Not-Aus) | Merge-Queue und Gate-Auswahl, Review-Prüfung | erzwingt die vollen Gates; schaltet die Review-Prüfung ab |
+| `EM4ME_SICHTEN_HAND=1`, `EM4ME_ZWEIG`, `GIT_EDITOR` | Sitzung von Hand beziehungsweise Queue nur für ihre Git-Aufrufe | pre-commit-Hook (`scripts/lint-erzeugte-sichten.js`, `scripts/mandat.js`) | wirken auf den Commit, nicht auf ein Gate |
+
+**Regel für Prüfdateien.** Eine Prüfdatei, deren Ergebnis von einer dieser
+Variablen abhängt, setzt oder entfernt sie für ihre eigene Dauer selbst
+(`vi.stubEnv` mit `vi.unstubAllEnvs`, oder Sichern und Wiederherstellen von
+`process.env`). Sie verlässt sich nie darauf, wie sie aufgerufen wird, weil
+derselbe Fall einzeln, über den Gate-Weg und in der Queue unter
+verschiedenen Umgebungen läuft.
+
+**Die eine Ausnahme sind die erzeugten Überblicke.** Sie entstehen allein in
+der Queue, die sie vor den Gates frisch erzeugt; ein Arbeitsbereich erzeugt
+sie nie, und ihre Prüfung im lokalen Lauf meldete nur, dass die Queue noch
+nicht gelaufen ist. Deshalb setzt der Gate-Weg lokal die Marke
+`EM4ME_UEBERBLICKE_UNERZEUGT`; Begründung und Bedingungen stehen im Kopf von
+`scripts/gate-umgebung.js`.
+
+**Prüf-Schritt: über den Gate-Weg rot, einzeln aufgerufen grün.** Für die
+Einzel-Prüfungen gilt bei diesem Muster zuerst die Frage, ob der Fall an einer
+Variable dieser Tafel hängt. Trifft das zu, wäre er auch in der Integration
+rot; er wird behoben, indem die Prüfdatei die Variable selbst setzt oder
+entfernt, nie übergangen. Trifft es nicht zu, gelten die übrigen Ursachen und
+ihre Regeln unverändert, also Last, Reihenfolge der Fälle und geteilter
+Zustand (Abschnitte «Stabilitätsregeln» und «Rote Läufe einordnen»). Ein roter
+lokaler Lauf erinnert an den Prüf-Schritt in einer Hinweis-Zeile unmittelbar
+vor seinem Urteil, außer bei einem Abbruch ohne Lauf und beim fehlenden
+Ablauf-Nachweis des Gates `ausschnitt`, weil dort kein Fall gelaufen ist.
 
 ### Wiedervorlage bei halber Zeitgrenze
 
@@ -2416,6 +2541,18 @@ der L12-Analyse sind als Regressions-Fälle in
 `test/unit/zuordnung-pruefen.test.js` am Stand vor ihrer Behebung
 nachgestellt.
 
+**Die Messung fährt jede Prüfdatei mit der gemeinsamen Vorbereitung der
+Unit-Suite** (seit dem 2026-11-27, `4T-002947`): Die Mess-Konfiguration
+`test/vitest.messung.config.mjs` erbt die Vorbereitungs-Liste der
+Haupt-Konfiguration und hängt ihre Mess-Datei dahinter. Bis dahin ersetzte
+sie die Liste, und eine Prüfdatei, die sich auf die Vorbereitung stützt
+(Buch der offenen Zeitgeber, Layout-Funktionen an Text-Bereichen), lief in
+der Messung rot, obwohl sie in der Suite grün ist. Wer eine weitere
+Prüf-Konfiguration anlegt, die eine Liste der Haupt-Konfiguration ändert,
+erbt sie und ergänzt; ersetzt wird nur, was ausdrücklich ersetzt werden
+soll. Mit der Umstellung ist die Nummer des Messstands angehoben, damit
+jeder Arbeitsbereich jede Prüfdatei beim nächsten Anlass einmal neu misst.
+
 **Struktur-Schnitte nehmen die Regression- und Perf-Specs des berührten
 Reviers mit** (Erkenntnis der Release-Abnahme vom 2026-08-13). Verschiebt
 ein Vorgang Code, statt ihn zu ändern — Datei-Schnitt, Modul-Umzug,
@@ -2509,7 +2646,12 @@ Klassen-Zuordnung still veraltet ist, und ist teuer: Gemessen am
 die Einzel-Prüfungen rund 3,5 Minuten auf ruhiger Maschine und 14 bis 16
 Minuten unter Last, der Lauf mit verschobener Uhr 7,5 beziehungsweise 18
 Minuten; ein grüner Voll-Lauf hält die Integrations-Sperre damit rund 12
-bis 40 Minuten. Die frühere Angabe von höchstens 87 s je Tag stammte vom
+bis 40 Minuten. Seit dem 2026-11-28 kommt der Mess-Lauf mit erschöpftem
+Zerlege-Budget hinzu (`test:zerlege`, Stabilitätsregel 38), gemessen am
+selben Tag auf SC-027 mit rund 4 Minuten 40 Sekunden unter Last; die
+obere Grenze der Sperr-Dauer wächst damit rechnerisch auf rund 45 Minuten
+(nicht als Ganzes neu gemessen; auf ruhiger Maschine ist der Schritt noch
+nicht gemessen). Die frühere Angabe von höchstens 87 s je Tag stammte vom
 2026-07-25 und gilt nicht mehr. Das
 Release-Gate selbst bleibt Pflicht: vor Build und Tag ist die vollständige
 Suite (Unit, Snapshot und E2E-Voll-Suite) grün, unter Windows seit dem
@@ -2664,10 +2806,16 @@ Prüffälle legen ihre Marke neben ihrer eigenen Sperre im Wegwerf-Ordner
 ab (`test/unit/voll-lauf-marke.test.js`); ein Prüffall mit eingespeisten
 Gates, der weder Sperre noch Marke umlenkt, bekommt keinen Ort und
 berührt die gemeinsame Marke nicht.
-Seit dem 2026-10-02 gehört zu den vollen Gates als letztes der
+Seit dem 2026-10-02 gehört zu den vollen Gates der
 Wanduhr-Wächter `test:uhr` (Stabilitätsregel 33): ein zweiter Lauf der
 Unit-Suite mit verschobener Uhr, gemessen rund drei Minuten; der Not-Aus
 erzwingt ihn mit, der gewählte Ausschnitt fährt ihn nicht.
+Seit dem 2026-11-28 folgt ihm als letztes der Mess-Lauf `test:zerlege`
+(Stabilitätsregel 38): die Prüfdateien mit Editor-Bezug ein weiteres Mal
+mit erschöpftem Zerlege-Budget, gemessen am 2026-11-28 am Gate-Weg auf
+SC-027 rund 4 Minuten 40 Sekunden (277 s Wanduhr, während Läufe anderer
+Bereiche auf dem Rechner liefen; 5503 Fälle in 275 Prüfdateien); der
+Not-Aus erzwingt auch ihn mit, der gewählte Ausschnitt fährt ihn nicht.
 
 ## Prüf-Umfang je Plattform
 
@@ -2722,9 +2870,9 @@ Das Werkzeug fährt **die Gates `e2e` und `ausschnitt`**; ein anderes Gate, mehr
 
 **Voraussetzungen** sind PowerShell 7, Hyper-V-Verwaltungsrechte und die Maschine samt Wiederherstellungspunkt und Steckbrief, aufgesetzt mit `pwsh -File scripts/windows-vm-aufsetzen.ps1`. Zugang und Steckbrief liegen am Rechner unter `%LOCALAPPDATA%\em4me-pruefstand\`, seit dem 2026-11-22 je Name der Maschine: Die Maschine `em4me-pruefstand-win` behält `zugang.xml` und `maschine.json`, damit ein Clone mit älterem Werkzeug-Stand sie weiter findet; jede Maschine mit anderem Namen (Aufsetzen mit `-Name <name>`) bekommt `zugang-<name>.xml` und `maschine-<name>.json` im selben Ordner, den Namen klein geschrieben. Nennt der Steckbrief am Ort einer Maschine eine andere, bricht das Aufsetzen ab, bevor es etwas anlegt, und die Erneuerung entfernt dann die alte Maschine nicht. Fehlt eine der Voraussetzungen, endet das Werkzeug vor dem ersten Schritt an der Maschine mit Rückgabewert 2, nennt je Lücke den Handgriff und startet am Rechner nichts; die Frist der Evaluierungsfassung ist keine Vorbedingung: Bleiben höchstens fünf Tage oder ist sie abgelaufen, setzt das Werkzeug die Maschine vor dem Lauf selbst neu auf (`scripts/pruefstand-windows/erneuern.ps1`, rund 20 Minuten, ohne Warnung und ohne Rückfrage, Anordnung des Product Owners vom 2026-10-25) und fährt danach den Lauf; **einen Rückfall auf einen Lauf am Bildschirm des Rechners gibt es nicht.** Wie die Release-Strecke darauf antwortet, regelt sie selbst (Release-Strecke, Kapitel 2, Schritt 6): Sie hält an und meldet.
 
-**Die Maschine des Ablauf-Laufs gibt es einmal je Rechner, ein Lauf zur Zeit.** Eine weitere Maschine mit eigenem Namen, etwa für die Abnahme, hat eigenen Zugang, eigenen Steckbrief und eigene Marke. Die Slot-Clones eines Rechners teilen sie. Belegt wird sie über die Marke `%ProgramData%\em4me-pruefstand\belegt.json` mit Arbeitsbereich, Zweig, Beginn und Prozess-Kennung; ein zweiter Aufruf während eines Laufs endet mit der Belegt-Meldung, die den belegenden Bereich nennt, und Rückgabewert 2. Eine Marke, deren Prozess nicht mehr lebt, gilt als verwaist. Der Linux-Lauf im Container ist davon nicht berührt, beide laufen gleichzeitig.
+**Die Maschine des Ablauf-Laufs gibt es einmal je Rechner, ein Lauf zur Zeit.** Eine weitere Maschine mit eigenem Namen, etwa für die Abnahme, hat eigenen Zugang, eigenen Steckbrief und eigene Marke. Die Abnahme-Maschine heißt `em4me-abnahme-win`; liegt ihr Steckbrief auf dem Rechner, nimmt `scripts/abnahme-maschine.js` sie ohne Angabe von selbst, sonst die Maschine des Ablauf-Laufs (Schalter `--maschine` und Umgebungs-Variable `EM4ME_ABNAHME_MASCHINE` gehen vor). Die Slot-Clones eines Rechners teilen sie. Belegt wird sie über die Marke `%ProgramData%\em4me-pruefstand\belegt.json` mit Arbeitsbereich, Zweig, Beginn und Prozess-Kennung; ein zweiter Aufruf während eines Laufs endet mit der Belegt-Meldung, die den belegenden Bereich nennt, und Rückgabewert 2. Eine Marke, deren Prozess nicht mehr lebt, gilt als verwaist. Der Linux-Lauf im Container ist davon nicht berührt, beide laufen gleichzeitig.
 
-**Zweiter Gebrauch der Maschine: die Abnahme an einer gebauten Programmdatei** (seit dem 2026-11-21). `node scripts/abnahme-maschine.js <kommando> --belege <ordner>` bedient die Maschine von außen, Schritt für Schritt: `beginnen --vorhaben <Kennung>` belegt und setzt zurück, `datei-hinein --quelle <pfad> --pruefsumme <sha256>` bringt eine Programmdatei nur mit übereinstimmender Prüfsumme hinein, `bild` nimmt ein Bildschirmfoto der angemeldeten Sitzung auf, `eingabe` gibt Tasten, Text, Zeiger und Klick hinein, `datei-heraus` holt eine Datei in den Beleg-Ordner, `beenden` gibt frei. Jedes Kommando außer `beginnen` prüft zuerst die eigene gültige Belegung und bricht sonst mit Rückgabewert 2 ab, ohne die Maschine anzufassen. Seit dem 2026-11-22 schreibt das Werkzeug nur in seinen Beleg-Ordner: `--belege` ist der Unterordner `belege/` neben dem `auftrag.md` eines angelegten Auftrags, den das Werkzeug bei Bedarf anlegt, oder ein schon bestehender Ordner ohne `auftrag.md` außerhalb des Clones, der keine Laufwerks-Wurzel ist, wie der der Start-Probe in der Release-Strecke. Sonst bricht jedes Kommando mit Rückgabewert 2 ab, bevor es protokolliert oder einen Ordner anlegt. Ein Ziel `--aus` wird gegen den Beleg-Ordner aufgelöst, sodass ein Name ohne Ordner darin landet, und muss direkt darin liegen; ein Ziel außerhalb oder in einem Unterordner, ein Name, den Windows umdeutet, und eine Verwaltungsdatei des Ordners, etwa das Schritt-Protokoll, werden abgewiesen. Die Belegung der Abnahme gilt fünfzehn Minuten ab dem letzten Schritt; solange sie gilt, endet `node scripts/test-windows-vm.js e2e` mit der Belegt-Meldung, die Bereich, Vorhaben und Gültigkeit nennt, und umgekehrt beginnt keine Abnahme während eines Ablauf-Laufs (`--anstellen <minuten>` wartet). Am Bildschirm des Rechners erscheint dabei nichts. Der Lauf ist kein Gate.
+**Zweiter Gebrauch der Maschine: die Abnahme an einer gebauten Programmdatei** (seit dem 2026-11-21). `node scripts/abnahme-maschine.js <kommando> --belege <ordner>` bedient die Maschine von außen, Schritt für Schritt: `beginnen --vorhaben <Kennung>` belegt und setzt zurück, `datei-hinein --quelle <pfad> --pruefsumme <sha256>` bringt eine Programmdatei nur mit übereinstimmender Prüfsumme hinein, `bild` nimmt ein Bildschirmfoto der angemeldeten Sitzung auf, `eingabe` gibt Tasten, Text, Zeiger und Klick hinein, `datei-heraus` holt eine Datei in den Beleg-Ordner, `beenden` verlängert die eigene gültige Belegung, schaltet die Maschine ab und gibt frei (seit dem 2026-11-29; unter fremder, abgelaufener oder verwaister Marke bleibt die Maschine unberührt, ein gescheitertes Abschalten gibt trotzdem frei und endet mit Rückgabewert 1). Jedes Kommando außer `beginnen` und `beenden` prüft zuerst die eigene gültige Belegung und bricht sonst mit Rückgabewert 2 ab, ohne die Maschine anzufassen. Seit dem 2026-11-22 schreibt das Werkzeug nur in seinen Beleg-Ordner: `--belege` ist der Unterordner `belege/` neben dem `auftrag.md` eines angelegten Auftrags, den das Werkzeug bei Bedarf anlegt, oder ein schon bestehender Ordner ohne `auftrag.md` außerhalb des Clones, der keine Laufwerks-Wurzel ist, wie der der Start-Probe in der Release-Strecke. Sonst bricht jedes Kommando mit Rückgabewert 2 ab, bevor es protokolliert oder einen Ordner anlegt. Ein Ziel `--aus` wird gegen den Beleg-Ordner aufgelöst, sodass ein Name ohne Ordner darin landet, und muss direkt darin liegen; ein Ziel außerhalb oder in einem Unterordner, ein Name, den Windows umdeutet, und eine Verwaltungsdatei des Ordners, etwa das Schritt-Protokoll, werden abgewiesen. Die Belegung der Abnahme gilt fünfzehn Minuten ab dem letzten Schritt; nimmt die Abnahme die Maschine des Ablauf-Laufs, endet `node scripts/test-windows-vm.js e2e` mit der Belegt-Meldung, die Bereich, Vorhaben und Gültigkeit nennt, solange sie gilt, und umgekehrt beginnt keine Abnahme während eines Ablauf-Laufs (`--anstellen <minuten>` wartet). Nimmt sie die eigene Maschine `em4me-abnahme-win`, trägt sie deren eigene Marke `belegt-em4me-abnahme-win.json`, und Abnahme und Ablauf-Lauf laufen gleichzeitig, jeder in seiner Maschine. Am Bildschirm des Rechners erscheint dabei nichts. Der Lauf ist kein Gate.
 
 **Rückgabewert** ist der des Gates in der Maschine, unverfälscht; ohne Urteil des Gates nie 0.
 
@@ -2753,7 +2901,7 @@ Wer die Aufteilung ändert, ändert den Prüfstand einer Release-Abnahme; `test/
 
 ### Abgeschirmte Wege je Schritt
 
-Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners die Anwendung, eine Ablauf-Prüfung, einen Browser oder ein anderes Werkzeug, das ein Fenster öffnet oder Maus und Tastatur berührt (Regel «Nichts am Bildschirm des Rechners» in der [Leitdatei](../CLAUDE.md#automatisierte-tests), Abschnitt «Automatisierte Tests», Anforderung `4S-001237`). Die Tafel sagt je Schritt, welcher abgeschirmte Weg ihn trägt; Stand 2026-11-25. Wer einen Weg baut oder ändert, zieht die Tafel im selben Vorgang nach.
+Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners die Anwendung, eine Ablauf-Prüfung, einen Browser oder ein anderes Werkzeug, das ein Fenster öffnet oder Maus und Tastatur berührt (Regel «Nichts am Bildschirm des Rechners» in der [Leitdatei](../CLAUDE.md#automatisierte-tests), Abschnitt «Automatisierte Tests», Anforderung `4S-001237`). Die Tafel sagt je Schritt, welcher abgeschirmte Weg ihn trägt; Stand 2026-11-28. Wer einen Weg baut oder ändert, zieht die Tafel im selben Vorgang nach.
 
 | Schritt | Abgeschirmter Weg | Stand |
 |---|---|---|
@@ -2763,8 +2911,9 @@ Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners di
 | Ausschnitt eines Vorhabens unter Linux (Abschluss-Test am Epic-Tor) | `node scripts/test-linux-docker.js ausschnitt`; den Ablauf-Nachweis prüft der Container nicht | besteht |
 | Ablauf-Anteil des Ausschnitts unter Windows mit Nachweis (Abschluss-Test eines Vorhabens) | Teil-Ablauf in der Prüfmaschine (`node scripts/test-windows-vm.js ausschnitt`, mit `--basis <ref>` wie am Gate), der nur die Ablauf-Prüfdateien des Ausschnitts fährt, danach `node scripts/gate-lauf.js ausschnitt` am Rechner mit derselben Basis, das den Nachweis aus der Lauf-Spur liest; die Prüfmaschine hat den Bericht dieses Laufs dort schon nach dem Rückweg aufgenommen, ein weiterer Ablauf-Lauf dazwischen verdrängt ihn deshalb nicht mehr, solange er andere Prüfdateien fährt. Fährt er eine Prüfdatei des Ausschnitts erneut, gilt für sie sein Eintrag, auf einem anderen Zweig oder nach einer Bewegung von HEAD also ein fremder oder fehlender Stand; der Produkt-Stand darf sich zwischen beiden nicht ändern | besteht, belegt am 2026-11-25 auf SC-027 mit einem Teil-Ablauf aus einer Prüfdatei (Wanduhr 1:46 vom Punkt «pakete» aus, 3:48 mit `npm ci`); bewegt sich HEAD während des Laufs, nimmt das Werkzeug den Nachweis nicht auf und warnt. Erkennt das Gate den Lauf nicht an, ist der Schritt angehalten und wird gemeldet |
 | Prüfung gegen die gebaute Windows-Programmdatei und Start-Test nach dem Bau | `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur test/e2e/smoke` für den Start-Test oder mit einem anderen Muster für eine Bestätigungs-Messung; ohne `--nur` die ganze Ablauf-Suite gegen den Bau | besteht unter Windows, im Betrieb belegt am 2026-11-25 mit dem Start-Test (9 von 9 Fällen gegen die gebaute `EM4me.exe`, Lauf rund acht Minuten); das Werkzeug verweigert den Lauf bei geändertem Programm-Code oder einem Bau, der älter ist als der Quellstand. Unter Linux und für die Portable-Hülle gibt es keinen Weg; dort ist der Schritt angehalten, und ob ein Release ohne ihn in die Abnahme geht, entscheidet der Steuerungs-Bereich je Release. Die Abnahme an der gebauten Programmdatei selbst ist nicht berührt |
+| Abnahme der Linux-Pakete (AppImage und Installationspaket) wie ein Anwender | Container `em4me-nachweis` der Linux-Prüfumgebung über `node scripts/abnahme-linux.js` (Kommandos und Schritt-Sprache wie `scripts/abnahme-maschine.js`); das Werkzeug arbeitet nur über `docker exec` mit Bildschirm-Abzug und Tasten-Eingabe im Container, startet keinen Browser und bricht den Beginn ab, wenn der Container einen Port an eine andere Adresse als `127.0.0.1` bindet | besteht, belegt am 2026-11-28 auf SC-028 mit 1.162.1: AppImage gestartet, Dokument gespeichert, Installationspaket mit `sudo apt install` installiert, Start über Anwendungsmenü und Terminal, Speichern, Export nach HTML und PDF; `beginnen` entfernt das Paket wieder. Den Bericht-Kopf «im Container der Linux-Prüfumgebung» und die Sperren hält `test/unit/abnahme-linux.test.js` fest |
 | Bildschirmfotos der Webseite | keiner | angehalten; die Auslieferung fährt bis dahin mit `--ohne-fotos`, ein Release mit Bedarf an neuen Bildschirmfotos wird dem Steuerungs-Bereich vorab gemeldet |
-| Hilfe für einen blockierten Anzeige-Prozess | keiner | angehalten |
+| Hilfe für einen blockierten Anzeige-Prozess | `node scripts/test-windows-vm.js blockade` gegen den Entwicklungs-Stand, mit `--programmdatei` gegen die vorher mit `npm run build` gebaute Programmdatei; zurück kommt der Beleg `test-berichte/blockade-probe-<zeitstempel>.json` | besteht unter Windows, belegt am 2026-11-25 auf SC-027 gegen den Entwicklungs-Stand (Hinweis-Dialog nach 22,3 s, Fenster geschlossen, Wanduhr 3:01 vom Punkt «pakete» aus); gegen die gebaute Programmdatei am selben Tag (Hinweis-Dialog nach 20,6 s, Fenster geschlossen, Wanduhr 2:29). Geprüft wird die `EM4me.exe` aus `dist/win-unpacked`; für die Portable-Hülle gibt es keinen Weg. Unter Linux gibt es die Hilfe nicht |
 | Prüffälle mit Browser ohne Fenster | `node scripts/test-linux-docker.js test`; am Windows-Rechner werden sie übersprungen | besteht |
 | Diagramm-Schritt des Webseiten-Baus | der Bau gibt den Schritt unter Windows selbst in den Container | besteht |
 | Start der Anwendung durch eine Sitzung (`npm start`, `npm run dev`, Doppelklick auf eine Programmdatei) | keiner vorgesehen | nicht zulässig |
@@ -3182,3 +3331,20 @@ E4 sowie das Regel-Paar E5/E6 um den Bearbeitungs-Zustand eines Bündels) liegen
 seit 4T-001104 in `test/unit/pm-hierarchie.test.js`, weil die Sammel-Datei am
 800-Zeilen-Budget stand; der Schnitt folgt der Modul-Naht des Linters aus
 4T-000973.
+
+Die Regelgruppe N (seit 4T-002965) prüft in jedem Lauf das Register der
+Abarbeitungs-Liste `Projektmanagement/abarbeitungs-liste.json`, Logik in
+`scripts/lint-pm-abarbeitung.js`. Sperrend sind N1 (Form des Registers samt
+Festlegung je Eintrag, keine Termine oder Dauern als Feld), N2 (jedes offene
+Vorhaben genau einmal erfasst, direkt oder über sein Zug-Vorhaben;
+Pflege-Gefäße ausgenommen), N3 (nur bekannte, nicht abgeschlossene Vorhaben)
+und N4 (ein Eintrag auf «bereit» erfüllt die Bereit-Kriterien: offene
+Einzel-Anforderung, offene Aufgabe, eine Aufgabe ohne offene Punkte). Der
+N5-Hinweis sperrt nicht und meldet einen der obersten fünf Ränge, der weder
+läuft noch bereit ist. Ohne Register im geprüften Stand schweigt die Gruppe.
+Laufende Vorhaben ohne eigenen Rang stehen in der Liste `nebenher` ohne
+Zustand (seit 4T-002979); sie zählen für N2 und N3 wie ein Rang. Das Register
+liest allein `leseRegister` des Moduls, auch für das Rechen-Modul
+`scripts/abarbeitung.js`, damit Wächter und Rechnung dasselbe sehen.
+Grüne und rote Fälle je Regel samt Rot-Probe in
+`test/unit/pm-abarbeitung.test.js`.

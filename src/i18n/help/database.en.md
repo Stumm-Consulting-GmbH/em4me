@@ -631,6 +631,8 @@ Every change to records runs through the path described in the section «Saving 
 
 The definition is the container `db-table` of a table file and the fact sheet `db-database`. If saving a file changes its definition, the application requires `define`: on that table for a table file, on all tables for the fact sheet. This applies when saving in the editor, to **«Save As…»** onto an existing or a new file and to area-wide replace. If the permission is missing, nothing is written. When saving, the error dialog **«Write error»** appears with a sentence that names role and table, and the text stays unsaved in the editor; area-wide replace lists the file in its report under **«Not replaced»**.
 
+The application requires the same permission before it removes, moves or renames a table file or the fact sheet, on every route in the program, for example in the area panel or through a workflow: on that table for a table file, on all tables for the fact sheet. If it is missing, the file stays unchanged, and a message names the reason.
+
 What does not touch the definition stays free: the record block and the rest of the text of the file, as well as form and query files. A different indentation or a different order of the settings does not count as a change, whereas the order of the fields does, because it determines the columns. The high-water mark `lastId` is kept up to date by the application itself; it never counts as a change.
 
 ### In forms and overview

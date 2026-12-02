@@ -30,10 +30,9 @@
 // (F6), und ein Aufrufer ohne Frontmatter sagt das (F7).
 'use strict';
 
-const { frontmatterBodyStart, MD_EXT_RE, normalizeNameKey } = require('./markdown/link-scan.js');
-// 4T-002101: Unterseiten-Trennzeichen der Datei-Basenamen, für die Frage, ob ein
-// Verweis-Ziel das eigene Dokument nennt (subpages.js lädt nur link-scan.js).
-const { toFileBasename } = require('./subpages.js');
+const { frontmatterBodyStart } = require('./markdown/link-scan.js');
+// 4T-002935: Pfad-Gleichheit nach der Schreibungs-Regel der Plattform.
+const { pathCompareKey } = require('./platform.js');
 // 4T-002024 (Epic 3E-000192), Durchsicht vom 2026-09-30: Ob eine Zeile in einem
 // Code-Block steht, entscheidet die Zaun-Regel der Anwendung, nicht mehr das
 // Umschalten an jeder Zeile, die mit drei Backticks beginnt. Das Blatt ohne
@@ -370,16 +369,33 @@ function datentabelleAnZeile(datentabellen, line, zeilenzahl) {
 //
 // 4T-002101 (Story 4S-000228 AK5 und AK6): Mitgezogen werden nur Verweise auf
 // DIESES Dokument, `[[#^oldId]]` immer und `[[Datei#^oldId]]` nur, wenn `Datei`
-// das eigene Dokument nennt. Dafür reicht der Aufrufer dessen Pfad als
-// `optionen.eigenerPfad` herein; fehlt er (ungespeichertes Dokument), bleibt
-// jeder Verweis mit Dateinamen stehen. Ein Verweis auf einen gleichnamigen
-// Block eines anderen Dokuments zeigte nach dem Umschreiben ins Leere.
+// das eigene Dokument nennt. Ein Verweis auf einen gleichnamigen Block eines
+// anderen Dokuments zeigte nach dem Umschreiben ins Leere. Wie die Funktion das
+// eigene Dokument erkennt, regelt seit 4T-002935 der folgende Absatz; die
+// damalige Angabe `optionen.eigenerPfad` ist abgelöst.
+//
+// 4T-002935 (Epic 3E-000454): Ob ein Ziel das eigene Dokument meint, sagt die
+// gemeinsame Ziel-Suche der Verweise, dieselbe wie für Klick, Einbettung und
+// Anstreichung; der Aufrufer reicht ihr Urteil als `optionen.eigeneZiele`
+// herein (Menge der geschriebenen Ziele, ermittelt mit `eigeneAnkerZiele`).
+// Die eigene Namens-Regel, die weder Zweitnamen noch die Nachbarschaft eines
+// doppelten Namens kannte, ist entfallen; ohne die Menge zieht nur `[[#^id]]`
+// mit, und `optionen.eigenerPfad` wird nicht mehr gelesen.
 function rewriteAnchorReferences(text, oldId, newId, optionen = {}) {
   const src = String(text ?? '');
   if (!isValidBlockAnchorId(oldId) || !isValidBlockAnchorId(newId) || oldId === newId) {
     return src;
   }
-  const eigenerPfad = optionen && optionen.eigenerPfad;
+  const eigeneZiele = optionen && optionen.eigeneZiele;
+  const meldeZiel = optionen && optionen.meldeZiel;
+  const istEigen = (ziel) => {
+    if (String(ziel ?? '').trim() === '') return true;
+    if (typeof meldeZiel === 'function') {
+      meldeZiel(ziel);
+      return false;
+    }
+    return eigeneZiele instanceof Set && eigeneZiele.has(ziel);
+  };
   const esc = oldId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // Anker-Definition: `^oldId` als letztes Zeilenelement (mit fuehrendem
   // Zeilenanfang oder Whitespace, optionalem Trailing-Whitespace).
@@ -387,8 +403,7 @@ function rewriteAnchorReferences(text, oldId, newId, optionen = {}) {
   // Verweise: `[[Ziel#^oldId` unmittelbar vor `]` (Ziel-Ende) oder `|`
   // (Label-Trenner); das Ziel entscheidet, ob der Verweis mitzieht.
   const linkRe = new RegExp('\\[\\[([^\\[\\]|]*?)#\\^' + esc + '(?=[\\]|])', 'gu');
-  const verweis = (ganz, ziel) =>
-    zielIstEigenesDokument(ziel, eigenerPfad) ? '[[' + ziel + '#^' + newId : ganz;
+  const verweis = (ganz, ziel) => (istEigen(ziel) ? '[[' + ziel + '#^' + newId : ganz);
   const lines = src.split(/\r?\n/);
   const start = frontmatterBodyStart(lines);
   // Die offene Fence nach der Zaun-Regel (Durchsicht vom 2026-09-30, wie in
@@ -431,9 +446,7 @@ function rewriteAnchorReferences(text, oldId, newId, optionen = {}) {
       const angabe = scanneTabellenAngabe(line);
       if (!angabe) continue;
       tabelleGesehen = true;
-      const eigen =
-        angabe.form === 'same' ||
-        (angabe.form === 'other' && zielIstEigenesDokument(angabe.datei, eigenerPfad));
+      const eigen = angabe.form === 'same' || (angabe.form === 'other' && istEigen(angabe.datei));
       if (eigen && angabe.name === oldId) {
         lines[i] =
           line.slice(0, angabe.nameStart) + newId + line.slice(angabe.nameStart + angabe.nameLen);
@@ -446,26 +459,31 @@ function rewriteAnchorReferences(text, oldId, newId, optionen = {}) {
   return lines.join('\n');
 }
 
-// 4T-002101: Nennt das Ziel eines Wiki-Verweises das eigene Dokument? Leeres
-// Ziel (`[[#^id]]`) immer; sonst nur mit bekanntem eigenen Pfad und nach der
-// Namens-Regel der Ziel-Auflösung des Index (src/main/index/resolve.js,
-// `resolveWikiLinkDetailed`): Markdown-Endung ab, `normalizeNameKey` für
-// Unicode-Form und Groß- und Kleinschreibung, Backslash als Schrägstrich. Ohne
-// Schrägstrich vergleicht der Name mit dem Basenamen, mit Schrägstrich die
-// Pfad-Form mit dem Ende des eigenen Pfads und die Unterseiten-Form mit dem
-// Basenamen in U+2215-Schreibweise. Eine relative Form (`/Kind`, `..`) und ein
-// Verweis in einen verknüpften Bereich nennen das eigene Dokument nie sicher
-// und bleiben stehen; ebenso ein Zweitname (`aliases`), den nur der Index kennt.
-function zielIstEigenesDokument(ziel, eigenerPfad) {
-  const roh = String(ziel ?? '').trim();
-  if (roh === '') return true;
-  if (!eigenerPfad) return false;
-  const schluessel = (s) => normalizeNameKey(s.replace(MD_EXT_RE, '')).replace(/\\/g, '/');
-  const gesucht = schluessel(roh);
-  const pfad = schluessel(String(eigenerPfad).trim());
-  const basis = pfad.slice(pfad.lastIndexOf('/') + 1);
-  if (!gesucht.includes('/')) return gesucht === basis;
-  return pfad === gesucht || pfad.endsWith('/' + gesucht) || toFileBasename(gesucht) === basis;
+// 4T-002935 (Epic 3E-000454): Welche geschriebenen Ziele, die ein Umbenennen
+// von `oldId` berühren würde, meinen das eigene Dokument? `sucheZiel(ziel)`
+// fragt die gemeinsame Ziel-Suche und liefert den gefundenen Pfad oder null;
+// eigen ist ein Ziel, das sie eindeutig auf `eigenerPfad` führt. Antwortet die
+// Suche nicht, gilt das Ziel als fremd und bleibt stehen: lieber ein Verweis,
+// der nicht mitzieht, als einer, der auf ein fremdes Dokument umgeschrieben
+// wird. Das
+// Ergebnis geht als `optionen.eigeneZiele` an `rewriteAnchorReferences` und
+// `ankerUmbenennenStellen`.
+async function eigeneAnkerZiele(text, oldId, eigenerPfad, sucheZiel) {
+  const eigene = new Set();
+  if (!eigenerPfad || !isValidBlockAnchorId(oldId)) return eigene;
+  const ziele = new Set();
+  rewriteAnchorReferences(text, oldId, oldId + '_', { meldeZiel: (z) => ziele.add(z) });
+  const eigenerSchluessel = pathCompareKey(eigenerPfad);
+  for (const ziel of ziele) {
+    let gefunden;
+    try {
+      gefunden = await sucheZiel(ziel);
+    } catch {
+      gefunden = null;
+    }
+    if (gefunden && pathCompareKey(gefunden) === eigenerSchluessel) eigene.add(ziel);
+  }
+  return eigene;
 }
 
 // 4T-002100: Das Umbenennen als Liste einzelner Stellen `{ from, to, insert }`
@@ -743,5 +761,6 @@ module.exports = {
   ankerZielFuerZeile,
   rewriteAnchorReferences,
   ankerUmbenennenStellen,
+  eigeneAnkerZiele,
   generateBlockAnchorId,
 };

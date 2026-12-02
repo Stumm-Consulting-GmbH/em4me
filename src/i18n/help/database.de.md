@@ -631,6 +631,8 @@ Jede Änderung an Datensätzen läuft durch den Weg, den der Abschnitt «Speiche
 
 Die Definition ist der Behälter `db-table` einer Tabellen-Datei und der Steckbrief `db-database`. Ändert das Speichern einer Datei ihre Definition, verlangt die Anwendung `define`: an dieser Tabelle für eine Tabellen-Datei, an allen Tabellen für den Steckbrief. Das gilt beim Speichern im Editor, bei **«Speichern unter…»** auf eine bestehende oder eine neue Datei und beim bereichsweiten Ersetzen. Fehlt die Erlaubnis, wird nichts geschrieben. Beim Speichern erscheint der Fehler-Dialog **«Schreibfehler»** mit einem Satz, der Rolle und Tabelle nennt, und der Text bleibt ungespeichert im Editor; das bereichsweite Ersetzen führt die Datei im Bericht unter **«Nicht ersetzt»**.
 
+Dasselbe Recht verlangt die Anwendung, bevor sie eine Tabellen-Datei oder den Steckbrief entfernt, verschiebt oder umbenennt, auf jedem Weg im Programm, etwa im Bereichs-Panel oder über einen Workflow: an dieser Tabelle für eine Tabellen-Datei, an allen Tabellen für den Steckbrief. Fehlt es, bleibt die Datei unverändert, und eine Meldung nennt den Grund.
+
 Frei bleibt, was die Definition nicht berührt: der Datensatz-Block und der übrige Text der Datei, ebenso Masken- und Abfrage-Dateien. Eine andere Einrückung oder eine andere Reihenfolge der Angaben zählt nicht als Änderung, die Reihenfolge der Felder dagegen schon, weil sie die Spalten bestimmt. Den Hochwasserstand `lastId` schreibt die Anwendung selbst fort; er zählt nie als Änderung.
 
 ### In Masken und Übersicht

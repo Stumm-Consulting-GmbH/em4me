@@ -81,6 +81,8 @@
   "settings.renameLinks.preview": "Mostra un'anteprima prima di aggiornare",
   "embed.notFound": "Impossibile incorporare: «{path}» non è stato trovato",
   "embed.linkedArea": "Impossibile incorporare: «{path}» si trova in un’area collegata, da cui non si può incorporare nulla",
+  "embed.ambiguous": "Impossibile incorporare: «{path}» corrisponde a più file ({candidates}). Un percorso nel collegamento rende univoca la destinazione.",
   "embed.depthExceeded": "Profondità di incorporamento superata",
-  "outgoing.notOpenable": "Impossibile aprire la destinazione collegata"
+  "outgoing.notOpenable": "Impossibile aprire la destinazione collegata",
+  "outgoing.outsideDocumentFolder": "Non aperto: la destinazione è fuori dalla cartella di questo documento. È raggiungibile quando una cartella che contiene entrambi è aperta come area con «Apri area…»."
 }

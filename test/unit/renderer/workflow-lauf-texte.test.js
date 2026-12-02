@@ -39,6 +39,8 @@ const { RUNNER_CODES } = await import('../../../src/shared/workflows/workflow-ru
 const { BEGLEIT_CODES } = await import('../../../src/main/documents/companion-files.js');
 // 4T-002545: die Abweisung der Schreib-Schnittstelle als Code des Schritt-Moduls.
 const { DB_REJECTED } = await import('../../../src/main/workflows/workflow-db-steps.js');
+// 4T-002889: die Abweisungen des Rechts «Definition ändern» an Tabellen-Dateien.
+const { EINGRIFF_CODES } = await import('../../../src/main/database/eingriffs-schutz.js');
 
 const QUELLEN = [
   'src/main/ipc/workflows.js',
@@ -77,6 +79,7 @@ describe('Durchlauf-Wächter: jeder Fehlschlag-Code hat einen Text', () => {
       ...RUNNER_CODES,
       ...BEGLEIT_CODES,
       DB_REJECTED,
+      ...EINGRIFF_CODES,
       'partial',
       'notWorkflow',
       'fileMissing',

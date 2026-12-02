@@ -631,6 +631,8 @@ Todo cambio en registros pasa por la vía que describe la sección «Guardado po
 
 La definición es el contenedor `db-table` de un archivo de tabla y la ficha `db-database`. Si el guardado de un archivo cambia su definición, la aplicación exige `define`: en esa tabla para un archivo de tabla, en todas las tablas para la ficha. Esto vale al guardar en el editor, en **«Guardar como…»** sobre un archivo existente o nuevo y en la sustitución en toda el área. Si falta el permiso, no se escribe nada. Al guardar aparece el diálogo de error **«Error al guardar»** con una frase que nombra rol y tabla, y el texto queda sin guardar en el editor; la sustitución en toda el área recoge el archivo en su informe bajo **«No sustituidos»**.
 
+La aplicación exige el mismo permiso antes de eliminar, mover o renombrar un archivo de tabla o la ficha, por cualquier vía del programa, por ejemplo en el panel del área o mediante un workflow: en esa tabla para un archivo de tabla, en todas las tablas para la ficha. Si falta, el archivo queda sin cambios y un mensaje indica el motivo.
+
 Lo que no toca la definición queda libre: el bloque de registros y el resto del texto del archivo, así como los archivos de formulario y de consulta. Otra sangría u otro orden de las indicaciones no cuenta como cambio, el orden de los campos en cambio sí, porque determina las columnas. El nivel de crecida `lastId` lo mantiene al día la propia aplicación; nunca cuenta como cambio.
 
 ### En formularios y resumen

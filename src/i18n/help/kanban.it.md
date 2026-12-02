@@ -266,7 +266,7 @@ I dati vengono solo letti, mai scritti, e le schede compaiono subito — i dati 
 
 **La data porta alla voce di diario del giorno** se per la bacheca vale l'impostazione **La data porta alla voce di diario del giorno** (disattivata come predefinito) e l'area aperta ha almeno un [diario](journals.md) con granularità «Giorno». Allora il badge di scadenza è sottolineato, il puntatore diventa una mano e il suggerimento dice «Apri la voce di diario di questo giorno». Un clic apre la voce di quel giorno e la crea se non esiste ancora — come **Voce di diario di oggi** per quella di oggi; se ci sono più diari di questo tipo, viene chiesto quale. L'ora non ha importanza. Questo vale anche per una scadenza nella notazione dell'altro strumento e in un documento non modificabile, perché la bacheca non cambia nulla. La scadenza si cambia allora con **Imposta data…** nel menu contestuale della scheda.
 
-Senza area aperta o senza diario con granularità «Giorno» il badge resta quello che era: il clic apre il selettore di data, e non compare alcun avviso. Lo stesso se l'impostazione è disattivata.
+Senza area aperta, senza diario con granularità «Giorno» o con l'estensione «Diari» disattivata il badge resta quello che era: il clic apre il selettore di data, e non compare alcun avviso. Lo stesso se l'impostazione è disattivata.
 
 ## Annullare
 
@@ -412,6 +412,6 @@ Un esempio della riga nel blocco, con un'indicazione propria dell'altro strument
 - **Sulla bacheca nessuna strada riporta dall'archivio.** Le schede archiviate lì non compaiono e si recuperano solo nel documento stesso; come predefinito l'archivio conserva le 100 schede più recenti.
 - **I dati della nota collegata sono testo.** Il Markdown in un valore non viene reso; come immagine compare solo un valore che nel suo insieme punta a un file d'immagine, non un elenco di immagini e non la notazione d'immagine `![](…)`. Ricerca e filtro della bacheca non includono i dati.
 - **I dati non seguono il collegamento ovunque.** Un collegamento verso un'area collegata e una nota che si troverebbe solo tramite il suo alias restano senza dati; se ci sono più note con lo stesso nome, vale la prima. I dati si aggiornano al successivo ridisegno della bacheca, non al salvataggio della nota.
-- **La data porta solo a un diario con granularità «Giorno».** Senza area aperta o senza un tale diario la data resta un badge ordinario, il cui clic apre il selettore di data.
+- **La data porta solo a un diario con granularità «Giorno».** Senza area aperta, senza un tale diario o con l'estensione «Diari» disattivata la data resta un badge ordinario, il cui clic apre il selettore di data.
 - **Il nome di una nota creata è un nome di file.** Le barre diventano trattini bassi, non nasce alcuna sottopagina; un marcatore di scadenza in mezzo al testo, seguito da altro testo, vale come testo e sta anch'esso nel nome.
 - **Una colonna senza intestazione non esiste.** Le righe di attività che stanno prima della prima intestazione non appartengono ad alcuna colonna e quindi non compaiono sulla bacheca; nel documento restano dove sono.

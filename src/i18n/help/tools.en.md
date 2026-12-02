@@ -4,7 +4,7 @@ Twelve helpers for daily text work: linter, spell checking, search, search and r
 
 ## Markdown linter
 
-The linter subtly marks nine typical issues in the editor (Source, Split and Live view); hovering over a mark shows the explanation. The examples sit in code blocks so this page itself stays mark-free.
+The linter subtly marks ten typical issues in the editor (Source, Split and Live view); hovering over a mark shows the explanation. The examples sit in code blocks so this page itself stays mark-free.
 
 | Rule | Violation | Fix |
 |---|---|---|
@@ -13,6 +13,7 @@ The linter subtly marks nine typical issues in the editor (Source, Split and Liv
 | Missing alt text | `![](image.png)` | `![Architecture sketch](image.png)` |
 | Wiki link without target | `[[Typo-name]]` | `[[Project plan]]` (existing file) |
 | Broken wiki anchor | `[[Project plan#Missing]]` | `[[Project plan#Milestones]]` (existing anchor) |
+| Name matches several files | `[[Minutes]]` (`Project-A/Minutes.md` and `Project-B/Minutes.md` in the area) | `[[Project-A/Minutes]]` (path in the link) |
 | Ambiguous record name | `[[Personen#^Anna Muster]]` (two records with this display form) | `[[Personen#^r-00042]]` (identifier of the intended record) |
 | Block anchor hides a record | `[[Personen#^Bert]]` (block anchor `^Bert` in the table file) | `[[Personen#^r-00002]]` (identifier of the record) |
 | Unknown callout type | `> [!importantly] Title` | `> [!warning] Title` (type from the whitelist) |

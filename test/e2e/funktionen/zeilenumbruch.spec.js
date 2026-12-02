@@ -604,3 +604,72 @@ test.describe('ZU-07: Zweite Zeile einer Aufgabe in «Gerendert» unter dem Text
     }
   });
 });
+
+// === 4T-002732 (Epic 3E-000454): Code-Block im Live-Modus folgt dem Umbruch ===
+//
+// Story 4S-000112, AK7. Im Live-Modus steht ein Code-Block, in dem die
+// Schreibmarke nicht steht, als Widget mit eigenem `pre`. Gemessen wird dort
+// der berechnete Stilwert und, weil ein Stilwert allein nicht beweist, dass die
+// Darstellung ihm folgt, der waagerechte Überstand: mit Umbruch weder am `pre`
+// noch am Bildlauf-Bereich des Editors, ohne Umbruch am Bildlauf-Bereich (der
+// Block wird dann so breit wie sein Inhalt, das `pre` selbst steht nicht über).
+// Zum Vergleich dasselbe in der Quellcode-Ansicht am Bildlauf-Bereich.
+
+const CODE_UMBRUCH = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  'fixtures',
+  'funktionen',
+  'live-code-block-umbruch.md',
+);
+
+test.describe('ZU-08: Code-Block im Live-Modus folgt dem Zeilenumbruch', () => {
+  test('Live und Quellcode: mit Umbruch ohne waagerechten Überstand, ohne Umbruch mit Bildlauf', async () => {
+    const { app, page, userData } = await launchApp({ args: [CODE_UMBRUCH] });
+    try {
+      await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      await sendMenuChannel(app, 'menu:viewChange', 'live');
+      await expect(page.locator(SEL.editorContent0)).toBeVisible();
+      // Die Schreibmarke auf die Überschrift, damit der Block als Widget steht.
+      await page
+        .locator('.pane-group[data-pane="0"] .cm-line', { hasText: 'Code-Block mit langer Zeile' })
+        .first()
+        .click();
+      const pre = page
+        .locator('.pane-group[data-pane="0"] .pane-source .cm-live-block pre')
+        .first();
+      await expect(pre).toBeVisible();
+      const messung = () =>
+        pre.evaluate((el) => ({
+          whiteSpace: getComputedStyle(el).whiteSpace,
+          ueberstand: el.scrollWidth - el.clientWidth,
+        }));
+      // Ohne Umbruch wird der Block so breit wie sein Inhalt; der waagerechte
+      // Bildlauf entsteht dann am Bildlauf-Bereich des Editors, nicht im Block.
+      // Gemessen wird deshalb in beiden Ansichten auch dort.
+      const scroller = page.locator('.pane-group[data-pane="0"] .pane-source .cm-scroller').first();
+      const quellUeberstand = () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
+      // Umbruch an (Frontmatter): Die lange Zeile bricht im Widget um.
+      await expect.poll(async () => (await messung()).whiteSpace).toBe('pre-wrap');
+      expect((await messung()).ueberstand).toBeLessThanOrEqual(0);
+      expect(await quellUeberstand()).toBeLessThanOrEqual(0);
+      // Umbruch aus: waagerechter Bildlauf wie bisher.
+      await page.locator('#btn-wrap').click();
+      await expect.poll(async () => (await messung()).whiteSpace).toBe('pre');
+      await expect.poll(quellUeberstand).toBeGreaterThan(0);
+      // Quellcode-Ansicht zum Vergleich: Dort steht der Block als gewöhnliche
+      // Zeilen im Editor.
+      await sendMenuChannel(app, 'menu:viewChange', 'source');
+      await expect(scroller).toBeVisible();
+      // Umbruch aus (vom Live-Teil übernommen): waagerechter Bildlauf.
+      await expect.poll(quellUeberstand).toBeGreaterThan(0);
+      // Umbruch an: kein waagerechter Überstand.
+      await page.locator('#btn-wrap').click();
+      await expect.poll(quellUeberstand).toBeLessThanOrEqual(0);
+    } finally {
+      // Der Schalter hinterlässt absichtlich einen geänderten Puffer (4T-000572).
+      await closeApp(app, userData, { force: true });
+    }
+  });
+});

@@ -133,6 +133,30 @@ function quellZeile(quelle, id) {
   return null;
 }
 
+// 4T-002895: Trägt eine Zeile des rohen Texts den Anker mit dieser Kennung?
+function roheZeileTraegt(roh, id) {
+  return roh.split('\n').some((z) => (z.match(BLOCK_ANCHOR_RE) || [])[1] === id);
+}
+
+// 4T-002895: der rohe Text, gegen den ein Anker am Ende eines Inline-Blocks
+// außerhalb eines Absatzes geprüft wird (siehe `nimmZeilenAnker`). Eine Zelle
+// vor einem Spalten-Strich und eine Zeile ohne Quellangabe liefern '', das
+// keinen Anker trägt; ein Block ohne rohen Inhalt liefert null, ohne Abgleich.
+function roherTextDesBlocks(tokens, i, zeilen) {
+  const davor = tokens[i - 1];
+  if (davor && (davor.type === 'td_open' || davor.type === 'th_open')) {
+    const zu = tokens[i + 2];
+    if (!zu || zu.type !== 'tr_close') return '';
+    for (let k = i - 2; k >= 0; k--) {
+      if (tokens[k].type !== 'tr_open') continue;
+      return tokens[k].map ? String(zeilen[tokens[k].map[0]] ?? '') : '';
+    }
+    return '';
+  }
+  const inhalt = tokens[i].content;
+  return typeof inhalt === 'string' && inhalt !== '' ? inhalt : null;
+}
+
 // Nimmt die Anker am Ende der Zeilen eines inline-Tokens heraus und setzt an
 // ihre Stelle je ein Sprungziel. Ein Treffer ohne Leerraum vor dem
 // Dach-Zeichen zählt nur am Anfang einer Zeile eines Absatzes (`[[Ziel]]^x`
@@ -148,6 +172,16 @@ function quellZeile(quelle, id) {
 // Rückstrich statt Leerraum, oder es steht gar keines da. Ein eigenes Argument
 // statt einer `quelle` für die Zelle, weil `quelle` zugleich die Kennung am
 // Zeilenanfang zulässt; eine Zelle nur aus `^x` bliebe dann nicht mehr Text.
+//
+// 4T-002895 (Epic 3E-000454, Story 4S-000205 AK7 nach Option Z1 und AK8): Der
+// Abgleich mit dem rohen Text gilt seither für jeden Inline-Block außer dem
+// Absatz, der seine Quellzeilen hat; `zelle` heißt nur noch nach seinem ersten
+// Fall. Für eine Zelle ist der rohe Text die Tabellen-Zeile, und nur für ihre
+// letzte Zelle: Ein Anker vor einem Spalten-Strich steht dort nicht am Ende und
+// bleibt Text, wie ihn auch das Anker-Verzeichnis nicht kennt. Für eine
+// Überschrift, eine Begriffs-Zeile und jeden anderen Inline-Block ist es ihr
+// roher Inhalt; ein maskiertes Dach-Zeichen bleibt dort Text. Verglichen wird
+// je rohe Zeile, damit ein mehrzeiliger Block jede seiner Zeilen behält.
 function nimmZeilenAnker(state, inline, quelle, zelle = null) {
   const kinder = inline.children;
   const schluss =
@@ -162,7 +196,7 @@ function nimmZeilenAnker(state, inline, quelle, zelle = null) {
     const treffer = inhalt[j].content.match(BLOCK_ANCHOR_RE);
     if (!treffer) continue;
     if (!/^\s/.test(treffer[0]) && (!quelle || j > 0)) continue;
-    if (zelle !== null && (zelle.match(BLOCK_ANCHOR_RE) || [])[1] !== treffer[1]) continue;
+    if (zelle !== null && !roheZeileTraegt(zelle, treffer[1])) continue;
     const quellIndex = quelle ? quellZeile(quelle, treffer[1]) : null;
     if (quelle && quellIndex === null) continue;
     inhalt[j].content = inhalt[j].content.slice(0, treffer.index);
@@ -383,11 +417,11 @@ function blockAnchorsPlugin(mdInstance) {
         imAbsatz && token.map
           ? { zeilen, von: token.map[0], bis: token.map[1], naechste: token.map[0] }
           : null;
-      // 4T-002778: Eine Tabellen-Zelle trägt kein `map`, wohl aber ihren
-      // rohen, getrimmten Quelltext in `content`.
-      const inZelle =
-        i > 0 && (tokens[i - 1].type === 'td_open' || tokens[i - 1].type === 'th_open');
-      const funde = nimmZeilenAnker(state, token, quelle, inZelle ? token.content : null);
+      // 4T-002778: Eine Tabellen-Zelle trägt kein `map`; seit 4T-002895 gilt
+      // für sie die rohe Tabellen-Zeile, für jeden anderen Inline-Block außer
+      // dem Absatz sein roher Inhalt (`roherTextDesBlocks`).
+      const roh = quelle ? null : roherTextDesBlocks(tokens, i, zeilen);
+      const funde = nimmZeilenAnker(state, token, quelle, roh);
       if (funde.length === 0) continue;
       if (imAbsatz && gleicheKennungWieTabelle(tokens, i, funde[0], quelle)) {
         token.children = token.children.filter((k) => k !== funde[0].ziel);

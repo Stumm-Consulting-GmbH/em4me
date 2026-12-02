@@ -67,6 +67,8 @@
   "linter.ambiguousRecordName.tooltip": "Mehrere Datensätze der Tabelle tragen den Namen {target}; der Verweis gilt, der Klick öffnet die Tabelle. Eindeutig wird er über die Kennung.",
   "linter.blockAnchorShadowsRecord.short": "Block-Anker verdeckt einen Datensatz",
   "linter.blockAnchorShadowsRecord.tooltip": "Der Block-Anker {target} gewinnt vor dem gleichnamigen Datensatz; der Klick führt zum Absatz. Den Datensatz erreicht der Verweis über seine Kennung.",
+  "linter.duplicateWikiName.short": "Name passt auf mehrere Dateien",
+  "linter.duplicateWikiName.tooltip": "'{target}' passt auf mehrere Dateien ({candidates}). Der Klick fragt, welche geöffnet werden soll; ein Pfad im Verweis macht das Ziel eindeutig.",
   "codeBlock.copy.button": "Kopieren",
   "codeBlock.copy.copied": "Kopiert",
   "codeBlock.copy.title": "Code in die Zwischenablage kopieren",

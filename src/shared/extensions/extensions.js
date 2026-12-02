@@ -1003,6 +1003,8 @@ const INTERNAL_EXTENSIONS = [
       'journal.openForDate',
       'journal.nachtragen',
       'journal.carryOver',
+      // 4T-002893: Panel-Zugang des Kalenders (panel-access.js, extensionId).
+      'view.toggleCalendarPanel',
     ],
     // 4T-000436: der Einstellungs-Bereich "Journale" gehört zur Erweiterung
     // und erscheint nur bei aktivem Schalter (Muster templates).

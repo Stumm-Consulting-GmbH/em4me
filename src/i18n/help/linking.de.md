@@ -6,14 +6,14 @@ Wiki-Links, Anker, Embeds und Tags verbinden Markdown-Dateien zu einem Netz. Die
 
 ## Wiki-Links
 
-`[[Ziel]]` verlinkt eine Datei über ihren Namen, ohne Pfad und ohne Endung; gesucht wird im Ordner der Datei und bis zu zwei Unterordner-Ebenen tief. Die `.md`-Endung darf entfallen oder mitgeschrieben werden.
+`[[Ziel]]` verlinkt eine Datei über ihren Namen, ohne Pfad und ohne Endung; gesucht wird in einem geöffneten Bereich im ganzen Bereich, ohne Bereich im Ordner der Datei und bis zu zwei Unterordner-Ebenen tief. Die `.md`-Endung darf entfallen oder mitgeschrieben werden.
 
 ```markdown
 [[Projektplan]] öffnet projektplan.md aus dem Suchraum.
 [[Projektplan|den Plan]] zeigt eigenen Anzeigetext.
 ```
 
-Trifft der Name keine Datei direkt, greifen zwei Fallbacks: der Index-Treffer über den Suchraum und die [Alias-Auflösung](frontmatter.md) über das Frontmatter-Feld `aliases:`; bei mehreren Kandidaten fragt ein Auswahl-Dialog nach. In Pipe-Tabellen-Zellen das Pipe des Anzeigetexts als `\|` escapen.
+Trifft der Name keine Datei direkt, greifen zwei Fallbacks: der Index-Treffer über den Suchraum und die [Alias-Auflösung](frontmatter.md) über das Frontmatter-Feld `aliases:`; bei mehreren Kandidaten fragt ein Auswahl-Dialog nach. Ein Verweis auf ein Bild, ein PDF oder eine andere Anlage öffnet sie als Anlage, auch ohne Endung geschrieben wie `[[bild]]`; gibt es das Ziel nicht, sagt es die Statusleiste. Der Klick in Lese- und Live-Ansicht und das Panel der ausgehenden Verweise urteilen dabei gleich. In Pipe-Tabellen-Zellen das Pipe des Anzeigetexts als `\|` escapen.
 
 **Verweise im Frontmatter zählen mit.** Steht ein Wiki-Link als Wert einer Eigenschaft im [Frontmatter](frontmatter.md), allein oder als Eintrag einer Liste, gilt er wie ein Link im Text: Er erscheint in den Backlinks des Ziels, in der [Graphenansicht](graph.md) und in den Link-Feldern `file.inlinks` und `file.outlinks` der [Perspective-Abfrage](frontmatter-query.md), und beim Umbenennen der Ziel-Datei zieht ihn das Link-Update nach. Der Wert steht in Anführungszeichen, weil die doppelten eckigen Klammern ohne sie als verschachtelte Liste gelesen würden:
 
@@ -125,9 +125,9 @@ Ein rohes Leerzeichen ohne spitze Klammern beendet das Ziel, sodass der Link nic
 
 Bei Block-Ankern wird der vollständige umschließende Block eingebettet (Listen-Eintrag mit Unterlisten, Fenced Code, Tabellen-Zeile, Blockquote), bei der Kennung in eigener Zeile unter einer Tabelle und beim Namen einer Datentabelle die ganze Tabelle. Ein Anker in einem Code-Beispiel zählt dabei nicht. Eingebettetes Markdown rendert mit eigener Quelle als Basis; Links darin lösen gegen die eingebettete Datei auf.
 
-**Wo das Ziel gesucht wird.** Die Anwendung sucht in drei Schritten, und zwar für jede Datei-Art gleich: zuerst am Pfad relativ zur eigenen Datei, dann in der Schreibweise der Unterseiten, zuletzt über den bloßen **Namen** im ganzen Bereich. `![[bild.png]]` findet die Datei also auch dann, wenn sie in einem anderen Ordner liegt — der Pfad muss nicht getroffen werden. Der Suchraum endet an der Bereichs-Wurzel: Was außerhalb liegt, wird nicht eingebettet. Ohne gebundenen Bereich bleibt es beim Ordner der eigenen Datei.
+**Wo das Ziel gesucht wird.** Die Anwendung sucht in drei Schritten, und zwar für jede Datei-Art gleich: zuerst am Pfad relativ zur eigenen Datei, dann in der Schreibweise der Unterseiten, zuletzt über den bloßen **Namen** im ganzen Bereich. `![[bild.png]]` findet die Datei also auch dann, wenn sie in einem anderen Ordner liegt — der Pfad muss nicht getroffen werden. Der Suchraum endet an der Bereichs-Wurzel: Was außerhalb liegt, wird nicht eingebettet. Ohne gebundenen Bereich bleibt es beim Ordner der eigenen Datei. Dieselbe Grenze gilt für den Klick auf einen Verweis: Ohne geöffneten Bereich öffnet er nur, was im Ordner der eigenen Datei oder darunter liegt. Ein Ziel in einem Ordner darüber, auf einem anderen Laufwerk oder auf einem anderen Rechner im Netz öffnet nicht; die Statusleiste nennt den Grund und den Ausweg, einen Ordner, der beide enthält, mit «Bereich öffnen…» als Bereich zu öffnen. Passt im dritten Schritt kein Dateiname, findet die Anwendung die Datei auch über ihren Zweitnamen aus dem Frontmatter-Feld `aliases:`.
 
-**Wenn das Ziel nicht erscheint.** Findet die Anwendung das Ziel nicht, steht an der Stelle der Einbettung ein Hinweis mit dem Namen des Ziels — in der Lese-Ansicht, im Live-Modus und in der geteilten Ansicht gleich.
+**Wenn das Ziel nicht erscheint.** Findet die Anwendung das Ziel nicht, steht an der Stelle der Einbettung ein Hinweis mit dem Namen des Ziels — in der Lese-Ansicht, im Live-Modus und in der geteilten Ansicht gleich. Passt der Name auf mehrere Dateien, steht dort statt einer beliebigen von ihnen der Hinweis «Einbetten nicht möglich» mit den Kandidaten; ein Pfad im Verweis macht das Ziel eindeutig.
 
 Trägt eine Markdown-Datei denselben Namen wie eine Anlage, gewinnt die Markdown-Datei; mit Endung geschrieben (`![[bild.png]]`) ist die Sache eindeutig. Gewöhnliche Markdown-Bilder `![](pfad.png)` bleiben davon unberührt — ihre Schreibweise meint einen Pfad und keinen Namen.
 ## Bereichs-Verknüpfungen

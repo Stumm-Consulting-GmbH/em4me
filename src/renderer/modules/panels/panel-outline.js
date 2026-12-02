@@ -9,6 +9,7 @@
 // (Render).
 'use strict';
 
+import { ensureSyntaxTree, language, syntaxTree, syntaxTreeAvailable } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 
 import { api } from '../app/api.js';
@@ -47,6 +48,62 @@ export const OUTLINE_INDENT_PX = 12;
 
 export const outlineRenderTimers = []; // paneIdx -> timeout id
 export const outlineActiveTimers = []; // paneIdx -> timeout id
+// 4T-002932: Zeitscheiben, in denen die Gliederung die Zerlegung des Dokuments
+// bis zum Ende treibt. Klein genug, dass Tippen dazwischen Vorrang hat.
+export const OUTLINE_PARSE_SLICE_MS = 20;
+export const OUTLINE_PARSE_PAUSE_MS = 30;
+// Spätestens nach dieser Zeit läuft eine Scheibe auch ohne Leerlauf.
+const OUTLINE_PARSE_MAX_WAIT_MS = 400;
+const outlineParseTimers = []; // paneIdx -> timeout id
+
+// 4T-002932: Planung wie die Hintergrund-Zerlegung von CodeMirror
+// (`requestIdle` in @codemirror/language): nach einer kurzen Pause im
+// Leerlauf des Browsers, damit Eingaben Vorrang haben. Die Messung zu AK4 zeigte
+// mit reinen Zeitgebern ein spürbar langsameres Tippen. Ohne Leerlauf-Planung
+// (etwa in der Prüf-Umgebung) bleibt es beim Zeitgeber.
+function planeZerlegung(fn) {
+  return setTimeout(() => {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(fn, { timeout: OUTLINE_PARSE_MAX_WAIT_MS });
+    } else {
+      fn();
+    }
+  }, OUTLINE_PARSE_PAUSE_MS);
+}
+
+// 4T-002932: Die Gliederung liest die Überschriften aus dem Syntax-Baum. Die
+// Hintergrund-Zerlegung von CodeMirror beginnt einen neuen Zeitabschnitt nur,
+// wenn der Editor den Fokus hat; in der Lese-Ansicht hat er ihn nie, und ein
+// unvollständiger Baum würde dort nicht mehr fertig. Solange die Gliederung
+// sichtbar ist, zerlegt sie deshalb selbst in kleinen Zeitscheiben bis zum
+// Ende. Ein fertiger Baum geht über eine leere Transaktion in den Zustand; die
+// geänderte Struktur zeichnet die Gliederung dann über den Update-Weg neu.
+export function scheduleOutlineParseCompletion(paneIdx) {
+  if (outlineParseTimers[paneIdx]) return;
+  const schritt = (leerlauf) => {
+    outlineParseTimers[paneIdx] = null;
+    const view = paneEditors[paneIdx];
+    if (!view || !state.outline.visibleByPane[paneIdx]) return;
+    if (!view.state.facet(language)) return;
+    // Fertig ist erst ein Baum im Zustand, der das ganze Dokument deckt. Hat eine
+    // andere Stelle die Zerlegung ohne Transaktion beendet (`ensureSyntaxTree`),
+    // meldet der Schritt unten den fertigen Baum nach.
+    if (syntaxTreeAvailable(view.state) && syntaxTree(view.state).length >= view.state.doc.length) {
+      return;
+    }
+    // Die Scheibe endet spätestens mit dem Leerlauf, den der Browser meldet.
+    const scheibe = leerlauf
+      ? Math.max(1, Math.min(OUTLINE_PARSE_SLICE_MS, leerlauf.timeRemaining()))
+      : OUTLINE_PARSE_SLICE_MS;
+    const baum = ensureSyntaxTree(view.state, view.state.doc.length, scheibe);
+    if (!baum) {
+      outlineParseTimers[paneIdx] = planeZerlegung(schritt);
+      return;
+    }
+    if (baum !== syntaxTree(view.state)) view.dispatch({});
+  };
+  outlineParseTimers[paneIdx] = planeZerlegung(schritt);
+}
 
 export function getOutlineHeadings(paneIdx) {
   const view = paneEditors[paneIdx];
@@ -66,6 +123,9 @@ export function scheduleOutlineRender(paneIdx) {
 export function renderOutline(paneIdx) {
   const els = getPaneEls(paneIdx);
   if (!els || !els.outlineTree) return;
+  // 4T-002932: Fehlt dem Syntax-Baum noch ein Teil des Dokuments, wird er
+  // nachgeholt; auch eine leere Gliederung kann an einem unfertigen Baum liegen.
+  scheduleOutlineParseCompletion(paneIdx);
   const headings = getOutlineHeadings(paneIdx);
   els.outlineTree.innerHTML = '';
   if (headings.length === 0) {

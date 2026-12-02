@@ -4,7 +4,7 @@ Douze assistants pour le travail quotidien sur le texte : linter, correcteur ort
 
 ## Linter Markdown
 
-Le linter marque discrètement neuf défauts typiques dans l'éditeur (vues Source, Scindée et Direct) ; survoler une marque affiche l'explication. Les exemples sont en blocs de code pour que cette page reste elle-même sans marque.
+Le linter marque discrètement dix défauts typiques dans l'éditeur (vues Source, Scindée et Direct) ; survoler une marque affiche l'explication. Les exemples sont en blocs de code pour que cette page reste elle-même sans marque.
 
 | Règle | Infraction | Correction |
 |---|---|---|
@@ -13,6 +13,7 @@ Le linter marque discrètement neuf défauts typiques dans l'éditeur (vues Sour
 | Texte alternatif manquant | `![](image.png)` | `![Croquis d'architecture](image.png)` |
 | Lien wiki sans cible | `[[Nom-erroné]]` | `[[Plan projet]]` (fichier existant) |
 | Ancre wiki cassée | `[[Plan projet#Absent]]` | `[[Plan projet#Jalons]]` (ancre existante) |
+| Le nom correspond à plusieurs fichiers | `[[Compte-rendu]]` (`Projet-A/Compte-rendu.md` et `Projet-B/Compte-rendu.md` dans la zone) | `[[Projet-A/Compte-rendu]]` (chemin dans le lien) |
 | Nom d'enregistrement ambigu | `[[Personen#^Anna Muster]]` (deux enregistrements avec cette forme d'affichage) | `[[Personen#^r-00042]]` (identifiant de l'enregistrement visé) |
 | Une ancre de bloc masque un enregistrement | `[[Personen#^Bert]]` (ancre de bloc `^Bert` dans le fichier de table) | `[[Personen#^r-00002]]` (identifiant de l'enregistrement) |
 | Type de callout inconnu | `> [!important] Titre` | `> [!warning] Titre` (type de la liste blanche) |

@@ -136,7 +136,8 @@ function channelAllowed(kind, channel) {
  * @param {(...args: unknown[]) => void} [deps.warn] Protokoll-Weg.
  * @param {string} [deps.platform] Schreibweise der Pfade, `'win32'` für Windows;
  *   ohne Angabe aus der zentralen Plattform-Auskunft.
- * @returns {{registerWindow: Function, kindOf: Function, assertSender: Function}}
+ * @returns {{registerWindow: Function, kindOf: Function, isOwnPage: Function,
+ *   assertSender: Function}}
  */
 function createSenderCheck(deps) {
   const { warn = console.warn } = deps || {};
@@ -197,6 +198,25 @@ function createSenderCheck(deps) {
     return entry ? entry.kind : null;
   }
 
+  /**
+   * Ob eine Adresse genau die eingetragene eigene Seite eines webContents ist,
+   * nach demselben Vergleich wie bei den Kanälen. Ein Fenster ohne Eintrag oder
+   * ohne eigene Seite hat keine.
+   *
+   * 4T-002890 (Review Runde 1, Nr. 3): Die Regel der Geräte-Rechte
+   * (`app/geraete-rechte.js`) fragt hier, damit eine gewährte Berechtigung an
+   * dieselbe Bedingung gebunden ist wie ein Kanal.
+   *
+   * @param {{id: number}|null|undefined} webContents
+   * @param {unknown} address Adresse des anfragenden Rahmens.
+   * @returns {boolean}
+   */
+  function isOwnPage(webContents, address) {
+    const entry = webContents ? entries.get(webContents.id) : undefined;
+    if (!entry || entry.key === null) return false;
+    return addressKey(address, platform) === entry.key;
+  }
+
   // Der Grund der Abweisung oder `null`. Ein Rahmen, der beim Lesen schon
   // aufgelöst ist, wirft in Electron beim Zugriff; das zählt als fehlender.
   function reasonFor(channel, event) {
@@ -237,7 +257,7 @@ function createSenderCheck(deps) {
     throw new SenderRejection(reason);
   }
 
-  return { registerWindow, kindOf, assertSender };
+  return { registerWindow, kindOf, isOwnPage, assertSender };
 }
 
 module.exports = {

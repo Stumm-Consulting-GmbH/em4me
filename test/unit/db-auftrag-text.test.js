@@ -193,6 +193,12 @@ const SCHNITTSTELLE = [
     { tabelle: TAB, grund: 'indexing' },
     'Die Berechtigungen der Datenbank ließen sich nicht feststellen, weil die Tabellen des Bereichs noch nicht vollständig eingelesen sind oder der Steckbrief nicht lesbar ist; ein neuer Datensatz in der Tabelle «Kunden» lässt sich deshalb nicht beginnen. Bitte gleich noch einmal versuchen oder den Steckbrief prüfen.',
   ],
+  // 4T-002931 (Story 4S-001267): mehrere Steckbriefe, mit allen Dateinamen.
+  [
+    LAGEN.steckbriefMehrdeutig,
+    { tabelle: TAB, grund: 'steckbriefMehrdeutig', steckbriefe: ['A.md', 'B.md'] },
+    'Diese Datenbank hat mehrere Steckbriefe: «A.md» und «B.md». Solange es mehr als einen gibt, sind ihre Berechtigungen nicht bestimmbar; ein neuer Datensatz in der Tabelle «Kunden» lässt sich deshalb nicht beginnen. Zur Auflösung die überzähligen Steckbriefe entfernen, bis genau einer bleibt.',
+  ],
   // 4T-002386 (Schritt 4): der Zwischen-Schutz der Kartei-Form; seit 4T-002389
   // nur noch für das Löschen und das Eröffnen einer Neuanlage.
   [
@@ -331,6 +337,12 @@ const REGELWERK = [
     REGEL_LAGEN.rechteNichtBestimmbar,
     { grund: 'oversized' },
     'Die Berechtigungen der Datenbank ließen sich nicht feststellen, weil die Tabellen des Bereichs noch nicht vollständig eingelesen sind oder der Steckbrief nicht lesbar ist; die Änderung an der Tabelle «Kunden» wurde deshalb nicht gespeichert. Bitte gleich noch einmal versuchen oder den Steckbrief prüfen.',
+  ],
+  // 4T-002931 (Story 4S-001267): mehrere Steckbriefe, mit allen Dateinamen.
+  [
+    REGEL_LAGEN.steckbriefMehrdeutig,
+    { grund: 'steckbriefMehrdeutig', steckbriefe: ['A.md', 'B.md', 'C.md'] },
+    'Diese Datenbank hat mehrere Steckbriefe: «A.md», «B.md» und «C.md». Solange es mehr als einen gibt, sind ihre Berechtigungen nicht bestimmbar; die Änderung an der Tabelle «Kunden» wurde deshalb nicht gespeichert. Zur Auflösung die überzähligen Steckbriefe entfernen, bis genau einer bleibt.',
   ],
   [
     REGEL_LAGEN.katalogNichtBereit,

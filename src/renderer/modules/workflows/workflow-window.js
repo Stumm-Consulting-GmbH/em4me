@@ -272,11 +272,16 @@ function datensatzZeile(d) {
  * @param {string} name Name des Workflows.
  * @param {string[]} ziele Pfade relativ zur Bereichs-Wurzel.
  * @param {{table: string, record: string}[]} [datensaetze] aus `dbDeleteTargets`.
+ * @param {{bereich?: string|null}} [optionen] 4T-002889: `bereich` ist der Name
+ *   des Bereichs, wenn ein Schritt mit `allow-root` die Wurzel löscht; dann
+ *   nennt die Rückfrage ihn und die Folge für ungespeicherte Änderungen.
  * @returns {Promise<boolean>} true für «Ja».
  */
-export function bestaetigeLoeschZiele(name, ziele, datensaetze = []) {
+export function bestaetigeLoeschZiele(name, ziele, datensaetze = [], optionen = {}) {
   const mitDatensaetzen = datensaetze.length > 0;
+  const bereich = optionen && typeof optionen.bereich === 'string' ? optionen.bereich : null;
   const zeilen = [
+    ...(bereich ? [{ text: einsetzen(t('workflow.loeschen.wurzel'), { area: bereich }) }] : []),
     ...ziele.map((ziel) => ({ text: ziel })),
     ...datensaetze.map((d) => ({ text: datensatzZeile(d) })),
   ];

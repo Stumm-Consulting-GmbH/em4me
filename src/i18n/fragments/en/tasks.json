@@ -9,7 +9,7 @@
   "settings.taskStates.add": "Add state",
   "settings.taskStates.remove": "Remove",
   "settings.taskStates.invalid": "Invalid or duplicate character. Exactly one character is required; space, x, X, square brackets and the backslash are not allowed.",
-  "settings.taskStates.duplicateWarning": "Duplicate characters: {chars}",
+  "settings.taskStates.duplicateWarning": "Duplicate characters: {chars}. Change the character of a custom state or remove that state; a predefined state keeps its character.",
   "taskState.inProgress.label": "In progress",
   "taskState.cancelled.label": "Cancelled",
   "taskState.forwarded.label": "Delegated",

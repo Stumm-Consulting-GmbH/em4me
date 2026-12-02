@@ -81,6 +81,8 @@
   "settings.renameLinks.preview": "Vor dem Anpassen eine Vorschau anzeigen",
   "embed.notFound": "Einbetten nicht möglich: «{path}» ist nicht zu finden",
   "embed.linkedArea": "Einbetten nicht möglich: «{path}» liegt in einem verknüpften Bereich, aus dem sich nichts einbetten lässt",
+  "embed.ambiguous": "Einbetten nicht möglich: «{path}» passt auf mehrere Dateien ({candidates}). Ein Pfad im Verweis macht das Ziel eindeutig.",
   "embed.depthExceeded": "Embed-Tiefe überschritten",
-  "outgoing.notOpenable": "Verknüpftes Ziel kann nicht geöffnet werden"
+  "outgoing.notOpenable": "Verknüpftes Ziel kann nicht geöffnet werden",
+  "outgoing.outsideDocumentFolder": "Nicht geöffnet: Das Ziel liegt außerhalb des Ordners dieses Dokuments. Erreichbar ist es, wenn ein Ordner, der beide enthält, mit «Bereich öffnen…» als Bereich geöffnet ist."
 }

@@ -40,6 +40,8 @@ import { openCreatedFileWithRule } from '../templates.js';
 import { runLinkUpdatePreview, showLinkUpdateReport } from './link-update.js';
 // 4T-001789 (Epic 3E-000255): gemeinsame Meldung der Begleit-Fehlschlaege.
 import { begleitFehlerMeldung } from './rename-companion.js';
+// 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
+import { grundDesEingriffs } from './datenbank-abweisung.js';
 import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
 import { saveTab } from './save-export.js';
 import { updateSubpageBreadcrumb } from './subpage-breadcrumb.js';
@@ -272,6 +274,13 @@ async function applyRename(tab, newBase, updateLinks, showPreview) {
     result = null;
   }
   if (!result || !result.ok) {
+    // 4T-002889: Fehlt das Recht «Definition ändern», bleibt jede Datei an
+    // ihrem Ort; der Hinweis nennt Rolle, Tabelle und Recht.
+    const eingriff = grundDesEingriffs(result);
+    if (eingriff) {
+      showStatusbarHint(null, { text: eingriff, duration: 8000, error: true });
+      return;
+    }
     // 4T-001789 (Epic 3E-000255): Scheitert das Mitziehen der Änderungsbelege,
     // nennt die Meldung den Grund. Der Zweig steht VOR dem Teilfehler-Zweig,
     // weil auch dieser Fall eine unvollständige Kaskade ist und sonst als

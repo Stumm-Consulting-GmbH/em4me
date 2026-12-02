@@ -28,11 +28,22 @@
 // Tragend ist `extraMetadata.name`: Electron leitet daraus den userData-Pfad
 // ab, und an dem haengt der Einzel-Instanz-Lock (siehe src/main/main.js, wo
 // die Test-Isolation genau deshalb vor requestSingleInstanceLock() steht).
+//
+// 4T-002898 (Epic 3E-000454): Jeder Bau traegt seine Herkunft in der
+// eingepackten package.json: vollstaendiger Commit, Bau-Zeitpunkt in UTC und
+// ob der Arbeitsbaum an dem, was in die Programmdatei eingeht, ungesicherte
+// Aenderungen trug. Lesbar ohne Start mit scripts/bau-herkunft.js. Ohne
+// Git-Auskunft bricht der Bau ab (src/shared/build-version.js, bauHerkunft).
 'use strict';
 
 const path = require('node:path');
 const { execSync } = require('node:child_process');
-const { buildNumberEnvValue, bauAngaben } = require('../src/shared/build-version');
+const {
+  buildNumberEnvValue,
+  bauAngaben,
+  bauHerkunft,
+  HERKUNFT_FELDER,
+} = require('../src/shared/build-version');
 // 4T-001816 (Epic 3E-000317): maschinenlesbare Fassung der Dokumentation, die
 // unverpackt neben dem Programm liegt.
 const { erzeuge: erzeugeSyntaxReferenz } = require('./syntax-referenz.js');
@@ -51,6 +62,42 @@ function loadBuildInfo() {
 // Aufrufer bricht dann ab (fail closed), weil ohne die Marken nicht
 // entscheidbar ist, ob die Versions-Angabe bereits veroeffentlicht ist. Eine
 // leere Liste ist dagegen eine gueltige Auskunft (Erst-Release).
+// 4T-002898: Pfade, deren Inhalt in die Programmdatei eingeht. Der Bau packt
+// ausschliesslich src/** und package.json (Release-Strecke, Kapitel 4);
+// erzeugte Dateien unter src/ sind per .gitignore ausgenommen und zaehlen
+// deshalb nicht als Aenderung.
+const HERKUNFT_PFADE = ['src', 'package.json'];
+
+// 4T-002898: Git-Auskuenfte fuer die Herkunft. null heisst „nicht zu
+// ermitteln"; bauHerkunft macht daraus den Abbruch-Befund.
+function gitAuskunft(befehl) {
+  try {
+    return execSync(befehl, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+}
+
+function herkunftDesBaus(datum) {
+  const commit = gitAuskunft('git rev-parse HEAD');
+  // --porcelain zeigt auch neue, noch nicht versionierte Dateien, die in die
+  // Programmdatei eingingen.
+  const status = gitAuskunft(`git status --porcelain -- ${HERKUNFT_PFADE.join(' ')}`);
+  return bauHerkunft(commit, status, datum);
+}
+
+/**
+ * 4T-002898: electron-builder-Ueberschreibungen der Herkunfts-Angaben. Rein,
+ * damit ein Waechter Form und Feldnamen festhalten kann.
+ */
+function herkunftsArgumente(herkunft) {
+  return [
+    `-c.extraMetadata.${HERKUNFT_FELDER.commit}=${herkunft.commit}`,
+    `-c.extraMetadata.${HERKUNFT_FELDER.zeitpunkt}=${herkunft.zeitpunkt}`,
+    `-c.extraMetadata.${HERKUNFT_FELDER.arbeitsbaum}=${herkunft.arbeitsbaum}`,
+  ];
+}
+
 function releaseMarken() {
   try {
     return execSync('git tag --list "v*"', { cwd: ROOT, encoding: 'utf8' })
@@ -110,14 +157,25 @@ function main() {
   const pruefstand = rohArgumente.includes('--pruefstand');
   const durchgereicht = rohArgumente.filter((a) => a !== '--pruefstand');
   const pkg = require(path.join(ROOT, 'package.json'));
-  const angaben = bauAngaben(pkg.version, releaseMarken(), new Date());
+  const jetzt = new Date();
+  const angaben = bauAngaben(pkg.version, releaseMarken(), jetzt);
   if (angaben.befund) {
     console.error(`build-app: ABBRUCH — ${angaben.befund}`);
     process.exit(1);
   }
+  // 4T-002898: Herkunft fuer jeden Bau, Release wie temporaer, beide
+  // Auspraegungen. Ohne Git-Auskunft kein Bau (fail closed).
+  const herkunft = herkunftDesBaus(jetzt);
+  if (herkunft.befund) {
+    console.error(`build-app: ABBRUCH — ${herkunft.befund}`);
+    process.exit(1);
+  }
 
   const env = { ...process.env };
-  const zusatz = [];
+  const zusatz = [...herkunftsArgumente(herkunft)];
+  console.log(
+    `build-app: Herkunft ${herkunft.commit} (${herkunft.arbeitsbaum}), gebaut ${herkunft.zeitpunkt}.`,
+  );
   if (pruefstand) {
     zusatz.push(...auspraegungsArgumente());
     console.log(
@@ -172,4 +230,10 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, auspraegungsArgumente, AUSPRAEGUNG_PRUEFSTAND };
+module.exports = {
+  main,
+  auspraegungsArgumente,
+  AUSPRAEGUNG_PRUEFSTAND,
+  herkunftsArgumente,
+  HERKUNFT_PFADE,
+};

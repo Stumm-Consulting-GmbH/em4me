@@ -120,6 +120,85 @@ function auspraegungsKennzeichnung(pkg) {
   return wert || null;
 }
 
+// 4T-002898 (Epic 3E-000454): Herkunft eines Baus.
+//
+// Jede gebaute Programmdatei trägt in ihrer eingepackten package.json drei
+// Angaben (Auflage 1 der Antwort 20 der Steuerung vom 2026-11-26, nichts
+// darüber hinaus, weil die Programmdatei veröffentlicht wird): den
+// vollständigen Commit, den Bau-Zeitpunkt in UTC und, ob der Arbeitsbaum beim
+// Bau ungesicherte Änderungen an dem trug, was in die Programmdatei eingeht.
+// Eingespeist werden sie wie die übrigen Bau-Angaben über
+// `-c.extraMetadata.*` (scripts/build-app.js); gelesen werden sie ohne Start
+// des Programms mit scripts/bau-herkunft.js.
+const HERKUNFT_FELDER = Object.freeze({
+  commit: 'bauCommit',
+  zeitpunkt: 'bauZeitpunkt',
+  arbeitsbaum: 'bauArbeitsbaum',
+});
+const ARBEITSBAUM_SAUBER = 'sauber';
+const ARBEITSBAUM_GEAENDERT = 'geaendert';
+const COMMIT_MUSTER = /^[0-9a-f]{40}$/;
+const ZEITPUNKT_MUSTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+// Bau-Zeitpunkt nach der Zeitstempel-Konvention: UTC, sekundengenau,
+// `JJJJ-MM-TTTHH:MM:SSZ`. Anders als das Etikett des temporären Baus
+// (zeitstempelFuerBau, lokale Zeit) ist diese Angabe ein Datum für Werkzeuge.
+function bauZeitpunktUtc(datum) {
+  return datum.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/**
+ * 4T-002898: Entscheidet die Herkunfts-Angaben eines Baus. Reine Funktion ohne
+ * Git-Zugriff; der Aufrufer reicht die Git-Auskünfte herein.
+ *
+ * commit: Ausgabe von `git rev-parse HEAD`, oder null, wenn sie nicht zu
+ * bekommen war. status: Ausgabe von `git status --porcelain` über die Pfade,
+ * die in die Programmdatei eingehen, oder null. Fehlt eine der beiden
+ * Auskünfte, liefert die Funktion einen Befund statt der Angaben (fail closed,
+ * Auflage 5): Eine Programmdatei ohne Herkunft ist genau der Zustand, den die
+ * Angabe beenden soll, und ein Bau ist billiger zu wiederholen.
+ */
+function bauHerkunft(commit, status, datum) {
+  const wert = typeof commit === 'string' ? commit.trim().toLowerCase() : '';
+  if (!COMMIT_MUSTER.test(wert)) {
+    return {
+      befund:
+        'Der Commit des Baus ist nicht zu ermitteln (git rev-parse HEAD). Jede Programmdatei ' +
+        'traegt den Commit, aus dem sie gebaut ist; ohne ihn bricht der Bau ab. Im ' +
+        'Git-Arbeitsbaum des Repositoriums bauen und die Git-Auskunft wiederherstellen.',
+    };
+  }
+  if (typeof status !== 'string') {
+    return {
+      befund:
+        'Ob der Arbeitsbaum ungesicherte Aenderungen traegt, ist nicht zu ermitteln ' +
+        '(git status). Ohne diese Auskunft waere die Herkunfts-Angabe unvollstaendig; der ' +
+        'Bau bricht ab. Git-Auskunft wiederherstellen und erneut bauen.',
+    };
+  }
+  return {
+    commit: wert,
+    zeitpunkt: bauZeitpunktUtc(datum),
+    arbeitsbaum: status.trim() ? ARBEITSBAUM_GEAENDERT : ARBEITSBAUM_SAUBER,
+  };
+}
+
+/**
+ * 4T-002898: Liest die Herkunfts-Angaben aus einer (eingepackten)
+ * package.json. Liefert null, wenn sie fehlen oder nicht der Form
+ * entsprechen; dann trägt die Programmdatei keine gültige Herkunft.
+ */
+function herkunftAusPaket(pkg) {
+  if (!pkg || typeof pkg !== 'object') return null;
+  const commit = pkg[HERKUNFT_FELDER.commit];
+  const zeitpunkt = pkg[HERKUNFT_FELDER.zeitpunkt];
+  const arbeitsbaum = pkg[HERKUNFT_FELDER.arbeitsbaum];
+  if (typeof commit !== 'string' || !COMMIT_MUSTER.test(commit)) return null;
+  if (typeof zeitpunkt !== 'string' || !ZEITPUNKT_MUSTER.test(zeitpunkt)) return null;
+  if (arbeitsbaum !== ARBEITSBAUM_SAUBER && arbeitsbaum !== ARBEITSBAUM_GEAENDERT) return null;
+  return { commit, zeitpunkt, arbeitsbaum };
+}
+
 // Build-Nummer aus der Commit-Anzahl: der Release-Commit trägt seine eigene
 // Nummer, deshalb die Anzahl der Vorgänger-Commits plus 1.
 function nextBuildNumber(gitCount) {
@@ -169,4 +248,11 @@ module.exports = {
   bauAngaben,
   // 4T-001335: Kennzeichnung der zweiten Ausprägung aus der Bau-Angabe.
   auspraegungsKennzeichnung,
+  // 4T-002898: Herkunft eines Baus (Commit, Bau-Zeitpunkt, Arbeitsbaum).
+  HERKUNFT_FELDER,
+  ARBEITSBAUM_SAUBER,
+  ARBEITSBAUM_GEAENDERT,
+  bauZeitpunktUtc,
+  bauHerkunft,
+  herkunftAusPaket,
 };

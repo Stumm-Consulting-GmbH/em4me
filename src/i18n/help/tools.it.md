@@ -4,7 +4,7 @@ Dodici aiutanti per il lavoro quotidiano sul testo: linter, correzione ortografi
 
 ## Linter Markdown
 
-Il linter segnala con discrezione nove difetti tipici nell'editor (viste Sorgente, Divisa e Live); passare il mouse su una segnalazione mostra la spiegazione. Gli esempi stanno in blocchi di codice perché questa pagina resti essa stessa senza segnalazioni.
+Il linter segnala con discrezione dieci difetti tipici nell'editor (viste Sorgente, Divisa e Live); passare il mouse su una segnalazione mostra la spiegazione. Gli esempi stanno in blocchi di codice perché questa pagina resti essa stessa senza segnalazioni.
 
 | Regola | Violazione | Correzione |
 |---|---|---|
@@ -13,6 +13,7 @@ Il linter segnala con discrezione nove difetti tipici nell'editor (viste Sorgent
 | Testo alternativo mancante | `![](immagine.png)` | `![Schizzo dell'architettura](immagine.png)` |
 | Wiki link senza destinazione | `[[Nome-errato]]` | `[[Piano di progetto]]` (file esistente) |
 | Ancora wiki rotta | `[[Piano di progetto#Manca]]` | `[[Piano di progetto#Milestone]]` (ancora esistente) |
+| Il nome corrisponde a più file | `[[Verbale]]` (`Progetto-A/Verbale.md` e `Progetto-B/Verbale.md` nell'area) | `[[Progetto-A/Verbale]]` (percorso nel collegamento) |
 | Nome di record ambiguo | `[[Personen#^Anna Muster]]` (due record con questa forma di visualizzazione) | `[[Personen#^r-00042]]` (identificatore del record inteso) |
 | Un'ancora di blocco nasconde un record | `[[Personen#^Bert]]` (ancora di blocco `^Bert` nel file di tabella) | `[[Personen#^r-00002]]` (identificatore del record) |
 | Tipo di callout sconosciuto | `> [!importante] Titolo` | `> [!warning] Titolo` (tipo dalla lista bianca) |

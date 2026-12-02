@@ -114,6 +114,11 @@ const LAGEN = Object.freeze({
   // Steckbrief nicht lesbar oder fehlerhaft). Die Lage nennt `tabelle` und den
   // Grund (`grund`); abgewiesen wird, nichts wird gezogen.
   rechteNichtBestimmbar: 'auftragRechteNichtBestimmbar',
+  // 4T-002931 (Story 4S-001267): Die Erlaubnis-Menge ist beim Eröffnen einer
+  // Neuanlage nicht bestimmbar, weil der Bereich mehr als einen Steckbrief
+  // führt. Die Lage nennt `tabelle`, `grund` und die Dateinamen aller
+  // Steckbriefe (`steckbriefe`); abgewiesen wird, nichts wird gezogen.
+  steckbriefMehrdeutig: 'auftragSteckbriefMehrdeutig',
   // 4T-002386 (Epic 3E-000265, Schritt 4): Zwischen-Schutz der Kartei-Form. Seit
   // 4T-002389 (Schnitt 1) schreibt die Schnittstelle Karteikarten; vergeben wird
   // die Lage nur noch für das Löschen einer Karteikarte, das mit Schritt 4 von
@@ -177,6 +182,8 @@ const LAGE_TEXTE = Object.freeze({
     'Ein früherer Auftrag ist unterbrochen worden und wird beim nächsten Versuch zu Ende geschrieben; bis dahin nehmen die betroffenen Tabellen keine neuen Aufträge an.',
   [LAGEN.nichtErlaubt]: 'Die eigene Rolle darf in dieser Tabelle nichts anlegen.',
   [LAGEN.rechteNichtBestimmbar]: 'Die Erlaubnis-Menge der eigenen Rolle ist nicht bestimmbar.',
+  [LAGEN.steckbriefMehrdeutig]:
+    'Die Erlaubnis-Menge der eigenen Rolle ist nicht bestimmbar, weil die Datenbank mehrere Steckbriefe hat.',
   [LAGEN.karteiTabelle]:
     'Die Tabelle legt in Kartei-Form ab: Eine Neuanlage eröffnet «Neue Karteikarte», und eine Karteikarte ohne Datei lässt sich auf diesem Weg weder ändern noch löschen.',
   [LAGEN.karteiNameFehlt]:

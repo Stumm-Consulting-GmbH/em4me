@@ -16,7 +16,7 @@ import '../renderer/api-stub.js';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table as LezerTable } from '@lezer/markdown';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { zustandMitVollemBaum } from '../renderer/syntax-baum-helfer.js';
 import {
   renderMarkdown,
   configureHeadingNumbering,
@@ -49,16 +49,18 @@ function verzeichnisse(html) {
   );
 }
 
+// 4T-002944: Der Zustand kommt über die gemeinsame Hilfe, die den zu Ende
+// zerlegten Baum per Transaktion in einen neuen Zustand übernimmt
+// (Stabilitätsregel 38). Die frühere Schleife über `ensureSyntaxTree` gab den
+// Zustand mit dem Baum seiner Anlage zurück; mit erschöpftem Zerlege-Budget
+// waren vier Fälle dieser Datei rot.
 function lezerState(doc) {
-  const state = EditorState.create({
-    doc,
-    extensions: [markdown({ extensions: [LezerTable] })],
-  });
-  let guard = 0;
-  while (!ensureSyntaxTree(state, state.doc.length, 50) && guard++ < 400) {
-    /* weiter */
-  }
-  return state;
+  return zustandMitVollemBaum(
+    EditorState.create({
+      doc,
+      extensions: [markdown({ extensions: [LezerTable] })],
+    }),
+  );
 }
 
 const ALLE = [

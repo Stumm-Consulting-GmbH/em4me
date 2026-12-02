@@ -82,6 +82,7 @@ const { ordneSichtenZu } = require('./sichten-zuordnung.js');
 const {
   pruefeSteckbriefRollen,
   rollenBefundAngaben,
+  ROLLEN_OPERATIONEN,
 } = require('../../shared/database/rollen-angaben.js');
 const { loeseRechte } = require('../../shared/database/rechte.js');
 const { ermittleHerkunft } = require('../herkunft.js');
@@ -149,8 +150,9 @@ function markierteDateien(sicht) {
     if (marken.includes('form')) masken.push(absPath);
     if (marken.includes('query')) abfragen.push(absPath);
   }
-  // Stabile Reihenfolge, damit zwei Aufrufe dieselbe Liste liefern und der
-  // «erste gewinnt»-Fall unten nicht von der Laufzeit abhängt.
+  // Stabile Reihenfolge, damit zwei Aufrufe dieselbe Liste liefern. Bei den
+  // Steckbriefen gewinnt seit 4T-002931 keiner nach seinem Pfad; die Reihenfolge
+  // bestimmt dort nur, in welcher Folge Hinweis und Meldung sie nennen.
   tabellen.sort();
   steckbriefe.sort();
   masken.sort();
@@ -181,6 +183,43 @@ function markierteDateien(sicht) {
 function istDatenbankBereich(sicht) {
   if (!sicht) return false;
   return markierteDateien(sicht).steckbriefe.length > 0;
+}
+
+// 4T-002931 (Story 4S-001267): Führt die Datenbank mehr als einen Steckbrief,
+// sind ihre Rechte nicht bestimmbar. Kein Steckbrief gewinnt nach seinem
+// Dateinamen: Das Anlegen eines Steckbriefs ist an kein Recht gebunden, und
+// solange der erste nach Pfad galt, hob jede vorn einsortierte Kopie die Rechte
+// des Originals auf. Die eine Stelle, an der die Frage beantwortet wird; der
+// Überblick, die Lese-Kanäle und die Schreib-Schnittstelle fragen sie.
+function steckbriefMehrdeutig(steckbriefe) {
+  return Array.isArray(steckbriefe) && steckbriefe.length > 1;
+}
+
+// 4T-002931: Die Steckbriefe einer Meldung als Dateinamen. Tragen zwei denselben
+// Namen in verschiedenen Ordnern, nennt die Meldung jeden mit seinem Pfad ab dem
+// gemeinsamen Ordner aller, damit sie unterscheidbar bleiben.
+function steckbriefNamen(pfade) {
+  const teile = pfade.map((p) => String(p).split(/[\\/]/));
+  const namen = teile.map((t) => t[t.length - 1]);
+  if (new Set(namen).size === namen.length) return namen;
+  let gemeinsam = 0;
+  while (teile.every((t) => gemeinsam < t.length - 1 && t[gemeinsam] === teile[0][gemeinsam]))
+    gemeinsam += 1;
+  return teile.map((t) => t.slice(gemeinsam).join('/'));
+}
+
+// 4T-002931: Die Erlaubnis-Menge der Lese-Kanäle bei mehreren Steckbriefen. Je
+// Tabelle sind alle vier Operationen verwehrt, damit keine Maske einen Handgriff
+// anbietet, den die Schreib-Schnittstelle dann abweist. Bewusst nicht `null`:
+// Eine fehlende Menge gilt in den Masken als «ohne Rollen, alles erlaubt». Es
+// gilt keine Rolle, weil keiner der Steckbriefe bestimmt, welche.
+function gesperrteRechte(namen, herkunft) {
+  const satz = Object.fromEntries(ROLLEN_OPERATIONEN.map((op) => [op, false]));
+  return {
+    eigeneRolle: { rolle: null, anmeldename: anmeldenameVon(herkunft), quelle: 'mehrdeutig' },
+    // `fromEntries` legt jeden Namen als eigene Eigenschaft an, auch `__proto__`.
+    rechte: Object.fromEntries(namen.map((name) => [name, { ...satz }])),
+  };
 }
 
 // YAML-Hinweis in der Gestalt der übrigen Diagnose (Muster des Profil-Katalogs).
@@ -545,8 +584,9 @@ async function katalogUeberblick({
   }
 
   // Der Steckbrief ist eine Aussage über die Datenbank als Ganzes und steht
-  // deshalb genau einmal (I1). Ein zweiter wird gemeldet und nicht benutzt; die
-  // Reihenfolge ist die der Pfade und damit stabil.
+  // deshalb genau einmal (I1). Seit 4T-002931 (Story 4S-001267) gilt bei
+  // mehreren keiner: Der Überblick zeigt zum Lesen weiter den ersten nach Pfad,
+  // meldet in EINEM Hinweis alle Steckbriefe und sperrt unten die Rechte.
   let steckbrief = null;
   const namen = tabellen.map((eintrag) => eintrag.name);
   let geprueft = pruefeSteckbriefRollen(null, namen);
@@ -571,8 +611,10 @@ async function katalogUeberblick({
       steckbrief.hints = [...gelesenerSteckbrief.hints, ...geprueft.pruefHinweise];
       hints.push(...geprueft.pruefHinweise);
     }
-    for (const weiterer of steckbriefe.slice(1))
-      hints.push(baueHinweis('duplicateDatabase', -1, tabellenName(weiterer)));
+    // 4T-002931: ein Hinweis mit allen Steckbriefen als Dateinamen, in
+    // Pfad-Reihenfolge; der Satz nennt sie über `{expected}`.
+    if (steckbriefMehrdeutig(steckbriefe))
+      hints.push(baueHinweis('duplicateDatabase', -1, null, steckbriefNamen(steckbriefe)));
   }
 
   // 4T-001943 (Bauplan B2): Die Masken-Dateien mit ihren Hinweisen, und je
@@ -611,7 +653,15 @@ async function katalogUeberblick({
 
   // 4T-002308 (S4): die eigene Rolle und je Tabelle die Erlaubnis-Menge, aus
   // derselben Auflösung, die die übrigen Lese-Kanäle über `rechteDerSicht` fragen.
-  const { eigeneRolle, rechte } = eigeneRechte(geprueft, namen, herkunft);
+  // 4T-002931: Bei mehreren Steckbriefen sind alle Rechte gesperrt, und die
+  // eigene Rolle entfällt; die Übersicht zeigte zu einer fehlenden Rolle sonst
+  // «alles erlaubt», und das Schreiben wiese doch ab.
+  const mehrdeutig = steckbriefMehrdeutig(steckbriefe);
+  const aufgeloest = mehrdeutig
+    ? gesperrteRechte(namen, herkunft)
+    : eigeneRechte(geprueft, namen, herkunft);
+  const { rechte } = aufgeloest;
+  const eigeneRolle = mehrdeutig ? null : aufgeloest.eigeneRolle;
   for (const eintrag of tabellen) eintrag.rechte = rechte[eintrag.name];
 
   // 4T-001758: Die Bereichs-Art reist mit dem Überblick, statt einen eigenen
@@ -659,6 +709,12 @@ function eigeneRechte(geprueft, namen, herkunft) {
  * Alle vier Kanäle geben damit auf dieselbe Frage dieselbe Antwort. Ohne
  * lesbaren Steckbrief gibt es keine Rollen, und alles ist erlaubt (E12.5).
  *
+ * 4T-002931 (Story 4S-001267, AK3): Bei mehreren Steckbriefen gilt keine Rolle,
+ * und jede Tabelle trägt eine Menge ohne jede Erlaubnis. Einen eigenen Zustand
+ * brauchen die Lese-Kanäle dafür nicht: Ihre Aufrufer reichen allein `rolle`
+ * und `rechte` an die Masken, und diese bieten zu einer verwehrten Operation
+ * keinen Handgriff an. Lesen, Suchen und Anzeigen fragen diese Menge nicht.
+ *
  * @param {object} p Parameter.
  * @param {object} p.sicht Index-Sicht der Wurzel.
  * @param {object} p.fsp Dateizugriff (stat, readFile, optional open).
@@ -677,6 +733,7 @@ async function rechteDerSicht({
 }) {
   const { tabellen, steckbriefe } = markierteDateien(sicht || {});
   const namen = tabellen.map(tabellenName);
+  if (steckbriefMehrdeutig(steckbriefe)) return gesperrteRechte(namen, herkunft);
   const data =
     steckbriefe.length > 0
       ? (await leseDatei({ absPath: steckbriefe[0], fsp, cache, bufferTextFor })).data
@@ -700,10 +757,17 @@ async function rechteDerSicht({
  * die die Sicht noch nicht führt (eine neue Tabellen-Datei beim ersten
  * Speichern). Der Abgleich der Rollen gegen die Tabellen bleibt der der Sicht.
  *
+ * 4T-002931 (Story 4S-001267): Führt die Sicht mehr als einen Steckbrief, ist
+ * die Erlaubnis-Menge ebenso nicht bestimmbar (`steckbriefMehrdeutig`), samt den
+ * Pfaden aller Steckbriefe für die Meldung. Kein Steckbrief wird gelesen, und
+ * keiner gewinnt nach seinem Pfad; die Aufrufer weisen den Zustand ab wie die
+ * beiden übrigen Fehler-Zustände, ohne eigenen Zweig.
+ *
  * @param {object} p Parameter wie `rechteDerSicht`, ohne `bufferTextFor`.
  * @param {string[]} [p.zusatzNamen] Weitere Tabellen-Namen der Auflösung.
  * @returns {Promise<{status: 'ready', rolle: string|null, rechte: Object<string, object>}
- *   |{status: 'sichtFehlt'|'steckbriefNichtLesbar'|'steckbriefFehlerhaft'}>}
+ *   |{status: 'sichtFehlt'|'steckbriefNichtLesbar'|'steckbriefFehlerhaft'}
+ *   |{status: 'steckbriefMehrdeutig', steckbriefe: string[]}>}
  */
 async function rechteZumSchreiben({
   sicht,
@@ -715,6 +779,8 @@ async function rechteZumSchreiben({
   if (!sicht) return { status: 'sichtFehlt' };
   const { tabellen, steckbriefe } = markierteDateien(sicht);
   const namen = tabellen.map(tabellenName);
+  if (steckbriefMehrdeutig(steckbriefe))
+    return { status: 'steckbriefMehrdeutig', steckbriefe: [...steckbriefe] };
   let data = null;
   if (steckbriefe.length > 0) {
     const gelesen = await leseDatei({ absPath: steckbriefe[0], fsp, cache, bufferTextFor: null });
@@ -864,6 +930,8 @@ module.exports = {
   rolleUndRechteDerTabelle,
   // 4T-002309: dieselbe Auflösung mit Status für die Schreib-Schnittstelle.
   rechteZumSchreiben,
+  // 4T-002931: die Steckbriefe einer Meldung, unterscheidbar benannt.
+  steckbriefNamen,
   tabellenDefinition,
   tabellenName,
 };

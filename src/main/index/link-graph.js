@@ -14,7 +14,8 @@ const { displayTitleFromBasename } = require('../../shared/subpages.js');
 // gleich aufgeloest. Die Menge steht in der geteilten Erkennungs-Quelle, damit
 // Kanten-Bau und Rueckverweise sie nicht getrennt fuehren.
 const { MD_EXT_RE, NAMENS_LINK_TYPEN } = require('../../shared/markdown/link-scan.js');
-const { resolveWikiLink, filesByAlias } = require('./resolve.js');
+// 4T-002935 (Epic 3E-000454): Ziele über die eine Kandidaten-Regel des Index.
+const { zielKandidaten } = require('./resolve.js');
 // 4T-000952 (Epic 3E-000198): Puffer-Overlays fuer den ueberlagerten Graphen
 // der Graphenansicht.
 const { overlaysUnder, entryWithOverlay, overlayStand } = require('./overlay.js');
@@ -54,8 +55,7 @@ function buildLinkGraph(entry, sicht = entry) {
       // Kante zwischen zwei Dokumenten; der Graph selbst braucht dafuer keine
       // Aenderung. `bild=` erzeugt hier bewusst nichts (F4).
       if (NAMENS_LINK_TYPEN.has(h.linkTyp) && h.zielBasename) {
-        resolved = resolveWikiLink(entry, h.zielBasename);
-        if (resolved.length === 0) resolved = filesByAlias(entry, h.zielBasename);
+        resolved = zielKandidaten(entry, h.zielBasename).kandidaten;
       } else if (h.linkTyp === 'md' && h.zielAbsolut && sicht.files.has(h.zielAbsolut)) {
         resolved = [h.zielAbsolut];
       }
@@ -89,8 +89,7 @@ function createTargetResolver(entry) {
     if (cache.has(raw)) return cache.get(raw);
     let cleaned = raw.split('|')[0].split('#')[0].trim();
     cleaned = cleaned.replace(MD_EXT_RE, '');
-    let resolved = cleaned ? resolveWikiLink(entry, cleaned) : [];
-    if (resolved.length === 0 && cleaned) resolved = filesByAlias(entry, cleaned);
+    const resolved = cleaned ? zielKandidaten(entry, cleaned).kandidaten : [];
     const set = new Set(resolved.map((p) => pathCompareKey(p)));
     cache.set(raw, set);
     return set;

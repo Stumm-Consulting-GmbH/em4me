@@ -56,6 +56,7 @@ function kanal(areaRoot, { puffer = () => null, index = () => null, bedarf = [] 
     backlinks: {
       ensureIndexForDemand: (...args) => bedarf.push(args),
       resolveWikiTargetInIndex: index,
+      zielImIndex: index,
       bufferTextFor: puffer,
       setBufferOverlay: verboten,
       clearBufferOverlay: verboten,

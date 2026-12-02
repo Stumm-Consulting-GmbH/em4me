@@ -141,12 +141,87 @@ function normalizeTaskStateNext(next) {
   return ch;
 }
 
+// 4T-002892 (Epic 3E-000454, Story 4S-000352 AK7): Vorrang-Regel für ein
+// doppelt belegtes Status-Zeichen, entschieden vom Auftraggeber am 2026-11-26
+// («110 A»). Ein vorbelegter Status behält sein Zeichen, auch ausgeschaltet;
+// danach belegt unter den eigenen Status der erste ein Zeichen. Ein eigener
+// Status auf einem schon belegten Zeichen ist ein Konflikt: Er bleibt mit allen
+// Angaben erhalten und wird gespeichert, wirkt aber nirgends, bis der Anwender
+// ihm ein freies Zeichen gibt. Fenster und Hauptprozess lesen die Regel allein
+// hier; bis dahin verwarf das Fenster den eigenen Status, und die Aufgaben-
+// Abfrage im Hauptprozess wandte ihn an, sobald der vorbelegte ausgeschaltet war.
+//
+// Liefert die Liste in unveränderter Reihenfolge als neue Objekte: Einträge ohne
+// Konflikt ohne das Merkmal `konflikt`, Einträge mit Konflikt mit
+// `konflikt: true`. Ein mitgegebenes Merkmal wird nicht übernommen, sondern neu
+// bestimmt, damit ein geändertes Zeichen im Entwurf seinen Konflikt verliert.
+function markiereTaskStateKonflikte(states) {
+  const liste = Array.isArray(states) ? states.filter((s) => s && typeof s === 'object') : [];
+  const belegt = new Set(liste.filter((s) => s.builtin).map((s) => String(s.char || '')));
+  return liste.map((s) => {
+    const { konflikt: _alt, ...rest } = s;
+    if (rest.builtin) return rest;
+    const ch = String(rest.char || '');
+    if (belegt.has(ch)) return { ...rest, konflikt: true };
+    belegt.add(ch);
+    return rest;
+  });
+}
+
+// 4T-002892: Zusammenführung der gespeicherten Status (Persistenz-Form, wie
+// `toStoredTaskStates` in src/renderer/modules/task-states.js sie schreibt) mit
+// dem Vorgabe-Set, gemeinsam für Fenster und Hauptprozess. Vorbelegte Status
+// über `name` gegen das Vorgabe-Set, in dessen Reihenfolge und immer zuerst;
+// eigene Status validiert in gespeicherter Reihenfolge, ein ungültiges Zeichen
+// fällt wie bisher weg. Vorbelegte Einträge tragen kein Label (das lokalisiert
+// der Renderer), eigene ihr Freitext-Label.
+function mergeStoredTaskStates(stored) {
+  const storedArr = Array.isArray(stored) ? stored.filter((s) => s && typeof s === 'object') : [];
+  const byName = new Map();
+  const custom = [];
+  for (const s of storedArr) {
+    if (s.builtin && typeof s.name === 'string') byName.set(s.name, s);
+    else if (!s.builtin) custom.push(s);
+  }
+  const liste = [];
+  for (const d of TASK_STATE_DEFAULTS) {
+    const o = byName.get(d.name);
+    liste.push({
+      char: d.char,
+      name: d.name,
+      builtin: true,
+      color: o && typeof o.color === 'string' ? o.color : d.color,
+      enabled: o ? o.enabled !== false : d.enabled,
+      type: o && TASK_STATE_TYPES.includes(o.type) ? o.type : d.type,
+      // 4T-002737 (Epic 3E-000396): Ohne gespeichertes Folge-Symbol gilt das
+      // der Vorgabe, nicht pauschal 'x'.
+      next: normalizeTaskStateNext(o && typeof o.next === 'string' ? o.next : d.next),
+    });
+  }
+  for (const c of custom) {
+    const ch = String(c.char || '');
+    if (ch.length !== 1 || TASK_STATE_FORBIDDEN_CHARS.has(ch)) continue;
+    liste.push({
+      char: ch,
+      builtin: false,
+      color: typeof c.color === 'string' ? c.color : '#888888',
+      enabled: c.enabled !== false,
+      label: String(c.label || ch),
+      type: normalizeTaskStateType(c.type),
+      next: normalizeTaskStateNext(c.next),
+    });
+  }
+  return markiereTaskStateKonflikte(liste);
+}
+
 let activeTaskStates = new Map(); // char -> { color, label, type, next }
 
 function configureTaskStates(states) {
   const map = new Map();
-  for (const s of Array.isArray(states) ? states : []) {
-    if (!s || !s.enabled) continue;
+  // 4T-002892: dieselbe Vorrang-Regel wie überall; ein Eintrag mit Konflikt
+  // wirkt nicht, auch wenn er eingeschaltet ist.
+  for (const s of markiereTaskStateKonflikte(states)) {
+    if (!s.enabled || s.konflikt) continue;
     const ch = String(s.char || '');
     if (ch.length !== 1 || TASK_STATE_FORBIDDEN_CHARS.has(ch)) continue;
     map.set(ch, {
@@ -188,30 +263,15 @@ function taskToggleTarget(ch) {
 // 4T-000502 (Epic 3E-000096): Status-Typ-Resolver aus der Persistenz-Form des
 // taskStates-Stores (toStoredTaskStates in task-states.js) — fuer den Main-
 // Query-Pfad des TASKS-Scopes, der nicht an der konfigurierten Pipeline-
-// Instanz (activeTaskStates) haengt. Merge-Regeln wie der Renderer
-// (resolveStoredTaskStates, ohne Labels/Farben): builtin ueber `name` gegen
-// das Default-Set, Custom-Eintraege validiert, nur aktivierte Eintraege
-// zaehlen. Basis-Zeichen sind fest (' ' = TODO, 'x'/'X' = DONE); unbekannte
-// oder deaktivierte Zeichen liefern null (keine Status-Semantik).
+// Instanz (activeTaskStates) haengt. 4T-002892: dieselbe Zusammenführung wie
+// das Fenster (mergeStoredTaskStates); nur eingeschaltete Einträge ohne
+// Konflikt zählen. Basis-Zeichen sind fest (' ' = TODO, 'x'/'X' = DONE);
+// unbekannte, ausgeschaltete oder im Konflikt stehende Zeichen liefern null
+// (keine Status-Semantik).
 function createTaskStatusTypeResolver(stored) {
   const map = new Map();
-  const storedArr = Array.isArray(stored) ? stored.filter((s) => s && typeof s === 'object') : [];
-  const byName = new Map();
-  const custom = [];
-  for (const s of storedArr) {
-    if (s.builtin && typeof s.name === 'string') byName.set(s.name, s);
-    else if (!s.builtin) custom.push(s);
-  }
-  for (const d of TASK_STATE_DEFAULTS) {
-    const o = byName.get(d.name);
-    if (o ? o.enabled === false : !d.enabled) continue;
-    map.set(d.char, o && TASK_STATE_TYPES.includes(o.type) ? o.type : d.type);
-  }
-  for (const c of custom) {
-    const ch = String(c.char || '');
-    if (ch.length !== 1 || TASK_STATE_FORBIDDEN_CHARS.has(ch)) continue;
-    if (map.has(ch) || c.enabled === false) continue;
-    map.set(ch, normalizeTaskStateType(c.type));
+  for (const s of mergeStoredTaskStates(stored)) {
+    if (s.enabled && !s.konflikt) map.set(s.char, s.type);
   }
   return (ch) => {
     if (ch === ' ') return 'TODO';
@@ -554,6 +614,8 @@ module.exports = {
   taskStatusType,
   taskToggleTarget,
   createTaskStatusTypeResolver,
+  mergeStoredTaskStates,
+  markiereTaskStateKonflikte,
   extendedTaskStatesPlugin,
   configureTaskMarkers,
   getTaskMarkersConfig,

@@ -31,12 +31,26 @@
 // eigener Workflow aufruft. Die Ordner der Quellen werden mit beobachtet, damit
 // Menü und Palette einer Änderung dort folgen; ein Fenster besitzt damit mehrere
 // Ordner.
+//
+// **Beobachtet über die gemeinsame Bereichs-Beobachtung** (4T-002897, Epic
+// 3E-000454, Weg (b), von der Steuerung entschieden am 2026-11-27). Bis dahin
+// öffnete chokidar je Datei und je Ordner eine Überwachung des Betriebssystems,
+// auf einer Netz-Freigabe eine Abfrage je Datei im Sekundentakt (gemessen:
+// 1.021 Überwachungen für 1.000 Dateien in 20 Unterordnern). Jeder
+// Workflow-Ordner meldet sich nun als eigene Wurzel an `beobachteWurzel` an,
+// innerhalb eines Bereichs wie außerhalb: unter Windows und macOS eine
+// Überwachung je Ordner-Wurzel, unter Linux eine je Unterordner, auf
+// Netz-Freigaben dazu ein Abgleich im Takt ohne offenen Zugriff je Datei.
+// Liegt der Workflow-Ordner in einem beobachteten Bereich, entsteht für ihn ein
+// zweiter Beobachter neben dem des Bereichs: Das Register der gemeinsamen
+// Beobachtung führt Wurzeln nach ihrem genauen Pfad, und ein Anschluss an den
+// Beobachter des Bereichs hinge an dessen Lebensdauer (er endet mit dem letzten
+// Fenster des Bereichs, der Workflow-Ordner kann anwendungsweit weiter gelten).
 'use strict';
 
 const path = require('node:path');
 const fsp = require('node:fs/promises');
-const chokidar = require('chokidar');
-const netzPfade = require('../documents/network-paths');
+const { beobachteWurzel } = require('../area/bereichs-beobachtung');
 const selbstSchreib = require('../documents/self-write');
 const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 const { readAreaSettingsRaw } = require('../area/area-migration');
@@ -65,12 +79,30 @@ function ignorierRegel(folder) {
   };
 }
 
+// Anmeldung an der gemeinsamen Beobachtung mit der schmalen Schnittstelle, die
+// der Dienst von einem Beobachter erwartet: `on('all' | 'error')` und
+// `close()`. Der erste Lauf über den Baum meldet nichts (wie bisher
+// `ignoreInitial`); Ausschlüsse entscheidet die eigene Regel allein am Pfad.
 function standardBeobachter(folder) {
-  return chokidar.watch(folder, {
-    ignoreInitial: true,
-    ignored: ignorierRegel(folder),
-    ...netzPfade.watchOptionenFuer(folder),
+  const zuhoerer = { all: [], error: [] };
+  const verteile = (art, ...args) => {
+    for (const cb of zuhoerer[art]) cb(...args);
+  };
+  const anmeldung = beobachteWurzel(folder, {
+    melde: (art, pfad) => verteile('all', art, pfad),
+    fehler: (err) => verteile('error', err),
+    ignoriert: ignorierRegel(folder),
   });
+  return {
+    bereit: anmeldung.bereit,
+    on(art, cb) {
+      if (zuhoerer[art]) zuhoerer[art].push(cb);
+      return this;
+    },
+    close() {
+      anmeldung.close();
+    },
+  };
 }
 
 /**
@@ -337,4 +369,5 @@ function createWorkflowFolderService(deps) {
   };
 }
 
-module.exports = { CHANGED_CHANNEL, createWorkflowFolderService };
+// `standardBeobachter` ist für Prüffälle mit ausgeführt (4T-002897).
+module.exports = { CHANGED_CHANNEL, createWorkflowFolderService, standardBeobachter };

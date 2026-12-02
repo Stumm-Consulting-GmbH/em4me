@@ -10,6 +10,19 @@
 // haupt-zugriff.js — Abfang-Haken setzen und Neubau anstoßen sind Befehle
 // (hauptSenden), das Abholen des erfassten Zustands ist eine Abfrage
 // (hauptLesen). Begründung im Kopf jenes Helfers.
+//
+// 4T-002952: Vor dem Anstoß wird die gemerkte Erfassung des abgefragten
+// Titel-Teils verworfen. Bis zum 2026-11-27 blieb sie stehen, und ein zweiter
+// Aufruf nach einer Handlung gab sofort die Erfassung von VOR der Handlung
+// zurück, weil die Abfrage schon beim ersten Durchlauf eine nicht leere Liste
+// fand; ein Vergleich «unverändert gegenüber vorher» war damit immer grün
+// (belegt an VZ-06 b in vor-und-zurück.spec.js). Verworfen statt gezählt, weil
+// es ohne zweiten Zustand im Hauptprozess auskommt; wirksam sind beide Wege
+// gleich. Grenze, die beide teilen: Ein Neubau, der vor dem Verwerfen
+// angestoßen wurde und erst danach ankommt, gilt als frisch. Löst die Handlung
+// ihn aus, zeigt er ihr Ergebnis. Vor der Handlung angestoßen sein können nur
+// die Neubauten aus dem letzten Abfrage-Durchlauf eines früheren Aufrufs; ob
+// einer davon je nach dem Verwerfen ankommt, ist nicht gemessen.
 'use strict';
 
 const { expect } = require('@playwright/test');
@@ -19,6 +32,9 @@ async function menuZustand(app, titelTeil) {
   await hauptSenden(
     app,
     ({ BrowserWindow }, teil) => {
+      // Verwerfen vor dem Anstoß (4T-002952, Kopf-Kommentar): Erst eine
+      // Erfassung nach diesem Punkt gilt.
+      if (globalThis.__menuZustand) delete globalThis.__menuZustand[teil];
       const win = BrowserWindow.getAllWindows().find(
         (w) => !w.isDestroyed() && w.getTitle().includes(teil),
       );

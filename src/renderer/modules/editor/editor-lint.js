@@ -27,6 +27,8 @@ import { state } from '../app/app-state.js';
 // Render-Pipeline in render-mermaid.js).
 import { isOutsideActiveArea, resolveLocalTarget } from '../area.js';
 import { pruefeVerknuepfungsLinks } from './editor-lint-area.js';
+// 4T-002896: Kandidaten im Hinweis wie bei der Einbettung gekürzt.
+import { ohneGemeinsamenOrdner } from '../embed-hinweis.js';
 // 4T-001002: Laufzeit-Zyklus mit dem Kern — paneEditors wird ausschliesslich in
 // Funktionskoerpern gelesen.
 import { paneEditors } from './editor.js';
@@ -122,6 +124,10 @@ export const LINT_RULES = {
   // 4T-002333 (E5.2): Ein Block-Anker trägt denselben Namen wie ein Datensatz
   // der Tabelle und gewinnt; der Verweis gilt, der Hinweis sagt, wohin er führt.
   blockAnchorShadowsRecord: { className: 'cm-linter-mark cm-linter-broken-wiki-link' },
+  // 4T-002896 (Epic 3E-000454, Fehler 3 der Abnahme vom 2026-11-28): Der Name
+  // trifft im Bereich mehrere Dateien, und der Klick fragt, welche gemeint ist.
+  // Selbe Klasse wie ambiguousWikiTarget, eigener Identifier.
+  duplicateWikiName: { className: 'cm-linter-mark cm-linter-broken-wiki-link' },
   // 4T-000061 (Epic 3E-000012): Unbekannter Callout-Typ ausserhalb der Whitelist.
   unknownCalloutType: { className: 'cm-linter-mark cm-linter-unknown-callout-type' },
   // 4T-000324 (Epic 3E-000058): Link-Ziel ausserhalb des aktiven Bereichs.
@@ -374,6 +380,11 @@ export async function runLint(view) {
         const ambiguousRecordSet = new Set(result.ambiguousRecord || []);
         // 4T-002333 (E5.2): Block-Anker verdeckt einen gleichnamigen Datensatz.
         const shadowedRecordSet = new Set(result.shadowedRecord || []);
+        // 4T-002896: doppelter Name mit seinen Kandidaten; fehlt die Liste
+        // (älterer Haupt-Prozess), ist sie leer.
+        const duplicateNameMap = new Map(
+          (result.duplicateName || []).map((d) => [d.target, d.candidates]),
+        );
         for (const w of lokaleMatches) {
           if (outsideWikiSpans.has(w.from)) continue;
           if (ambiguousSet.has(w.target)) {
@@ -386,6 +397,11 @@ export async function runLint(view) {
           }
           if (shadowedRecordSet.has(w.target)) {
             pushRange(w.from, w.to, 'blockAnchorShadowsRecord');
+            continue;
+          }
+          if (duplicateNameMap.has(w.target)) {
+            // Die Kandidaten reisen als Zeilen im Marker-Detail zum Hinweis.
+            pushRange(w.from, w.to, 'duplicateWikiName', duplicateNameMap.get(w.target).join('\n'));
             continue;
           }
           if (existingSet.has(w.target)) continue;
@@ -513,6 +529,21 @@ export function buildLintTooltipDom(ruleId, target, detail) {
       .trim();
     const stelle = cleaned.indexOf('#^');
     text = text.replace('{target}', stelle >= 0 ? cleaned.slice(stelle + 2).trim() : cleaned);
+  } else if (ruleId === 'duplicateWikiName') {
+    // 4T-002896: Name ohne Anker und Anzeige-Text, Kandidaten aus dem Detail.
+    const cleaned = target
+      .replace(/^\[\[|\]\]$/g, '')
+      .split('|')[0]
+      .split('#')[0]
+      .trim();
+    const kandidaten = Array.isArray(detail)
+      ? detail
+      : String(detail || '')
+          .split('\n')
+          .filter(Boolean);
+    text = text
+      .replace('{target}', cleaned)
+      .replace('{candidates}', ohneGemeinsamenOrdner(kandidaten).join(', '));
   } else if (ruleId === 'unknownCalloutType') {
     text = text.replace('{type}', target);
   } else if (ruleId === 'outsideAreaLink') {

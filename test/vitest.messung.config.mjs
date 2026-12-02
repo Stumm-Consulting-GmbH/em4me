@@ -9,6 +9,15 @@
 // bleibt der Normal-Lauf unberuehrt: Er laedt die Setup-Datei nicht und zahlt
 // auch keinen Import.
 //
+// **Die Vorbereitungs-Liste wird geerbt, nicht ersetzt** (4T-002947). Die
+// Messung faehrt jede Pruefdatei mit denselben Vorbereitungs-Dateien wie die
+// Unit-Suite und haengt ihre Mess-Datei dahinter. Bis zum 2026-11-27 ersetzte
+// diese Datei die Liste: Sie entstand am 2026-09-09, als die
+// Haupt-Konfiguration noch keine Vorbereitungs-Datei hatte, und ueberschrieb
+// die am 2026-09-30 hinzugekommene seither stillschweigend. Pruefdateien, die
+// sich auf die gemeinsame Vorbereitung stuetzen, liefen in der Messung
+// deshalb rot, obwohl sie in der Suite gruen sind.
+//
 // **Die Wurzel wird ausdruecklich gesetzt.** Vitest leitet `root` sonst aus dem
 // Ort der Konfigurationsdatei ab, und der ist hier `test/`; alle relativen
 // Pfade der geerbten Konfiguration — Projekt-Muster, globalSetup, Berichts-Ziel
@@ -25,6 +34,8 @@ export default {
   test: {
     ...basis.test,
     root: WURZEL,
-    setupFiles: ['./test/phase-marke.js'],
+    // Vitest nimmt eine Liste oder eine einzelne Zeichenkette; .flat() deckt
+    // beide, ohne eine Zeichenkette in Einzelzeichen zu zerlegen.
+    setupFiles: [basis.test.setupFiles ?? [], './test/phase-marke.js'].flat(),
   },
 };

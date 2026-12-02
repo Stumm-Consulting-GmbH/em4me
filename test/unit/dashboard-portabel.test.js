@@ -27,7 +27,10 @@ import {
   woertlich,
 } from '../../src/shared/dashboard/dashboard-portabel.js';
 import { dashboardSicht, parseDashboardFence } from '../../src/shared/dashboard/dashboard-core.js';
-import { convertMarkdownPortable } from '../../src/shared/markdown/markdown.js';
+import { convertMarkdownPortable, renderMarkdown } from '../../src/shared/markdown/markdown.js';
+import { kursiveZeile } from '../../src/shared/markdown/perspective-chart-export.js';
+import { parsePipeTable, parseTableCells } from '../../src/shared/markdown/table-edit.js';
+import { parseContent } from '../../src/main/index/parse.js';
 import {
   blockOrigin,
   fileOrigin,
@@ -238,7 +241,9 @@ describe('Kachel-Arten als statischer Text (AK3)', () => {
         makeRow([], taskOrigin('/raum/A.md', 'A', 4, '  * [x] Fertig')),
       ],
     });
-    expect(listeMarkdown(rs, L)).toBe('- [ ] Einkaufen \\#heute ([[A]])\n- [x] Fertig ([[A]])');
+    // 4T-002894: Die Raute steht als Entität; das Schlagwort gehört der
+    // Quell-Datei, nicht dem Export.
+    expect(listeMarkdown(rs, L)).toBe('- [ ] Einkaufen &#35;heute ([[A]])\n- [x] Fertig ([[A]])');
   });
 
   // 4T-002863 (Epic 3E-000449): Die Zeile ohne private Kommentare, wo sie abweicht.
@@ -277,7 +282,9 @@ describe('Kachel-Arten als statischer Text (AK3)', () => {
       rows: [zeile('A', ['x|y', link])],
     });
     expect(tabelleMarkdown(rs, L)).toBe(
-      ['| Datei | wert | ziel |', '| --- | --- | --- |', '| [[A]] | x\\|y | [[Ziel]] |'].join('\n'),
+      ['| Datei | wert | ziel |', '| --- | --- | --- |', '| [[A]] | x&#124;y | [[Ziel]] |'].join(
+        '\n',
+      ),
     );
   });
 
@@ -559,5 +566,71 @@ describe('Auswertung im Anzeige-Prozess', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 4T-002894: Backtick, Raute und senkrechter Strich aus Daten stehen im
+// portablen Export als Zeichen-Entität (Vorbild `datenText` in
+// result-set-markdown.js, Story 4S-001197, AK8). Der Export liegt nach dem
+// Vorschlag des Speichern-Dialogs neben dem Dokument im Bereich; geprüft wird
+// deshalb auf den Wegen, die ihn dort treffen.
+describe('Daten bleiben Text im portablen Export (4T-002894)', () => {
+  const tabelle = (kopf, wert) =>
+    tabelleMarkdown(
+      menge({ type: 'table', columns: [spalte(kopf)], rows: [zeile('N', [wert])] }),
+      L,
+    );
+
+  it('kein Schlagwort im Index aus Wert, Spalten-Überschrift, Titel oder kursiver Zeile', () => {
+    const teile = [
+      tabelle('#kopf', '#geheim a #b-c'),
+      `## ${woertlich('Titel #titel')}`,
+      kursiveZeile('Vorbelegung: Filter #zeile'),
+    ];
+    const export_ = convertMarkdownPortable(`# Bericht\n\n${teile.join('\n\n')}\n`);
+    expect(parseContent('/raum/Bericht-portable.md', export_).tags).toEqual([]);
+  });
+
+  it('ein Backtick aus Daten macht keinen privaten Kommentar des Dokuments sichtbar', () => {
+    const stuecke = {
+      tabelle: tabelle('K', 'a`b'),
+      kursiv: kursiveZeile('Wert a`b'),
+      titel: `## ${woertlich('Titel a`b')}`,
+    };
+    for (const [name, stueck] of Object.entries(stuecke)) {
+      for (const dokument of [
+        `Vorher \` offen %%privat%%\n${stueck}\n`,
+        `Vorher \` offen %%privat%%\n\n${stueck}\n`,
+        `${stueck}\nText %%privat%% weiter mit \`code\` am Ende.\n`,
+      ]) {
+        expect(convertMarkdownPortable(dokument), name).not.toContain('privat');
+        expect(renderMarkdown(dokument, 'de'), name).not.toContain('privat');
+      }
+    }
+  });
+
+  it.each(['a|b', '||a||', '|', 'a\\|b'])(
+    'Wert %j: Tabellen-Werkzeuge und Anzeige zählen dieselben zwei Spalten',
+    (wert) => {
+      // Datei-Spalte mit dem Verweis plus die eine Wert-Spalte.
+      const zeilen = tabelle('K|x', wert).split('\n');
+      const modell = parsePipeTable(zeilen);
+      expect(modell.columnCount).toBe(2);
+      expect(parseTableCells(zeilen[2])).toHaveLength(2);
+      const html = renderMarkdown(zeilen.join('\n'), 'de');
+      expect(html.match(/<td>/g)).toHaveLength(2);
+      expect(html.match(/<th>/g)).toHaveLength(2);
+    },
+  );
+
+  it('die Anzeige zeigt Wert und Spalten-Überschrift als genau diesen Text', () => {
+    const html = renderMarkdown(tabelle('K`a#b|c', 'a`b #geheim x|y'), 'de');
+    expect(html).toContain('<th>K`a#b|c</th>');
+    expect(html).toContain('<td>a`b #geheim x|y</td>');
+    expect(html).not.toMatch(/<code\b/);
+  });
+
+  it('schreibt die drei Zeichen als Entität, alle übrigen Satzzeichen mit Rückstrich', () => {
+    expect(woertlich('a`b #c x|y *z*')).toBe('a&#96;b &#35;c x&#124;y \\*z\\*');
   });
 });

@@ -54,7 +54,7 @@ const {
   DB_DATABASE_KEY,
   datenbankMarken,
 } = require('../../shared/database/behaelter');
-const { tabellenName } = require('./table-catalog.js');
+const { tabellenName, steckbriefNamen } = require('./table-catalog.js');
 
 // Platzhalter in der stabilen Form: ein fehlender Behälter und ein Frontmatter,
 // das sich nicht auslegen lässt, sind zwei verschiedene Stände und keiner
@@ -174,7 +174,19 @@ function erzeugeDefinitionsSchutz({ tabellenSicht, rechteFuer, erweiterungAktiv 
     if (!antwort || antwort.status !== 'ready' || !antwort.rechte) {
       const grund =
         antwort && typeof antwort.status === 'string' ? antwort.status : 'antwortUngueltig';
-      return { abgewiesen: true, code: 'defineRechteNichtBestimmbar', art, tabelle: eigene, grund };
+      const urteil = {
+        abgewiesen: true,
+        code: 'defineRechteNichtBestimmbar',
+        art,
+        tabelle: eigene,
+        grund,
+      };
+      // 4T-002931 (Story 4S-001267): Bei mehreren Steckbriefen reisen ihre Pfade
+      // mit, damit die Meldung sie nennen kann; geprüft und abgewiesen wird wie
+      // bei jedem anderen nicht bestimmbaren Zustand.
+      if (Array.isArray(antwort && antwort.steckbriefe))
+        urteil.steckbriefe = [...antwort.steckbriefe];
+      return urteil;
     }
     if (typeof antwort.rolle !== 'string') return { abgewiesen: false, lage: 'keineRolle' };
 
@@ -196,6 +208,47 @@ function erzeugeDefinitionsSchutz({ tabellenSicht, rechteFuer, erweiterungAktiv 
   };
 }
 
+// --- Die Meldungs-Auswahl -------------------------------------------------------------
+//
+// 4T-002931 (Story 4S-001267; Auflage 1 der Antwort 24 der Steuerung): Die
+// Auswahl ist EIN Stück, Zustand hinein, Meldungs-Schlüssel und Platzhalter
+// heraus. So zieht sie als Ganzes um, wenn der Schutz in den zentralen
+// Schreib-Baustein wandert (4T-002906); Prüfung und Text-Bildung bleiben
+// außerhalb.
+
+/**
+ * Meldungs-Schlüssel und Platzhalter-Werte zu einer Abweisung.
+ *
+ * @param {object} urteil Abweisung aus der Prüfung (`code`, `art`, `tabelle`,
+ *   `rolle`, `grund`, bei mehreren Steckbriefen `steckbriefe`).
+ * @returns {{schluessel: string, werte: {rolle: string, tabelle: string,
+ *   steckbriefe?: string[]}}} `steckbriefe` als Dateinamen in Pfad-Reihenfolge.
+ */
+function schutzMeldung(urteil) {
+  const werte = { rolle: urteil.rolle || '', tabelle: urteil.tabelle || '' };
+  if (urteil.code === 'defineNichtErlaubt') {
+    const art = urteil.art === 'steckbrief' ? 'defineSteckbrief' : 'defineTabelle';
+    return { schluessel: `database.schutz.${art}`, werte };
+  }
+  if (urteil.grund === 'steckbriefMehrdeutig' && Array.isArray(urteil.steckbriefe))
+    return {
+      schluessel: 'database.schutz.defineSteckbriefMehrdeutig',
+      werte: { ...werte, steckbriefe: steckbriefNamen(urteil.steckbriefe) },
+    };
+  return { schluessel: 'database.schutz.defineRechteNichtBestimmbar', werte };
+}
+
+// Eine Liste in Satz-Form wie in den Meldungen der Schreib-Schnittstelle
+// (`auftrag-text.js`): jeder Eintrag in den Anführungszeichen der Sprache, vor
+// dem letzten das «und» der Sprache.
+function listenText(eintraege, t) {
+  const zitiert = eintraege.map((e) =>
+    String(t('database.form.quoted')).replace('{text}', () => e),
+  );
+  if (zitiert.length < 2) return zitiert.join('');
+  return `${zitiert.slice(0, -1).join(', ')} ${t('database.form.listAnd')} ${zitiert.at(-1)}`;
+}
+
 /**
  * Der Satz einer Abweisung für den Editor, in der Sprache des Fensters.
  *
@@ -204,12 +257,14 @@ function erzeugeDefinitionsSchutz({ tabellenSicht, rechteFuer, erweiterungAktiv 
  * @returns {string}
  */
 function abweisungsText(urteil, t) {
-  const schluessel =
-    urteil.code === 'defineNichtErlaubt'
-      ? `database.schutz.${urteil.art === 'steckbrief' ? 'defineSteckbrief' : 'defineTabelle'}`
-      : 'database.schutz.defineRechteNichtBestimmbar';
-  const werte = { rolle: urteil.rolle || '', tabelle: urteil.tabelle || '' };
-  return String(t(schluessel)).replace(/\{(rolle|tabelle)\}/g, (_, k) => werte[k]);
+  const { schluessel, werte } = schutzMeldung(urteil);
+  const texte = {
+    rolle: werte.rolle,
+    tabelle: werte.tabelle,
+    steckbriefe: listenText(werte.steckbriefe || [], t),
+  };
+  // Ersetzt über eine Funktion, damit ein `$` im Namen kein Ersetzungs-Muster ist.
+  return String(t(schluessel)).replace(/\{(rolle|tabelle|steckbriefe)\}/g, (_, k) => texte[k]);
 }
 
-module.exports = { erzeugeDefinitionsSchutz, vergleicheDefinition, abweisungsText };
+module.exports = { erzeugeDefinitionsSchutz, vergleicheDefinition, abweisungsText, schutzMeldung };

@@ -129,6 +129,8 @@ Das Kalender-Panel (Statusbar-Symbol Kalender) zeigt die Monatsansicht des Berei
 - Klick auf einen **Tag** öffnet bzw. legt den Tages-Eintrag an, Klick auf die **KW-Zelle** den Wochen-Eintrag; bei mehreren passenden Journalen erscheint eine Auswahl.
 - Die Kopf-Auswahl filtert auf **alle Journale**, ein **Regal** oder ein **einzelnes Journal**; Pfeile blättern den Monat, der Heute-Knopf springt zurück.
 
+Ist die Erweiterung «Journale» ausgeschaltet, entfallen das Statusbar-Symbol, der Eintrag im Ansichtsmenü und das Kommando des Kalender-Panels; ein offenes Kalender-Panel schließt sich und erscheint wieder, sobald die Erweiterung eingeschaltet wird.
+
 ## Navigations-Block
 
 Der Navigations-Block steht als Code-Block im Eintrag, typischerweise über die Journal-Vorlage:

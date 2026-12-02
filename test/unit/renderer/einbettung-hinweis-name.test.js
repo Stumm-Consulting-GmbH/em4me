@@ -14,13 +14,19 @@ import de from '../../../src/i18n/de.json';
 global.fetch = vi.fn(async () => ({ ok: true, json: async () => de }));
 
 const aufgerufen = [];
+// 4T-002935: Ein Name, der auf zwei Dateien passt, antwortet mit den Kandidaten.
+const GLEICH = ['C:\\bereich\\x\\Gleich.md', 'C:\\bereich\\y\\Gleich.md'];
 window.api.readEmbedFile = async (basePath, embedPath) => {
   aufgerufen.push(embedPath);
+  if (embedPath === 'Gleich.md') return { ok: false, error: 'ambiguous', kandidaten: GLEICH };
   const grund = embedPath.startsWith('@') ? 'linked-area' : 'ENOENT: no such file or directory';
   return { ok: false, error: grund };
 };
 window.api.resolveEmbedTarget = async (basePath, embedPath) => {
   aufgerufen.push(embedPath);
+  if (embedPath === 'gleich.pdf') {
+    return { ok: false, error: 'ambiguous', kandidaten: ['/b/y/gleich.pdf', '/b/x/gleich.pdf'] };
+  }
   return { ok: false, error: 'linked-area' };
 };
 window.api.readEmbedImage = async (basePath, embedPath) => {
@@ -71,6 +77,17 @@ describe('Hinweis bei fehlendem Ziel nennt den Namen wie im Dokument (4T-002120)
     expect(texte).toEqual([
       'Einbetten nicht möglich: «@nachbar:Notiz» liegt in einem verknüpften Bereich, aus dem sich nichts einbetten lässt',
       'Einbetten nicht möglich: «@nachbar:bild.png» liegt in einem verknüpften Bereich, aus dem sich nichts einbetten lässt',
+    ]);
+  });
+
+  // 4T-002935 (Epic 3E-000454, Gruppe 2): Der Hinweis nennt die Mehrdeutigkeit
+  // und die Kandidaten, gekürzt um den gemeinsamen Ordner, statt still die
+  // erste Datei zu zeigen.
+  it('doppelter Name: Hinweis nennt beide Kandidaten', async () => {
+    const texte = await hinweiseFuer('![[Gleich]]\n\n![[gleich.pdf]]\n');
+    expect(texte).toEqual([
+      'Einbetten nicht möglich: «Gleich» passt auf mehrere Dateien (x/Gleich.md, y/Gleich.md). Ein Pfad im Verweis macht das Ziel eindeutig.',
+      'Einbetten nicht möglich: «gleich.pdf» passt auf mehrere Dateien (x/gleich.pdf, y/gleich.pdf). Ein Pfad im Verweis macht das Ziel eindeutig.',
     ]);
   });
 

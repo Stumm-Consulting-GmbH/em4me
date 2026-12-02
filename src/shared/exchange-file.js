@@ -11,7 +11,7 @@
 // Frontmatter für die Kopfdaten und je Datenart ein Fence-Block.
 //
 //     ---
-//     em4me: "settings"
+//     em4me: "setup"
 //     formatVersion: 1
 //     created: "2026-09-08T10:43:12Z"
 //     origin:

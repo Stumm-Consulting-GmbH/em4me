@@ -361,13 +361,16 @@ function registerDialogsIpc(handle, deps) {
   });
 
   // Externer-Change-Konflikt-Dialog. Returnt 'reload' | 'keepOurs'.
+  // 4T-002891 (Epic 3E-000454): Mit opts.grund 'anderesFenster' (in einem
+  // anderen Fenster gespeichert) steht ein eigener Satz; Titel und Knöpfe bleiben.
   handle('dialog:confirmConflict', async (event, opts) => {
     const owner = senderWindow(event);
     const t = (k) => tForWindow(owner, k);
+    const anderesFenster = !!(opts && opts.grund === 'anderesFenster');
     const result = await dialog.showMessageBox(owner || undefined, {
       type: 'warning',
       title: t('save.conflictTitle'),
-      message: t('save.conflictMessage'),
+      message: t(anderesFenster ? 'save.conflictMessageOtherWindow' : 'save.conflictMessage'),
       detail: opts && opts.detail ? opts.detail : '',
       buttons: [t('save.conflictReload'), t('save.conflictKeepOurs')],
       defaultId: 1,

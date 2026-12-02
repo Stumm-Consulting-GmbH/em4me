@@ -20,6 +20,7 @@ import {
   ankerZielFuerZeile,
   extractBlockAnchors,
   ankerUmbenennenStellen,
+  eigeneAnkerZiele,
   generateBlockAnchorId,
   isValidBlockAnchorId,
 } from '../../../shared/block-anchors.js';
@@ -226,14 +227,26 @@ async function applyRename(paneIdx, oldId, newId) {
   }
   flushPendingSave(paneIdx);
   if (view) {
-    // 4T-002101: Der eigene Pfad entscheidet, welche Verweise mit Dateinamen
-    // dieses Dokument meinen und mitziehen; ohne Pfad zieht nur `[[#^id]]` mit.
+    // 4T-002101: Ohne Pfad (ungespeichert) zieht nur `[[#^id]]` mit.
+    // 4T-002935 (Epic 3E-000454): Welche Ziele das eigene Dokument meinen, sagt
+    // die gemeinsame Ziel-Suche, auch über Zweitnamen und bei einem doppelten
+    // Namen in der Nachbarschaft. Die Stellen entstehen danach am dann gültigen
+    // Text, falls während der Suche weitergeschrieben wurde.
+    const eigeneZiele = await eigeneAnkerZiele(
+      getDocText(view.state.doc),
+      oldId,
+      path,
+      async (ziel) => {
+        const r = await api.resolveEmbedTarget(path, ziel, 'verweis-name');
+        return r && r.ok ? r.path : null;
+      },
+    );
     // 4T-002100: Nur die geänderten Teile der Zeilen werden geschrieben, nach
     // dem Vorbild performStatusToggle (task-states.js). Die Ersetzung des ganzen
     // Dokuments setzte die Schreibmarke an den Anfang, und das Panel verlor den
     // Block, weil es dem Anker unter der Schreibmarke folgt.
     const changes = ankerUmbenennenStellen(getDocText(view.state.doc), oldId, newId, {
-      eigenerPfad: path,
+      eigeneZiele,
     });
     if (changes.length > 0) {
       // 4T-000484 (Epic 3E-000088): Die Änderung aus dem Panel-Pfad als eigene

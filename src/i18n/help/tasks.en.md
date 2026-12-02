@@ -42,7 +42,7 @@ The **Carried over** state (`»`) carries the type Not a task and is set by the 
 
 ## Custom states, type and follow-up symbol
 
-The **Task states** section of the settings page (File → Settings…) manages the set: predefined states can be disabled or recoloured, custom states with a freely chosen character, label and colour can be added. Not allowed are spaces, `x`, `X`, square brackets and the backslash; a warning reports characters used more than once.
+The **Task states** section of the settings page (File → Settings…) manages the set: predefined states can be disabled or recoloured, custom states with a freely chosen character, label and colour can be added. Not allowed are spaces, `x`, `X`, square brackets and the backslash; a warning reports characters used more than once. If a custom state nevertheless sits on the character of a predefined one, for example after reading settings from a file or because a newer version of the app predefines that character, the predefined state applies, even when it is disabled. The custom state is kept, the page shows it with the warning, and saving is possible only once its character is changed or it is removed.
 
 Each state additionally carries a **type** and a **follow-up symbol**:
 

@@ -10,6 +10,7 @@
   "save.btnCancel": "Annuler",
   "save.conflictTitle": "Fichier modifié à l'extérieur",
   "save.conflictMessage": "Le fichier a été modifié en dehors de l'application, mais il existe ici des modifications non enregistrées. Comment continuer ?",
+  "save.conflictMessageOtherWindow": "Le fichier a été enregistré dans une autre fenêtre, mais il existe ici des modifications non enregistrées. Comment continuer ?",
   "save.conflictReload": "Recharger depuis le disque",
   "save.conflictKeepOurs": "Conserver ma version",
   "save.saveAsTitle": "Enregistrer le fichier sous",

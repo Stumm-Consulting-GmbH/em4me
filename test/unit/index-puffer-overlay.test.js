@@ -373,10 +373,10 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
       setPlatformForTests(undefined);
     }
 
-    // Rücknahme durch Fenster 9: Der Eintrag der Schicht fällt wie bisher, der
-    // Stand von Fenster 7 bleibt in der Ablage.
+    // Rücknahme durch Fenster 9: Der Stand von Fenster 7 bleibt in der Ablage.
+    // Seit 4T-002891 übernimmt der Eintrag der Schicht ihn, weil er ungespeichert ist.
     clearBufferOverlay(quelle, 9);
-    expect(bufferTextFor(quelle)).toBe(null);
+    expect(bufferTextFor(quelle)).toBe('- [ ] Newsletter geändert\n');
     expect(bufferTexteAllerFenster(quelle)).toEqual(['- [ ] Newsletter geändert\n']);
 
     // Schließen von Fenster 7 nimmt seinen Stand mit, auch wenn der Eintrag der
@@ -390,6 +390,81 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
     clearBufferOverlay(quelle);
     expect(bufferTexteAllerFenster(quelle)).toEqual([]);
     expect(bufferTexteAllerFenster('')).toEqual([]);
+  });
+
+  // 4T-002891 (Epic 3E-000454, AK2 und AK4): Dasselbe Dokument ist in zwei
+  // Fenstern ungespeichert geändert. Nimmt eines seinen Stand zurück (Speichern)
+  // oder schließt es, kennt der Hauptprozess weiter den ungespeicherten Stand
+  // des anderen, samt Besitzer; die Aufgaben-Abfrage liest ihn. Vorher fiel der
+  // Eintrag für alle Fenster, und die Abfrage las den Platten-Stand.
+  it('4T-002891: Speichern eines Fensters lässt den ungespeicherten Stand des anderen stehen', async () => {
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    const liste = write(root, 'Liste.md', '# Liste\n\n- [ ] Erste Aufgabe\n');
+    await indexFor(start);
+    const taskEnv = { enabled: true, globalFilter: '', globalQuery: '', statusTypeOf: () => null };
+    const zeilen = () =>
+      frontmatterQueryFor(start, 'LIST TASKS', null, taskEnv).resultSet.rows.length;
+    const stand7 = '# Liste\n\n- [ ] Erste Aufgabe\n- [ ] Zweite aus Fenster 7\n- [ ] Dritte\n';
+    const stand9 = '# Liste\n\n- [ ] Erste Aufgabe\n- [ ] Zweite aus Fenster 9\n';
+
+    // Fenster 7 ändert zuerst, Fenster 9 danach; der Eintrag gehört Fenster 9.
+    setBufferOverlay(liste, stand7, 7, true);
+    setBufferOverlay(liste, stand9, 9, true);
+    expect(bufferOwnerFor(liste)).toBe(9);
+    // Fenster 9 speichert und nimmt seinen Stand zurück.
+    expect(clearBufferOverlay(liste, 9)).toBe(true);
+    expect(bufferTextFor(liste)).toBe(stand7);
+    expect(bufferOwnerFor(liste)).toBe(7);
+    expect(zeilen()).toBe(3);
+
+    // Umgekehrte Reihenfolge: Speichert das Fenster, dem der Eintrag NICHT
+    // gehört, bleibt der Stand des Besitzers.
+    setBufferOverlay(liste, stand9, 9, true);
+    setBufferOverlay(liste, stand7, 7, true);
+    clearBufferOverlay(liste, 9);
+    expect(bufferTextFor(liste)).toBe(stand7);
+    expect(bufferOwnerFor(liste)).toBe(7);
+
+    // AK4: Schließt Fenster 7 als Besitzer, übernimmt der jüngste
+    // ungespeicherte Stand eines anderen Fensters.
+    setBufferOverlay(liste, stand9, 9, true);
+    setBufferOverlay(liste, stand7, 7, true);
+    const { clearBufferOverlaysOfOwner } = require_('../../src/main/index/overlay.js');
+    expect(clearBufferOverlaysOfOwner(7)).toEqual([liste]);
+    expect(bufferTextFor(liste)).toBe(stand9);
+    expect(bufferOwnerFor(liste)).toBe(9);
+    expect(zeilen()).toBe(2);
+    // Schließt danach auch Fenster 9, fällt der Eintrag; es gilt die Platte.
+    clearBufferOverlaysOfOwner(9);
+    expect(bufferTextFor(liste)).toBe(null);
+    expect(zeilen()).toBe(1);
+  });
+
+  it('4T-002891: Nachfolger ist nur ein ungespeicherter Stand, der jüngste zuerst', async () => {
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    const quelle = write(root, 'Quelle.md', '- [ ] Newsletter\n');
+    await indexFor(start);
+
+    // Ein unverändert geöffnetes Fenster ist kein Nachfolger.
+    setBufferOverlay(quelle, '- [ ] Newsletter\n', 5, false);
+    setBufferOverlay(quelle, '- [ ] Newsletter geändert\n', 7, true);
+    clearBufferOverlay(quelle, 7);
+    expect(bufferTextFor(quelle)).toBe(null);
+
+    // Von zwei ungespeicherten Ständen gilt der zuletzt gemeldete.
+    setBufferOverlay(quelle, '- [ ] Stand 3\n', 3, true);
+    setBufferOverlay(quelle, '- [ ] Stand 4\n', 4, true);
+    setBufferOverlay(quelle, '- [ ] Stand 3 neu\n', 3, true);
+    setBufferOverlay(quelle, '- [ ] Stand 7\n', 7, true);
+    clearBufferOverlay(quelle, 7);
+    expect(bufferTextFor(quelle)).toBe('- [ ] Stand 3 neu\n');
+    expect(bufferOwnerFor(quelle)).toBe(3);
+
+    // Ohne Fenster-Angabe (bisherige Aufrufer) fallen alle Stände, ohne Nachfolger.
+    clearBufferOverlay(quelle);
+    expect(bufferTextFor(quelle)).toBe(null);
   });
 
   // 4T-002812 (Epic 3E-000444, AK1 und AK2): Besitzer ist nur ein Fenster mit

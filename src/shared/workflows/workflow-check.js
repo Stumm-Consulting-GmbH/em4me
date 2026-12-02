@@ -430,6 +430,8 @@ function checkStatement(anweisung, options) {
   // 4T-002544: Paare und Ziel der Datenbank-Befehle, nur wo das Schema sie kennt.
   if (eintrag.pairs) step.pairs = pairs;
   if (eintrag.groups.target) step.target = gruppen.target || null;
+  // 4T-002889: der Zusatz `allow-root` von `rename` und `delete`.
+  if (eintrag.groups.root) step.allowRoot = !!gruppen.root;
   // 4T-002545: der Name hinter `as` von `db-create` für `{{created:…}}` (Da).
   if (eintrag.pairs && gruppen.result) step.result = normalizeScriptName(gruppen.result.raw);
   return { step: findings.length === 0 ? step : null, findings };

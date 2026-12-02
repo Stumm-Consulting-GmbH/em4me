@@ -536,6 +536,14 @@
 .cm-editor .cm-live-block pre {
   margin: 0;
 }
+/* 4T-002732 (Epic 3E-000454, Story 4S-000112 AK7): Ein Code-Block, der im
+   Live-Modus als Widget steht, folgt dem Schalter «Zeilenumbruch» wie der
+   übrige Text. CodeMirror setzt bei eingeschaltetem Umbruch die Klasse
+   `cm-lineWrapping` an den Inhalt; ohne sie bleibt der waagerechte Bildlauf. */
+.cm-editor .cm-content.cm-lineWrapping .cm-live-block pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* 4T-001310 (Epic 3E-000235): Der Journal-Block traegt im Fluss eigene
    Aussenabstaende. Im Editor haelt sie der Wrapper, und weil dessen
    overflow-x das Zusammenfallen der Abstaende verhindert, addierten sich

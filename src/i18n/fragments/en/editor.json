@@ -67,6 +67,8 @@
   "linter.ambiguousRecordName.tooltip": "Several records of the table carry the name {target}; the link is valid, and clicking it opens the table. Use the record ID to make it unique.",
   "linter.blockAnchorShadowsRecord.short": "Block anchor hides a record",
   "linter.blockAnchorShadowsRecord.tooltip": "The block anchor {target} takes precedence over the record of the same name; clicking leads to the paragraph. The link reaches the record through its record ID.",
+  "linter.duplicateWikiName.short": "Name matches several files",
+  "linter.duplicateWikiName.tooltip": "'{target}' matches several files ({candidates}). Clicking asks which one to open; a path in the link makes the target unique.",
   "codeBlock.copy.button": "Copy",
   "codeBlock.copy.copied": "Copied",
   "codeBlock.copy.title": "Copy code to clipboard",

@@ -181,8 +181,10 @@ describe('rewriteAnchorReferences (4T-000364)', () => {
     // Dateinamen stehen, weil er nicht sicher dieses Dokument meint.
     const out = rewriteAnchorReferences(text, 'alt', 'neu');
     expect(out).toBe(text.replace('Daten. ^alt', 'Daten. ^neu').replace('[[#^alt]]', '[[#^neu]]'));
+    // 4T-002935: Welche Ziele das eigene Dokument meinen, sagt die gemeinsame
+    // Ziel-Suche; ihr Urteil kommt als Menge herein.
     const eigen = rewriteAnchorReferences(text, 'alt', 'neu', {
-      eigenerPfad: 'C:\\Ablage\\Datei.md',
+      eigeneZiele: new Set(['Datei']),
     });
     expect(eigen).not.toContain('^alt');
     expect(eigen).toContain('[[#^neu]] und [[Datei#^neu]] und [[Datei#^neu|Text]]');
@@ -194,34 +196,39 @@ describe('rewriteAnchorReferences (4T-000364)', () => {
   it('4T-002101: ein Verweis auf ein anderes Dokument bleibt, mit Beschriftung und als Einbettung', () => {
     const fremd = '[[Fremd#^alt]] [[Fremd#^alt|Text]] ![[Fremd#^alt]] [[Ordner/Fremd#^alt]]';
     const text = ['Absatz ^alt', '', `[[#^alt]] ![[#^alt]] ${fremd}`].join('\n');
-    for (const eigenerPfad of [undefined, '/ablage/Projekt.md', 'Projekt']) {
-      const out = rewriteAnchorReferences(text, 'alt', 'neu', { eigenerPfad });
-      expect(out, String(eigenerPfad)).toBe(
+    for (const eigeneZiele of [undefined, new Set(), new Set(['Projekt'])]) {
+      const out = rewriteAnchorReferences(text, 'alt', 'neu', { eigeneZiele });
+      expect(out, String(eigeneZiele && [...eigeneZiele])).toBe(
         ['Absatz ^neu', '', `[[#^neu]] ![[#^neu]] ${fremd}`].join('\n'),
       );
     }
   });
 
-  it('4T-002101: ein Verweis, der das eigene Dokument nennt, zieht mit (Name, Endung, Pfad, Schreibweise)', () => {
-    const eigenerPfad = 'C:\\Ablage\\Ordner\\Projekt∕Teil.md';
-    for (const ziel of [
-      'Projekt∕Teil',
-      'projekt∕teil.MD',
-      ' Projekt∕Teil ',
-      'Ordner/Projekt∕Teil',
-      'Projekt/Teil',
-    ]) {
+  // 4T-002935 (Epic 3E-000454, AK7): Die eigene Namens-Regel ist entfallen.
+  // Mit zieht genau das geschriebene Ziel, das die Ziel-Suche dem eigenen
+  // Dokument zuordnet, in seiner Schreibung samt Leerraum; die Schreibweisen
+  // selbst (Endung, Pfad, Groß- und Kleinschreibung) urteilt die Suche.
+  it('4T-002935: es zieht genau das Ziel mit, das als eigenes gemeldet ist', () => {
+    const eigeneZiele = new Set(['Projekt∕Teil', 'projekt∕teil.MD', ' Projekt∕Teil ', 'Bee']);
+    for (const ziel of eigeneZiele) {
       const out = rewriteAnchorReferences(`X ^alt\n[[${ziel}#^alt|T]]`, 'alt', 'neu', {
-        eigenerPfad,
+        eigeneZiele,
       });
       expect(out, ziel).toBe(`X ^neu\n[[${ziel}#^neu|T]]`);
     }
-    for (const ziel of ['Teil', 'Anderer/Projekt∕Teil', '/Teil', 'Projekt∕Teil2']) {
+    for (const ziel of ['Teil', 'Projekt∕Teil2', 'projekt∕teil']) {
       const out = rewriteAnchorReferences(`X ^alt\n[[${ziel}#^alt]]`, 'alt', 'neu', {
-        eigenerPfad,
+        eigeneZiele,
       });
       expect(out, ziel).toBe(`X ^neu\n[[${ziel}#^alt]]`);
     }
+  });
+
+  it('4T-002935: die Angabe eigenerPfad allein zieht keinen Verweis mit Dateinamen mehr', () => {
+    const out = rewriteAnchorReferences('X ^alt\n[[Datei#^alt]] [[#^alt]]', 'alt', 'neu', {
+      eigenerPfad: '/ablage/Datei.md',
+    });
+    expect(out).toBe('X ^neu\n[[Datei#^alt]] [[#^neu]]');
   });
 
   it('lässt Fenced-Code und ungültige/gleiche IDs unberührt', () => {
@@ -275,9 +282,9 @@ describe('rewriteAnchorReferences: Angabe table: im Diagramm-Block (4S-001023 AK
     // allein die Angabe auf das eigene Dokument nach, im Zitat ebenso.
     const zaun = (praefix, angabe) =>
       ['```perspective-chart', angabe, '```'].map((z) => praefix + z);
-    for (const [eigenerPfad, eigene] of [
+    for (const [eigeneZiele, eigene] of [
       [undefined, 'table: [[Eigene#^alt]]'],
-      ['/ablage/Eigene.md', 'table: [[Eigene#^neu]]'],
+      [new Set(['Eigene']), 'table: [[Eigene#^neu]]'],
     ]) {
       for (const praefix of ['', '> ']) {
         const vorher = dok(
@@ -285,7 +292,7 @@ describe('rewriteAnchorReferences: Angabe table: im Diagramm-Block (4S-001023 AK
           '',
           ...zaun(praefix, 'table: [[Andere#^alt]]'),
         );
-        const out = rewriteAnchorReferences(vorher, 'alt', 'neu', { eigenerPfad });
+        const out = rewriteAnchorReferences(vorher, 'alt', 'neu', { eigeneZiele });
         expect(out).toContain(`\n${praefix}${eigene}\n`);
         expect(out).toContain(`\n${praefix}table: [[Andere#^alt]]\n`);
         expect(out).toContain('```\n^neu');
