@@ -2512,6 +2512,55 @@
       "status": "behoben",
       "vorgang": "4T-003013",
       "vermerk": "Zweites Auftreten, damit nach der Quarantäne-Regel befördert; die Steuerung hat den Fall am 2026-11-30 mit dem Ausgang «jetzt» dem Bündel der Test-Infrastruktur bei SC-027 F zugeordnet (ihre Antwort 1 an SC-027 F, Matrix-Zeile 18). Eingetragen von SC-027 F mit der Behebung. Behoben mit 4T-003013 (SC-027 F), im Hauptstand mit dessen Zusammenführung. Die Ursache ist am Quelltext gelesen und liegt im Prüffall: Das Programm verteilt jede Meldung ohne Wartepunkt an alle berechtigten Empfänger, ordnet die drei Meldungen des Falls aber unabhängig voneinander ein, ihre Reihenfolge ist offen; kommt weg.tmp zuletzt, hat der Empfänger mit eigener Ausschluss-Regel seine zwei Meldungen schon, der Empfänger mit Tiefen-Grenze erst eine. Der Fall wartete nur auf den ersten und prüfte den zweiten sofort. Er wartet jetzt auf beide. Rot-Probe: ohne die Meldung von weg.tmp an den Empfänger mit Tiefen-Grenze und mit der zu tiefen Datei bei ihm jeweils rot. Nachweis: mit nachgestellter Last (Datei-Abfrage für weg.tmp um 300 ms verzögert) ist die alte Fassung mit genau diesem Bild rot, die neue grün; dazu die Prüfdatei zwanzigmal mit um fünf Jahre verschobener Uhr am Rechner, 20 von 20 grün."
+    },
+    {
+      "spec": "test/e2e/funktionen/diagramme-export.spec.js",
+      "fall": "Tabelle in einem anderen Dokument, dort ungespeichert geändert (AK10)",
+      "datum": "2026-12-04",
+      "fehlerbild": "Einzel-Fehlschlag im Ablauf-Ausschnitt der Windows-Prüfmaschine (node scripts/test-windows-vm.js ausschnitt --basis zug/3E-000450-Schreiben-in-Dateien), Rechner SC-027, Arbeitsbereich C, Zweig epic/3E-000451-Schreibwege-gereiht, Produkt-Stand c1b603cac, 2026-12-04 von 08:21 bis 08:42 Ortszeit; 254 von 255 grün in 43 Prüfdateien. Der Fall scheitert nach 2,4 s am ersten Schritt: «expect(locator).toHaveCount(2)» auf die Dokument-Streifen des ersten Bereichs liefert «undefined» statt einer Zahl, das Fenster war also nicht mehr erreichbar; kein Absturz des Test-Arbeiters gemeldet, Standard-Ausgaben leer. Beleg: test-berichte/rot/2026-12-04T07-42-51Z-epic-3E-000451-Schreibwege-gereiht-e2e-ausschnitt-pruefmaschine.json im Clone von SC-027 C. Isoliert in derselben Maschine am selben Produkt-Stand nachgeprüft (node scripts/test-windows-vm.js e2e --nur diagramme-export, 08:44 bis 08:46 Ortszeit): 10 von 10 grün.",
+      "vermutung": "Last- oder Start-Fall der Prüfmaschine, nicht der Prüffall und nicht der Produkt-Code. BEZUG ZUM ÄNDERUNGS-UMFANG GEPRÜFT UND AUSGESCHLOSSEN: Gegenüber dem Zug-Zweig ändert der Epic-Zweig am Programm allein das Ende der Speicher-Runde nach einem Neuladen (src/renderer/modules/views/save-export.js) und Texte; beim Start mit zwei Dateien wird nichts gespeichert.",
+      "status": "beobachtet",
+      "vermerk": "Lese-Runde 2026-12-04 (zweite Beobachtung der Fall-Kennung AK10 nach dem Eintrag vom 2026-10-22, dort mit anderem Bild, dem Absturz des Test-Arbeiters aus 4T-002339): Der Fall öffnet die App mit zwei Dateien und zählt sofort die Dokument-Streifen; das Programm kann beim Start keinen Zustand ohne erreichbares Fenster erzeugen, den der geänderte Speicher-Weg berührt. Über eine Beförderung entscheidet die Sichtung in Schritt 6 der Sammeltask-Checkliste des Zuges 3E-000450."
+    },
+    {
+      "spec": "test/e2e/funktionen/arbeitsbereiche.spec.js",
+      "fall": "Verschieben wirkt auf Seite und Menü, ist tastaturbedienbar und überdauert den Neustart",
+      "datum": "2026-12-04",
+      "fehlerbild": "Rechner SC-028, Stamm-Clone Bereich A, Windows-Ablauf-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) in Schritt 6 der Release-Strecke des Zuges 3E-000450 am 2026-12-04, Stand 5c5e227f6 des Zug-Zweigs zug/3E-000450-Schreiben-in-Dateien, Lauf 11:15 bis 13:13 Ortszeit (Wanduhr 1:57:50, Gate 1:53:27), parallel zum Linux-Lauf im Container: 1537 grün, 4 rot, 0 übersprungen. Unter Linux am selben Stand grün. Zeitüberschreitung des Falls (60 s).",
+      "vermutung": "Last in der Prüfmaschine während des parallelen Plattform-Laufs; dieselbe verortete Ursache wie die Ketten-Einträge seit 2026-11-01.",
+      "status": "beobachtet",
+      "vermerk": "Wiederholung der vier Prüfdateien im Verbund 13:13 bis 13:25 grün, erneut im Verbund 13:29 bis 13:34 grün.",
+      "vorgang": "4T-002474"
+    },
+    {
+      "spec": "test/e2e/funktionen/arbeitsmodi.spec.js",
+      "fall": "Einsteiger nimmt die Uhr mit, die Anzeige folgt, der Neustart hält",
+      "datum": "2026-12-04",
+      "fehlerbild": "Rechner SC-028, Stamm-Clone Bereich A, Windows-Ablauf-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) in Schritt 6 der Release-Strecke des Zuges 3E-000450 am 2026-12-04, Stand 5c5e227f6 des Zug-Zweigs zug/3E-000450-Schreiben-in-Dateien, Lauf 11:15 bis 13:13 Ortszeit (Wanduhr 1:57:50, Gate 1:53:27), parallel zum Linux-Lauf im Container: 1537 grün, 4 rot, 0 übersprungen. Unter Linux am selben Stand grün. Zeitüberschreitung des Falls (60 s).",
+      "vermutung": "Last in der Prüfmaschine während des parallelen Plattform-Laufs; dieselbe verortete Ursache wie die Ketten-Einträge seit 2026-11-01.",
+      "status": "beobachtet",
+      "vermerk": "Wiederholung der vier Prüfdateien im Verbund 13:13 bis 13:25 grün, erneut im Verbund 13:29 bis 13:34 grün.",
+      "vorgang": "4T-002474"
+    },
+    {
+      "spec": "test/e2e/funktionen/datenbank-suche.spec.js",
+      "fall": "DB-SUC-03: die Ersetzen-Zeile blendet Datensatz-Gruppe und -Zeilen aus",
+      "datum": "2026-12-04",
+      "fehlerbild": "Rechner SC-028, Stamm-Clone Bereich A, Windows-Ablauf-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) in Schritt 6 der Release-Strecke des Zuges 3E-000450 am 2026-12-04, Stand 5c5e227f6 des Zug-Zweigs zug/3E-000450-Schreiben-in-Dateien, Lauf 11:15 bis 13:13 Ortszeit (Wanduhr 1:57:50, Gate 1:53:27), parallel zum Linux-Lauf im Container: 1537 grün, 4 rot, 0 übersprungen. Unter Linux am selben Stand grün. Im Voll-Lauf «Execution context was destroyed, most likely because of a navigation» beim Anlegen des Demo-Bereichs; in der ersten Wiederholung im Verbund (13:13 bis 13:25) erneut rot, nun Zeitüberschreitung von 10 s beim Warten auf «(Bereich» im Fenstertitel nach dem Anlegen (starteDemoBereich, Zeile 51).",
+      "vermutung": "Last in der Prüfmaschine während des parallelen Plattform-Laufs; dieselbe verortete Ursache wie die Ketten-Einträge seit 2026-11-01.",
+      "status": "beobachtet",
+      "vermerk": "Allein 13:25 bis 13:28 grün, erneut im Verbund 13:29 bis 13:34 grün; zusammen 2 rot, 2 grün, rot nur im Verbund. Der Zug leitet das Schreiben der Bereichsdatei über den Schreib-Baustein mit der kurzen Schreib-Sperre unter Windows (4T-002946); ein Zusammenhang ist nicht belegt, aber nicht ausgeschlossen. Bei erneutem Auftreten im Verbund zu einem eigenen Testfehler-Vorgang befördern.",
+      "vorgang": "4T-002474"
+    },
+    {
+      "spec": "test/e2e/funktionen/format-toolbar.spec.js",
+      "fall": "im schmalen Geteilt-Modus wandern Einträge ins Mehr-Menü und bleiben ausführbar",
+      "datum": "2026-12-04",
+      "fehlerbild": "Rechner SC-028, Stamm-Clone Bereich A, Windows-Ablauf-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) in Schritt 6 der Release-Strecke des Zuges 3E-000450 am 2026-12-04, Stand 5c5e227f6 des Zug-Zweigs zug/3E-000450-Schreiben-in-Dateien, Lauf 11:15 bis 13:13 Ortszeit (Wanduhr 1:57:50, Gate 1:53:27), parallel zum Linux-Lauf im Container: 1537 grün, 4 rot, 0 übersprungen. Unter Linux am selben Stand grün. #btn-format-toolbar-more-0 binnen 10 s nicht sichtbar.",
+      "vermutung": "Last in der Prüfmaschine während des parallelen Plattform-Laufs; dieselbe verortete Ursache wie die Ketten-Einträge seit 2026-11-01.",
+      "status": "beobachtet",
+      "vermerk": "Wiederholung der vier Prüfdateien im Verbund 13:13 bis 13:25 grün, erneut im Verbund 13:29 bis 13:34 grün.",
+      "vorgang": "4T-002474"
     }
   ]
 }

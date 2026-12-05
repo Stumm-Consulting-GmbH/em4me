@@ -25,6 +25,8 @@
   "journal.carryOver.tooLarge": "Zu viele Aufgaben oder Eintrag zu groß, nichts übertragen",
   "journal.carryOver.tooManyFiles": "Zu viele Dateien in den Ordnern des Journals, nichts übertragen",
   "journal.carryOver.failed": "Übertragen fehlgeschlagen",
+  "journal.carryOver.targetKept": "Übertragen nur zum Teil: Die offenen Aufgaben stehen jetzt im neuen Eintrag und weiter offen im früheren, weil der neue Eintrag inzwischen geändert wurde. Beide Einträge prüfen",
+  "journal.carryOver.targetNotReverted": "Übertragen nur zum Teil: Die offenen Aufgaben stehen jetzt im neuen Eintrag und weiter offen im früheren, weil der neue Eintrag nicht zurückgeschrieben werden konnte. Beide Einträge prüfen",
   "journal.pick.title": "Journal wählen",
   "journal.datePicker.title": "Journal-Eintrag für Datum",
   "journal.datePicker.description": "Datum im Format JJJJ-MM-TT.",

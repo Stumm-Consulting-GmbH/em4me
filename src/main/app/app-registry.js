@@ -128,6 +128,16 @@ function createAppRegistry() {
     return [...apps.keys()];
   }
 
+  // 4T-002878 (Epic 3E-000451): Wurzeln aller offenen Bereiche, für Aufrufer
+  // ohne Fenster, etwa den Schutz der Definition im zentralen Schreib-Baustein.
+  function areaRoots() {
+    const wurzeln = [];
+    for (const app of apps.values()) {
+      if (app.area && app.area.rootPath) wurzeln.push(app.area.rootPath);
+    }
+    return wurzeln;
+  }
+
   function windowCount() {
     return windowToApp.size;
   }
@@ -179,6 +189,7 @@ function createAppRegistry() {
     getWorkspace,
     findAppByWorkspaceId,
     appIds,
+    areaRoots,
     windowCount,
     displayInfos,
   };

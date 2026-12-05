@@ -89,6 +89,19 @@ describe('createAppRegistry (4T-000318)', () => {
     expect(reg.getArea(app1)).toBeNull();
   });
 
+  it('areaRoots liefert die Wurzeln aller offenen Bereiche (4T-002878)', () => {
+    const reg = createAppRegistry();
+    expect(reg.areaRoots()).toEqual([]);
+    const app1 = reg.createApp();
+    const app2 = reg.createApp();
+    reg.createApp();
+    reg.setArea(app1, { rootPath: 'C:\\A', name: 'A' });
+    reg.setArea(app2, { rootPath: 'C:\\A\\B', name: 'B' });
+    expect(reg.areaRoots()).toEqual(['C:\\A', 'C:\\A\\B']);
+    reg.setArea(app1, null);
+    expect(reg.areaRoots()).toEqual(['C:\\A\\B']);
+  });
+
   it('assignWindow auf unbekannte App schlägt fehl, removeWindow ist idempotent', () => {
     const reg = createAppRegistry();
     expect(reg.assignWindow(1, 999)).toBe(false);

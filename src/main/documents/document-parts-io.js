@@ -13,7 +13,14 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('./atomic-write');
+const {
+  ersetzeTeileVerglichen,
+  inDerReihe,
+  mitErneutemVersuch,
+  ersetzeVerglichen,
+  mitBegleitdatei,
+  schluesselFuer,
+} = require('./schreib-reihe');
 const { pathCompareKey } = require('../../shared/platform.js');
 const {
   orderPartFiles,
@@ -37,6 +44,8 @@ const {
   FIRST_PART_INDEX,
 } = require('../../shared/document-parts.js');
 const mddStore = require('./mdd-store');
+// 4T-002946 (Weg W19): Der Katalog geht über den gemeinsamen Schreiber der Begleitdatei.
+const { aendereBegleitdatei } = require('./begleitdatei-schreiber');
 
 // Endungs-Liste wie im übrigen Bestand (src/main/area/area-path.js u.a.).
 const MD_EXTENSION_RE = /\.(md|markdown|mdown|mkd)$/i;
@@ -102,25 +111,28 @@ async function readCatalog(headPath) {
 // ein nicht geschriebener Cache kostet beim nächsten Mal einen
 // Verzeichnis-Durchlauf, mehr nicht. Deshalb liefert die Funktion nur, ob es
 // geklappt hat, und der Aufrufer bricht daran nichts ab.
+//
+// 4T-002946 (Weg W19): über den gemeinsamen Schreiber der Begleitdatei, im
+// Platz der .mdd (bei Markdown-Endung der Platz des Dokuments, den der Kopf
+// mit allen Teilen teilt), verglichen und mit erneutem Versuch. Hält der
+// Aufrufer ihn schon (Speichern geteilter Dokumente aus einem Workflow oder
+// beim Abhaken, `mitBegleitdatei`), schreibt der Katalog darin; sonst nimmt
+// der Schreiber den Platz.
 async function writeCatalog(headPath, catalog, markSelfWriting) {
-  const mddPath = mddPathFor(headPath);
-  let container;
   try {
-    const parsed = mddStore.parseContainer(await fs.readFile(mddPath, 'utf8'));
-    container = parsed.ok ? parsed.container : null;
-  } catch {
-    container = null;
-  }
-  // Keine oder defekte Begleitdatei: Für einen reinen Cache wird keine
-  // angelegt und keine überschrieben. Eine defekte Datei wird im Bestand nie
-  // überschrieben (mdd-store.js), und diese Zurückhaltung gilt hier erst recht.
-  if (!container) return false;
-  setCatalog(container, catalog);
-  const serialized = mddStore.serializeContainer(container);
-  try {
-    await ersetzeDateiOderWirf(mddPath, serialized, { markSelfWriting });
-    return true;
-  } catch {
+    // Keine oder defekte Begleitdatei: Für einen reinen Cache wird keine
+    // angelegt und keine überschrieben. Eine defekte Datei wird im Bestand nie
+    // überschrieben (mdd-store.js), und diese Zurückhaltung gilt hier erst recht.
+    const ausgang = await aendereBegleitdatei(headPath, {
+      anlegen: false,
+      markSelfWriting,
+      aendere: (container) => {
+        setCatalog(container, catalog);
+      },
+    });
+    return ausgang.ok === true;
+  } catch (err) {
+    console.warn('[teile] Katalog nicht geschrieben:', headPath, err && err.message);
     return false;
   }
 }
@@ -349,6 +361,15 @@ async function readStateForSave(absolute) {
  * auch nur einer anderswo, wird gar nichts geschrieben und
  * { ok:false, error:'outside-folder', geschrieben:[] } geliefert; geprüft wird
  * vor dem ersten Schreiben, damit kein halbes Dokument entsteht.
+ *
+ * 4T-002873 (Epic 3E-000451): Mit `opts.vergleich`, den gelesenen Teilen des
+ * Bestands (`teile` aus `readStateForSave`), schreibt die Funktion über den
+ * Baustein `ersetzeTeileVerglichen` (`schreib-reihe.js`): Jeder geänderte Teil
+ * wird vorher mit seinem gelesenen Inhalt verglichen, ein neuer Teil mit dem
+ * leeren Stand, und weicht einer ab, wird keiner geschrieben. Der Aufruf muss
+ * dann im Platz des Dokuments laufen. Ein Ausgang des Bausteins kommt als
+ * { ok:false, reason, pfad, urteil?, geschrieben:[] } zurück. Der Katalog bleibt
+ * ohne Vergleich, er ist nur Beschleuniger.
  */
 async function writeDocumentParts(headPath, teile, opts = {}) {
   const dir = path.dirname(headPath);
@@ -360,19 +381,24 @@ async function writeDocumentParts(headPath, teile, opts = {}) {
       return { ok: false, error: 'outside-folder', geschrieben };
     }
   }
-  for (const teil of schreibReihenfolge(teile)) {
-    if (!teil.geaendert) continue;
-    const pfad = pfadVon(teil);
+  if (Array.isArray(opts.vergleich)) {
+    const ergebnis = await schreibeTeileVerglichen(teile, pfadVon, opts);
+    if (!ergebnis.ok) return ergebnis;
+    geschrieben.push(...ergebnis.geschrieben);
+  } else {
+    // 4T-002876 (Weg W3): Ohne gelesenen Bestand schreibt der Baustein ohne
+    // Vergleich, aber in der Reihe des Dokuments und mit dessen Sperre. Im
+    // Produkt bringen beide Aufrufer `vergleich` mit (`file:save`,
+    // `workflow-platten-schreibweg.js`); diesen Zweig nutzen Prüfungen.
+    const plaetze = mitBegleitdatei(headPath).concat(teile.filter((t) => t.geaendert).map(pfadVon));
+    let ergebnis;
     try {
-      await ersetzeDateiOderWirf(pfad, teil.text, { markSelfWriting: opts.markSelfWriting });
-      geschrieben.push(pfad);
+      ergebnis = await inDerReihe(plaetze, () => schreibeTeileVerglichen(teile, pfadVon, opts));
     } catch (err) {
-      return {
-        ok: false,
-        error: err && err.message ? err.message : String(err),
-        geschrieben,
-      };
+      return { ok: false, error: err && err.message ? err.message : String(err), geschrieben };
     }
+    if (!ergebnis.ok) return ergebnis;
+    geschrieben.push(...ergebnis.geschrieben);
   }
   // Der Katalog kommt zuletzt und nur als Beschleuniger: Ein Fehlschlag bleibt
   // folgenlos, weil er nur den nächsten Verzeichnis-Durchlauf kostet.
@@ -386,6 +412,45 @@ async function writeDocumentParts(headPath, teile, opts = {}) {
     opts.markSelfWriting,
   );
   return { ok: true, geschrieben };
+}
+
+// 4T-002873: die geänderten Teile in der Reihenfolge von `schreibReihenfolge`,
+// je mit dem gelesenen Inhalt des Bestands-Teils unter demselben Pfad als
+// erwartetem Stand. Ein Teil ohne Bestand ist neu; erwartet ist dort der leere
+// Stand, damit eine inzwischen angelegte Datei mit Inhalt als Zusammenstoß gilt.
+async function schreibeTeileVerglichen(teile, pfadVon, opts) {
+  const vergleich = Array.isArray(opts.vergleich) ? opts.vergleich : null;
+  const bestand = new Map(
+    (vergleich || [])
+      .filter((t) => t && typeof t.pfad === 'string')
+      .map((t) => [pathCompareKey(path.resolve(t.pfad)), t.content]),
+  );
+  // 4T-002876: Ohne `vergleich` geht kein erwarteter Stand mit.
+  const auftrag = schreibReihenfolge(teile)
+    .filter((t) => t.geaendert)
+    .map((t) => {
+      const pfad = pfadVon(t);
+      if (!vergleich) return { pfad, inhalt: t.text };
+      const erwartet = bestand.get(pathCompareKey(path.resolve(pfad)));
+      return { pfad, inhalt: t.text, erwartet: typeof erwartet === 'string' ? erwartet : '' };
+    });
+  if (auftrag.length === 0) return { ok: true, geschrieben: [] };
+  const ergebnis = await ersetzeTeileVerglichen(auftrag, {
+    markSelfWriting: opts.markSelfWriting,
+    bereichsWurzel: opts.bereichsWurzel,
+  });
+  if (ergebnis.ok) return { ok: true, geschrieben: auftrag.map((a) => a.pfad) };
+  // Scheitert erst das Schreiben eines Teils, stehen die Teile davor schon da;
+  // ein Zusammenstoß oder eine Abweisung davor hat nichts geschrieben. Woran es
+  // scheiterte, sagt `stufe`, nicht der Fehler-Code, den nicht jeder Fehler
+  // trägt (Zweitblick zum Epic 3E-000451, Hinweis 5).
+  const stelle =
+    ergebnis.stufe === 'schreiben' ? auftrag.findIndex((a) => a.pfad === ergebnis.pfad) : 0;
+  return {
+    ...ergebnis,
+    error: ergebnis.error || ergebnis.reason,
+    geschrieben: auftrag.slice(0, Math.max(stelle, 0)).map((a) => a.pfad),
+  };
 }
 
 /**
@@ -424,29 +489,51 @@ async function scanOwnParts(absolute) {
  * Eine Datei ohne lesbare Zuordnungs-Zeile wird übergangen, nicht repariert:
  * Sie ist entweder kein Teil oder ein Fremd-Eingriff, und beides ist hier nicht
  * zu heilen. Liefert { ok, geaendert } bzw. { ok:false, error, pfad }.
+ *
+ * 4T-002879 (Weg W9): Lesen, Umstellen und Schreiben je Datei laufen im Platz
+ * der Datei über `mitErneutemVersuch`; weicht der Stand vor dem Schreiben ab,
+ * stellt der Weg am frisch gelesenen Stand erneut um, höchstens dreimal. Ein
+ * Ausgang des Bausteins (`collision`, `busy`) kommt als `error` mit `code`
+ * zurück. Die Zeile trägt nur Grundname und Position, nie die Definition einer
+ * Datenbank (`writePartLine` in `src/shared/document-parts.js`).
  */
 async function rewritePartBase(pfade, neuerBase, opts = {}) {
   let geaendert = 0;
   for (const pfad of pfade || []) {
-    let roh;
+    let ausgang;
     try {
-      roh = await fs.readFile(pfad, 'utf8');
+      ausgang = await inDerReihe(pfad, () =>
+        mitErneutemVersuch({
+          lesen: () => fs.readFile(pfad, 'utf8'),
+          planen: (roh) => planeTeilZeile(roh, neuerBase),
+          schreiben: (plan) =>
+            ersetzeVerglichen(pfad, plan.text, {
+              erwartet: plan.roh,
+              markSelfWriting: opts.markSelfWriting,
+            }),
+        }),
+      );
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err), pfad };
     }
-    const info = readPartLine(roh);
-    if (!info) continue;
-    if (info.base === neuerBase) continue;
-    const geschrieben = writePartLine(roh, { index: info.index, base: neuerBase });
-    if (!geschrieben.ok) return { ok: false, error: geschrieben.error, pfad };
-    try {
-      await ersetzeDateiOderWirf(pfad, geschrieben.text, { markSelfWriting: opts.markSelfWriting });
-      geaendert++;
-    } catch (err) {
-      return { ok: false, error: err && err.message ? err.message : String(err), pfad };
+    if (ausgang.uebergangen) continue;
+    if (ausgang.ok === false) {
+      const grund = ausgang.error || ausgang.reason || 'write-failed';
+      return { ok: false, error: grund, code: ausgang.reason || null, pfad };
     }
+    geaendert++;
   }
   return { ok: true, geaendert };
+}
+
+// Plant die neue Zuordnungs-Zeile am gelesenen Stand. Ohne lesbare Zeile oder
+// mit schon passendem Grundnamen wird die Datei übergangen.
+function planeTeilZeile(roh, neuerBase) {
+  const info = readPartLine(roh);
+  if (!info || info.base === neuerBase) return { ok: false, uebergangen: true };
+  const geschrieben = writePartLine(roh, { index: info.index, base: neuerBase });
+  if (!geschrieben.ok) return { ok: false, error: geschrieben.error };
+  return { text: geschrieben.text, roh };
 }
 
 /**
@@ -462,10 +549,102 @@ async function rewritePartBase(pfade, neuerBase, opts = {}) {
  * Zuordnungs-Zeile als ungeteilt; die verbliebenen Teil-Dateien sind dann
  * verwaist, aber nichts ist verloren. Umgekehrt wäre der Text weg.
  *
- * Liefert { ok, path, geloescht } oder { ok:false, error }.
+ * 4T-002876 (Epic 3E-000451, Weg W3): Lesen, Vergleichen, Schreiben und Löschen
+ * laufen im Platz des Dokuments über den Baustein `ersetzeTeileVerglichen`
+ * (`schreib-reihe.js`). Ändert ein anderer Weg einen Teil zwischen Lesen und
+ * Schreiben, wird nichts geschrieben und nichts gelöscht, und das Vereinen
+ * beginnt am frischen Stand neu. `opts.bereichsWurzel` geht an den
+ * Definitions-Schutz des Bausteins.
+ *
+ * Liefert { ok, path, text, geloescht } oder { ok:false, error, code }; ein
+ * Ausgang des Bausteins kommt mit `reason` (`busy`, `collision` auch als
+ * `code`, `definitionAbgewiesen` mit `urteil`).
  */
 async function rejoinDocument(absolute, opts = {}) {
-  const stand = await readStateForSave(absolute);
+  const abs = path.resolve(absolute);
+  // 4T-002876 (Weg W3, Plan-Punkt 1): Der Platz entsteht aus dem Namen der
+  // genannten Datei samt ihrer Begleitdatei, in die der Katalog schreibt.
+  // Liegen Dateien des Dokuments in einem weiteren Platz (Zuordnungs-Zeile mit
+  // anderem Grundnamen, Kopf-Datei unter anderem Namen), läuft eine zweite
+  // Runde mit allen Plätzen; Muster `file:save` in src/main/ipc/files.js.
+  const eigene = mitBegleitdatei(abs);
+  let ergebnis;
+  try {
+    ergebnis = await inDerReihe(eigene, () => vereineImPlatz(abs, eigene, opts));
+    if (ergebnis.weitere) {
+      const alle = [...eigene, ...ergebnis.weitere];
+      ergebnis = await inDerReihe(alle, () => vereineImPlatz(abs, alle, opts));
+      // Die Datei-Menge hat sich zwischen beiden Runden geändert.
+      if (ergebnis.weitere) ergebnis = { ok: false, reason: 'collision' };
+    }
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+  if (ergebnis.ok) return ergebnis;
+  // Ein Ausgang des Bausteins behält seinen `reason`; `busy` und `collision`
+  // kommen zusätzlich als `code` (Plan-Punkt 3). Eine Abweisung des
+  // Definitions-Schutzes trägt ihr Urteil, den Satz bildet der Kanal.
+  if (ergebnis.reason === 'busy' || ergebnis.reason === 'collision') {
+    return { ok: false, reason: ergebnis.reason, code: ergebnis.reason, error: ergebnis.reason };
+  }
+  return ergebnis;
+}
+
+// 4T-002876: Lesen, Planen und Schreiben des Vereinens im gehaltenen Platz.
+// Vereint wird der frisch gelesene Stand, nicht der beim Dialog gezeigte: Die
+// Entscheidung des Anwenders gilt dem Vereinen, und vereint wird alles, was
+// jetzt da ist (Plan-Punkt 1). Weicht ein Teil vor dem Schreiben vom gelesenen
+// Stand ab, plant der Weg am frisch gelesenen Stand erneut, höchstens dreimal;
+// danach `collision` (Plan-Punkt 3). Liefert `{ weitere }`, wenn Dateien des
+// Dokuments außerhalb der gehaltenen Plätze liegen; dann ist nichts geschehen.
+async function vereineImPlatz(abs, gehaltenePfade, opts) {
+  const ausgang = await mitErneutemVersuch({
+    lesen: () => readStateForSave(abs),
+    planen: (stand) => planeVereinen(stand, abs, gehaltenePfade),
+    schreiben: async (plan) => ({
+      ...(await ersetzeTeileVerglichen(plan.auftrag, {
+        markSelfWriting: opts.markSelfWriting,
+        bereichsWurzel: opts.bereichsWurzel,
+      })),
+      plan,
+    }),
+  });
+  if (ausgang.weitere) return { weitere: ausgang.weitere };
+  const { plan, ...ergebnis } = ausgang;
+  if (!plan) return ergebnis;
+  if (!ergebnis.ok && !kopfGeschrieben(plan, ergebnis)) return ergebnis;
+  if (!ergebnis.ok) {
+    // Die Kopf-Datei trägt bereits den vereinten Text, nur ein Teil ließ sich
+    // nicht löschen. Wie bisher bleibt er verwaist liegen, die übrigen werden
+    // gelöscht; verloren ist nichts, weil die Kopf-Datei alles trägt und keine
+    // Zuordnungs-Zeile mehr (Kopf-Kommentar, «sichere Reihenfolge»).
+    console.warn('[teile] Teil nicht löschbar:', ergebnis.pfad, ergebnis.error);
+    for (const teil of plan.auftrag.filter((a) => a.entfernen === true)) {
+      try {
+        await fs.rm(teil.pfad, { force: true });
+      } catch (err) {
+        console.warn('[teile] Teil nicht löschbar:', teil.pfad, err && err.message);
+      }
+    }
+  }
+  const geloescht = [];
+  for (const teil of plan.auftrag.filter((a) => a.entfernen === true)) {
+    if (!(await existiert(teil.pfad))) geloescht.push(teil.pfad);
+  }
+  // Der Katalog beschreibt eine Teilung, die es nicht mehr gibt. Er schreibt
+  // im gehaltenen Platz der Begleitdatei (`writeCatalog`, Plan-Punkt 4).
+  await writeCatalog(plan.kopf, null, opts.markSelfWriting);
+  return { ok: true, path: plan.kopf, text: plan.text, geloescht };
+}
+
+// 4T-002876: der Auftrag an den Baustein am gelesenen Stand. Verglichen werden
+// alle Teile vor jedem Schreiben, auch die zu löschenden; geschrieben wird nur
+// die Kopf-Datei, danach werden die übrigen Teile gelöscht (Plan-Punkt 2). Den
+// Definitions-Schutz fragt der Baustein für die Kopf-Datei mit ihrem
+// gelesenen und dem vereinten Text (Plan-Punkt 5); die Definition steht im
+// Frontmatter der Kopf-Datei, den das Vereinen bis auf die Zuordnungs-Zeile
+// übernimmt (Kapitel «Lösung» in 4T-002906).
+async function planeVereinen(stand, abs, gehaltenePfade) {
   if (!stand.ok) return { ok: false, error: stand.error, code: stand.code };
   if (!stand.geteilt) return { ok: false, error: 'nicht geteilt', code: 'not-split' };
   // Ein fehlender Teil verbietet das Vereinen aus demselben Grund wie das
@@ -474,6 +653,8 @@ async function rejoinDocument(absolute, opts = {}) {
   if (Array.isArray(stand.fehlend) && stand.fehlend.length > 0) {
     return { ok: false, error: 'fehlende Teile', code: 'parts-missing', fehlend: stand.fehlend };
   }
+  const weitere = await nichtGehalten(stand, gehaltenePfade);
+  if (weitere.length > 0) return { ok: false, weitere };
   const vereint = writePartLine(stand.text, null);
   if (!vereint.ok) return { ok: false, error: vereint.error };
 
@@ -481,30 +662,58 @@ async function rejoinDocument(absolute, opts = {}) {
   // 4T-002811: Zweite Linie hinter dem Lese-Weg. Kopf-Datei und jeder Teil, der
   // gleich gelöscht wird, liegen im Ordner der genannten Datei; sonst wird
   // weder geschrieben noch gelöscht.
-  const dir = path.dirname(path.resolve(absolute));
+  const dir = path.dirname(abs);
   if (!isInFolder(kopf, dir) || stand.teile.some((teil) => !isInFolder(teil.pfad, dir))) {
     return { ok: false, error: 'outside-folder', code: 'outside-folder' };
   }
+  const kopfSchluessel = pathCompareKey(path.resolve(kopf));
+  const kopfTeil = stand.teile.find((t) => pathCompareKey(path.resolve(t.pfad)) === kopfSchluessel);
+  const auftrag = [
+    { pfad: kopf, inhalt: vereint.text, erwartet: kopfTeil ? kopfTeil.content : '' },
+    ...stand.teile
+      .filter((t) => t !== kopfTeil)
+      .map((t) => ({ pfad: t.pfad, entfernen: true, erwartet: t.content })),
+  ];
+  return { auftrag, kopf, text: vereint.text };
+}
+
+// Die Dateien des Dokuments, deren Platz die laufende Arbeit nicht hält: die
+// Kopf-Datei samt Begleitdatei und jeder Teil.
+async function nichtGehalten(stand, gehaltenePfade) {
+  const gehalten = new Set(await Promise.all(gehaltenePfade.map((p) => schluesselFuer(p))));
+  const kandidaten = [
+    ...mitBegleitdatei(stand.headPath),
+    ...(stand.teile || []).map((t) => t && t.pfad).filter(Boolean),
+  ];
+  const fehlend = new Map();
+  for (const p of kandidaten) {
+    const s = await schluesselFuer(p);
+    if (!gehalten.has(s) && !fehlend.has(s)) fehlend.set(s, p);
+  }
+  return [...fehlend.values()];
+}
+
+// Ist der Baustein erst beim Löschen eines Teils gescheitert? Er schreibt alle
+// Dateien vor dem ersten Löschen; ein Fehlschlag in der Stufe «entfernen» heißt
+// also, dass die Kopf-Datei bereits den vereinten Text trägt. Die Stufe zählt,
+// nicht der Fehler-Code: Ein Lesefehler an einem zu löschenden Teil schon beim
+// Vergleich trägt ebenfalls Code und Pfad dieses Teils, und dann ist noch
+// nichts geschrieben (Zweitblick am Epic 3E-000451, Runde 2, Befund 1).
+function kopfGeschrieben(plan, ergebnis) {
+  if (ergebnis.stufe !== 'entfernen' || typeof ergebnis.pfad !== 'string') return false;
+  const schluessel = pathCompareKey(path.resolve(ergebnis.pfad));
+  return plan.auftrag.some(
+    (a) => a.entfernen === true && pathCompareKey(path.resolve(a.pfad)) === schluessel,
+  );
+}
+
+async function existiert(pfad) {
   try {
-    await ersetzeDateiOderWirf(kopf, vereint.text, { markSelfWriting: opts.markSelfWriting });
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err) };
+    await fs.access(pfad);
+    return true;
+  } catch {
+    return false;
   }
-  const geloescht = [];
-  for (const teil of stand.teile) {
-    if (teil.index === FIRST_PART_INDEX) continue;
-    try {
-      await fs.rm(teil.pfad);
-      geloescht.push(teil.pfad);
-    } catch (err) {
-      // Ein nicht löschbarer Teil bleibt liegen und ist ab jetzt verwaist: Die
-      // Kopf-Datei trägt seinen Inhalt bereits und keine Zuordnungs-Zeile mehr.
-      console.warn('[teile] Teil nicht löschbar:', teil.pfad, err && err.message);
-    }
-  }
-  // Der Katalog beschreibt eine Teilung, die es nicht mehr gibt.
-  await writeCatalog(kopf, null, opts.markSelfWriting);
-  return { ok: true, path: kopf, text: vereint.text, geloescht };
 }
 
 module.exports = {

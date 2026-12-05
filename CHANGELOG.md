@@ -14,6 +14,114 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.164.0.7215] - 2026-12-05 — Schreiben in Dateien mit Prüfung des Stands
+
+Zug
+3E-000450
+mit seinem einzigen Mitglied, dem Vorhaben
+3E-000451.
+Jeder Weg der Anwendung, der in eine Datei schreibt, vergleicht unmittelbar vor
+dem Schreiben den Stand der Datei mit dem zuletzt gelesenen, und Schreibvorgänge
+auf dieselbe Datei laufen nacheinander (Konzept «Schreib-Reihenfolge je Datei»).
+**Sichtbare Änderung:** Eine Änderung, die ein anderer Weg zwischen Lesen und
+Schreiben in dieselbe Datei bringt, wird nicht mehr still überschrieben. Das Speichern
+zeigt dann den Konflikt-Dialog, ein Workflow-Schritt oder ein Datenbank-Befehl
+meldet den Zusammenstoß und schreibt nichts, und die mechanischen Wege lesen neu
+und versuchen es still erneut. Unter Windows hält eine kurze Schreib-Sperre
+zusätzlich eine zweite Instanz und einen zweiten Windows-Rechner an derselben
+Freigabe auf; unter Linux bleibt zwischen zwei laufenden Instanzen, etwa auf zwei
+Rechnern an einer gemeinsamen Freigabe, ein kurzes Zeitfenster zwischen Vergleich
+und Schreiben (Entscheidung des Auftraggebers vom 2026-11-26); dasselbe ist
+zwischen einem Windows- und einem Linux-Rechner an derselben Freigabe
+anzunehmen. Gegenüber anderen
+Programmen bleibt dieses Fenster auf beiden Plattformen. Es dauert meist
+Bruchteile einer Sekunde, bei großen Dateien oder langsamen Netz-Freigaben auch
+einige Sekunden.
+
+### Behoben
+
+- **Speichern und Speichern unter prüfen den Stand im Augenblick des Schreibens**
+  (`4T-002875`). Hat sich die Datei seit dem letzten Laden oder Speichern auf
+  anderem Weg geändert, schreibt das Speichern nichts und zeigt den Dialog
+  «Datei inzwischen geändert»; das gilt auch, während beim ersten Speichern
+  eines großen Dokuments die Frage nach dem Teilen offen ist. «Speichern unter»
+  versucht es bei einem Zusammenstoß an der Ziel-Datei still erneut, höchstens
+  dreimal.
+- **«Eigene Version behalten» und das Vereinen überschreiben nur den gesehenen
+  Stand** (`4T-002876`). Ändert sich die Datei, während der Konflikt-Dialog offen
+  ist, und wird danach «Eigene Version behalten» gewählt, erscheint er noch
+  einmal mit dem Hinweis, dass die Datei inzwischen erneut geändert wurde;
+  geschrieben wird erst nach der neuen Antwort (`4T-003061`). Wurde schon vor
+  dem ersten Konflikt-Dialog, während der offenen Frage nach dem Teilen, neu
+  geladen, endet das Speichern still, ohne Konflikt-Dialog (`4T-003060`).
+- **Workflow-Text-Befehle** (`4T-002873`) schreiben nichts, wenn die Datei seit
+  dem Lesen auf anderem Weg geändert wurde, und der Lauf bricht mit diesem Grund
+  ab.
+- **Die vier Schreibwege der Datenbank** (`4T-002874`): Datenbank-Auftrag,
+  Neuanlage über eine Maske, Verdichtung der Beleg-Datei und Vorgangs-Zähler
+  vergleichen und schreiben im selben Platz der Reihe; eine Abweichung melden sie
+  wie bisher, auch wenn ein anderer Weg derselben Instanz die Datei zwischendurch
+  geschrieben hat.
+- **Wege ohne Rückfrage versuchen es erneut**: das Abhaken in einer Aufgaben-Abfrage und
+  die Pflege von Ereignissen (`4T-002877`), Ersetzen und Tag umbenennen im
+  Bereich (`4T-002878`), Verweise, Teil-Zuordnung, Journal-Angaben und Angaben
+  von Buch und Regal (`4T-002879`), Bereichs-Einstellungen, Struktur von Buch und
+  Regal und die Begleitdatei eines Dokuments (`4T-002946`) sowie der Übertrag
+  offener Aufgaben ins aktuelle Journal (`4T-002948`). Bei einem Zusammenstoß
+  lesen sie neu, wenden ihre Änderung auf den neuen Stand an und versuchen es
+  höchstens dreimal; danach melden sie «Nicht geschrieben: Die Datei wurde
+  mehrmals hintereinander auf anderem Weg geändert. Nichts ist überschrieben,
+  bitte erneut versuchen.» Das Verzeichnis der Entwürfe (`4T-002954`) verfährt
+  bei einem Zusammenstoß ebenso, zeigt beim Sichern nach dem dritten
+  Fehlversuch aber keine Meldung.
+- **Der Übertrag offener Aufgaben meldet einen Teil-Erfolg** (`4T-002948`):
+  Wurde der neue Journal-Eintrag inzwischen geändert oder konnte er nicht
+  zurückgeschrieben werden, stehen die Aufgaben in beiden Einträgen, und die
+  Meldung bittet, beide zu prüfen.
+
+### Geändert
+
+- **Kurze Schreib-Sperre unter Windows** (`4T-002923`). Für die Dauer von
+  Vergleich und Schreiben hält die Anwendung neben der Datei eine Sperr-Datei;
+  eine zweite Instanz oder ein zweiter Windows-Rechner an derselben Freigabe wartet
+  höchstens acht Sekunden und meldet dann «Das Dokument wird gerade von einem
+  anderen Rechner oder einer zweiten laufenden EM4me gespeichert.»
+  (`4T-003061`). Steht an der Stelle der Sperr-Datei
+  etwas anderes als eine gewöhnliche Datei, schreibt die Anwendung ohne Sperre
+  und rührt es nicht an (`4T-002881`). Unter Linux schützt allein der Vergleich
+  vor dem Schreiben.
+- **Konflikt-Dialog und Statusleiste** (`4T-002880`) sprechen von einer Änderung
+  «auf anderem Weg», etwa in einem anderen Programm, an einem anderen Rechner
+  oder durch eine andere Funktion der App, statt von einer Änderung «außerhalb
+  der App».
+- **Der Dialog «Schreibfehler»** (`4T-002875`) nennt den Grund in einem Satz in
+  der Sprache der App, etwa fehlende Berechtigung, schreibgeschützten oder vollen
+  Datenträger.
+- **Ein Zusammenstoß beim Speichern gibt den vorgefundenen Stand nur innerhalb
+  der Lese-Grenze des Fensters heraus** (`4T-002881`), also nur für Dateien, die
+  das Fenster auch öffnen dürfte.
+
+### Dokumentation
+
+- **Handbuch und Hilfetexte** (`4T-002880`), fünf Sprachen: Seite «Dokument-Historie» zum
+  Vergleich vor dem Speichern, zum erneuten Dialog, zur Sperre unter Windows, zum
+  Zeitfenster unter Linux, zum Dialog «Schreibfehler» und zu den Wegen ohne
+  Rückfrage; Seiten «Workflows» und «Ereignisse»; Beschreibungen von Speichern
+  und automatischem Speichern im Funktions-Katalog.
+- **Konzept «Schreib-Reihenfolge je Datei»** und **Architektur** samt
+  Bedrohungsmodell nachgezogen (`4T-002881`).
+
+### Intern
+
+- **Zentraler Baustein** `src/main/documents/schreib-reihe.js` mit Reihe je Datei
+  und Vergleich vor dem Schreiben (`4T-002871`), Schutz der Datenbank-Definition
+  im Baustein (`4T-002906`), kurze Schreib-Sperre
+  `src/main/documents/schreib-sperre.js` (`4T-002923`).
+- **Wächter** für den Anschluss jedes Schreibwegs an den Baustein
+  (`4T-002872`), scheiternde Prüfungen vor der Umsetzung (`4T-002868`,
+  `4T-002869`) und die Klärung zweier Workflow-Läufe auf dieselbe Datei
+  (`4T-002870`).
+
 ## [1.163.0.7031] - 2026-12-02 — Sicherheit: Rechte beim Entfernen von Tabellen und Geräte-Zugriffe des Programmfensters, Grenze für Verweise ohne Bereich, dazu zehn Fehlerbehebungen
 
 Zug
@@ -282,6 +390,7 @@ Ordner des Bereichs löschen, was bisher immer abgewiesen wurde.
 - **Workflow-Ordner an der gemeinsamen Beobachtung** (`4T-002897`). Die
   Beobachtung des Workflow-Ordners nutzt die gemeinsame Bereichs-Beobachtung;
   die Bibliothek chokidar beobachtet nur noch einzelne Dokumente.
+
 ## [1.162.1.6561] - 2026-11-27 — Private Kommentare in Datentabelle, Canvas-Fläche, Abfragen und Erinnerungen
 
 Fehler-Release ohne neue Funktionen, Vorhaben

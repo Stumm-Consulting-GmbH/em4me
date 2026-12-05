@@ -23,8 +23,6 @@ const { injectEventProfile } = require('../../shared/events/events-core.js');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter');
 const { createProfileCatalogCache, loadProfileCatalog } = require('../documents/profile-catalog');
 const { schlagworteAus, ordnerVon } = require('../documents/profil-felder');
-const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 // 4T-002080 (Epic 3E-000259): dieselbe Aufgaben-Umgebung wie der Abfrage-Kanal
 // (src/main/ipc/index-views.js); ohne sie war jede Aufgaben-Abfrage als Quelle
 // von Wertevorrat oder Lookup-Feld ein Abfrage-Fehler und damit leer.
@@ -33,10 +31,6 @@ const { buildTaskEnv } = require('../index/task-env.js');
 // 4T-000447: Profil-Katalog des Profil-Ordners mit mtime-validiertem Cache
 // pro Profil-Datei (electron-frei, unit-getestet; fs wird hier gebunden).
 const profileCatalogCache = createProfileCatalogCache();
-// 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
-// Require-Cache).
-const markSelfWriting = selbstSchreib.merke;
-
 // 4T-001159 (Epic 3E-000219, E13): `schlagworteAus` (Schlagworte eines
 // Dokuments aus Frontmatter und Inline-Text) und `ordnerVon` (bereichs-relativer
 // Ordner) stehen seit 4T-002387 in `src/main/documents/profil-felder.js`, weil
@@ -53,7 +47,8 @@ const markSelfWriting = selbstSchreib.merke;
  * @param {(win: object, key: string) => string} deps.tForWindow Uebersetzung im Fenster-Kontext.
  * @param {() => object|null} deps.getStore Einstellungs-Speicher (steht bei der Registrierung fest).
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
- * @param {object} deps.mddStore Container-Kern der Begleitdateien.
+ * @param {Function} deps.aendereBereichsEinstellungen Der eine Schreiber der Bereichsdatei
+ *   (4T-002946, Weg W17; area/area-config.js).
  * @param {Function} deps.readAreaProfilesConfig Profil-Sektion der Bereichsdatei lesen.
  * @param {Function} deps.resolveQueryTemplatesFolder Vorlagen-Ordner, den eine Abfrage ausschließt.
  */
@@ -65,7 +60,8 @@ function registerProfilesIpc(handle, deps) {
     tForWindow,
     getStore,
     broadcast,
-    mddStore,
+    // 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei.
+    aendereBereichsEinstellungen,
     readAreaProfilesConfig,
     // 4T-001156: Index-Sichten für die Ziel-Liste der Verweis-Felder.
     backlinks,
@@ -114,30 +110,21 @@ function registerProfilesIpc(handle, deps) {
   handle('profiles:setAreaConfig', async (event, config) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne
+      // Wirkung nach außen.
       const normalized = normalizeProfilesConfig(config);
-      if (normalized) container.settings.propertyProfiles = normalized;
-      else delete container.settings.propertyProfiles;
-      if (raw === null && !normalized) {
-        return { ok: true, config: null }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
-      broadcast('profiles:changed', { rootPath: area.rootPath });
-      return { ok: true, config: normalized };
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (normalized) container.settings.propertyProfiles = normalized;
+        else delete container.settings.propertyProfiles;
+        if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
+      // Der Rundruf steht hinter dem gelungenen Schreiben und nur dort.
+      if (ergebnis.geschrieben) broadcast('profiles:changed', { rootPath: area.rootPath });
+      return ergebnis.geschrieben ? { ok: true, config: normalized } : { ok: true, config: null };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }

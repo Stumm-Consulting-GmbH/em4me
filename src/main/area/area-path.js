@@ -50,6 +50,25 @@ function isInsideArea(rootPath, filePath) {
   return p.startsWith(root + path.sep);
 }
 
+// 4T-002878 (Epic 3E-000451): Wurzel des innersten Bereichs, in dem die Datei
+// liegt, aus einer Liste von Bereichs-Wurzeln; null, wenn keiner sie enthält.
+// Der zentrale Schreib-Baustein kennt kein Fenster; der Schutz der Definition
+// braucht aber die Bereichs-Wurzel, unter der der Index liegt.
+function innersteBereichsWurzel(wurzeln, filePath) {
+  let treffer = null;
+  let laenge = -1;
+  for (const wurzel of wurzeln || []) {
+    if (typeof wurzel !== 'string' || wurzel === '') continue;
+    if (!isInsideArea(wurzel, filePath)) continue;
+    const n = normalizeForCompare(wurzel).length;
+    if (n > laenge) {
+      treffer = wurzel;
+      laenge = n;
+    }
+  }
+  return treffer;
+}
+
 // Bereichs-Objekt der App-Registry aus dem Wurzelpfad (Name = Ordnername).
 function areaFromRootPath(rootPath) {
   if (typeof rootPath !== 'string' || rootPath === '') return null;
@@ -178,6 +197,7 @@ module.exports = {
   normalizeForCompare,
   isSamePath,
   isInsideArea,
+  innersteBereichsWurzel,
   areaFromRootPath,
   updatedRecentPaths,
   withoutRecentPath,

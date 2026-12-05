@@ -8,6 +8,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { MD_EXT_RE } = require('../../shared/markdown/link-scan.js');
+const { istEigeneHilfsdatei } = require('../documents/atomic-write');
 
 // Konstanten
 const SCAN_DEPTH = 2;
@@ -67,6 +68,11 @@ async function collectMarkdownFiles(root, isArea) {
         if (isIgnoredDirName(entry.name)) continue;
         // 4T-000347 (Epic 3E-000062): Bereichs-Wurzeln ohne Tiefen-Grenze.
         if (isArea || depth < SCAN_DEPTH) dirs.push({ dir: full, depth: depth + 1 });
+      } else if (entry.isFile() && istEigeneHilfsdatei(entry.name)) {
+        // 4T-002923, Plan-Punkt 6: Schattenkopien und Sperr-Dateien des
+        // Schreibwegs sind keine Dateien des Anwenders; der führende Punkt
+        // allein hält eine Datei nicht aus dem Index.
+        continue;
       } else if (entry.isFile() && !MD_EXT_RE.test(entry.name)) {
         // 4T-001494: Nicht-Markdown — nur den Pfad merken, kein stat.
         assets.push(full);

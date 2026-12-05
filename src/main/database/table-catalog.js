@@ -70,7 +70,13 @@ const {
   parseTableDefinition,
   parseFormDefinition,
 } = require('../../shared/database/table-definition.js');
-const { parseSteckbrief } = require('../../shared/database/database-steckbrief.js');
+// 4T-002931: `steckbriefNamen` liegt im geteilten Modul, damit auch der Satz
+// einer Abweisung im Fenster die Steckbriefe benennen kann (Zusammenführung mit
+// 4T-002879); hier unverändert weitergereicht.
+const {
+  parseSteckbrief,
+  steckbriefNamen,
+} = require('../../shared/database/database-steckbrief.js');
 const { baueHinweis } = require('../../shared/database/table-hinweise.js');
 // 4T-002248 (Epic 3E-000262, F1 A): die Angaben der Listen-Maske im Behälter
 // der Abfrage-Datei.
@@ -193,19 +199,6 @@ function istDatenbankBereich(sicht) {
 // Überblick, die Lese-Kanäle und die Schreib-Schnittstelle fragen sie.
 function steckbriefMehrdeutig(steckbriefe) {
   return Array.isArray(steckbriefe) && steckbriefe.length > 1;
-}
-
-// 4T-002931: Die Steckbriefe einer Meldung als Dateinamen. Tragen zwei denselben
-// Namen in verschiedenen Ordnern, nennt die Meldung jeden mit seinem Pfad ab dem
-// gemeinsamen Ordner aller, damit sie unterscheidbar bleiben.
-function steckbriefNamen(pfade) {
-  const teile = pfade.map((p) => String(p).split(/[\\/]/));
-  const namen = teile.map((t) => t[t.length - 1]);
-  if (new Set(namen).size === namen.length) return namen;
-  let gemeinsam = 0;
-  while (teile.every((t) => gemeinsam < t.length - 1 && t[gemeinsam] === teile[0][gemeinsam]))
-    gemeinsam += 1;
-  return teile.map((t) => t.slice(gemeinsam).join('/'));
 }
 
 // 4T-002931: Die Erlaubnis-Menge der Lese-Kanäle bei mehreren Steckbriefen. Je

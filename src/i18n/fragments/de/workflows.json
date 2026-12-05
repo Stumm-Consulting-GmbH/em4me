@@ -103,6 +103,8 @@
   "workflow.fehlschlag.notAFolder": "'{path}' ist kein Ordner",
   "workflow.fehlschlag.outsideArea": "Der Pfad liegt außerhalb des Bereichs",
   "workflow.fehlschlag.partsMissing": "'{path}' besteht aus mehreren Teilen, von denen nicht alle vorhanden sind (fehlend: {teile}); nichts geschrieben",
+  "workflow.fehlschlag.conflict": "'{path}' wurde seit dem Lesen auf anderem Weg geändert; nichts geschrieben",
+  "workflow.fehlschlag.busy": "'{path}' wird gerade von einem anderen Rechner oder einer zweiten laufenden EM4me gespeichert; nichts geschrieben",
   "workflow.fehlschlag.runStateNotSaved": "Lauf-Stand nicht gespeichert",
   "workflow.fehlschlag.sourceMissing": "Quelle nicht gefunden",
   "workflow.fehlschlag.splitDocument": "'{path}' ist ein geteiltes Dokument",

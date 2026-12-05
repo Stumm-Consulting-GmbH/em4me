@@ -15,7 +15,9 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+// 4T-002946 (Weg W18): Die Begleitdateien von Buch und Regal schreiben über die
+// Schreib-Reihe, verglichen mit dem gelesenen Stand (Kopf von aendereBegleitdatei).
+const { inDerReihe, ersetzeVerglichen, mitErneutemVersuch } = require('../documents/schreib-reihe');
 
 const {
   BOOK_SETTINGS_FILENAME,
@@ -82,27 +84,45 @@ function bookSettingsPathFor(bookDir) {
 // Die Unterscheidung trägt die Meldung an den Anwender: „kein Buch" ist eine
 // gewöhnliche Ordner-Wahl, „defekt" ein Hinweis auf eine beschädigte Datei.
 async function readBookSettings(bookDir) {
-  if (typeof bookDir !== 'string' || bookDir === '') return { ok: false, error: 'no-book' };
+  const settingsPath = await findeBegleitdatei(bookDir, findBookSettingsEntry);
+  if (settingsPath === null) return { ok: false, error: 'no-book' };
+  const gelesen = await liesBegleitdatei(settingsPath, parseBookContainer);
+  if (!gelesen.ok) return gelesen;
+  return { ok: true, container: gelesen.container, settingsPath };
+}
+
+// 4T-002946 (Weg W18): Finden und Lesen sind getrennt, damit die Schreib-Wege
+// den Dateinamen vorher über das Verzeichnis finden und allein das Lesen im
+// Platz der Begleitdatei wiederholen. Gilt für Buch und Regal gleich; der
+// Eintrag wird über das Kern-Modul erkannt, damit seine Schreibweise aus dem
+// Dateisystem stammt (Windows unterscheidet sie nicht). Liefert den Pfad
+// oder null.
+async function findeBegleitdatei(dir, findeEintrag) {
+  if (typeof dir !== 'string' || dir === '') return null;
   let entries;
   try {
-    entries = await fs.readdir(bookDir);
+    entries = await fs.readdir(dir);
   } catch {
-    return { ok: false, error: 'no-book' };
+    return null;
   }
-  // Erkennung über das Kern-Modul, damit die Schreibweise des Eintrags aus
-  // dem Dateisystem stammt (Windows unterscheidet sie nicht).
-  const entry = findBookSettingsEntry(entries);
-  if (entry === null) return { ok: false, error: 'no-book' };
-  const settingsPath = path.join(bookDir, entry);
-  let raw;
+  const entry = findeEintrag(entries);
+  return entry === null ? null : path.join(dir, entry);
+}
+
+// Liest und parst eine gefundene Begleitdatei. Ergebnis:
+//   { ok: true, container, roh }  `roh` ist der gelesene Text, der Vergleichs-
+//                                 Stand des Schreibens
+//   { ok: false, error: 'invalid', detail }
+async function liesBegleitdatei(settingsPath, parse) {
+  let roh;
   try {
-    raw = await fs.readFile(settingsPath, 'utf8');
+    roh = await fs.readFile(settingsPath, 'utf8');
   } catch (err) {
     return { ok: false, error: 'invalid', detail: err && err.message ? err.message : String(err) };
   }
-  const parsed = parseBookContainer(raw);
+  const parsed = parse(roh);
   if (!parsed.ok) return { ok: false, error: 'invalid', detail: parsed.error };
-  return { ok: true, container: parsed.container, settingsPath };
+  return { ok: true, container: parsed.container, roh };
 }
 
 // --- Erkennung beim Datei-Öffnen ---------------------------------------------
@@ -272,8 +292,84 @@ async function createBook(parentDir, rawName) {
 // unabhängig von der Größe der Datei. Der zweite Teil war nie ein Schutz vor
 // dem Schaden, sondern nur einer vor seiner stillen Fehldeutung — die Struktur
 // des Buches wäre trotzdem verloren gewesen.
-async function writeBookSettings(settingsPath, container) {
-  await ersetzeDateiOderWirf(settingsPath, serializeBookContainer(container));
+//
+// 4T-002946 (Weg W18): Geschrieben wird verglichen mit `erwartet`, dem im
+// selben Platz gelesenen Rohstand, und nur im gehaltenen Platz der
+// Begleitdatei. Der Weg wirft nicht mehr, sondern liefert den Ausgang von
+// `ersetzeVerglichen`; die Fehlerform der Aufrufer bildet begleitdateiErgebnis.
+async function writeBookSettings(settingsPath, container, erwartet) {
+  return ersetzeVerglichen(settingsPath, serializeBookContainer(container), { erwartet });
+}
+
+// 4T-002946 (Weg W18): Lesen, Ändern und Schreiben einer Begleitdatei von Buch
+// oder Regal liegen in einem Platz der Schreib-Reihe unter dem Schlüssel der
+// Begleitdatei. Weicht die Datei vor dem Schreiben vom gelesenen Stand ab, liest
+// der Weg neu und wendet die Änderung am frischen Stand erneut an, höchstens
+// dreimal (`mitErneutemVersuch`). Den Pfad findet der Aufrufer vorher über das
+// Verzeichnis (findeBegleitdatei).
+//
+// `aendere(container)` ändert den frisch gelesenen Behälter und liefert
+// `{ schreiben: true, ergebnis }`, oder ohne Schreiben `{ schreiben: false,
+// ergebnis }` als endgültiges Ergebnis (Ablehnung, keine Änderung). Weil sie bei
+// einem erneuten Versuch noch einmal läuft, arbeitet sie allein am übergebenen
+// Behälter und liest höchstens; eine Wirkung nach außen gehört davor (`vorher`,
+// einmal im Platz) oder hinter den Aufruf. `vorher(container)` liefert null zum
+// Fortfahren oder ein endgültiges Ergebnis.
+async function aendereBegleitdatei(settingsPath, { parse, schreibe, aendere, vorher }) {
+  try {
+    const ausgang = await inDerReihe(settingsPath, async () => {
+      if (vorher) {
+        const stand = await liesBegleitdatei(settingsPath, parse);
+        if (!stand.ok) return { ok: false, ergebnis: stand };
+        const abbruch = await vorher(stand.container);
+        if (abbruch) return { ok: false, ergebnis: abbruch };
+      }
+      return mitErneutemVersuch({
+        lesen: () => liesBegleitdatei(settingsPath, parse),
+        planen: async (stand) => {
+          if (!stand.ok) return { ok: false, ergebnis: stand };
+          const plan = await aendere(stand.container);
+          if (!plan.schreiben) return { ok: false, ergebnis: plan.ergebnis };
+          return { container: stand.container, roh: stand.roh, ergebnis: plan.ergebnis };
+        },
+        schreiben: async (plan) => {
+          const geschrieben = await schreibe(settingsPath, plan.container, plan.roh);
+          return geschrieben.ok ? { ok: true, ergebnis: plan.ergebnis } : geschrieben;
+        },
+        versuche: 3,
+      });
+    });
+    return begleitdateiErgebnis(ausgang);
+  } catch (err) {
+    return { ok: false, error: 'write-failed', detail: err && err.message ? err.message : '' };
+  }
+}
+
+// Fehlerform der Struktur-Wege, nach dem Vorbild angabenErgebnis (angaben.js):
+// `{ ok: false, error, detail? }` wie bisher, dazu `collision` (dritter
+// Zusammenstoß) und `busy` (kurze Schreib-Sperre belegt).
+function begleitdateiErgebnis(ausgang) {
+  if (ausgang && ausgang.ergebnis) return ausgang.ergebnis;
+  const reason = ausgang && ausgang.reason;
+  if (reason === 'collision' || reason === 'busy') return { ok: false, error: reason };
+  if (reason === 'definitionAbgewiesen') {
+    const code = ausgang.urteil && ausgang.urteil.code;
+    return { ok: false, error: 'write-failed', detail: code || 'defineNichtErlaubt' };
+  }
+  return { ok: false, error: 'write-failed', detail: (ausgang && ausgang.error) || '' };
+}
+
+// Begleitdatei-Weg des Buches: der Behälter wird über das Verzeichnis gefunden,
+// dann im Platz gelesen, geändert und geschrieben.
+async function aendereBuchBehaelter(bookDir, aendere, vorher) {
+  const settingsPath = await findeBegleitdatei(bookDir, findBookSettingsEntry);
+  if (settingsPath === null) return { ok: false, error: 'no-book' };
+  return aendereBegleitdatei(settingsPath, {
+    parse: parseBookContainer,
+    schreibe: writeBookSettings,
+    aendere,
+    vorher,
+  });
 }
 
 // Wendet EINE Baum-Operation auf einen Kapitel-Baum an. Rein (die Eingabe
@@ -321,23 +417,18 @@ function applyChapterOp(tree, op) {
 // wie sie war. `changed: false` meldet den Rand einer Ebene (eine gehaltene
 // Taste am oberen oder unteren Ende); auch dann bleibt die Datei unberührt,
 // weil ein Schreibvorgang ohne Änderung nur Zeitstempel bewegt.
+//
+// 4T-002946 (Weg W18): Die Operation läuft im Platz der Begleitdatei und bei
+// einem Zusammenstoß am frischen Baum erneut; zu den Fehlern kommen
+// `collision` und `busy`.
 async function applyTreeOp(bookDir, op) {
-  const settings = await readBookSettings(bookDir);
-  if (!settings.ok) return settings;
-  const result = applyChapterOp(readChapterTree(settings.container), op);
-  if (!result.ok) return { ok: false, error: result.error };
-  if (result.moved === false) return { ok: true, changed: false };
-  setChapterTree(settings.container, result.tree);
-  try {
-    await writeBookSettings(settings.settingsPath, settings.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
-  return { ok: true, changed: true };
+  return aendereBuchBehaelter(bookDir, (container) => {
+    const result = applyChapterOp(readChapterTree(container), op);
+    if (!result.ok) return { schreiben: false, ergebnis: { ok: false, error: result.error } };
+    if (result.moved === false) return { schreiben: false, ergebnis: { ok: true, changed: false } };
+    setChapterTree(container, result.tree);
+    return { schreiben: true, ergebnis: { ok: true, changed: true } };
+  });
 }
 
 // Legt eine neue Kapitel-Datei an und hängt sie unmittelbar ein.
@@ -352,50 +443,52 @@ async function applyTreeOp(bookDir, op) {
 // bestehende Datei unangetastet ('wx'); ein bereits deklarierter Pfad meldet
 // 'duplicate-path', bevor überhaupt etwas angelegt wird (Invariante: ein
 // Kapitel hängt genau einmal im Baum).
+//
+// 4T-002946 (Weg W18): Prüfen und Anlegen der Kapitel-Datei laufen genau einmal
+// im Platz der Begleitdatei (`vorher`); allein das Einhängen wird bei einem
+// Zusammenstoß am frischen Baum wiederholt, die Datei entsteht nie ein zweites
+// Mal. Zu den Fehlern kommen `collision` und `busy`.
 async function createChapter(bookDir, parentPath, rawName) {
-  const settings = await readBookSettings(bookDir);
-  if (!settings.ok) return settings;
-  const fileName = sanitizeNewFileName(rawName);
-  if (fileName === null) return { ok: false, error: 'invalid-name' };
-  const tree = readChapterTree(settings.container);
   let parent = null;
-  if (typeof parentPath === 'string' && parentPath !== '') {
-    parent = normalizeChapterPath(parentPath);
-    if (parent === null) return { ok: false, error: 'invalid-path' };
-    if (!hasChapter(tree, parent)) return { ok: false, error: 'unknown-parent' };
-  }
-  // Der Ordner der Eltern-Kapitel-Datei; auf oberster Ebene der Buch-Ordner.
-  const folder = parent === null ? '' : parent.split('/').slice(0, -1).join('/');
-  const relPath = folder === '' ? fileName : `${folder}/${fileName}`;
-  if (hasChapter(tree, relPath)) return { ok: false, error: 'duplicate-path' };
-  const target = path.join(path.resolve(bookDir), ...relPath.split('/'));
-  try {
-    // Der Ordner der Eltern-Kapitel-Datei existiert im Regelfall bereits; er
-    // fehlt nur, wenn das Eltern-Kapitel deklariert ist, seine Datei aber
-    // nicht (mehr) vorhanden ist. Dann entsteht er hier mit — er liegt per
-    // Konstruktion im Buch-Ordner (Muster journals:createEntry).
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, '', { encoding: 'utf8', flag: 'wx' });
-  } catch (err) {
-    if (err && err.code === 'EEXIST') return { ok: false, error: 'exists' };
-    return { ok: false, error: 'failed', detail: err && err.message ? err.message : String(err) };
-  }
+  let relPath = null;
+  let target = null;
+  const vorher = async (container) => {
+    const fileName = sanitizeNewFileName(rawName);
+    if (fileName === null) return { ok: false, error: 'invalid-name' };
+    const tree = readChapterTree(container);
+    if (typeof parentPath === 'string' && parentPath !== '') {
+      parent = normalizeChapterPath(parentPath);
+      if (parent === null) return { ok: false, error: 'invalid-path' };
+      if (!hasChapter(tree, parent)) return { ok: false, error: 'unknown-parent' };
+    }
+    // Der Ordner der Eltern-Kapitel-Datei; auf oberster Ebene der Buch-Ordner.
+    const folder = parent === null ? '' : parent.split('/').slice(0, -1).join('/');
+    relPath = folder === '' ? fileName : `${folder}/${fileName}`;
+    if (hasChapter(tree, relPath)) return { ok: false, error: 'duplicate-path' };
+    target = path.join(path.resolve(bookDir), ...relPath.split('/'));
+    try {
+      // Der Ordner der Eltern-Kapitel-Datei existiert im Regelfall bereits; er
+      // fehlt nur, wenn das Eltern-Kapitel deklariert ist, seine Datei aber
+      // nicht (mehr) vorhanden ist. Dann entsteht er hier mit — er liegt per
+      // Konstruktion im Buch-Ordner (Muster journals:createEntry).
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, '', { encoding: 'utf8', flag: 'wx' });
+    } catch (err) {
+      if (err && err.code === 'EEXIST') return { ok: false, error: 'exists' };
+      return { ok: false, error: 'failed', detail: err && err.message ? err.message : String(err) };
+    }
+    return null;
+  };
   // Ab hier existiert die Datei. Scheitert das Einhängen dennoch, bleibt sie
   // als gewöhnliche Markdown-Datei liegen und erscheint im Abschnitt „nicht
   // eingehängt" — sichtbar und bedienbar statt still verloren.
-  const inserted = insertChapter(tree, relPath, parent, -1);
-  if (!inserted.ok) return { ok: false, error: inserted.error };
-  setChapterTree(settings.container, inserted.tree);
-  try {
-    await writeBookSettings(settings.settingsPath, settings.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
-  return { ok: true, relPath, path: target };
+  const aendere = (container) => {
+    const inserted = insertChapter(readChapterTree(container), relPath, parent, -1);
+    if (!inserted.ok) return { schreiben: false, ergebnis: { ok: false, error: inserted.error } };
+    setChapterTree(container, inserted.tree);
+    return { schreiben: true, ergebnis: { ok: true, relPath, path: target } };
+  };
+  return aendereBuchBehaelter(bookDir, aendere, vorher);
 }
 
 // --- Physisches Verschieben und Umbenennen (4T-000847, Story 4S-000756) -----------
@@ -458,6 +551,12 @@ async function findBookForFile(filePath) {
 // danach ins Leere, deshalb bleibt die Begleitdatei unberührt. Der reguläre
 // Verschiebe-Weg lässt es gar nicht so weit kommen (planChapterFileMove weist
 // solche Ziele vorher ab).
+//
+// 4T-002946 (Weg W18): Das Buch findet die Aufwärts-Suche vorher; die
+// Nachführung läuft im Platz seiner Begleitdatei und bei einem Zusammenstoß am
+// frischen Baum erneut. Führt der frische Baum das Kapitel nicht mehr, bleibt
+// die Datei unberührt (`changed: false`). Zu den Fehlern kommen `collision`
+// und `busy`.
 async function followChapterFileMove(oldPath, newPath) {
   if (typeof newPath !== 'string' || newPath === '') return { ok: false, error: 'invalid-path' };
   const book = await findBookForFile(oldPath);
@@ -465,25 +564,29 @@ async function followChapterFileMove(oldPath, newPath) {
   const newRelPath = toBookRelative(book.bookDir, newPath);
   if (newRelPath === null) return { ok: false, error: 'outside-book' };
   if (newRelPath === book.relPath) return { ok: true, changed: false };
-  const result = renameChapterPath(readChapterTree(book.container), book.relPath, newRelPath);
-  if (!result.ok) return { ok: false, error: result.error };
-  setChapterTree(book.container, result.tree);
-  try {
-    await writeBookSettings(book.settingsPath, book.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
-  return {
-    ok: true,
-    changed: true,
-    bookDir: book.bookDir,
-    oldRelPath: book.relPath,
-    newRelPath,
-  };
+  return aendereBegleitdatei(book.settingsPath, {
+    parse: parseBookContainer,
+    schreibe: writeBookSettings,
+    aendere: (container) => {
+      const tree = readChapterTree(container);
+      if (!hasChapter(tree, book.relPath)) {
+        return { schreiben: false, ergebnis: { ok: true, changed: false } };
+      }
+      const result = renameChapterPath(tree, book.relPath, newRelPath);
+      if (!result.ok) return { schreiben: false, ergebnis: { ok: false, error: result.error } };
+      setChapterTree(container, result.tree);
+      return {
+        schreiben: true,
+        ergebnis: {
+          ok: true,
+          changed: true,
+          bookDir: book.bookDir,
+          oldRelPath: book.relPath,
+          newRelPath,
+        },
+      };
+    },
+  });
 }
 
 // Plant das physische Verschieben einer Kapitel-Datei in einen Ordner des
@@ -615,12 +718,24 @@ async function suggestMissingChapters(bookDir, missingPath) {
 // Ob die alte Datei wirklich fehlt, wird NICHT geprüft: die Zuordnung bleibt
 // auch dann eine gültige Aussage, wenn sie zwischenzeitlich wieder aufgetaucht
 // ist, und ein Fehler an dieser Stelle wäre für den Anwender nicht erklärbar.
+//
+// 4T-002946 (Weg W18): Prüfen und Umhängen laufen im Platz der Begleitdatei und
+// bei einem Zusammenstoß am frischen Baum erneut; die Prüfungen lesen höchstens
+// (fs.stat). Zu den Fehlern kommen `collision` und `busy`.
 async function reassignChapter(bookDir, missingPath, newPath) {
-  const settings = await readBookSettings(bookDir);
-  if (!settings.ok) return settings;
+  return aendereBuchBehaelter(bookDir, async (container) => {
+    const ergebnis = await planeZuordnung(bookDir, container, missingPath, newPath);
+    return { schreiben: ergebnis.ok === true, ergebnis };
+  });
+}
+
+// Prüft die neue Zuordnung am übergebenen Behälter und hängt sie dort um.
+// Liefert das Ergebnis von reassignChapter; nur bei `ok: true` ist der Behälter
+// geändert.
+async function planeZuordnung(bookDir, container, missingPath, newPath) {
   const rel = normalizeChapterPath(missingPath);
   if (rel === null) return { ok: false, error: 'invalid-path' };
-  const tree = readChapterTree(settings.container);
+  const tree = readChapterTree(container);
   if (!hasChapter(tree, rel)) return { ok: false, error: 'unknown-chapter' };
   if (typeof newPath !== 'string' || newPath === '') return { ok: false, error: 'invalid-path' };
   const root = path.resolve(bookDir);
@@ -640,7 +755,7 @@ async function reassignChapter(bookDir, missingPath, newPath) {
   // Ein Kapitel ist eine Markdown-Datei; der Datei-Dialog filtert bereits, ein
   // von Hand eingetippter Name kann den Filter aber umgehen.
   if (!isMarkdownName(newRel)) return { ok: false, error: 'invalid-path' };
-  const bookFileName = readBookFileName(settings.container);
+  const bookFileName = readBookFileName(container);
   if (bookFileName !== null && pathCompareKey(newRel) === pathCompareKey(bookFileName)) {
     return { ok: false, error: 'book-file' };
   }
@@ -655,16 +770,7 @@ async function reassignChapter(bookDir, missingPath, newPath) {
   if (hasChapter(tree, newRel)) return { ok: false, error: 'duplicate-path' };
   const result = renameChapterPath(tree, rel, newRel);
   if (!result.ok) return { ok: false, error: result.error };
-  setChapterTree(settings.container, result.tree);
-  try {
-    await writeBookSettings(settings.settingsPath, settings.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
+  setChapterTree(container, result.tree);
   return { ok: true, relPath: newRel };
 }
 
@@ -709,6 +815,10 @@ module.exports = {
   createBook,
   // Struktur-Pflege (4T-000845).
   writeBookSettings,
+  // Begleitdatei-Weg im Platz der Schreib-Reihe, auch für das Regal (4T-002946).
+  findeBegleitdatei,
+  liesBegleitdatei,
+  aendereBegleitdatei,
   applyChapterOp,
   applyTreeOp,
   createChapter,

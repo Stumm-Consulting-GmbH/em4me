@@ -369,7 +369,8 @@ describe('Vorgangs-Kennung: Fehlschläge des Ziehens (4T-001820, B5)', () => {
       schemaVersion: VORGANGS_SCHEMA_VERSION,
       [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 10 },
     });
-    const { ersetzeDatei } = require('../../src/main/documents/atomic-write.js');
+    // 4T-002874: Der echte Schreibweg ist seither der Baustein der Reihe.
+    const { ersetzeVerglichen } = require('../../src/main/documents/schreib-reihe.js');
 
     const gezogen = await zieheVorgang(wurzel, {
       mitSperre: durchreichend,
@@ -380,7 +381,7 @@ describe('Vorgangs-Kennung: Fehlschläge des Ziehens (4T-001820, B5)', () => {
           schemaVersion: VORGANGS_SCHEMA_VERSION,
           [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 99 },
         });
-        return ersetzeDatei(pfad, text, opts);
+        return ersetzeVerglichen(pfad, text, opts);
       },
     });
 
@@ -391,7 +392,8 @@ describe('Vorgangs-Kennung: Fehlschläge des Ziehens (4T-001820, B5)', () => {
 
   it('meldet auch eine fremde NEUANLAGE zwischen Lesen und Schreiben', async () => {
     const wurzel = bereich();
-    const { ersetzeDatei } = require('../../src/main/documents/atomic-write.js');
+    // 4T-002874: Der echte Schreibweg ist seither der Baustein der Reihe.
+    const { ersetzeVerglichen } = require('../../src/main/documents/schreib-reihe.js');
 
     const gezogen = await zieheVorgang(wurzel, {
       mitSperre: durchreichend,
@@ -400,7 +402,7 @@ describe('Vorgangs-Kennung: Fehlschläge des Ziehens (4T-001820, B5)', () => {
           schemaVersion: VORGANGS_SCHEMA_VERSION,
           [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 500 },
         });
-        return ersetzeDatei(pfad, text, opts);
+        return ersetzeVerglichen(pfad, text, opts);
       },
     });
 
@@ -712,7 +714,8 @@ describe('Vorgangs-Kennung: geschrieben wird allein über den gemeinsamen Weg (4
     // Die untere Schranke: Ohne sie wäre der Fall auch dann grün, wenn die
     // Datei gar nicht gelesen worden wäre.
     expect(ZAEHLER_QUELLE.length).toBeGreaterThan(2000);
-    expect(ZAEHLER_QUELLE).toContain("require('../documents/atomic-write.js')");
+    // 4T-002874: Der gemeinsame Weg ist seither der Baustein der Reihe je Datei.
+    expect(ZAEHLER_QUELLE).toContain("require('../documents/schreib-reihe.js')");
   });
 
   it('meldet einen eingefügten Verstoß', () => {

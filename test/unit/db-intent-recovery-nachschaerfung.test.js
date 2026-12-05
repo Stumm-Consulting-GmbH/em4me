@@ -12,10 +12,11 @@
 // - Befund 3: Abgelaufene fremde Sperren eines Protokolls werden in einer
 //   begrenzten Schleife gebrochen, lebende nie.
 // - Befund 4: Die Neuanlage sieht vorher nach einem hängenden Auftrag.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 import {
   WIEDERANLAUF_LAGEN as L,
@@ -43,7 +44,25 @@ import { DEFAULT_LOCK_FOLDER_NAME } from '../../src/shared/database/lock-folder-
 let tmpDirs = [];
 let verwaltungen = [];
 
+// 4T-002874: Ein Absturz-Nachbau hält seinen Auftrag für immer an. Seit der
+// Datenbank-Auftrag im Platz der Reihe je Datei schreibt, hielte der angehaltene
+// Auftrag diesen Platz und unter Windows den Griff der kurzen Schreib-Sperre,
+// und der Wiederanlauf wartete auf ihn. Ein abgestürzter Prozess hält weder das
+// eine noch das andere: Die Reihe lebt nur im Speicher, den Griff schließt das
+// Betriebssystem. Der Nachbau leert deshalb die Reihe, und die Prüfungen dieser
+// Datei laufen mit der leeren Sperr-Fassung, die keinen Griff öffnet.
+const reihe = createRequire(import.meta.url)('../../src/main/documents/schreib-reihe.js');
+
+function absturz() {
+  reihe._ruecksetzenFuerPruefungen();
+  return new Promise(() => {});
+}
+
+beforeEach(() => reihe.setzeSperrFassung(null));
+
 afterEach(async () => {
+  reihe._ruecksetzenFuerPruefungen();
+  reihe.setzeSperrFassung(reihe.STANDARD_SPERR_FASSUNG);
   for (const v of verwaltungen) await v.gibAllesFrei();
   verwaltungen = [];
   for (const dir of tmpDirs) {
@@ -195,7 +214,7 @@ async function liegendesProtokoll(wurzel, tabellen = ['Kunden.md']) {
   const erreicht = new Promise((r) => (melde = r));
   const benenneUm = () => {
     melde();
-    return new Promise(() => {});
+    return absturz();
   };
   void prozess({ klammer: { benenneUm } }).auftrag(
     wurzel,

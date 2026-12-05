@@ -471,6 +471,11 @@ async function speichereImHintergrund(tab, pfad) {
     tab.saveConflict = true;
     return 'konflikt';
   }
+  // 4T-002875 (Epic 3E-000451, Plan-Punkt 5): Die Datei ist gerade belegt.
+  // Geschrieben ist nichts, der Reiter bleibt geändert, und das nächste
+  // automatische Speichern versucht es wieder. Anders als beim Speichern von
+  // Hand bleibt es still, denn im Hintergrund wäre ein Hinweis Rauschen.
+  if (res && res.reason === 'busy') return 'uebersprungen';
   if (!res || !res.ok) throw new Error((res && res.error) || 'save failed');
   // 4T-001923 (AK9): Erwartung auf den geschriebenen Stand; die Aenderungs-
   // Markierung faellt nur, wenn der Puffer ihm gleicht.

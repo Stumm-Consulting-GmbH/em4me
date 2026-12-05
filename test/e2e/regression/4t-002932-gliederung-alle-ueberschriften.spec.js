@@ -33,6 +33,19 @@ const { hauptSenden } = require('../helpers/haupt-zugriff');
 
 const SOLL = 21;
 const EINTRAG = '.pane-group[data-pane="0"] .outline-tree .outline-entry';
+// Wartezeit je Schritt unter zwanzigfacher Drosselung (4T-003036). Gemessen am
+// 2026-12-03 in der Windows-Prüfmaschine: Die Ansicht folgt einer Änderung nach
+// 6 bis 19 Sekunden, die Gliederung kommt nach 13 bis 41 Sekunden auf 21; bei
+// voller Rechenleistung nach rund einer Sekunde. Die frühere Grenze von 30
+// Sekunden lag mitten in dieser Streuung. Die Grenze ist eine Überbrückung,
+// keine bemessene Toleranz: Am 2026-11-29 brauchte der ganze Fall 12 Sekunden,
+// während die übrigen Fälle der Maschine seither schneller wurden; die
+// Drosselung selbst wirkt stärker (Befund-Eingang 3E-000156, Zeile vom
+// 2026-12-03). Für AK2 bleibt die Aussage scharf, weil sich das Zeit-Budget
+// der Zerlegung ohne Fokus nie wieder auffüllt (@codemirror/language); für AK1
+// ist das abgeleitet und mit dieser Grenze nicht gemessen, die Rot-Probe oben
+// lief mit 30 Sekunden.
+const WARTEN_GEDROSSELT = 120000;
 
 // Notiz im gemeldeten Aufbau. Die Marke im ersten Absatz zeigt, dass die
 // Lese-Ansicht die geänderte Fassung gesetzt hat.
@@ -75,7 +88,10 @@ async function budgetVerbrauchen(page) {
 
 test.describe('4T-002932: Gliederung nach Änderung von außen', () => {
   test('zeigt bei gedrosselter Rechenleistung alle Überschriften, auch mit verbrauchtem Budget', async () => {
-    test.setTimeout(240000);
+    // Über der Summe der Einzel-Wartezeiten (sechs Änderungen mit je zwei
+    // Wartestellen zu 120 Sekunden, dazu Start und Vorlauf), damit im langsamen
+    // Fall die Meldung des Schritts greift und nicht die Zeitgrenze des Falls.
+    test.setTimeout(1600000);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scg-md-2932-'));
     const datei = path.join(dir, 'anstehend.md');
     fs.writeFileSync(datei, baueDatei(0), 'utf8');
@@ -99,11 +115,11 @@ test.describe('4T-002932: Gliederung nach Änderung von außen', () => {
         marke++;
         fs.writeFileSync(datei, baueDatei(marke), 'utf8');
         await expect(page.locator(SEL.markdownBody0)).toContainText(`Marke ${marke}`, {
-          timeout: 30000,
+          timeout: WARTEN_GEDROSSELT,
         });
         await expect
           .poll(() => eintraege(page), {
-            timeout: 30000,
+            timeout: WARTEN_GEDROSSELT,
             message: `Gliederung nach Änderung ${i}`,
           })
           .toBe(SOLL);
@@ -113,11 +129,11 @@ test.describe('4T-002932: Gliederung nach Änderung von außen', () => {
       marke++;
       fs.writeFileSync(datei, baueDatei(marke), 'utf8');
       await expect(page.locator(SEL.markdownBody0)).toContainText(`Marke ${marke}`, {
-        timeout: 30000,
+        timeout: WARTEN_GEDROSSELT,
       });
       await expect
         .poll(() => eintraege(page), {
-          timeout: 30000,
+          timeout: WARTEN_GEDROSSELT,
           message: 'Gliederung mit verbrauchtem Budget',
         })
         .toBe(SOLL);

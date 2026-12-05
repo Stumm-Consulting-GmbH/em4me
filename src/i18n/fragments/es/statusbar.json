@@ -12,7 +12,7 @@
   "statusbar.theme.tooltipSystem": "Tema: sistema. Haz clic para claro.",
   "statusbar.saved": "Guardado",
   "statusbar.saveFailed": "Error al guardar",
-  "statusbar.saveConflict": "No guardado: el archivo se modificó fuera de la aplicación. Pulsa Ctrl+S para decidir.",
+  "statusbar.saveConflict": "No guardado: el archivo se modificó entre tanto por otra vía. Pulsa Ctrl+S para decidir.",
   "statusbar.saveConflictKept": "Se guardó tu versión. La versión sobrescrita está en el historial.",
   "statusbar.edit": "Editar (Ctrl+E)",
   "statusbar.zoom": "Zoom {percent} %",

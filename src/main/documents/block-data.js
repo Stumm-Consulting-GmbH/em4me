@@ -14,9 +14,9 @@
 'use strict';
 
 const path = require('node:path');
-const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('./atomic-write');
 const mddStore = require('./mdd-store');
+// 4T-002946 (Weg W19): Die Begleitdatei schreibt der gemeinsame Schreiber.
+const { aendereBegleitdatei, alsFehlerAntwort } = require('./begleitdatei-schreiber');
 const backlinks = require('../backlinks');
 const selbstSchreib = require('./self-write');
 
@@ -96,8 +96,9 @@ function sanitizeBlockWert(v, tiefe) {
  * @returns {object} sanitizeBlockValues und writeBlockDataMutation.
  */
 function createBlockData(deps) {
-  const { senderWindow, mddSuspendedPaths, mddPathFor, mddKeyOf, notifyMddDefect, broadcast } =
-    deps;
+  // 4T-002946: `deps.mddPathFor` braucht der Schreib-Pfad nicht mehr; den Pfad
+  // der Begleitdatei bestimmt der gemeinsame Schreiber nach derselben Regel.
+  const { senderWindow, mddSuspendedPaths, mddKeyOf, notifyMddDefect, broadcast } = deps;
 
   // Gemeinsamer Schreib-Pfad fuer blockData:write/rename: .mdd lesen bzw. leer
   // anlegen, Mutation anwenden, serialisieren, selbst-markiert schreiben,
@@ -109,28 +110,26 @@ function createBlockData(deps) {
     const absolute = path.resolve(filePath);
     const key = mddKeyOf(absolute);
     if (mddSuspendedPaths.has(key)) return { ok: false, error: 'suspended' };
-    const mddPath = mddPathFor(absolute);
     try {
-      let container = mddStore.emptyContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseContainer(raw);
-        if (!parsed.ok) {
+      // 4T-002946 (Weg W19): im Platz des Dokuments, verglichen, mit erneutem
+      // Versuch. Die Mutation läuft je Versuch am frisch gelesenen Behälter;
+      // Aussetzen, Index-Nachzug und Rundruf folgen genau einmal nach dem
+      // gelungenen Schreiben.
+      const ausgang = await aendereBegleitdatei(absolute, {
+        markSelfWriting,
+        aendere: (container) => {
+          mutate(container);
+        },
+      });
+      if (!ausgang.ok) {
+        if (ausgang.reason === 'defekt') {
           mddSuspendedPaths.add(key);
-          notifyMddDefect(owner, absolute, parsed.error);
-          return { ok: false, error: parsed.error };
+          notifyMddDefect(owner, absolute, ausgang.error);
+          return { ok: false, error: ausgang.error };
         }
-        container = parsed.container;
+        return alsFehlerAntwort(ausgang);
       }
-      mutate(container);
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddPath, serialized, { markSelfWriting });
-      const blockData = mddStore.getAllBlockData(container);
+      const blockData = mddStore.getAllBlockData(ausgang.container);
       // 4T-000408 (Epic 3E-000077): Block-Ebene des Abfrage-Index nachziehen — die
       // .mdd liegt ausserhalb des Markdown-Watchers, dieser Schreibpfad ist ihr
       // Invalidierungs-Weg (loest den backlinks:invalidated-Broadcast aus, der

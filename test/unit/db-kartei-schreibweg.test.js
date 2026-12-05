@@ -12,10 +12,11 @@
 // Absichts-Protokolls, wie in `db-kartei-form.test.js`; die Regeln laufen über
 // die echte Prüf-Naht mit einer gestellten Tabellen-Sicht (Muster
 // `db-regel-verweis.test.js`).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 import { erzeugeSchreibSchnittstelle } from '../../src/main/database/record-auftrag.js';
 import { LAGEN } from '../../src/main/database/record-auftrag-pruefung.js';
@@ -60,7 +61,25 @@ setzeUhrVersatzAus('vergleicht die Uhr mit Datei-Zeiten (Alter gegen Frist)');
 let tmpDirs = [];
 let verwaltungen = [];
 
+// 4T-002874: Ein Absturz-Nachbau hält seinen Auftrag für immer an. Seit der
+// Datenbank-Auftrag im Platz der Reihe je Datei schreibt, hielte der angehaltene
+// Auftrag diesen Platz und unter Windows den Griff der kurzen Schreib-Sperre,
+// und der Wiederanlauf wartete auf ihn. Ein abgestürzter Prozess hält weder das
+// eine noch das andere: Die Reihe lebt nur im Speicher, den Griff schließt das
+// Betriebssystem. Der Nachbau leert deshalb die Reihe, und die Prüfungen dieser
+// Datei laufen mit der leeren Sperr-Fassung, die keinen Griff öffnet.
+const reihe = createRequire(import.meta.url)('../../src/main/documents/schreib-reihe.js');
+
+function absturz() {
+  reihe._ruecksetzenFuerPruefungen();
+  return new Promise(() => {});
+}
+
+beforeEach(() => reihe.setzeSperrFassung(null));
+
 afterEach(async () => {
+  reihe._ruecksetzenFuerPruefungen();
+  reihe.setzeSperrFassung(reihe.STANDARD_SPERR_FASSUNG);
   for (const v of verwaltungen) await v.gibAllesFrei();
   verwaltungen = [];
   for (const dir of tmpDirs) {
@@ -516,7 +535,7 @@ describe('Kartei-Schreibweg: Wiederanlauf nach einem Abbruch (4T-002389, Schritt
         gezaehlt += 1;
         if (gezaehlt === 1) {
           melde();
-          return new Promise(() => {});
+          return absturz();
         }
         return benenneUmMitWiederholung(von, nach, opts);
       },
@@ -676,6 +695,32 @@ describe('Kartei-Schreibweg: Löschen (4T-002389, Schritt 4, AK4, AK5; 4T-002390
     expect(bestand.dateien.map((d) => path.basename(d.pfad))).toEqual(['Autoren.md', 'Alan.md']);
   });
 
+  it('hält die kurze Schreib-Sperre über Karteikarte und Beleg-Datei bis nach dem Papierkorb (4T-002874)', async () => {
+    const k = kartei();
+    const korb = path.join(k.wurzel, 'Korb');
+    const { schnittstelle } = prozess({ papierkorb: papierkorbIn(korb) });
+    await adaMitKette(schnittstelle, k.wurzel);
+    const gesehen = [];
+    reihe.setzeSperrFassung({
+      nimmSperren: async (pfade) => {
+        const namen = pfade.map((p) => path.basename(p));
+        let offen = true;
+        return {
+          ok: true,
+          freigeben: () => {
+            if (offen) gesehen.push({ namen, adaNochDa: fs.existsSync(k.ada) });
+            offen = false;
+          },
+        };
+      },
+    });
+    expect((await loescheAda(schnittstelle, k.wurzel)).ok).toBe(true);
+    const mitAda = gesehen.filter((g) => g.namen.includes('Ada.md'));
+    // Die Beleg-Datei teilt den Platz und damit die Sperre der Karteikarte.
+    expect(mitAda).toHaveLength(1);
+    expect(mitAda[0].adaNochDa).toBe(false);
+  });
+
   it('weist das Löschen einer verwiesenen Karteikarte ab wie in der Tabellen-Form', async () => {
     const k = kartei();
     const buecher = lege(
@@ -726,7 +771,7 @@ describe('Kartei-Schreibweg: Löschen (4T-002389, Schritt 4, AK4, AK5; 4T-002390
     const fsp = Object.assign(Object.create(fs.promises), {
       appendFile: () => {
         melde();
-        return new Promise(() => {});
+        return absturz();
       },
     });
     void loescheAda(prozess({ papierkorb: korb, klammer: { fsp } }).schnittstelle, k.wurzel);
@@ -748,7 +793,7 @@ describe('Kartei-Schreibweg: Löschen (4T-002389, Schritt 4, AK4, AK5; 4T-002390
     const erreicht = new Promise((r) => (melde = r));
     const haengt = () => {
       melde();
-      return new Promise(() => {});
+      return absturz();
     };
     void loescheAda(prozess({ papierkorb: haengt }).schnittstelle, k.wurzel);
     await erreicht;

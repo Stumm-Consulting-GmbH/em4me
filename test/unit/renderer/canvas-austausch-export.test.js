@@ -196,9 +196,13 @@ describe('Ausgabe der Fläche als JSON-Canvas-Datei (4T-001805)', () => {
   });
 
   it('meldet einen Schreibfehler über den Fehler-Weg des Bestands', async () => {
-    speicherAntwort = { ok: false, error: 'Platte voll' };
+    // 4T-002875: Der Fehler-Dialog bekommt Pfad und Code; der rohe Text reist
+    // nur fürs Protokoll mit.
+    speicherAntwort = { ok: false, code: 'ENOSPC', error: 'Platte voll', pfad: '/b/x.canvas' };
     expect(await exportCurrentCanvasAsJsonCanvas()).toBe(false);
-    expect(gemeldet).toEqual([{ fehler: 'Platte voll' }]);
+    expect(gemeldet).toEqual([
+      { fehler: { pfad: '/b/x.canvas', code: 'ENOSPC', roh: 'Platte voll' } },
+    ]);
   });
 
   it('sagt es, wenn die Canvas-Ansicht keine Fläche zeigt', async () => {

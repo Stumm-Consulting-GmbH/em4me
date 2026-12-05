@@ -48,13 +48,26 @@
 // einundfünfzigste zum Abbruch bringt, hinterließe einen Zustand, den niemand
 // beschreiben kann.
 //
+// **4T-002878 (Epic 3E-000451): Reihe und Vergleich vor dem Schreiben.** Je
+// Datei läuft der Ablauf ab dem Lesen im Platz dieser Datei, geschrieben wird
+// über `ersetzeVerglichen` mit dem gelesenen Stand. Weicht er ab, liest der Weg
+// neu und schreibt nur, wenn die Datei wieder dem Stand der Suche gleicht;
+// höchstens dreimal. Die Zwangs-Sicherung läuft im Baustein nach Vergleich und
+// Urteil des Definitions-Schutzes, unmittelbar vor dem Schreiben.
+//
 // Eigener Zustand: keiner.
 'use strict';
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+// 4T-002878 (Epic 3E-000451): Geschrieben wird über den zentralen Baustein.
+const {
+  inDerReihe,
+  ersetzeVerglichen,
+  mitErneutemVersuch,
+  mitBegleitdatei,
+} = require('../documents/schreib-reihe');
 const { isInsideArea } = require('./area-path');
 const { readPartLine } = require('../../shared/document-parts.js');
 // 4T-001526 (Epic 3E-000169): Die Ersetzungs-Regel selbst liegt seit dem
@@ -93,7 +106,6 @@ function relPfad(absPfad, wurzel) {
  * @param {object} deps Abhängigkeiten aus der Verdrahtung.
  * @param {Function} deps.resolveHistoryFor Auflösung der Historisierungs-Schaltung.
  * @param {Function} deps.recordMddOnSave Protokollierung einer Speicherung.
- * @param {Function} [deps.definitionsSchutz] Schutz der Definition (4T-002310).
  * @returns {{ersetzeImBereich: Function}} Der Lauf über einen Bereich.
  */
 // 4T-001671: Ist der frisch gelesene Text derselbe Stand, auf dem die
@@ -124,7 +136,10 @@ function gleicheKarte(a, b) {
 }
 
 function createAreaReplace(deps) {
-  const { resolveHistoryFor, recordMddOnSave, definitionsSchutz } = deps;
+  // 4T-002878: Der Schutz der Definition läuft über die Einhänge-Stelle des
+  // Bausteins (4T-002906), je Schreibvorgang genau einmal; der eigene Aufruf
+  // aus 4T-002310 ist entfallen.
+  const { resolveHistoryFor, recordMddOnSave } = deps;
 
   // Ein Ziel. Liefert die Zeile, die im Ergebnis erscheint:
   //   { art: 'geaendert', anzahl }  geschrieben
@@ -132,7 +147,7 @@ function createAreaReplace(deps) {
   //   { art: 'fehler', grund }      abgewiesen oder fehlgeschlagen
   //   { art: 'nichts' }             nichts zu tun (kein Offset, gleicher Text)
   async function ersetzeInDatei(lauf, ziel) {
-    const { wurzel, muster, flags, ersetzung, regexModus, owner, tag } = lauf;
+    const { wurzel } = lauf;
     const abs = path.resolve(ziel.pfad);
 
     // AK3: zuerst die Grenze, vor jedem Datei-Zugriff. Ein Ziel außerhalb des
@@ -147,130 +162,96 @@ function createAreaReplace(deps) {
     const bezug = suchStandFuer(wurzel, relPfad(abs, wurzel));
     if (!bezug) return { art: 'fehler', grund: 'keinVorrat' };
 
-    let roh;
+    // 4T-002878 (Epic 3E-000451): Ab dem Lesen läuft der Ablauf im Platz
+    // dieser einen Datei, nicht im Platz aller Dateien des Laufs: Jede Datei
+    // wird für sich ersetzt, und ein Platz über den ganzen Lauf hielte jeden
+    // anderen Schreibweg dieser Dateien für die Dauer des Laufs an.
     try {
-      roh = await fs.readFile(abs, 'utf8');
-    } catch (err) {
-      return { art: 'fehler', grund: 'lesen', detail: meldung(err) };
-    }
-
-    // Ein Teil eines geteilten Dokuments: Die Suche hat ihre Treffer im
-    // ZUSAMMENGESETZTEN Text ermittelt (area-search-teile.js), die Offsets
-    // gelten also für ein Dokument, das so auf keiner Platte liegt. Hier zu
-    // schreiben hieße, an einer umgerechneten Stelle zu raten. Das Ersetzen in
-    // geteilten Dokumenten bleibt deshalb ausdrücklich unbedient und wird als
-    // solches gemeldet, statt einen falschen Treffer zu ersetzen.
-    if (readPartLine(roh)) return { art: 'fehler', grund: 'geteilt' };
-
-    // AK6: Der Platten-Stand muss der Stand sein, auf dem die Fundstellen
-    // ermittelt wurden. Eine offene Datei mit ungespeicherten Änderungen ist
-    // der häufigste Fall und bekommt einen eigenen Grund, weil der Anwender
-    // dort etwas tun kann (speichern), während er bei einer fremden Änderung
-    // nur neu suchen kann.
-    if (!istDerselbeStand(roh, bezug)) {
-      return bezug.quelle === 'puffer' ? { art: 'fehler', grund: 'offen' } : { art: 'veraendert' };
-    }
-
-    // Ersetzt wird ausschliesslich an den uebergebenen Fundstellen; die Regel
-    // dafuer teilt sich dieser Weg mit dem Puffer-Weg des Anzeige-Prozesses
-    // (4T-001526), damit beide an derselben Stelle dasselbe einsetzen.
-    // 4T-002003 (Epic 3E-000307): Trägt das Ziel je Fundstelle einen eigenen
-    // Text, gehen Offsets und Texte UNSORTIERT und im Gleichschritt an den Kern;
-    // die Sortierung oben zerriss sonst die Zuordnung. Der Kern sortiert und
-    // fasst selbst zusammen und weist einen mehrdeutigen Auftrag ab.
-    const optionen = { muster, flags, ersetzung, regexModus };
-    const gewirkt =
-      ziel.ersetzungen === undefined
-        ? wendeErsetzungenAn(roh, offsets, optionen)
-        : wendeErsetzungenAn(roh, ziel.offsets, optionen, ziel.ersetzungen);
-    if (!gewirkt.ok) return { art: 'fehler', grund: gewirkt.grund, detail: gewirkt.detail };
-
-    // 4T-001531 (Epic 3E-000175): Der Frontmatter-Anteil der Tag-Umbenennung.
-    // Er läuft NACH den Offsets und auf deren Ergebnis: Die Offsets gelten im
-    // ursprünglichen Text, und `writeFrontmatter` setzt den Block neu zusammen
-    // — umgekehrt zeigte jeder Fließtext-Offset hinter eine verschobene Grenze.
-    // Beide Anteile werden EINMAL geschrieben und einmal gesichert; zwei
-    // Schreibvorgänge wären zwei Historien-Einträge für eine Umbenennung.
-    let neu = gewirkt.text;
-    let fmAnzahl = 0;
-    if (ziel.frontmatter.length > 0) {
-      const imFeld = benenneTagImFrontmatterUm(neu, {
-        alt: tag.alt,
-        neu: tag.neu,
-        indizes: ziel.frontmatter,
-        schreibe: writeFrontmatter,
-      });
-      if (!imFeld.ok) {
-        return imFeld.grund === 'veraendert'
-          ? { art: 'veraendert' }
-          : { art: 'fehler', grund: imFeld.grund };
-      }
-      neu = imFeld.text;
-      fmAnzahl = imFeld.anzahl;
-    }
-
-    // AK7: Ein Ergebnis, das dem Bestand gleicht, ist keine Änderung. Ohne
-    // diesen Halt schriebe ein Ersetzen von «Notiz» durch «Notiz» jede
-    // getroffene Datei neu und historisierte sie.
-    if (neu === roh) return { art: 'nichts' };
-
-    const vorStand = normalisiere(roh);
-    const neuStand = normalisiere(neu);
-
-    // 4T-002310 (Epic 3E-000263): Ändert das Ersetzen die Definition einer
-    // Tabelle oder den Steckbrief, verlangt es `define` der eigenen Rolle wie
-    // das Speichern im Editor. Eine abgewiesene Datei wird weder gesichert noch
-    // geschrieben und erscheint mit ihrem Grund im Bericht.
-    if (typeof definitionsSchutz === 'function') {
-      const urteil = await definitionsSchutz({
-        pfad: abs,
-        bereichsWurzel: wurzel,
-        alterText: vorStand,
-        neuerText: neuStand,
-      });
-      if (urteil.abgewiesen) return { art: 'fehler', grund: urteil.code };
-    }
-
-    // AK4 und AK5, die Zwangs-Sicherung (E3). Sie läuft VOR dem Schreiben und
-    // unabhängig von der Historisierungs-Einstellung; erst ihr Gelingen gibt
-    // das Schreiben frei.
-    //
-    // Der Vor-Stand kommt aus dem eben gelesenen Text und nicht aus einem
-    // zweiten Lesevorgang (`readPreviousTextFor`): Zwischen zwei Lesevorgängen
-    // läge ein Zeitfenster, in dem sich die Datei ändern kann — und dann
-    // sicherte die Historie einen anderen Stand als den, der gleich
-    // überschrieben wird.
-    const sicherung = await recordMddOnSave(owner, abs, vorStand, vorStand);
-    if (!sicherung || sicherung.ok !== true) {
-      return { art: 'fehler', grund: 'sicherung', detail: sicherung && sicherung.grund };
-    }
-
-    // Die Schaltung wird vor dem Schreiben aufgelöst, weil sie den Frontmatter
-    // des NEUEN Inhalts liest (Muster file:save) — nach dem Schreiben wäre das
-    // eine zweite Quelle für dieselbe Aussage.
-    let historisiert = false;
-    try {
-      historisiert = (await resolveHistoryFor(owner, abs, neuStand)).effective;
-    } catch (err) {
-      // Die Auflösung ist eine Auskunft und keine Zusicherung; ihr Ausfall
-      // darf den Lauf nicht anhalten. Der Vor-Stand liegt bereits sicher.
-      console.warn('Bereichs-Ersetzen: Historisierungs-Schaltung nicht lesbar:', abs, meldung(err));
-    }
-
-    try {
-      await ersetzeDateiOderWirf(abs, neu, { markSelfWriting });
+      // Mit dem Platz der Begleitdatei (Sicherung und Historie, `mitBegleitdatei`).
+      return await inDerReihe(mitBegleitdatei(abs), () =>
+        durchlaufImPlatz(lauf, ziel, abs, offsets, bezug),
+      );
     } catch (err) {
       return { art: 'fehler', grund: 'schreiben', detail: meldung(err) };
     }
+  }
 
-    // Bei eingeschalteter Historisierung kommt der reguläre Eintrag dazu. Er
-    // liegt hinter dem Schreiben wie überall sonst (Schreib-Reihenfolge der
-    // Epic-Entscheidung aus 3E-000060: erst .md, dann .mdd) und ist gegenüber
-    // der Sicherung oben verlustfrei: Der Vor-Stand steht dort bereits, dieses
-    // Paket trägt den Schritt von ihm zum neuen Inhalt nach.
-    if (historisiert) await recordMddOnSave(owner, abs, vorStand, neuStand);
+  // 4T-002878: Lesen, Planen und Schreiben einer Datei mit erneutem Versuch
+  // (`mitErneutemVersuch`). Geschrieben wird über `ersetzeVerglichen`, das
+  // unmittelbar vor dem Schreiben mit dem gelesenen Stand vergleicht. Der
+  // erneute Versuch schreibt nur, wenn die Datei beim erneuten Lesen wieder dem
+  // Stand der Suche gleicht; sonst erscheint sie unter `veraendert`, denn die
+  // Fundstellen gelten allein für den Stand, den der Anwender in der Vorschau
+  // gesehen hat.
+  async function durchlaufImPlatz(lauf, ziel, abs, offsets, bezug) {
+    const { owner } = lauf;
+    let plan = null;
+    let historisiert = false;
+    const ausgang = await mitErneutemVersuch({
+      lesen: async () => {
+        try {
+          return { roh: await fs.readFile(abs, 'utf8') };
+        } catch (err) {
+          return { fehler: err };
+        }
+      },
+      planen: (stand) => {
+        plan = planeErsetzung(lauf, ziel, offsets, bezug, stand);
+        return plan;
+      },
+      schreiben: async (p) => {
+        historisiert = await historisierungFuer(owner, abs, p.neuStand);
+        // Die Zwangs-Sicherung (E3) läuft im Baustein nach Vergleich und Urteil
+        // des Definitions-Schutzes und vor dem Schreiben: Eine abgewiesene
+        // Datei wird so weder gesichert noch geschrieben. Der Vor-Stand kommt
+        // aus dem eben gelesenen Text, nicht aus einem zweiten Lesevorgang;
+        // dazwischen läge ein Fenster, in dem die Historie einen anderen Stand
+        // sicherte als den, der überschrieben wird. Scheitert danach der
+        // zweite Vergleich, sichert der erneute Versuch den frischen Stand noch
+        // einmal; der fremde Stand steht damit in der Historie.
+        return ersetzeVerglichen(abs, p.neu, {
+          erwartet: p.roh,
+          markSelfWriting,
+          bereichsWurzel: lauf.wurzel,
+          vorDemSchreiben: () => sichere(owner, abs, p.vorStand),
+        });
+      },
+    });
+    if (ausgang && ausgang.zeile) return ausgang.zeile;
+    if (ausgang && ausgang.ok === true) {
+      // Bei eingeschalteter Historisierung kommt der reguläre Eintrag dazu. Er
+      // liegt hinter dem Schreiben wie überall sonst (Schreib-Reihenfolge der
+      // Epic-Entscheidung aus 3E-000060: erst .md, dann .mdd) und ist gegenüber
+      // der Sicherung verlustfrei: Der Vor-Stand steht dort bereits, dieses
+      // Paket trägt den Schritt von ihm zum neuen Inhalt nach. Die Begleitdatei
+      // teilt den Platz ihres Dokuments und wird im gehaltenen Platz geschrieben.
+      if (historisiert) await recordMddOnSave(owner, abs, plan.vorStand, plan.neuStand);
+      return { art: 'geaendert', anzahl: plan.anzahl };
+    }
+    return zeileFuerAusgang(ausgang);
+  }
 
-    return { art: 'geaendert', anzahl: gewirkt.anzahl + fmAnzahl };
+  // Die Zwangs-Sicherung. Erst ihr Gelingen gibt das Schreiben frei.
+  async function sichere(owner, abs, vorStand) {
+    const sicherung = await recordMddOnSave(owner, abs, vorStand, vorStand);
+    if (!sicherung || sicherung.ok !== true) {
+      return { ok: false, reason: 'sicherung', grund: sicherung && sicherung.grund };
+    }
+    return null;
+  }
+
+  // Die Schaltung wird vor dem Schreiben aufgelöst, weil sie den Frontmatter
+  // des NEUEN Inhalts liest (Muster file:save); nach dem Schreiben wäre das
+  // eine zweite Quelle für dieselbe Aussage.
+  async function historisierungFuer(owner, abs, neuStand) {
+    try {
+      return (await resolveHistoryFor(owner, abs, neuStand)).effective;
+    } catch (err) {
+      // Die Auflösung ist eine Auskunft und keine Zusicherung; ihr Ausfall
+      // darf den Lauf nicht anhalten.
+      console.warn('Bereichs-Ersetzen: Historisierungs-Schaltung nicht lesbar:', abs, meldung(err));
+      return false;
+    }
   }
 
   /**
@@ -423,6 +404,115 @@ function gueltigeStellen(eintrag) {
     ersetzungen.push(eintrag.ersetzungen[i]);
   });
   return { offsets, ersetzungen };
+}
+
+// 4T-002878: Plant die Ersetzung an einem gelesenen Stand. Liefert entweder
+// den Plan oder \`{ ok: false, zeile }\` mit der Zeile, die ohne Schreiben im
+// Ergebnis erscheint.
+function planeErsetzung(lauf, ziel, offsets, bezug, stand) {
+  const { muster, flags, ersetzung, regexModus, tag } = lauf;
+  const halt = (zeile) => ({ ok: false, zeile });
+  if (stand.fehler) return halt({ art: 'fehler', grund: 'lesen', detail: meldung(stand.fehler) });
+  const roh = stand.roh;
+
+  // Ein Teil eines geteilten Dokuments: Die Suche hat ihre Treffer im
+  // ZUSAMMENGESETZTEN Text ermittelt (area-search-teile.js), die Offsets
+  // gelten also für ein Dokument, das so auf keiner Platte liegt. Hier zu
+  // schreiben hieße, an einer umgerechneten Stelle zu raten. Das Ersetzen in
+  // geteilten Dokumenten bleibt deshalb ausdrücklich unbedient und wird als
+  // solches gemeldet, statt einen falschen Treffer zu ersetzen.
+  if (readPartLine(roh)) return halt({ art: 'fehler', grund: 'geteilt' });
+
+  // AK6: Der Platten-Stand muss der Stand sein, auf dem die Fundstellen
+  // ermittelt wurden. Eine offene Datei mit ungespeicherten Änderungen ist
+  // der häufigste Fall und bekommt einen eigenen Grund, weil der Anwender
+  // dort etwas tun kann (speichern), während er bei einer fremden Änderung
+  // nur neu suchen kann.
+  if (!istDerselbeStand(roh, bezug)) {
+    return halt(
+      bezug.quelle === 'puffer' ? { art: 'fehler', grund: 'offen' } : { art: 'veraendert' },
+    );
+  }
+
+  // Ersetzt wird ausschliesslich an den uebergebenen Fundstellen; die Regel
+  // dafuer teilt sich dieser Weg mit dem Puffer-Weg des Anzeige-Prozesses
+  // (4T-001526), damit beide an derselben Stelle dasselbe einsetzen.
+  // 4T-002003 (Epic 3E-000307): Trägt das Ziel je Fundstelle einen eigenen
+  // Text, gehen Offsets und Texte UNSORTIERT und im Gleichschritt an den Kern;
+  // die Sortierung oben zerriss sonst die Zuordnung. Der Kern sortiert und
+  // fasst selbst zusammen und weist einen mehrdeutigen Auftrag ab.
+  const optionen = { muster, flags, ersetzung, regexModus };
+  const gewirkt =
+    ziel.ersetzungen === undefined
+      ? wendeErsetzungenAn(roh, offsets, optionen)
+      : wendeErsetzungenAn(roh, ziel.offsets, optionen, ziel.ersetzungen);
+  if (!gewirkt.ok) return halt({ art: 'fehler', grund: gewirkt.grund, detail: gewirkt.detail });
+
+  // 4T-001531 (Epic 3E-000175): Der Frontmatter-Anteil der Tag-Umbenennung.
+  // Er läuft NACH den Offsets und auf deren Ergebnis: Die Offsets gelten im
+  // ursprünglichen Text, und \`writeFrontmatter\` setzt den Block neu zusammen
+  // — umgekehrt zeigte jeder Fließtext-Offset hinter eine verschobene Grenze.
+  // Beide Anteile werden EINMAL geschrieben und einmal gesichert; zwei
+  // Schreibvorgänge wären zwei Historien-Einträge für eine Umbenennung.
+  let neu = gewirkt.text;
+  let fmAnzahl = 0;
+  if (ziel.frontmatter.length > 0) {
+    const imFeld = benenneTagImFrontmatterUm(neu, {
+      alt: tag.alt,
+      neu: tag.neu,
+      indizes: ziel.frontmatter,
+      schreibe: writeFrontmatter,
+    });
+    if (!imFeld.ok) {
+      return halt(
+        imFeld.grund === 'veraendert'
+          ? { art: 'veraendert' }
+          : { art: 'fehler', grund: imFeld.grund },
+      );
+    }
+    neu = imFeld.text;
+    fmAnzahl = imFeld.anzahl;
+  }
+
+  // AK7: Ein Ergebnis, das dem Bestand gleicht, ist keine Änderung. Ohne
+  // diesen Halt schriebe ein Ersetzen von «Notiz» durch «Notiz» jede
+  // getroffene Datei neu und historisierte sie.
+  if (neu === roh) return halt({ art: 'nichts' });
+
+  return {
+    roh,
+    neu,
+    vorStand: normalisiere(roh),
+    neuStand: normalisiere(neu),
+    anzahl: gewirkt.anzahl + fmAnzahl,
+  };
+}
+
+// 4T-002878: Die Ausgänge des Bausteins als Zeile des Ergebnisses.
+//   collision             nach dem dritten Zusammenstoß: \`veraendert\`, dieselbe
+//                         Aussage wie bei einer Änderung seit der Vorschau; der
+//                         Anwender kann in beiden Fällen nur neu suchen.
+//   busy                  Grund \`belegt\`; die übrigen Dateien laufen weiter.
+//   definitionAbgewiesen  Grund aus dem Urteil des Definitions-Schutzes
+//                         (4T-002906), ohne Sicherung und ohne Schreiben.
+//   sicherung             der Vor-Stand ließ sich nicht sichern.
+//   alles andere          ein Lese- oder Schreibfehler des Baustein-Wegs.
+function zeileFuerAusgang(ausgang) {
+  const reason = ausgang && ausgang.reason;
+  if (reason === 'collision') return { art: 'veraendert' };
+  if (reason === 'busy') return { art: 'fehler', grund: 'belegt' };
+  if (reason === 'definitionAbgewiesen') {
+    return {
+      art: 'fehler',
+      grund: (ausgang.urteil && ausgang.urteil.code) || 'defineNichtErlaubt',
+    };
+  }
+  if (reason === 'sicherung') return { art: 'fehler', grund: 'sicherung', detail: ausgang.grund };
+  return {
+    art: 'fehler',
+    grund: 'schreiben',
+    detail: ausgang && ausgang.error ? meldung(ausgang.error) : ausgang && ausgang.code,
+  };
 }
 
 function meldung(err) {

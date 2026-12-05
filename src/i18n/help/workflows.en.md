@@ -257,6 +257,8 @@ The command of a workflow gets its ID from the path of the file in the workflows
 3. The steps run strictly one after the other; each waits for the previous one. Conditions and loops decide which steps run and how often.
 4. The first failure ends the run. The status bar shows "Workflow ‹Name› aborted at line N: reason".
 
+**If another path changes a file while a step is working on it**, the step writes nothing, and the run aborts with the reason that the file has been changed in another way since it was read; nothing is ever overwritten silently. On Windows, the run likewise aborts if the file is currently being saved by another computer or a second running instance of EM4me.
+
 Steps carried out stay carried out; there is no undo of a run (section "What a run has done"). **At most one workflow runs per window**; a second start during a run is turned down with a notice.
 
 **Messages:** for a start by hand, `notify` shows its text in the status bar. For a run on schedule, also a caught-up one, and for a run on an event, the text additionally goes out as a **notification of the operating system**, with the name of the workflow as its title; so does the abort of such a run with line and reason, even if the workflow contains no `notify`. The notification appears only when no window of the app is in the foreground, and once per message; otherwise the notice in the status bar suffices. Whether and how the operating system shows it is governed by its own notification settings.

@@ -140,7 +140,7 @@ export async function applyBookInfoSection(draft) {
       // Eine defekte oder nicht schreibbare Datei wird nie überschrieben;
       // sichtbarer Hinweis statt stiller Wirkungslosigkeit (Muster
       // applyAreaLinksSection und applyDatabaseSection).
-      showStatusbarHint(null, { text: t('settings.bookInfo.writeFailed'), error: true });
+      showStatusbarHint(null, { text: angabenFehlerText(ergebnis), error: true });
       return;
     }
   }
@@ -151,6 +151,16 @@ export async function applyBookInfoSection(draft) {
   // entfaellt, bis die Seite ihn erneut liest.
   werte.coverGemessen = null;
   draft.bookInfoSnapshot = vergleichsStand(werte);
+}
+
+// 4T-002879 (Weg W12): Belegte Schreib-Sperre und dritter Zusammenstoß zeigen
+// die gemeinsamen Sätze des zentralen Schreib-Bausteins; alle übrigen Fehler
+// den eigenen Satz des Abschnitts.
+export function angabenFehlerText(ergebnis) {
+  const code = ergebnis && ergebnis.error;
+  if (code === 'busy') return t('save.writeBusy');
+  if (code === 'collision') return t('save.writeCollision');
+  return t('settings.bookInfo.writeFailed');
 }
 
 // --- Bausteine der Anzeige ----------------------------------------------------

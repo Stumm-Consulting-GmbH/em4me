@@ -203,7 +203,8 @@ contextBridge.exposeInMainWorld('api', {
   eventsQuery: (query) => ipcRenderer.invoke('events:query', query),
   eventsApplyFrontmatterEdit: (params) => ipcRenderer.invoke('events:applyFrontmatterEdit', params),
   confirmConflict: (opts) => ipcRenderer.invoke('dialog:confirmConflict', opts),
-  showSaveError: (detail) => ipcRenderer.invoke('dialog:showSaveError', detail),
+  // 4T-002875: Angabe `{ pfad, code, satz?, roh? }` statt eines fertigen Textes.
+  showSaveError: (angabe) => ipcRenderer.invoke('dialog:showSaveError', angabe),
 
   // Window-Close-Bestaetigung: Renderer ruft dies, sobald alle dirtigen Tabs
   // gespeichert oder verworfen sind und das Fenster zugehen darf.

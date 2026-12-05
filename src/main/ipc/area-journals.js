@@ -19,7 +19,7 @@ const { normalizeJournalsConfig } = require('../../shared/journal-core');
 // 4T-001406 (Epic 3E-000244): die Nachpflege-Regel liegt in einem eigenen Modul.
 const { ergaenzeJournalProperties } = require('../../shared/journal-nachpflege');
 const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('../documents/schreib-reihe');
 // 4T-002737 (Epic 3E-000396): Übertrag offener Aufgaben und die gemeinsame
 // Auflistung der Eintrags-Dateien; der ungespeicherte Stand je Pfad kommt aus
 // der Puffer-Schicht des Index (fensterübergreifend).
@@ -27,6 +27,44 @@ const { fuehreUebertragAus, listeMarkdownDateien } = require('./area-journals-ue
 const { bufferTexteAllerFenster } = require('../index/overlay');
 
 const markSelfWriting = selbstSchreib.merke;
+
+// 4T-002879 (Wege W10 und W11): Lesen, Ergänzen und Schreiben eines Eintrags
+// laufen im Platz der Datei über `mitErneutemVersuch`. Weicht der Stand vor dem
+// Schreiben ab, liest der Weg neu und ergänzt am frischen Stand, höchstens
+// dreimal. Ein vollständiger Eintrag kommt als `{ ok: false, unveraendert: true }`
+// aus dem Planen zurück, damit nichts geschrieben wird. Ein Lesefehler wirft wie
+// bisher. Die Bereichs-Wurzel geht an den Schutz der Definition, wie beim
+// Speichern im selben Fenster.
+function ergaenzeInDerReihe(abs, properties, opts) {
+  return inDerReihe(abs, () =>
+    mitErneutemVersuch({
+      lesen: () => fs.readFile(abs, { encoding: 'utf8' }),
+      planen: (vorher) => {
+        const ergebnis = ergaenzeJournalProperties(vorher, properties);
+        if (!ergebnis.geaendert) return { ok: false, unveraendert: true };
+        return { text: ergebnis.text, roh: vorher };
+      },
+      schreiben: (plan) =>
+        ersetzeVerglichen(abs, plan.text, {
+          erwartet: plan.roh,
+          markSelfWriting: opts.markSelfWriting,
+          bereichsWurzel: opts.bereichsWurzel,
+        }),
+    }),
+  );
+}
+
+// Die Teile eines Urteils, die der Satz der Abweisung braucht
+// (`src/shared/database/abweisungs-text.js`); der Satz entsteht im Fenster.
+function urteilFuerAnzeige(urteil) {
+  const u = urteil || {};
+  return {
+    code: u.code || null,
+    art: u.art || null,
+    rolle: u.rolle || null,
+    tabelle: u.tabelle || null,
+  };
+}
 
 /**
  * Registriert die Journal-Kanaele. Die Abhaengigkeiten kommen unveraendert aus
@@ -37,11 +75,11 @@ const markSelfWriting = selbstSchreib.merke;
  * @param {(event: object) => object|null} deps.senderWindow Fenster des Absenders.
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
- * @param {object} deps.mddStore Container-Kern der Begleitdateien.
  * @param {Function} deps.readAreaJournalsConfig Journal-Sektion der Bereichsdatei lesen.
+ * @param {Function} deps.aendereBereichsEinstellungen Der eine Schreiber der Bereichsdatei
+ *   (4T-002946, Weg W17; area/area-config.js).
  * @param {() => object|null} [deps.getStore] Einstellungs-Speicher (4T-002737).
  * @param {Function} [deps.resolveHistoryFor] Aufloesung der Historisierungs-Schaltung.
- * @param {Function} [deps.readPreviousTextFor] Datei-Stand vor dem Ueberschreiben.
  * @param {Function} [deps.recordMddOnSave] Historien-Paket beim Speichern schreiben.
  */
 function registerJournalIpc(handle, deps) {
@@ -49,11 +87,11 @@ function registerJournalIpc(handle, deps) {
     senderWindow,
     areaOfWindow,
     broadcast,
-    mddStore,
+    // 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei.
+    aendereBereichsEinstellungen,
     readAreaJournalsConfig,
     getStore,
     resolveHistoryFor,
-    readPreviousTextFor,
     recordMddOnSave,
   } = deps;
 
@@ -84,30 +122,21 @@ function registerJournalIpc(handle, deps) {
   handle('journals:setAreaConfig', async (event, config) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne
+      // Wirkung nach außen.
       const normalized = normalizeJournalsConfig(config);
-      if (normalized) container.settings.journals = normalized;
-      else delete container.settings.journals;
-      if (raw === null && !normalized) {
-        return { ok: true, config: null }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
-      broadcast('journals:changed', { rootPath: area.rootPath });
-      return { ok: true, config: normalized };
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (normalized) container.settings.journals = normalized;
+        else delete container.settings.journals;
+        if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
+      // Der Rundruf steht hinter dem gelungenen Schreiben und nur dort.
+      if (ergebnis.geschrieben) broadcast('journals:changed', { rootPath: area.rootPath });
+      return ergebnis.geschrieben ? { ok: true, config: normalized } : { ok: true, config: null };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
@@ -185,10 +214,19 @@ function registerJournalIpc(handle, deps) {
     const abs = path.resolve(area.rootPath, relPath);
     if (!isInsideArea(area.rootPath, abs)) return { ok: false, error: 'outside-area' };
     try {
-      const vorher = await fs.readFile(abs, { encoding: 'utf8' });
-      const { geaendert, text } = ergaenzeJournalProperties(vorher, properties);
-      if (!geaendert) return { ok: true, geaendert: false };
-      await ersetzeDateiOderWirf(abs, text, { markSelfWriting });
+      const ausgang = await ergaenzeInDerReihe(abs, properties, {
+        markSelfWriting,
+        bereichsWurzel: area.rootPath,
+      });
+      if (ausgang.unveraendert) return { ok: true, geaendert: false };
+      // Der Eintrag wird beim Öffnen still ergänzt (Architekturentscheidung
+      // AE2 von 3E-000244); der Grund steht im Ergebnis, bei einer Abweisung
+      // des Definitions-Schutzes samt Urteil (4T-002906).
+      if (ausgang.ok === false) {
+        const antwort = { ok: false, error: ausgang.reason || 'write-failed' };
+        if (ausgang.urteil) antwort.urteil = urteilFuerAnzeige(ausgang.urteil);
+        return antwort;
+      }
       return { ok: true, geaendert: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -233,7 +271,6 @@ function registerJournalIpc(handle, deps) {
         },
         groesse: async (abs) => (await fs.stat(abs)).size,
         leseDatei: (abs) => fs.readFile(abs, { encoding: 'utf8' }),
-        schreibeDatei: (abs, text) => ersetzeDateiOderWirf(abs, text),
         pufferTexte: (abs) => bufferTexteAllerFenster(abs),
         // AUSLEGUNG: Ohne Einstellungs-Speicher gelten die Vorgaben, wie in
         // den übrigen Aufrufern von buildTaskEnv (etwa wiring.js).
@@ -246,7 +283,7 @@ function registerJournalIpc(handle, deps) {
             taskStates: store.get('taskStates'),
           };
         },
-        historie: { resolveHistoryFor, readPreviousTextFor, recordMddOnSave },
+        historie: { resolveHistoryFor, recordMddOnSave },
         protokoll: (meldung, fehler) => console.warn(meldung, fehler),
       },
       params,
@@ -265,6 +302,11 @@ function registerJournalIpc(handle, deps) {
     let geaendert = 0;
     let unveraendert = 0;
     let fehler = 0;
+    // 4T-002879: Neben den Zählern die betroffenen Dateien je Ausgang des
+    // Bausteins; die abgewiesenen nennt die Anzeige (4T-002906, Festlegung 3).
+    const abgewiesen = [];
+    const zusammenstoesse = [];
+    const belegt = [];
     for (const eintrag of eintraege.slice(0, 20000)) {
       const relPath = eintrag && eintrag.relPath;
       const roh = eintrag && eintrag.properties;
@@ -284,19 +326,24 @@ function registerJournalIpc(handle, deps) {
         continue;
       }
       try {
-        const vorher = await fs.readFile(abs, { encoding: 'utf8' });
-        const ergebnis = ergaenzeJournalProperties(vorher, properties);
-        if (!ergebnis.geaendert) {
-          unveraendert++;
-          continue;
+        const ausgang = await ergaenzeInDerReihe(abs, properties, {
+          markSelfWriting,
+          bereichsWurzel: area.rootPath,
+        });
+        if (ausgang.unveraendert) unveraendert++;
+        else if (ausgang.ok !== false) geaendert++;
+        else {
+          fehler++;
+          if (ausgang.reason === 'definitionAbgewiesen') {
+            abgewiesen.push({ relPath, urteil: urteilFuerAnzeige(ausgang.urteil) });
+          } else if (ausgang.reason === 'collision') zusammenstoesse.push(relPath);
+          else if (ausgang.reason === 'busy') belegt.push(relPath);
         }
-        await ersetzeDateiOderWirf(abs, ergebnis.text, { markSelfWriting });
-        geaendert++;
       } catch {
         fehler++;
       }
     }
-    return { ok: true, geaendert, unveraendert, fehler };
+    return { ok: true, geaendert, unveraendert, fehler, abgewiesen, zusammenstoesse, belegt };
   });
 
   // 4T-000434 (Epic 3E-000081): Existenz-Batch fuer die Kalender-Punkte — ein

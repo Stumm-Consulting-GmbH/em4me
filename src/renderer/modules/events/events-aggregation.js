@@ -264,6 +264,10 @@ export async function writeSourceFields(source, updates) {
   if (!res || !res.ok) {
     if (res && res.reason === 'conflict') {
       showStatusbarHint('events.agg.conflict', { error: true, duration: 3000 });
+    } else if (res && typeof res.message === 'string' && res.message) {
+      // 4T-002877: der Satz der Schreib-Reihe («belegt», Abweisung des
+      // Definitions-Schutzes) statt der allgemeinen Meldung.
+      showStatusbarHint(null, { text: res.message, error: true, duration: 5000 });
     } else {
       showStatusbarHint('events.agg.writeFailed', { error: true, duration: 3000 });
     }

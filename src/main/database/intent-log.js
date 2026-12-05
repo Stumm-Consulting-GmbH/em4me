@@ -49,6 +49,17 @@
 // Schattenkopien (B2, sie kommt vom gemeinsamen Schreibweg) oder ein eigenes
 // Wiederhol-Fenster des Umbenennens (AK13).
 //
+// 4T-002874 (Epic 3E-000451, Weg W13): **Schritte 2 bis 4 laufen im Platz der
+// Reihe je Datei** (src/main/documents/schreib-reihe.js), genommen nach
+// `vorbereiten` über alle Zieldateien, die Dateien für den Papierkorb und die
+// Beleg-Dateien in einem Aufruf. Vergleich und Umbenennen liegen damit im
+// selben Platz, und kein anderer Schreibweg dieses Prozesses schreibt
+// dazwischen (Konzept Schreib-Reihenfolge je Datei, Kapitel 4, Weg W13). Die
+// feste Ordnung: erst die Sperren der Datenbank, dann der Platz, nie umgekehrt;
+// im Platz wird keine Sperre der Datenbank genommen, nur zurückgegeben. Unter
+// Windows hält der Auftrag im Platz zusätzlich die kurze Schreib-Sperre der
+// Zieldateien, von vor den Schattenkopien bis nach dem letzten Umbenennen.
+//
 // **Das Tor der Erweiterung trägt nicht dieses Modul,** sondern die
 // Schreib-Schnittstelle, die es ruft (E15.2). Der Nachweis des Aus-Zustands
 // steht in `test/unit/db-sperren-belege-aus-zustand.test.js`.
@@ -73,6 +84,7 @@ const { ermittleHerkunft } = require('../herkunft.js');
 const { zeitpunktAus } = require('../../shared/database/change-record.js');
 const { schreibeExklusiv, sperrOrdnerPfad } = require('./lock-store.js');
 const { belegPfadFuer } = require('./change-log.js');
+const { inDerReihe, nimmSperrenImPlatz } = require('../documents/schreib-reihe.js');
 const { LAGEN, befund } = require('./record-auftrag-pruefung.js');
 
 // 4T-001823 (B4): Schema-Version des Protokolls. Ein Protokoll aus einer
@@ -180,6 +192,16 @@ function pruefeVorbereitet(vorbereitet) {
 // 4T-002389 (Schritt 4): die Dateien eines Plans für den Papierkorb, leer ohne Angabe.
 function entsorgenDes(plan) {
   return Array.isArray(plan.entsorgen) ? plan.entsorgen : [];
+}
+
+// 4T-002874 (W13): alle Dateien, die der Auftrag ändert, für den einen Platz
+// der Reihe; die Beleg-Datei über dieselbe Bildung wie im Protokoll.
+function plaetzeDes(plan) {
+  return [
+    ...plan.dateien.map((e) => e.pfad),
+    ...entsorgenDes(plan).map((e) => e.pfad),
+    ...plan.belege.map((e) => belegPfadFuer(e.bezugsPfad || e.tabellenPfad)),
+  ];
 }
 
 /**
@@ -472,7 +494,11 @@ function erzeugeAbsichtsProtokoll(deps) {
   // her oder schreibt einen alten Stand zurück (AK10; Quelltext-Wächter in
   // `test/unit/db-intent-log.test.js`). Ein Fehler lässt alles stehen, was der
   // Wiederanlauf braucht: Protokoll, übrige Schattenkopien und Sperren.
-  async function vollende(bereichsWurzel, genommen, vorbereitet, marke) {
+  //
+  // 4T-002874: `nachUmbenennen` gibt die kurze Schreib-Sperre der Zieldateien
+  // frei, sobald die letzte umbenannt ist; die Belege brauchen sie nicht. Gehen
+  // Dateien in den Papierkorb, erst nach dem Entsorgen (mehrfach aufrufbar).
+  async function vollende(bereichsWurzel, genommen, vorbereitet, marke, nachUmbenennen) {
     const dateien = [];
     const angefuegt = [];
     const entsorgt = [];
@@ -497,6 +523,7 @@ function erzeugeAbsichtsProtokoll(deps) {
       loeseSchattenkopie(von);
       dateien.push(nach);
     }
+    if (marke.entsorgen.length === 0) nachUmbenennen();
     for (const { pfad, text, tabelle } of marke.belege) {
       try {
         // Derselbe eine Anfüge-Aufruf wie `schreibeBeleg` (E10.7): kein Lesen,
@@ -517,6 +544,7 @@ function erzeugeAbsichtsProtokoll(deps) {
       if (!fort.ok) return steht(LAGEN.schreibenFehlgeschlagen, { datei: pfad, grund: fort.grund });
       entsorgt.push(pfad);
     }
+    nachUmbenennen();
 
     // Schritt 5: Ein Protokoll, das nicht fort ist, ist weiterhin eine Marke;
     // dann bleiben auch die Sperren, damit der Wiederanlauf weiß, was er
@@ -561,6 +589,52 @@ function erzeugeAbsichtsProtokoll(deps) {
     }
   }
 
+  // --- Im Platz der Reihe: Schritte 2 bis 5 (4T-002874) ---------------------------------
+
+  // Läuft im Platz aller Dateien des Auftrags. Unter Windows zuerst die kurze
+  // Schreib-Sperre der Zieldateien; ist sie belegt, ist nichts geschrieben und
+  // keine Marke gesetzt, und der Auftrag meldet «nicht genommen» wie bei einer
+  // belegten Beleg-Sperre, damit die Schnittstelle den ganzen Vorgang
+  // wiederholt. Freigegeben wird nach dem letzten Umbenennen, spätestens beim
+  // Verlassen, auch bei Abbruch. Dateien für den Papierkorb stehen mit unter der
+  // Sperre, weil auch sie verglichen und danach verschoben werden (Zweitblick,
+  // Befund 2); dann wird sie erst nach dem Entsorgen frei.
+  async function schreibeImPlatz(bereichsWurzel, gehalten, vorbereitet) {
+    const ziele = [
+      ...vorbereitet.plan.dateien.map((e) => e.pfad),
+      ...entsorgenDes(vorbereitet.plan).map((e) => e.pfad),
+    ];
+    let sperre = { ok: true, freigeben: () => {} };
+    if (ziele.length > 0) {
+      try {
+        sperre = await nimmSperrenImPlatz(ziele);
+      } catch (err) {
+        await gibZurueck(bereichsWurzel, gehalten);
+        return abgewiesen(befund(LAGEN.unerwartet, { grund: alsText(err) }));
+      }
+    }
+    if (!sperre.ok) {
+      await gibZurueck(bereichsWurzel, gehalten);
+      return {
+        ok: true,
+        nichtGenommen: true,
+        schreibSperreBelegt: true,
+        konflikt: null,
+        gegenstand: null,
+      };
+    }
+    try {
+      const marke = await setzeMarke(bereichsWurzel, gehalten, vorbereitet);
+      if (!marke.ok) {
+        if (!marke.sperrenHalten) await gibZurueck(bereichsWurzel, gehalten);
+        return marke.ergebnis;
+      }
+      return await vollende(bereichsWurzel, gehalten, vorbereitet, marke, sperre.freigeben);
+    } finally {
+      sperre.freigeben();
+    }
+  }
+
   // --- Der Einstieg -------------------------------------------------------------------
 
   /**
@@ -576,7 +650,8 @@ function erzeugeAbsichtsProtokoll(deps) {
    *   und `gelesen: null` (4T-001924).
    * @returns {Promise<object>} `{ok: true, vorgang, dateien, belege, protokoll:
    *   null, ergebnis}`; bei belegter Sperre `{ok: true, nichtGenommen: true,
-   *   konflikt, gegenstand}`; sonst eine Abweisung in der Meldungs-Form der
+   *   konflikt, gegenstand}`, bei belegter kurzer Schreib-Sperre (4T-002874)
+   *   dazu `schreibSperreBelegt: true` und beide Angaben `null`; sonst eine Abweisung in der Meldungs-Form der
    *   Schreib-Schnittstelle, nach der Marke mit der Lage «teilweise
    *   geschrieben» und dem Pfad des stehen gebliebenen Protokolls.
    */
@@ -631,13 +706,23 @@ function erzeugeAbsichtsProtokoll(deps) {
     const kennung = String(vorbereitet.vorgang);
     laufend.add(kennung);
     try {
-      const marke = await setzeMarke(bereichsWurzel, gehalten, vorbereitet);
-      if (!marke.ok) {
-        if (!marke.sperrenHalten) await gibZurueck(bereichsWurzel, gehalten);
-        return marke.ergebnis;
+      // 4T-002874 (W13): Schritte 2 bis 5 im einen Platz aller Dateien des
+      // Auftrags; das Aufräumen der Verzeichnisse liegt danach. Wirft die Reihe,
+      // bevor die Arbeit begonnen hat, etwa weil der Auftrag aus einem Platz
+      // heraus gerufen wurde, sind die Sperren hier zurückzugeben.
+      let begonnen = false;
+      let ergebnis;
+      try {
+        ergebnis = await inDerReihe(plaetzeDes(vorbereitet.plan), () => {
+          begonnen = true;
+          return schreibeImPlatz(bereichsWurzel, gehalten, vorbereitet);
+        });
+      } catch (err) {
+        if (!begonnen) await gibZurueck(bereichsWurzel, gehalten);
+        throw err;
       }
-      const ergebnis = await vollende(bereichsWurzel, gehalten, vorbereitet, marke);
-      if (ergebnis.ok) await raeumeVerzeichnisseAuf(ergebnis.dateien);
+      if (ergebnis.ok && ergebnis.nichtGenommen !== true)
+        await raeumeVerzeichnisseAuf(ergebnis.dateien);
       return ergebnis;
     } finally {
       laufend.delete(kennung);

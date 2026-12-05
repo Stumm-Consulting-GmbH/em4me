@@ -20,7 +20,9 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+// 4T-002879 (Epic 3E-000451, Weg W12): Geschrieben wird über den zentralen
+// Baustein, in der Reihe der Datei und mit Vergleich vor dem Schreiben.
+const { inDerReihe, ersetzeVerglichen, mitErneutemVersuch } = require('../documents/schreib-reihe');
 const { extractFrontmatter, writeFrontmatter } = require('../../shared/markdown/frontmatter.js');
 // 4T-002068 (Epic 3E-000344): Grenzprüfung und Endungs-Liste des Titelbilds
 // über den Auflöser der Einbettungen, Größen-Grenze und Lesen als
@@ -179,16 +181,48 @@ async function leseAngaben(baseDir, fileName, grenze) {
  * @param {object} werte Die zu setzenden Angaben (nur bekannte Felder zählen).
  * @returns {Promise<object>} { ok: true } bzw. { ok: false, error, detail }.
  */
+// 4T-002879 (Weg W12): Lesen, Planen und Schreiben laufen im Platz der Datei
+// über `mitErneutemVersuch`. Weicht der Stand vor dem Schreiben ab, liest der
+// Weg neu und setzt die Felder am frischen Stand erneut, höchstens dreimal.
+// Die Fehlerform bleibt `{ ok: false, error, detail? }`; hinzu kommen die Codes
+// `collision` (dritter Zusammenstoß) und `busy` (kurze Schreib-Sperre belegt).
+// Den Dateinamen ermittelt der Aufrufer vorher aus dem Struktur-Behälter; fehlt
+// die Datei im Platz, gilt `read-failed` wie bisher.
 async function schreibeAngaben(baseDir, fileName, werte) {
   const filePath = path.join(path.resolve(baseDir), fileName);
-  let raw;
   try {
-    raw = await fs.readFile(filePath, 'utf8');
+    const ausgang = await inDerReihe(filePath, () =>
+      mitErneutemVersuch({
+        lesen: () => liesRoh(filePath),
+        planen: (stand) => planeAngaben(stand, werte),
+        schreiben: (plan) => ersetzeVerglichen(filePath, plan.text, { erwartet: plan.roh }),
+      }),
+    );
+    return angabenErgebnis(ausgang);
   } catch (err) {
-    return { ok: false, error: 'read-failed', detail: err && err.message ? err.message : '' };
+    return { ok: false, error: 'write-failed', detail: err && err.message ? err.message : '' };
   }
+}
+
+async function liesRoh(filePath) {
+  try {
+    return { roh: await fs.readFile(filePath, 'utf8') };
+  } catch (err) {
+    return { fehler: err };
+  }
+}
+
+// Setzt die Felder am gelesenen Stand; ein endgültiger Ausgang kommt mit
+// `ok: false` und der Fehlerform des Wegs im Feld `ergebnis`; er beendet den
+// erneuten Versuch.
+function planeAngaben(stand, werte) {
+  if (stand.fehler) {
+    const err = stand.fehler;
+    return endgueltig('read-failed', err && err.message ? err.message : '');
+  }
+  const raw = stand.roh;
   const fm = extractFrontmatter(raw);
-  if (fm.parseError) return { ok: false, error: 'invalid-frontmatter', detail: fm.parseError };
+  if (fm.parseError) return endgueltig('invalid-frontmatter', fm.parseError);
   const data =
     fm.data && typeof fm.data === 'object' && !Array.isArray(fm.data) ? { ...fm.data } : {};
   const eingabe = werte && typeof werte === 'object' ? werte : {};
@@ -199,13 +233,31 @@ async function schreibeAngaben(baseDir, fileName, werte) {
     else data[feld] = wert;
   }
   const ergebnis = writeFrontmatter(raw, data);
-  if (!ergebnis.ok) return { ok: false, error: 'write-failed', detail: ergebnis.error };
-  try {
-    await ersetzeDateiOderWirf(filePath, ergebnis.text);
-  } catch (err) {
-    return { ok: false, error: 'write-failed', detail: err && err.message ? err.message : '' };
+  if (!ergebnis.ok) return endgueltig('write-failed', ergebnis.error);
+  return { roh: raw, text: ergebnis.text };
+}
+
+function endgueltig(error, detail) {
+  return { ok: false, ergebnis: { ok: false, error, detail } };
+}
+
+// Bildet den Ausgang des Bausteins auf die Fehlerform des Wegs ab. Die Ausgänge
+// des Planens tragen sie schon (Feld `ergebnis`).
+function angabenErgebnis(ausgang) {
+  if (ausgang && ausgang.ok === true) return { ok: true };
+  if (ausgang && ausgang.ergebnis) return ausgang.ergebnis;
+  const reason = ausgang && ausgang.reason;
+  if (reason === 'collision') return { ok: false, error: 'collision' };
+  if (reason === 'busy') return { ok: false, error: 'busy' };
+  if (reason === 'definitionAbgewiesen') {
+    const code = ausgang.urteil && ausgang.urteil.code;
+    return { ok: false, error: 'write-failed', detail: code || 'defineNichtErlaubt' };
   }
-  return { ok: true };
+  // Die Datei verschwand zwischen Lesen und Vergleich: wie beim Lesen.
+  if (ausgang && ausgang.code === 'ENOENT') {
+    return { ok: false, error: 'read-failed', detail: ausgang.error || '' };
+  }
+  return { ok: false, error: 'write-failed', detail: (ausgang && ausgang.error) || '' };
 }
 
 module.exports = {

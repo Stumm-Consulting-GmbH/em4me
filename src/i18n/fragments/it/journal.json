@@ -25,6 +25,8 @@
   "journal.carryOver.tooLarge": "Troppe attività o voce troppo grande, nulla è stato riportato",
   "journal.carryOver.tooManyFiles": "Troppi file nelle cartelle del diario, nulla è stato riportato",
   "journal.carryOver.failed": "Riporto non riuscito",
+  "journal.carryOver.targetKept": "Riporto solo parziale: le attività aperte sono ora nella nuova voce e restano aperte in quella precedente, perché la nuova voce è stata modificata nel frattempo. Controllare entrambe le voci",
+  "journal.carryOver.targetNotReverted": "Riporto solo parziale: le attività aperte sono ora nella nuova voce e restano aperte in quella precedente, perché non è stato possibile ripristinare la nuova voce. Controllare entrambe le voci",
   "journal.pick.title": "Scegli diario",
   "journal.datePicker.title": "Voce di diario per una data",
   "journal.datePicker.description": "Data nel formato AAAA-MM-GG.",

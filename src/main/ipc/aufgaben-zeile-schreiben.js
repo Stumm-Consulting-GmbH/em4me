@@ -53,17 +53,41 @@
 // etwa der nächste Schritt eines Workflows, nicht bis zum Nachladen im Fenster
 // den Stand vor dem Schreiben sieht.
 //
+// **Reihe, Vergleich und erneuter Versuch** (4T-002877, Epic 3E-000451). Der
+// ganze Ablauf, Lesen, Berechnen, Auflösen der Historie, Schreiben und
+// Begleitdatei, läuft im Platz der genannten Datei (`inDerReihe`); ein
+// Folgeteil teilt den Platz seiner Kopf-Datei. Liegen Dateien eines geteilten
+// Dokuments in einem weiteren Platz, läuft eine zweite Runde mit allen
+// Plätzen, wie im Schreibweg der Text-Befehle. Geschrieben wird verglichen:
+// die gewöhnliche Datei über `ersetzeVerglichen` gegen den roh gelesenen
+// Stand, das geteilte Dokument über `schreibeDokumentTeile`, das jeden Teil
+// vergleicht. Weicht der Stand ab, liest der Weg neu, rechnet die Zeile am
+// frischen Stand neu und versucht es erneut (`mitErneutemVersuch`, drei
+// Versuche). Findet er die Zeile dann nicht mehr, meldet er `missing` oder
+// `ambiguous` wie bisher; erst ein dritter Zusammenstoß endet als
+// `collision`. «Belegt» der kurzen Schreib-Sperre und die Abweisung des
+// Definitions-Schutzes enden ohne weiteren Versuch. Diese drei Ausgänge tragen
+// ihren Satz in der Sprache des Fensters im Feld `message` (`meldungFuer`).
+//
 // Eigener Zustand: keiner.
 'use strict';
 
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 const { computeLineReplacement } = require('../documents/task-line-edit.js');
+const {
+  inDerReihe,
+  mitBegleitdatei,
+  ersetzeVerglichen,
+  mitErneutemVersuch,
+  MELDUNGS_SCHLUESSEL,
+} = require('../documents/schreib-reihe');
+const { abweisungsText } = require('../database/definitions-schutz');
 const { readPartLine } = require('../../shared/document-parts');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { folgePlattenStand } = require('../index/overlay.js');
 const {
+  fehlendePlaetze,
   kopfPfadVon,
   liesStand,
   schreibeDokumentTeile,
@@ -104,6 +128,23 @@ function zeileImGanzen(stand, pfad, zeile) {
 }
 
 /**
+ * Der Satz eines Ausgangs der Schreib-Reihe in der Sprache des Fensters:
+ * gemeinsamer Satz für «belegt» und den wiederholten Zusammenstoß, der Satz
+ * des Speicherns mit Rolle und Tabelle für eine Abweisung des
+ * Definitions-Schutzes (4T-002906, Kapitel «Verhalten bei einer Abweisung»).
+ *
+ * @param {object} ausgang Ergebnis mit `ok: false` und `reason`.
+ * @param {(key: string) => string} t Übersetzung.
+ * @returns {string|null} Satz, `null` für jeden anderen Ausgang.
+ */
+function meldungFuer(ausgang, t) {
+  const reason = ausgang && ausgang.reason;
+  if (reason === 'busy' || reason === 'collision') return t(MELDUNGS_SCHLUESSEL[reason]);
+  if (reason === 'definitionAbgewiesen') return abweisungsText(ausgang.urteil || {}, t);
+  return null;
+}
+
+/**
  * Baut den Rumpf des Kanals.
  *
  * @param {object} deps
@@ -113,6 +154,8 @@ function zeileImGanzen(stand, pfad, zeile) {
  * @param {(pfad: string) => number} [deps.meldeDateiAenderung] Meldung einer
  *   Änderung an die Fenster, die den Pfad beobachten (Abschnitt «Meldung an die
  *   Fenster der Kopf-Datei»).
+ * @param {(win: object, key: string) => string} [deps.tForWindow] Übersetzung im
+ *   Fenster-Kontext für das Feld `message`; fehlt sie, steht der Schlüssel.
  * @returns {{schreibeAufgabenZeile: Function}}
  */
 function createAufgabenZeileSchreiben({
@@ -120,91 +163,162 @@ function createAufgabenZeileSchreiben({
   readPreviousTextFor,
   recordMddOnSave,
   meldeDateiAenderung,
+  tForWindow,
 }) {
-  // Der bisherige Weg einer gewöhnlichen Datei, unverändert (4T-000504).
-  async function schreibeRoh(owner, filePath, raw, params) {
-    const result = computeLineReplacement(raw, params);
-    if (!result.ok) return { ok: false, reason: result.reason };
-    try {
-      const recordHistory = (await resolveHistoryFor(owner, filePath, result.newContent)).effective;
-      const previousText = recordHistory ? await readPreviousTextFor(filePath) : null;
-      await ersetzeDateiOderWirf(filePath, result.newContent);
-      const newTextNorm = result.newContent.replace(BOM_RE, '').replace(/\r\n/g, '\n');
-      if (recordHistory) await recordMddOnSave(owner, filePath, previousText, newTextNorm);
-      folgePlattenStand(filePath, newTextNorm);
-      return { ok: true, line: result.line };
-    } catch (err) {
-      return { ok: false, error: fehlerText(err) };
-    }
-  }
-
-  // Der Weg eines geteilten Dokuments (Kopf oben). Fehlschläge des Lesens
-  // kommen als `error` mit dem Code des Schreibwegs (`outsideArea`,
-  // `partsMissing`, `targetMissing`); das Fenster zeigt dafür den Hinweis
-  // «nicht geschrieben», wie bei jedem anderen Schreibfehler.
-  async function schreibeGeteilt(owner, root, filePath, params) {
-    const aufgeloest = await kopfPfadVon(root, filePath, filePath);
-    if (!aufgeloest.ok) return { ok: false, error: aufgeloest.code };
-    const stand = await liesStand(root, { abs: aufgeloest.kopf });
-    if (!stand.ok) return { ok: false, error: stand.code };
-    const result = computeLineReplacement(stand.text, {
-      ...params,
-      line: zeileImGanzen(stand, filePath, params.line),
-    });
-    if (!result.ok) return { ok: false, reason: result.reason };
-    // Unter dem Pfad der Kopf-Datei, wie beim Speichern von Hand.
-    const kopf = stand.headPath || aufgeloest.kopf;
-    const neu = result.newContent;
-    try {
-      const recordHistory = (await resolveHistoryFor(owner, kopf, neu)).effective;
-      const ctx = { root, owner };
-      const geschrieben = await schreibeDokumentTeile(ctx, stand, kopf, neu, recordHistory, {
-        recordMddOnSave,
-      });
-      if (recordHistory) await recordMddOnSave(owner, kopf, stand.text, geschrieben.text);
-      if (!geschrieben.kopfGeschrieben && typeof meldeDateiAenderung === 'function') {
-        meldeDateiAenderung(kopf);
-      }
-      folgePlattenStand(kopf, geschrieben.text);
-      return { ok: true, line: result.line };
-    } catch (err) {
-      if (err && err.grenze) return { ok: false, error: 'outsideArea' };
-      return { ok: false, error: fehlerText(err) };
-    }
-  }
-
-  /**
-   * Schreibt eine Aufgaben-Zeile zurück.
-   *
-   * @param {object} owner Fenster des Absenders (Historie).
-   * @param {string|null} root Wurzel der Grenze für ein geteiltes Dokument.
-   * @param {object} params Kanal-Parameter `filePath`, `line`, `expectedText`,
-   *   `newText`, `insert`.
-   * @returns {Promise<object>} `{ ok: true, line }` mit der Zeile im geschriebenen
-   *   Stand, bei einem geteilten Dokument im zusammengesetzten; `{ ok: false,
-   *   reason }` bei einem Konflikt der Zeile; sonst `{ ok: false, error }`.
-   */
-  async function schreibeAufgabenZeile(owner, root, params) {
-    const filePath = params && typeof params.filePath === 'string' ? params.filePath : '';
-    if (!filePath) return { ok: false, error: 'no path' };
+  // Liest die genannte Datei und, ist sie Teil eines geteilten Dokuments, den
+  // zusammengesetzten Stand. Fehlschläge kommen als `error` mit dem Code des
+  // Schreibwegs (`outsideArea`, `partsMissing`, `targetMissing`); das Fenster
+  // zeigt dafür den Hinweis «nicht geschrieben», wie bei jedem anderen
+  // Schreibfehler. Liegen Dateien des Dokuments außerhalb der gehaltenen
+  // Plätze, liefert es `weitere`; dann ist nichts geschehen.
+  async function lies(root, filePath, gehalten) {
     let raw;
     try {
       raw = await fs.readFile(filePath, 'utf8');
     } catch (err) {
       return { ok: false, error: fehlerText(err) };
     }
+    if (!readPartLine(raw.replace(BOM_RE, '').replace(/\r\n/g, '\n'))) {
+      return { art: 'roh', raw };
+    }
+    const aufgeloest = await kopfPfadVon(root, filePath, filePath);
+    if (!aufgeloest.ok) return { ok: false, error: aufgeloest.code };
+    const stand = await liesStand(root, { abs: aufgeloest.kopf });
+    if (!stand.ok) return { ok: false, error: stand.code };
+    const weitere = await fehlendePlaetze(stand, aufgeloest.kopf, gehalten);
+    if (weitere.length > 0) return { ok: false, weitere };
+    // Unter dem Pfad der Kopf-Datei, wie beim Speichern von Hand.
+    return { art: 'geteilt', stand, kopf: stand.headPath || aufgeloest.kopf };
+  }
+
+  // Die Zeile am gelesenen Stand ersetzen; beim geteilten Dokument in der
+  // Zeile des zusammengesetzten Stands (Kopf oben).
+  function plane(gelesen, filePath, kern) {
+    if (gelesen.ok === false) return gelesen;
+    const result =
+      gelesen.art === 'roh'
+        ? computeLineReplacement(gelesen.raw, kern)
+        : computeLineReplacement(gelesen.stand.text, {
+            ...kern,
+            line: zeileImGanzen(gelesen.stand, filePath, kern.line),
+          });
+    if (!result.ok) return { ok: false, reason: result.reason };
+    return { neu: result.newContent, line: result.line };
+  }
+
+  // Die gewöhnliche Datei: Zeilenenden und Byte-Order-Zeichen bleiben
+  // byte-genau erhalten (4T-000504); verglichen wird mit dem roh gelesenen Stand.
+  async function schreibeRoh(owner, filePath, plan, raw, bereichsWurzel) {
+    try {
+      const recordHistory = (await resolveHistoryFor(owner, filePath, plan.neu)).effective;
+      const previousText = recordHistory ? await readPreviousTextFor(filePath) : null;
+      const ausgang = await ersetzeVerglichen(filePath, plan.neu, {
+        erwartet: raw,
+        bereichsWurzel,
+      });
+      if (!ausgang.ok) return ausgang;
+      const newTextNorm = plan.neu.replace(BOM_RE, '').replace(/\r\n/g, '\n');
+      if (recordHistory) await recordMddOnSave(owner, filePath, previousText, newTextNorm);
+      folgePlattenStand(filePath, newTextNorm);
+      return { ok: true, line: plan.line };
+    } catch (err) {
+      return { ok: false, error: fehlerText(err) };
+    }
+  }
+
+  // Das geteilte Dokument (Kopf oben): Teile wie der Schreibweg der
+  // Text-Befehle, jeder verglichen mit dem gelesenen Stand.
+  async function schreibeGeteilt(owner, root, plan, gelesen, bereichsWurzel) {
+    const { stand, kopf } = gelesen;
+    try {
+      const recordHistory = (await resolveHistoryFor(owner, kopf, plan.neu)).effective;
+      const geschrieben = await schreibeDokumentTeile(
+        { root, owner, bereichsWurzel },
+        stand,
+        kopf,
+        plan.neu,
+        recordHistory,
+        { recordMddOnSave },
+      );
+      if (recordHistory) await recordMddOnSave(owner, kopf, stand.text, geschrieben.text);
+      if (!geschrieben.kopfGeschrieben && typeof meldeDateiAenderung === 'function') {
+        meldeDateiAenderung(kopf);
+      }
+      folgePlattenStand(kopf, geschrieben.text);
+      return { ok: true, line: plan.line };
+    } catch (err) {
+      // Ein Ausgang des Bausteins (`conflict`, `busy`, `definitionAbgewiesen`)
+      // geht an `mitErneutemVersuch` zurück; nur `conflict` löst einen
+      // weiteren Versuch aus.
+      if (err && err.baustein) return err.baustein;
+      if (err && err.grenze) return { ok: false, error: 'outsideArea' };
+      return { ok: false, error: fehlerText(err) };
+    }
+  }
+
+  // Ein Durchlauf im gehaltenen Platz, mit erneutem Versuch.
+  function durchlaufImPlatz(owner, root, filePath, kern, gehalten, bereichsWurzel) {
+    return mitErneutemVersuch({
+      lesen: () => lies(root, filePath, gehalten),
+      planen: (gelesen) => plane(gelesen, filePath, kern),
+      schreiben: (plan, gelesen) =>
+        gelesen.art === 'roh'
+          ? schreibeRoh(owner, filePath, plan, gelesen.raw, bereichsWurzel)
+          : schreibeGeteilt(owner, root, plan, gelesen, bereichsWurzel),
+    });
+  }
+
+  // Die Antwort an den Anzeige-Prozess, ohne innere Felder des Bausteins.
+  function antwort(owner, ergebnis) {
+    if (ergebnis.ok !== false) return ergebnis;
+    const t = (k) => (typeof tForWindow === 'function' ? tForWindow(owner, k) : k);
+    const message = meldungFuer(ergebnis, t);
+    if (message !== null) return { ok: false, reason: ergebnis.reason, message };
+    if (ergebnis.reason) return { ok: false, reason: ergebnis.reason };
+    return { ok: false, error: ergebnis.error };
+  }
+
+  /**
+   * Schreibt eine Aufgaben-Zeile zurück.
+   *
+   * @param {object} owner Fenster des Absenders (Historie, Sprache).
+   * @param {string|null} root Wurzel der Grenze für ein geteiltes Dokument.
+   * @param {object} params Kanal-Parameter `filePath`, `line`, `expectedText`,
+   *   `newText`, `insert`.
+   * @param {string|null} [bereichsWurzel] 4T-002878: Bereichs-Wurzel des
+   *   Fensters, gegen die der Schutz der Definition prüft wie beim Speichern.
+   * @returns {Promise<object>} `{ ok: true, line }` mit der Zeile im geschriebenen
+   *   Stand, bei einem geteilten Dokument im zusammengesetzten; `{ ok: false,
+   *   reason }` bei `missing` oder `ambiguous`; `{ ok: false, reason, message }`
+   *   bei `busy`, `collision` und `definitionAbgewiesen`; sonst
+   *   `{ ok: false, error }`.
+   */
+  async function schreibeAufgabenZeile(owner, root, params, bereichsWurzel = null) {
+    const filePath = params && typeof params.filePath === 'string' ? params.filePath : '';
+    if (!filePath) return { ok: false, error: 'no path' };
     const kern = {
       line: params.line,
       expectedText: params.expectedText,
       newText: params.newText,
       insert: params.insert,
     };
-    const geteilt = readPartLine(raw.replace(BOM_RE, '').replace(/\r\n/g, '\n'));
-    if (!geteilt) return schreibeRoh(owner, filePath, raw, kern);
-    return schreibeGeteilt(owner, root, filePath, kern);
+    // Mit dem Platz der Begleitdatei, in die die Historie schreibt
+    // (`mitBegleitdatei`); für ein Markdown-Dokument ist es derselbe.
+    const eigene = mitBegleitdatei(filePath);
+    const erste = await inDerReihe(eigene, () =>
+      durchlaufImPlatz(owner, root, filePath, kern, eigene, bereichsWurzel),
+    );
+    if (!erste.weitere) return antwort(owner, erste);
+    const alle = [...eigene, ...erste.weitere];
+    const zweite = await inDerReihe(alle, () =>
+      durchlaufImPlatz(owner, root, filePath, kern, alle, bereichsWurzel),
+    );
+    if (!zweite.weitere) return antwort(owner, zweite);
+    // Die Datei-Menge hat sich zwischen beiden Runden geändert.
+    return antwort(owner, { ok: false, reason: 'collision' });
   }
 
   return { schreibeAufgabenZeile };
 }
 
-module.exports = { createAufgabenZeileSchreiben, zeileImGanzen };
+module.exports = { createAufgabenZeileSchreiben, zeileImGanzen, meldungFuer };

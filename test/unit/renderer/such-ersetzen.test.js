@@ -461,4 +461,10 @@ describe('4T-002113: Bericht je Aufrufer', () => {
       expect(grundText(grund, 'tagRename.reason.')).toBe(de[`areaReplace.reason.${grund}`]);
     }
   });
+
+  it('4T-002878: «belegt» zeigt den gemeinsamen Satz des Schreib-Bausteins', () => {
+    expect(de['save.writeBusy']).toBeTruthy();
+    expect(grundText('belegt')).toBe(de['save.writeBusy']);
+    expect(grundText('belegt', 'tagRename.reason.')).toBe(de['save.writeBusy']);
+  });
 });

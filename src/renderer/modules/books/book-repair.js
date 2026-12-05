@@ -16,7 +16,7 @@ import { begleitFehlerMeldung } from '../views/rename-companion.js';
 // 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
 import { grundDesEingriffs } from '../views/datenbank-abweisung.js';
 
-import { pathKey } from './book-helpers.js';
+import { pathKey, SCHREIB_BAUSTEIN_KEYS } from './book-helpers.js';
 import { activeBook, activeChapter, booksApi } from './book-state.js';
 
 // --- Kapitel-Datei verschieben (4T-000847, Story 4S-000756) ------------------------
@@ -98,6 +98,7 @@ export function moveActiveChapterFile(paneIdx) {
 // Fehler-Kennungen der Zuordnung, die eine eigene Erklärung verdienen; alles
 // Übrige fällt auf den allgemeinen Hinweis zurück.
 const REASSIGN_ERROR_KEYS = {
+  ...SCHREIB_BAUSTEIN_KEYS,
   'outside-book': 'bookPanel.reassignOutsideBook',
   'unknown-file': 'bookPanel.reassignUnknownFile',
   'duplicate-path': 'bookPanel.reassignDuplicate',

@@ -10,6 +10,14 @@
 // Schreibens samt Rückweg (V9). Kein Zustand zwischen zwei Aufrufen, keine Uhr:
 // Die Ziel-Periode kommt allein aus dem Zeitwert der Eingabe.
 //
+// 4T-002948 (Weg W20): Lesen, Planen und Schreiben laufen im Platz beider
+// Dateien der Schreib-Reihe (src/main/documents/schreib-reihe.js), in
+// Schlüssel-Ordnung. Beide Dateien werden zusammen verglichen und geschrieben,
+// erst das Ziel, dann die Quelle; weicht ein Stand ab, liest der Weg neu und
+// plant neu, höchstens dreimal. Die Rücknahme des Ziels nach einem Fehler an
+// der Quelle vergleicht gegen den eigenen geschriebenen Text und schreibt nie
+// über einen fremden Stand.
+//
 // Daneben die Auflistung der Markdown-Dateien unter einem Ordner des Bereichs,
 // die auch der Kanal `journals:scanEintraege` benutzt.
 'use strict';
@@ -28,7 +36,8 @@ const { TASK_STATE_DEFAULTS } = require('../../shared/markdown/plugins/tasks.js'
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
 const { buildTaskEnv } = require('../index/task-env.js');
 const { pathCompareKey } = require('../../shared/platform.js');
-const { normalizeForCompare } = require('../documents/save-guard.js');
+const { normalizeForCompare, readDiskState } = require('../documents/save-guard.js');
+const reihe = require('../documents/schreib-reihe.js');
 
 // Grenze je Eintrag (V16): 5 MB in Bytes.
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -147,8 +156,10 @@ function findeJournal(roheSektion, journalId) {
  * @param {(abs: string) => Promise<number>} a.groesse Größe der Datei in Bytes,
  *   ohne sie zu lesen.
  * @param {(abs: string) => Promise<string>} a.leseDatei Datei als UTF-8-Text.
- * @param {(abs: string, text: string) => Promise<void>} a.schreibeDatei
- *   Atomares Schreiben ohne Self-Write-Merker.
+ * @param {Function} [a.ersetzeTeile] Nur für Prüfungen: an Stelle von
+ *   `ersetzeTeileVerglichen` des Schreib-Bausteins, gleiche Form.
+ * @param {Function} [a.ersetze] Nur für Prüfungen: an Stelle von
+ *   `ersetzeVerglichen` des Schreib-Bausteins (Rücknahme des Ziels).
  * @param {(abs: string) => string[]} a.pufferTexte Die Stände, die die Fenster
  *   der Puffer-Schicht für diese Datei gemeldet haben, je Fenster einer (leer,
  *   wenn keines einen hält). Darunter sind Stände, die dem Platten-Stand
@@ -157,8 +168,8 @@ function findeJournal(roheSektion, journalId) {
  *   welchem Fenster.
  * @param {() => object} a.einstellungen Werte für `buildTaskEnv`
  *   (`disabledExtensions`, `tasksConfig`, `taskStates`).
- * @param {object} [a.historie] `resolveHistoryFor`, `readPreviousTextFor`,
- *   `recordMddOnSave` der Dokument-Historie.
+ * @param {object} [a.historie] `resolveHistoryFor` und `recordMddOnSave` der
+ *   Dokument-Historie.
  * @param {(meldung: string, fehler?: unknown) => void} [a.protokoll] Warnung.
  * @param {object} eingabe `{ journalId, periodStartMs, ungespeichert }` vom Fenster.
  * @returns {Promise<object>} Antwort des Kanals.
@@ -227,114 +238,35 @@ async function fuehreUebertragAus(a, eingabe) {
     if (fensterUngespeichert.has(pathCompareKey(abs))) return antwortUngespeichert(abs);
   }
 
-  // (5) Größe vor dem Lesen, dann lesen; die Prüfung am gelesenen Text
-  // bleibt als zweite Linie.
+  // (5) Größe vor dem Platz: Sie liest nichts, was geschrieben wird. Die
+  // Prüfung am gelesenen Text bleibt im Platz als zweite Linie.
   const zuGrossAufDerPlatte = async () =>
     (await a.groesse(quelleAbs)) > MAX_BYTES || (await a.groesse(zielAbs)) > MAX_BYTES;
-  let quellText;
-  let zielText;
   try {
     if (await zuGrossAufDerPlatte()) return { ok: false, grund: 'zu-gross' };
-    quellText = await a.leseDatei(quelleAbs);
-    zielText = await a.leseDatei(zielAbs);
   } catch (err) {
     // AUSLEGUNG: Ist eine der beiden Dateien zwischen Bestimmen und Lesen
     // verschwunden oder unlesbar geworden, gilt das als Änderung.
     protokoll('Übertrag offener Aufgaben: Eintrag nicht lesbar', err);
     return { ok: false, grund: 'geaendert' };
   }
-  if (
-    Buffer.byteLength(quellText, 'utf8') > MAX_BYTES ||
-    Buffer.byteLength(zielText, 'utf8') > MAX_BYTES
-  ) {
-    return { ok: false, grund: 'zu-gross' };
-  }
 
-  // Ungespeicherte Stände, zweiter Teil: Irgendein Fenster hält für Quelle
-  // oder Ziel einen Stand, der vom Platten-Stand abweicht.
-  const pruefePuffer = () => {
-    for (const [abs, platte] of [
-      [quelleAbs, quellText],
-      [zielAbs, zielText],
-    ]) {
-      if (pufferWeichtAb(a.pufferTexte(abs), platte)) return antwortUngespeichert(abs);
-    }
-    return null;
-  };
-  const vorab = pruefePuffer();
-  if (vorab) return vorab;
-
-  // (6) Planen.
-  const plan = planeUebertrag(quellText, zielText, {
-    modus: roh.carryOverMode === 'remove' ? 'remove' : 'mark',
-    abschnitt: typeof roh.carryOverSection === 'string' ? roh.carryOverSection : '',
-    globalFilter: umgebung.globalFilter,
-    statusTypeOf: umgebung.statusTypeOf,
-    zeichen: ZEICHEN_UEBERTRAGEN,
-  });
-  if (!plan.ok) {
-    if (plan.grund === 'nichts-offen' || plan.grund === 'abschnitt-fehlt') {
-      return { ok: false, grund: plan.grund, quelle };
-    }
-    return { ok: false, grund: plan.grund };
-  }
-
-  // AUSLEGUNG: Die Historie wird nach dem Vorbild von task:applyLineEdit vor
-  // dem Schreiben vorbereitet (Schaltung auflösen, vorigen Stand lesen) und
-  // nach dem Schreiben beider Dateien eingetragen; ein Fehler der Vorbereitung
-  // lässt den Eintrag für diese Datei aus. Sie steht vor der letzten Prüfung,
-  // damit zwischen Prüfung und Schreiben nichts Asynchrones mehr liegt.
-  const historie = await bereiteHistorie(
-    a,
-    [
-      { abs: zielAbs, neu: plan.zielNeu },
-      { abs: quelleAbs, neu: plan.quelleNeu },
-    ],
-    protokoll,
+  // (6) bis (9) im Platz beider Dateien (4T-002948).
+  const ausgang = await reihe.inDerReihe([quelleAbs, zielAbs], () =>
+    uebertrageImPlatz({
+      a,
+      root,
+      quelleAbs,
+      zielAbs,
+      umgebung,
+      roh,
+      protokoll,
+      antwortUngespeichert,
+      zuGrossAufDerPlatte,
+    }),
   );
-
-  // (7) Unmittelbar vor dem Schreiben erneut lesen und vergleichen.
-  try {
-    // Eine inzwischen über die Grenze gewachsene Datei gilt als geändert.
-    if (await zuGrossAufDerPlatte()) return { ok: false, grund: 'geaendert' };
-    if ((await a.leseDatei(quelleAbs)) !== quellText || (await a.leseDatei(zielAbs)) !== zielText) {
-      return { ok: false, grund: 'geaendert' };
-    }
-  } catch (err) {
-    protokoll('Übertrag offener Aufgaben: Eintrag vor dem Schreiben nicht lesbar', err);
-    return { ok: false, grund: 'geaendert' };
-  }
-  // Die Platten-Texte sind unverändert; die Puffer-Schicht kann inzwischen
-  // einen neuen Stand tragen.
-  const nachher = pruefePuffer();
-  if (nachher) return nachher;
-
-  // (8) Ziel, dann Quelle; (9) Rückweg.
-  try {
-    await a.schreibeDatei(zielAbs, plan.zielNeu);
-  } catch (err) {
-    protokoll('Übertrag offener Aufgaben: Ziel nicht geschrieben', err);
-    return { ok: false, grund: 'schreibfehler' };
-  }
-  try {
-    await a.schreibeDatei(quelleAbs, plan.quelleNeu);
-  } catch (err) {
-    protokoll(
-      'Übertrag offener Aufgaben: Quelle nicht geschrieben, Ziel wird zurückgeschrieben',
-      err,
-    );
-    let zielZurueck = true;
-    try {
-      await a.schreibeDatei(zielAbs, zielText);
-    } catch (err2) {
-      protokoll('Übertrag offener Aufgaben: Ziel nicht zurückgeschrieben', err2);
-      zielZurueck = false;
-    }
-    return { ok: false, grund: 'schreibfehler', zielZurueck };
-  }
-
-  // (10) Dokument-Historie beider Dateien.
-  await trageHistorieEin(a, historie, protokoll);
+  if (!ausgang.ok) return ausgang.antwort;
+  const { plan } = ausgang;
 
   // (11) Antwort.
   return {
@@ -346,28 +278,178 @@ async function fuehreUebertragAus(a, eingabe) {
   };
 }
 
-async function bereiteHistorie(a, dateien, protokoll) {
+// 4T-002948: Lesen, Planen, Schreiben und Rückweg im Platz beider Dateien.
+// Liefert `{ ok: true, plan }` oder `{ ok: false, antwort }` mit der Antwort
+// des Kanals. Die Änderung, die bei einem erneuten Versuch noch einmal läuft
+// (`planen`), arbeitet nur am gelesenen Stand; die Historie folgt genau
+// einmal nach dem erfolgreichen Schreiben beider Dateien (Auflage 1 der
+// Steuerung).
+async function uebertrageImPlatz(k) {
+  const { a, root, quelleAbs, zielAbs, umgebung, roh, protokoll, antwortUngespeichert } = k;
+  const ersetzeTeile =
+    typeof a.ersetzeTeile === 'function' ? a.ersetzeTeile : reihe.ersetzeTeileVerglichen;
+  const ersetze = typeof a.ersetze === 'function' ? a.ersetze : reihe.ersetzeVerglichen;
+  const quelle = nameOhneEndung(quelleAbs);
+
+  // Ungespeicherte Stände, zweiter Teil: Irgendein Fenster hält für Quelle
+  // oder Ziel einen Stand, der vom Platten-Stand abweicht.
+  const pruefePuffer = (stand) => {
+    for (const [abs, platte] of [
+      [quelleAbs, stand.quellText],
+      [zielAbs, stand.zielText],
+    ]) {
+      if (pufferWeichtAb(a.pufferTexte(abs), platte)) return antwortUngespeichert(abs);
+    }
+    return null;
+  };
+
+  let versuch = 0;
+  let geschrieben = null;
+  const ergebnis = await reihe.mitErneutemVersuch({
+    lesen: async () => {
+      versuch += 1;
+      try {
+        // Ab dem zweiten Versuch hat sich ein Eintrag geändert; ist er dabei
+        // über die Grenze gewachsen, gilt das wie bisher als Änderung.
+        if (versuch > 1 && (await k.zuGrossAufDerPlatte())) {
+          return { abbruch: { ok: false, grund: 'geaendert' } };
+        }
+        return { quellText: await a.leseDatei(quelleAbs), zielText: await a.leseDatei(zielAbs) };
+      } catch (err) {
+        protokoll('Übertrag offener Aufgaben: Eintrag nicht lesbar', err);
+        return { abbruch: { ok: false, grund: 'geaendert' } };
+      }
+    },
+    planen: (stand) => {
+      if (stand.abbruch) return stand.abbruch;
+      if (
+        Buffer.byteLength(stand.quellText, 'utf8') > MAX_BYTES ||
+        Buffer.byteLength(stand.zielText, 'utf8') > MAX_BYTES
+      ) {
+        return { ok: false, grund: versuch > 1 ? 'geaendert' : 'zu-gross' };
+      }
+      const puffer = pruefePuffer(stand);
+      if (puffer) return puffer;
+      const plan = planeUebertrag(stand.quellText, stand.zielText, {
+        modus: roh.carryOverMode === 'remove' ? 'remove' : 'mark',
+        abschnitt: typeof roh.carryOverSection === 'string' ? roh.carryOverSection : '',
+        globalFilter: umgebung.globalFilter,
+        statusTypeOf: umgebung.statusTypeOf,
+        zeichen: ZEICHEN_UEBERTRAGEN,
+      });
+      if (plan.ok) return plan;
+      if (plan.grund === 'nichts-offen' || plan.grund === 'abschnitt-fehlt') {
+        return { ok: false, grund: plan.grund, quelle };
+      }
+      return { ok: false, grund: plan.grund };
+    },
+    schreiben: async (plan, stand) => {
+      // Die Puffer-Schicht kann seit dem Planen einen neuen Stand tragen;
+      // geprüft wird unmittelbar vor dem Schreiben, ohne Asynchrones dazwischen.
+      const puffer = pruefePuffer(stand);
+      if (puffer) return puffer;
+      // Ohne Selbst-Schreib-Marke wie bisher: Offene Reiter beider Einträge
+      // laden den übertragenen Stand still neu (V9).
+      const r = await ersetzeTeile(
+        [
+          { pfad: zielAbs, inhalt: plan.zielNeu, erwartet: stand.zielText },
+          { pfad: quelleAbs, inhalt: plan.quelleNeu, erwartet: stand.quellText },
+        ],
+        { bereichsWurzel: root },
+      );
+      if (r.ok) {
+        geschrieben = { plan, stand };
+        return { ok: true };
+      }
+      if (r.reason === 'conflict' || typeof r.grund === 'string') return r;
+      if (r.reason === 'busy') return { ok: false, grund: 'geaendert', code: 'busy' };
+      if (r.reason === 'definitionAbgewiesen') {
+        protokoll('Übertrag offener Aufgaben: vom Schutz der Definition abgewiesen', r.urteil);
+        return { ok: false, grund: 'schreibfehler', code: 'definitionAbgewiesen' };
+      }
+      // Ein Fehler am Ziel lässt beide Dateien unberührt; einer an der Quelle
+      // kann nach dem geschriebenen Ziel liegen und führt zur Rücknahme.
+      if (r.pfad !== quelleAbs) {
+        protokoll('Übertrag offener Aufgaben: Ziel nicht geschrieben', r.error);
+        return { ok: false, grund: 'schreibfehler' };
+      }
+      protokoll(
+        'Übertrag offener Aufgaben: Quelle nicht geschrieben, Ziel wird zurückgeschrieben',
+        r.error,
+      );
+      return nimmZielZurueck({ ersetze, zielAbs, root, plan, stand, protokoll });
+    },
+  });
+
+  if (!ergebnis || ergebnis.ok !== true) {
+    if (ergebnis && ergebnis.reason === 'collision') {
+      return { ok: false, antwort: { ok: false, grund: 'geaendert', code: 'collision' } };
+    }
+    return { ok: false, antwort: ergebnis };
+  }
+
+  // (10) Dokument-Historie beider Dateien, mit dem gelesenen Stand als
+  // Vor-Stand, damit Vergleich und Historie zum selben Stand gehören.
+  await trageHistorieEin(
+    a,
+    [
+      { abs: zielAbs, neu: geschrieben.plan.zielNeu, vorher: geschrieben.stand.zielText },
+      { abs: quelleAbs, neu: geschrieben.plan.quelleNeu, vorher: geschrieben.stand.quellText },
+    ],
+    protokoll,
+  );
+  return { ok: true, plan: geschrieben.plan };
+}
+
+// (9) Rückweg, Auflage 2 der Steuerung: Das Ziel wird nur zurückgeschrieben,
+// wenn es noch den eigenen geschriebenen Text trägt. Trägt es einen fremden
+// Stand, bleibt es stehen; die übertragenen Aufgaben stehen dann in beiden
+// Einträgen, und der Anwender bekommt dafür einen eigenen Satz. Ein Ziel, das
+// noch auf seinem vorigen Stand steht, war nie geschrieben (ein Lesefehler an
+// der Quelle vor dem Schreiben).
+async function nimmZielZurueck({ ersetze, zielAbs, root, plan, stand, protokoll }) {
+  const zurueck = await ersetze(zielAbs, stand.zielText, {
+    erwartet: plan.zielNeu,
+    bereichsWurzel: root,
+  });
+  if (zurueck && zurueck.ok) return { ok: false, grund: 'schreibfehler', zielZurueck: true };
+  if (zurueck && zurueck.reason === 'conflict') {
+    const jetzt = await readDiskState(zielAbs);
+    if (jetzt.ok && jetzt.text === normalizeForCompare(stand.zielText)) {
+      return { ok: false, grund: 'schreibfehler', zielZurueck: true };
+    }
+    // Ist das Ziel inzwischen verschwunden, stehen die Aufgaben nur noch offen
+    // in der Quelle; die Antwort ist das allgemeine Scheitern.
+    if (!jetzt.ok && jetzt.code === 'ENOENT') {
+      protokoll('Übertrag offener Aufgaben: Ziel nach dem Zusammenstoß verschwunden');
+      return { ok: false, grund: 'schreibfehler' };
+    }
+    // Ist der Stand des Ziels sonst nicht lesbar, ist eine fremde Änderung nicht
+    // belegt; die Antwort sagt dann nur, dass es nicht zurückgeschrieben ist.
+    if (!jetzt.ok) {
+      protokoll('Übertrag offener Aufgaben: Stand des Ziels nach dem Zusammenstoß nicht lesbar');
+      return { ok: false, grund: 'schreibfehler', zielZurueck: false };
+    }
+    protokoll('Übertrag offener Aufgaben: Ziel fremd geändert, nicht zurückgeschrieben');
+    return { ok: false, grund: 'schreibfehler', zielZurueck: false, zielFremdGeaendert: true };
+  }
+  protokoll('Übertrag offener Aufgaben: Ziel nicht zurückgeschrieben', zurueck && zurueck.error);
+  return { ok: false, grund: 'schreibfehler', zielZurueck: false };
+}
+
+// AUSLEGUNG: Die Historie wird nach dem Vorbild von task:applyLineEdit je
+// Datei aufgelöst und eingetragen; ein Fehler lässt den Eintrag für diese
+// Datei aus und macht das Schreiben nicht rückgängig. Der Vor-Stand ist der
+// im Platz gelesene Text, vereinheitlicht wie bei `readPreviousTextFor`.
+async function trageHistorieEin(a, dateien, protokoll) {
   const h = a.historie;
-  if (!h || typeof h.resolveHistoryFor !== 'function') return [];
-  const out = [];
+  if (!h || typeof h.resolveHistoryFor !== 'function') return;
   for (const d of dateien) {
     try {
       const recordHistory = (await h.resolveHistoryFor(a.fenster, d.abs, d.neu)).effective;
       if (!recordHistory) continue;
-      const previousText = await h.readPreviousTextFor(d.abs);
-      out.push({ ...d, previousText });
-    } catch (err) {
-      protokoll('Übertrag offener Aufgaben: Historie nicht vorbereitet', err);
-    }
-  }
-  return out;
-}
-
-async function trageHistorieEin(a, historie, protokoll) {
-  for (const d of historie) {
-    try {
       const newTextNorm = d.neu.replace(BOM_RE, '').replace(/\r\n/g, '\n');
-      await a.historie.recordMddOnSave(a.fenster, d.abs, d.previousText, newTextNorm);
+      await h.recordMddOnSave(a.fenster, d.abs, normalizeForCompare(d.vorher), newTextNorm);
     } catch (err) {
       protokoll('Übertrag offener Aufgaben: Historie nicht eingetragen', err);
     }

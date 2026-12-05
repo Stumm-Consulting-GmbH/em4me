@@ -1180,8 +1180,12 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     verliert. Ein Fall, der
     dort rot ist, wird an einem bestimmbaren Kalendertag auch im normalen Lauf
     rot und sperrt dann alle Arbeitsbereiche; er sperrt deshalb schon jetzt die
-    vollen Gates. Je Commit und im gewählten Ausschnitt läuft der Wächter
-    nicht.
+    vollen Gates. Je Commit läuft der Wächter nicht. Im gewählten Ausschnitt
+    läuft er nicht über den Bestand; seit dem 2026-11-29 (`4T-002981`) fährt
+    der Ausschnitt aber jede geänderte oder neue Prüfdatei der
+    Einzel-Prüfungen ein weiteres Mal mit dieser Verschiebung (Abschnitt
+    „Änderungsklassen und Prüf-Ausschnitt"), damit eine Prüfdatei mit dieser
+    Schwäche in ihrer eigenen Integration auffällt.
 
     **Schalter.** Die Umgebungs-Variable `EM4ME_UHR_VERSATZ` mit einer
     ISO-Dauer aus Jahren, Monaten, Wochen und Tagen (`P1D`, `P1M`, `P1Y`,
@@ -1204,12 +1208,18 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     Verschiebung auf ihrer obersten Ebene aus:
     `setzeUhrVersatzAus('<welche zweite Uhr>')` aus
     [uhr-versatz.js](uhr-versatz.js). Das ist keine Ausnahme für einen festen
-    Termin; ein solcher Fall stellt die Uhr. Stand am 2026-10-02: drei
-    Prüfdateien der Datensatz-Sperren und des Wiederanlaufs; seit dem
-    2026-10-31 dazu `test/unit/lock-heartbeat.test.js`, weil der Herzschlag
-    der Integrations-Sperre als Kindprozess die echte Uhr schreibt, während
-    die Queue im Prüfprozess das Sperr-Alter mit der verschobenen Uhr
-    rechnet (Anlass: Fall H1 im Gate `test:uhr` rot, 4T-002443).
+    Termin; ein solcher Fall stellt die Uhr. **Welche Prüfdateien die
+    Verschiebung aussetzen, zeigt die Suche** nach `setzeUhrVersatzAus` unter
+    `test/unit/` (`node scripts/bestand.js --suche "^setzeUhrVersatzAus" --pfad test/unit/`; der Anker am Zeilenanfang trifft allein die Aufrufe auf oberster Ebene der Prüfdateien); eine
+    Liste wird hier seit dem 2026-11-29 nicht mehr geführt, weil sie vier
+    Prüfdateien nannte, die Suche an diesem Tag aber neun fand (ohne die
+    Prüfdatei des Schalters selbst). Die ersten waren am
+    2026-10-02 drei Prüfdateien der Datensatz-Sperren und des Wiederanlaufs
+    und seit dem 2026-10-31 `test/unit/lock-heartbeat.test.js`, weil der
+    Herzschlag der Integrations-Sperre als Kindprozess die echte Uhr
+    schreibt, während die Queue im Prüfprozess das Sperr-Alter mit der
+    verschobenen Uhr rechnet (Anlass: Fall H1 im Gate `test:uhr` rot,
+    4T-002443).
 
     Aufrufe:
 
@@ -1344,12 +1354,15 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     Eine Prüfdatei außerhalb des Ordners, die den Syntax-Baum nur über eine
     Hilfsdatei oder ein Modul der Anwendung liest, ohne `@codemirror/` selbst
     zu nennen, steht nicht im Umfang (am 2026-11-28 kein solcher Fall im
-    Bestand). Der gewählte Ausschnitt fährt den Schritt nicht:
-    Eine neue Prüfdatei mit dieser Schwäche fällt deshalb erst im nächsten
-    vollen Lauf auf, gleich aus welchem Bereich, und sperrt ihn. Empfohlen
-    ist darum vor dem Abliefern einer neuen oder geänderten Prüfdatei mit
-    Editor-Bezug der Einzel-Lauf dieser Datei mit dem Schalter
-    (`EM4ME_ZERLEGE_BUDGET=erschoepft npx vitest run <Prüfdatei>`).
+    Bestand). Über den Bestand fährt der gewählte Ausschnitt den Schritt
+    nicht. Seit dem 2026-11-29 (`4T-002981`) fährt er aber jede geänderte
+    oder neue Prüfdatei mit Editor-Bezug ein weiteres Mal mit erschöpftem
+    Budget (Abschnitt „Änderungsklassen und Prüf-Ausschnitt"): Eine neue
+    Prüfdatei mit dieser Schwäche fällt damit in ihrer eigenen Integration
+    auf und nicht erst im nächsten vollen Lauf eines anderen Bereichs. Der
+    Einzel-Lauf von Hand
+    (`EM4ME_ZERLEGE_BUDGET=erschoepft npx vitest run <Prüfdatei>`) bleibt
+    der schnelle Weg während der Arbeit.
     Anlass: Am 2026-11-21
     scheiterte ein Klick auf ein Diagramm, das noch nicht dastand, in einem
     vollen Lauf im Linux-Container; mit erschöpftem Budget waren zuerst in
@@ -2199,8 +2212,8 @@ zwischen den drei Ebenen wirken (Erhebung vom 2026-11-26 über `scripts/`,
 | `EM4ME_QUEUE_LAUF=1` | Merge-Queue für ihren ganzen Lauf; seit dem 2026-11-26 auch der Gate-Weg für jedes Gate-Kind | PM-Linter und Anforderungs-Linter über `sichtenAktiv` (`scripts/lint-pm-helfer.js`), der Wächter gegen gestagte Überblicke (`scripts/lint-erzeugte-sichten.js`, nur im pre-commit-Hook), der Lesestand-Nachzug in `scripts/stand-der-bereiche.js` (nur nach einem Commit) | schaltet die Prüfung der erzeugten Überblicke ein; lässt gestagte Überblicke im Queue-Commit durch; überspringt den Lesestand-Nachzug |
 | `EM4ME_UEBERBLICKE_UNERZEUGT=1` | Gate-Weg, nur im lokalen Lauf; die Queue setzt sie nie, eine vererbte entfernt der Gate-Weg dort | `sichtenAktiv` über `ueberblickeUnerzeugt` (`scripts/gate-umgebung.js`), nur zusammen mit der Zugangs-Marke | schaltet die Prüfung der erzeugten Überblicke im lokalen Lauf wieder aus, außer mit `--sichten` |
 | `EM4ME_GATE_ZUGANG=1` | Gate-Weg für jedes Gate-Kind | Zugangs-Sperre `scripts/gate-zugang.js` in beiden Test-Konfigurationen | lässt einen Voll-Lauf zu |
-| `EM4ME_UHR_VERSATZ=P5Y` | Gate-Weg, nur im Gate `test:uhr` | `test/uhr-versatz.js` | verschiebt die Uhr der Prüffälle um fünf Jahre |
-| `EM4ME_ZERLEGE_BUDGET=erschoepft` | Gate-Weg, nur im Gate `test:zerlege` | `test/zerlege-budget.js` | lässt den Zerleger des Editors sein Zeitbudget nach dem ersten Schritt als verbraucht sehen |
+| `EM4ME_UHR_VERSATZ=P5Y` | Gate-Weg, im Gate `test:uhr` und im gewählten Ausschnitt für geänderte Prüfdateien | `test/uhr-versatz.js` | verschiebt die Uhr der Prüffälle um fünf Jahre |
+| `EM4ME_ZERLEGE_BUDGET=erschoepft` | Gate-Weg, im Gate `test:zerlege` und im gewählten Ausschnitt für geänderte Prüfdateien mit Editor-Bezug | `test/zerlege-budget.js` | lässt den Zerleger des Editors sein Zeitbudget nach dem ersten Schritt als verbraucht sehen |
 | `EM4ME_VERSIONS_ARCHIV`, `EM4ME_RECHNER_ORDNER` | `vitest.config.mjs` für jeden Unit-Lauf | Werkzeuge mit Versions-Archiv oder Rechner-Ordner | hält die Prüffälle vom Versions-Archiv am Ablage-Ort und von den Zugangsdaten des Rechners fern |
 | `EM4ME_RELEASE_SPERRE`, `EM4ME_ZEITGRENZEN_MELDET_WIRT`, `EM4ME_ABLAUF_NACHWEIS` | der Wirt eines Laufs in Container oder Prüfmaschine | Gate-Weg (`scripts/gate-lauf.js`, `scripts/gate-ablauf-nachweis.js`) | Lage der Release-Sperre, Zeitgrenzen-Meldung und Ablauf-Nachweis aus Sicht des Wirts |
 | `EM4ME_VOLLE_GATES`, `EM4ME_REVIEW_PRUEFUNG` | Aufrufer der Queue (Not-Aus) | Merge-Queue und Gate-Auswahl, Review-Prüfung | erzwingt die vollen Gates; schaltet die Review-Prüfung ab |
@@ -2383,7 +2396,7 @@ steuern: Ein mechanischer Vorgang kann Ä7 auslösen (Umbenennung in einem
 | **Ä5 Main, Preload und Bau** | `src/main/**`, `scripts/build-*.js`, `package.json` (Feld `build`), `build/**` | Import-Graph-Ausschnitt plus `archive-build`, `build-version`, `auffang-ebene-main`, `spellcheck`, `bildmarke`, `release-hinweise`, `doku-pfade`, `datei-groessen`, `plattform-erosion`; Format und Lint | Smoke plus EXE-Smoke-Test |
 | **Ä6 Werkzeuge und Webseite** | `scripts/**` außer `build-*`, `web/**` außer `roadmap-zuordnung.json` und `inhalte/versionen/**` | Werkzeug- und Web-Wächter der berührten Familie plus `quellcode-export` (Positivliste), `doku-pfade` und `datei-groessen`; Format und Lint | keine; bei `scripts/web-bildschirmfotos.js` die Regressions-Spec `regression/4t-001829-bildschirmfoto-datei-zeile.spec.js` |
 | **Ä7 Geteilte Kern-Module** | `src/shared/**`, `src/renderer/index.html`, `src/demo/**` | **Voll-Suite unverändert** | Smoke plus alle Specs der berührten Funktionsbereiche |
-| **Ä8 Geänderte Prüffälle** | `test/unit/**/*.test.js`, `test/e2e/**/*.spec.js` | der geänderte Prüffall selbst plus `datei-groessen`, `aenderungsklassen`, `quellcode-export-listen` und `e2e-browser-rumpf`; Format und Lint | keine über die geänderte Spec hinaus |
+| **Ä8 Geänderte Prüffälle** | `test/unit/**/*.test.js`, `test/e2e/**/*.spec.js` | der geänderte Prüffall selbst plus `datei-groessen`, `aenderungsklassen`, `quellcode-export-listen` und `e2e-browser-rumpf`; Format und Lint; jede geänderte Prüfdatei unter `test/unit/` zusätzlich mit verschobener Uhr und, bei Editor-Bezug, mit erschöpftem Zerlege-Budget (Absatz „Geänderte Prüfdateien unter den Bedingungen der vollen Gates") | keine über die geänderte Spec hinaus |
 
 Den Ablauf-Anteil der Spalte «E2E» fährt eine Sitzung unter Windows nie am
 Bildschirm des Rechners, sondern auf dem abgeschirmten Weg der Tafel im
@@ -2809,13 +2822,52 @@ berührt die gemeinsame Marke nicht.
 Seit dem 2026-10-02 gehört zu den vollen Gates der
 Wanduhr-Wächter `test:uhr` (Stabilitätsregel 33): ein zweiter Lauf der
 Unit-Suite mit verschobener Uhr, gemessen rund drei Minuten; der Not-Aus
-erzwingt ihn mit, der gewählte Ausschnitt fährt ihn nicht.
+erzwingt ihn mit, der gewählte Ausschnitt fährt ihn nicht über den Bestand.
 Seit dem 2026-11-28 folgt ihm als letztes der Mess-Lauf `test:zerlege`
 (Stabilitätsregel 38): die Prüfdateien mit Editor-Bezug ein weiteres Mal
 mit erschöpftem Zerlege-Budget, gemessen am 2026-11-28 am Gate-Weg auf
 SC-027 rund 4 Minuten 40 Sekunden (277 s Wanduhr, während Läufe anderer
 Bereiche auf dem Rechner liefen; 5503 Fälle in 275 Prüfdateien); der
-Not-Aus erzwingt auch ihn mit, der gewählte Ausschnitt fährt ihn nicht.
+Not-Aus erzwingt auch ihn mit, der gewählte Ausschnitt fährt ihn nicht
+über den Bestand.
+
+**Geänderte Prüfdateien unter den Bedingungen der vollen Gates** (seit dem
+2026-11-29, `4T-002981`). Der gewählte Ausschnitt fährt jede geänderte oder
+neue Prüfdatei der Einzel-Prüfungen (`test/unit/**/*.test.js`, dieselbe
+Endung, die die Suite aufnimmt) nach dem Ausschnitt-Lauf noch zweimal: als
+Gate `test (geänderte Prüfdateien, verschobene Uhr, N Pfade)` mit der
+Verschiebung des Wanduhr-Wächters und, wenn sie Editor-Bezug hat, als Gate
+`test (geänderte Prüfdateien, erschöpftes Zerlege-Budget, N Pfade)`; der
+Name nennt die Zahl der Pfade, die dieses Gate fährt, bei geteiltem Aufruf
+mit vorangestelltem Stapel (`… 1/2, N Pfade`). Editor-Bezug
+heißt dasselbe wie im Mess-Lauf der vollen Gates: Die Datei liegt unter
+`test/unit/renderer/`, bindet `@codemirror/` wörtlich ein oder ist die
+Positiv-Kontrolle des Schalters (`hatEditorBezug` in
+`scripts/gate-zerlege.js`). Gefahren werden nur diese Dateien, nie der
+Bestand; eine gelöschte Prüfdatei fällt weg, und ohne geänderte Prüfdatei
+entsteht kein zusätzliches Gate. Merge-Queue und lokaler Gate-Weg
+(`node scripts/gate-lauf.js ausschnitt`) fahren dasselbe, weil beide ihre
+Gate-Liste aus `gatesFuer` beziehen; das Protokoll der Auswahl nennt die
+Regel und die Zahl der Prüfdateien im Änderungs-Umfang (zu der gelöschte
+zählen), der Name jedes Gates die Zahl der gefahrenen; steht allein eine
+gelöschte Prüfdatei im Umfang, sagt der Satz, dass kein Gate entsteht. Die Läufe schreiben nach
+`test-berichte/unit-uhr.json` und `test-berichte/unit-zerlege.json` und
+lassen den Bericht des Ausschnitt-Laufs stehen. Bauart:
+`scripts/gate-bedingungen.js`.
+
+**Warum.** Beide Bedingungen liefen bis dahin nur in den vollen Gates.
+Eine neue Prüfdatei, die eine von beiden nicht bestand, ging in ihrer
+eigenen Integration grün durch und machte erst den nächsten vollen Lauf
+rot, gleich aus welchem Bereich; das geschah binnen einer Woche zweimal
+(2026-11-24 und 2026-11-28 je eine Prüfdatei unter verschobener Uhr), und
+der Bau des Mess-Laufs fand am 2026-11-28 zwei Prüfdateien mit sieben
+Fällen, die unter erschöpftem Budget rot waren und unbemerkt in den
+Hauptstand gekommen waren.
+**Mehraufwand,** gemessen am 2026-11-29 am Gate-Weg auf SC-027 im laufenden Betrieb des Tages (die Last anderer Läufe auf dem Rechner ist nicht gemessen): eine geänderte Prüfdatei ohne Editor-Bezug 4,8 s zusätzlich zu den 5,0 s ihres Ausschnitt-Laufs; zehn geänderte Prüfdateien, davon vier mit Editor-Bezug, 43,2 s mit verschobener Uhr und 7,1 s mit erschöpftem Budget zusätzlich zu 49,6 s. Als Faustwert kosten die zusätzlichen Läufe noch einmal so viel wie der Lauf der geänderten Prüfdateien selbst.
+**Grenze:** Gefahren wird die geänderte Prüfdatei, nicht jede Prüfdatei,
+die von einer geänderten Hilfsdatei abhängt; eine Änderung an einem Helfer
+unter `test/` fällt ohnehin auf die vollen Gates zurück, in denen beide
+Bedingungen über den Bestand laufen.
 
 ## Prüf-Umfang je Plattform
 
@@ -2886,6 +2938,8 @@ Das Werkzeug fährt **die Gates `e2e` und `ausschnitt`**; ein anderes Gate, mehr
 - **Der Windows-Ablauf-Lauf in der Maschine liest immer aus einer Kopie** (seit dem 2026-10-26). Sie entsteht je Lauf neu auf der zurückgesetzten Maschine, ohne dieselben sechs Ordner wie beim Container (`node_modules`, `releases`, `dist`, `test-results`, `playwright-report` und `Tests`, jeweils nur auf der obersten Ebene) und zusätzlich ohne die lokalen Zugangs-Dateien `*.lokal.json` im Wurzelverzeichnis, weil die Platte der Maschine anders als der Container bestehen bleibt; das Git-Verzeichnis kommt mit. Vor dem Gate prüft der Lauf die Kopie auf `package.json`, `playwright.config.js`, `src`, `test`, `scripts`, `docs`, `web`, `Projektmanagement` und das Git-Verzeichnis und bricht ab, statt gegen einen halben Baum zu prüfen. Nach dem Lauf kommen `test-berichte/e2e.json` und die Rot-Belege dieses Laufs zurück in den Arbeitsbaum, auch nach einem roten Lauf; das Protokoll meldet, ob der Bericht frisch angekommen ist. Seit dem 2026-11-25 nimmt das Werkzeug einen frisch zurückgekommenen Bericht gleich nach dem Rückweg in die Lauf-Spur auf, sofern sich der Arbeitsbaum seit dem Start des Laufs nicht bewegt hat; sonst meldet es, dass der Nachweis nicht aufgenommen wurde, und warum; ein Lauf gegen die gebaute Programmdatei wird nie aufgenommen (`4T-002858`). Einen Weg ohne Kopie gibt es hier nicht.
 
 Wer die Aufteilung ändert, ändert den Prüfstand einer Release-Abnahme; `test/unit/test-linux-docker.test.js` und `test/unit/test-windows-vm.test.js` halten sie deshalb fest.
+
+**Ausführ-Recht des Packprogramms im `node_modules`-Volume** (seit dem 2026-12-04, `4T-003063`). Das Paket `7zip-bin` liefert sein Packprogramm `7za` für Linux ohne Ausführ-Recht, und `npm install` setzt es nicht; bis dahin setzte es allein der Linux-Bau über electron-builder, sodass nur ein Volume mit einem früheren Linux-Bau es trug und `test/unit/bau-herkunft.test.js` in jedem anderen mit `EACCES` rot war. Seitdem stellt `scripts/test-linux-docker.js` das Recht in jedem Lauf nach dem Installations-Schritt selbst her, auch mit `--ohne-install`, für die Architektur des Containers (Pfad aus `require('7zip-bin').path7za`); fehlt die Datei, bricht der Lauf vor dem ersten Gate mit Meldung ab.
 
 **Das E2E-Gate läuft in einem eigenen Prüfstand-Abbild** (seit dem 2026-09-23, `4T-001693`). Das Referenz-Abbild `electronuserland/builder:22` ist eine Bau-Umgebung und kann die Anwendung nicht starten; bis dahin beschaffte deshalb jeder Lauf des E2E-Gates die Anzeige-Bibliotheken neu über `playwright install-deps`, 337 Pakete mit rund 219 MB Download, und bei langsamer Paketquelle hing ein Lauf am 2026-09-11 über 44 Minuten darin fest. Jetzt stehen Bibliotheken, `xvfb` und der Prüf-Nutzer in einem abgeleiteten Abbild aus `scripts/pruefstand.Dockerfile`:
 
@@ -3172,6 +3226,7 @@ Eine Prüfung, die auf einer Plattform **gegenstandslos** ist, wird ausdrücklic
 | gemapptes Netzlaufwerk (2 Fälle) | Laufwerksbuchstaben gibt es dort nicht; die Anwendung führt dieselbe bewusste Lücke |
 | Schreibweisen-Zweitsuche (1 Fall) | prüft die case-insensitive Suche |
 | echter Browser-Lauf (2 Fälle) | braucht einen installierten Browser, den das Abbild nicht mitbringt |
+| kurze Schreib-Sperre mit exklusivem Griff (Unit-Gruppe in `test/unit/schreib-sperre.test.js` und Ablauf-Fall `SPERRE-GRIFF-01`, seit 2026-11-27) | der exklusive Griff ist eine Eigenschaft von Windows; unter Linux schreibt die Anwendung ohne Sperre, allein mit dem Vergleich, und das prüft der Fall «AK6» dort |
 
 Dazu zwei Zusicherungen, die **auf Windows begrenzt** statt ausgenommen sind, weil sie dort eine Aussage haben und anderswo keine: der Ausbruch über den Rückwärts-Schrägstrich und der Außen-Pfad in Windows-Schreibweise. Beide haben eine Schwester-Zeile, die in Wirts-Schreibweise überall prüft. Seit dem 2026-10-21 kommt eine dritte hinzu (Vorgang 4T-002337): Der Ablauf-Fall `WS-10` sichert allein unter Windows zu, dass der lange Arbeitsbereichs-Name bei 1280 Bildpunkten Fensterbreite einzeilig in seine Zelle passt, weil die nötige Breite an der Schrift des Systems hängt; seine Schwester-Zeile, einzeilig genau dann, wenn die Zelle dafür breit genug ist, sonst umbrochen und nie gekürzt, prüft überall.
 

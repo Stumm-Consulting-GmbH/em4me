@@ -103,6 +103,8 @@
   "workflow.fehlschlag.notAFolder": "'{path}' no es una carpeta",
   "workflow.fehlschlag.outsideArea": "La ruta está fuera del área",
   "workflow.fehlschlag.partsMissing": "'{path}' consta de varias partes y no todas están presentes (faltan: {teile}); no se escribió nada",
+  "workflow.fehlschlag.conflict": "'{path}' se modificó desde otro lugar después de leerse; no se escribió nada",
+  "workflow.fehlschlag.busy": "Otro equipo o un segundo EM4me en ejecución está guardando '{path}' en este momento; no se escribió nada",
   "workflow.fehlschlag.runStateNotSaved": "No se guardó el estado de la ejecución",
   "workflow.fehlschlag.sourceMissing": "No se encontró el origen",
   "workflow.fehlschlag.splitDocument": "'{path}' es un documento dividido",

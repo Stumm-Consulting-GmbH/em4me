@@ -21,8 +21,8 @@
 'use strict';
 
 const path = require('node:path');
-const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('./atomic-write');
+// 4T-002946 (Weg W19): Die Begleitdatei schreibt der gemeinsame Schreiber.
+const { aendereBegleitdatei } = require('./begleitdatei-schreiber');
 // 4T-001276 (Epic 3E-000232, Befund B1): Der Schlüssel der Historisierungs-Datei
 // entscheidet über Datei-Identität und fragt deshalb die zentrale Auskunft.
 const { pathCompareKey } = require('../../shared/platform.js');
@@ -135,42 +135,37 @@ function createMddHistory(deps) {
     // Speichern ist das der gewollte Schutz der defekten .mdd, fuer einen
     // Aufrufer mit Sicherungs-Pflicht ein Fehlschlag.
     if (mddSuspendedPaths.has(key)) return { ok: false, grund: 'ausgesetzt' };
-    const mddPath = mddPathFor(absolute);
+    // 4T-002946 (Weg W19): Lesen, Ändern und verglichenes Schreiben über den
+    // gemeinsamen Schreiber, im Platz der Begleitdatei (für ein
+    // Markdown-Dokument sein eigener, `mitBegleitdatei`). Was jeder Versuch neu
+    // braucht, steht davor; die offene Paket-Klammer im Speicher zieht erst
+    // nach dem gelungenen Schreiben nach (Auflage 1), ein verworfener Versuch
+    // lässt sie unverändert.
+    const nowMs = Date.now();
+    // 4T-001439: Wer hat gespeichert, und auf welchem Rechner? Ermittelt
+    // wird hier und nicht im Container-Modul, das bewusst ohne Zugriff auf
+    // das System auskommt. Abgelesen bei jedem Speichern statt einmal beim
+    // Start, damit ein Benutzer-Wechsel zur Laufzeit richtig ankommt.
+    const herkunft = ermittleHerkunft();
+    const zeiten = historyTimingMs();
     try {
-      let container = mddStore.emptyContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseContainer(raw);
-        if (!parsed.ok) {
-          mddSuspendedPaths.add(key);
-          notifyMddDefect(owner, absolute, parsed.error);
-          return { ok: false, grund: 'defekt' };
-        }
-        container = parsed.container;
-      }
-      const result = mddStore.recordSave(container, {
-        previousText,
-        newText,
-        nowMs: Date.now(),
-        openPacket: mddOpenPackets.get(key) || null,
-        // 4T-001439: Wer hat gespeichert, und auf welchem Rechner? Ermittelt
-        // wird hier und nicht im Container-Modul, das bewusst ohne Zugriff auf
-        // das System auskommt. Abgelesen bei jedem Speichern statt einmal beim
-        // Start, damit ein Benutzer-Wechsel zur Laufzeit richtig ankommt.
-        herkunft: ermittleHerkunft(),
-        ...historyTimingMs(),
+      const ausgang = await aendereBegleitdatei(absolute, {
+        markSelfWriting,
+        aendere: (container) => {
+          const result = mddStore.recordSave(container, {
+            previousText,
+            newText,
+            nowMs,
+            openPacket: mddOpenPackets.get(key) || null,
+            herkunft,
+            ...zeiten,
+          });
+          return { schreiben: result.changed, wert: result.openPacket || null };
+        },
       });
-      if (result.openPacket) mddOpenPackets.set(key, result.openPacket);
+      if (!ausgang.ok) return beiFehlschlag(owner, absolute, key, ausgang);
+      if (ausgang.wert) mddOpenPackets.set(key, ausgang.wert);
       else mddOpenPackets.delete(key);
-      if (result.changed) {
-        const serialized = mddStore.serializeContainer(container);
-        await ersetzeDateiOderWirf(mddPath, serialized, { markSelfWriting });
-      }
       // Auch ein `changed === false` ist ein Erfolg: Dann steht der Stand
       // bereits im Container, und genau das ist die Zusicherung.
       return { ok: true };
@@ -182,6 +177,20 @@ function createMddHistory(deps) {
       notifyMddDefect(owner, absolute, err && err.message ? err.message : String(err));
       return { ok: false, grund: 'fehler' };
     }
+  }
+
+  // 4T-002946 (Weg W19): Ein nicht gelungenes Schreiben der Begleitdatei. Eine
+  // defekte Datei und ein Lese- oder Schreibfehler setzen die Protokollierung
+  // aus wie bisher; ein Zusammenstoß nach drei Versuchen und eine belegte
+  // Schreib-Sperre sind vorübergehend und setzen nichts aus.
+  function beiFehlschlag(owner, absolute, key, ausgang) {
+    if (ausgang.reason === 'collision' || ausgang.reason === 'busy') {
+      console.warn('[mdd] Begleitdatei nicht geschrieben (' + ausgang.reason + '):', absolute);
+      return { ok: false, grund: ausgang.reason };
+    }
+    mddSuspendedPaths.add(key);
+    notifyMddDefect(owner, absolute, ausgang.error || ausgang.reason || 'unbekannt');
+    return { ok: false, grund: ausgang.reason === 'defekt' ? 'defekt' : 'fehler' };
   }
 
   function notifyMddDefect(owner, absolute, detail) {
@@ -198,26 +207,23 @@ function createMddHistory(deps) {
   async function recordMddExternalOnOpen(owner, absolute, currentText) {
     const key = mddKeyOf(absolute);
     if (mddSuspendedPaths.has(key)) return;
-    const mddPath = mddPathFor(absolute);
+    // 4T-002946 (Weg W19): über den gemeinsamen Schreiber, ohne Anlegen (ohne
+    // .mdd gibt es nichts abzugleichen). Die offene Paket-Klammer im Speicher
+    // fällt erst nach dem gelungenen Schreiben weg (Auflage 1).
     try {
-      let raw;
-      try {
-        raw = await fs.readFile(mddPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
+      const ausgang = await aendereBegleitdatei(absolute, {
+        anlegen: false,
+        markSelfWriting,
+        aendere: (container) => ({
+          schreiben: mddStore.recordExternalIfNeeded(container, currentText, Date.now()),
+        }),
+      });
+      if (ausgang.ok) {
+        if (ausgang.geschrieben) mddOpenPackets.delete(key);
         return;
       }
-      const parsed = mddStore.parseContainer(raw);
-      if (!parsed.ok) {
-        mddSuspendedPaths.add(key);
-        notifyMddDefect(owner, absolute, parsed.error);
-        return;
-      }
-      if (mddStore.recordExternalIfNeeded(parsed.container, currentText, Date.now())) {
-        mddOpenPackets.delete(key);
-        const serialized = mddStore.serializeContainer(parsed.container);
-        await ersetzeDateiOderWirf(mddPath, serialized, { markSelfWriting });
-      }
+      if (ausgang.reason === 'fehlt') return;
+      beiFehlschlag(owner, absolute, key, ausgang);
     } catch (err) {
       mddSuspendedPaths.add(key);
       notifyMddDefect(owner, absolute, err && err.message ? err.message : String(err));

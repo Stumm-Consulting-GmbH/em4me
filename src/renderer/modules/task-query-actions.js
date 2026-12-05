@@ -217,7 +217,9 @@ async function persistIfWasClean(open, wasDirty) {
 }
 
 // Zeilen-Ersetzung in geschlossenen bzw. inaktiven sauberen Dateien ueber
-// den Main; Konflikt-Antworten werden als Hinweis gemeldet.
+// den Main; Konflikt-Antworten werden als Hinweis gemeldet. 4T-002877: Bringt
+// die Antwort einen Satz mit («belegt», wiederholter Zusammenstoß, Abweisung
+// des Definitions-Schutzes), steht er statt der allgemeinen Meldung.
 async function writeLineViaMain(hit, newText, insert) {
   let res;
   try {
@@ -233,7 +235,9 @@ async function writeLineViaMain(hit, newText, insert) {
   }
   if (res && res.ok) return true;
   if (res && (res.reason === 'missing' || res.reason === 'ambiguous')) conflictHint();
-  else showStatusbarHint(null, { text: t('taskQuery.writeFailed'), error: true, duration: 3000 });
+  else if (res && typeof res.message === 'string' && res.message) {
+    showStatusbarHint(null, { text: res.message, error: true, duration: 5000 });
+  } else showStatusbarHint(null, { text: t('taskQuery.writeFailed'), error: true, duration: 3000 });
   return false;
 }
 

@@ -464,6 +464,21 @@ export async function handleFileRenamed(oldPath, newPath) {
 // Bestaetigung und Schwellen-Warnung fuehrt der Haupt-Prozess, wo auch die
 // Teilungs-Ankuendigung sitzt: Beide gehoeren zur selben Fachlichkeit und
 // stuenden im Renderer ein zweites Mal.
+// Satz der Statusleiste je Code des Vereinens. `busy` und `collision` sind
+// die gemeinsamen Sätze des Schreib-Bausteins (4T-002876, Plan-Punkt 3).
+const REJOIN_FEHLER = {
+  'not-split': 'statusbar.rejoinNotSplit',
+  'parts-missing': 'statusbar.rejoinPartsMissing',
+  busy: 'save.writeBusy',
+  collision: 'save.writeCollision',
+};
+
+function rejoinFehlerSchluessel(code) {
+  return Object.prototype.hasOwnProperty.call(REJOIN_FEHLER, code)
+    ? REJOIN_FEHLER[code]
+    : 'statusbar.rejoinFailed';
+}
+
 export async function rejoinActiveDocumentParts() {
   const tab = activeTab();
   if (!tab || !tab.path || tab.manualPage || tab.systemPage) {
@@ -478,13 +493,13 @@ export async function rejoinActiveDocumentParts() {
   const res = await withDialog(() => api.rejoinParts(tab.path));
   if (!res || !res.ok) {
     if (res && res.code === 'canceled') return;
-    const schluessel =
-      res && res.code === 'not-split'
-        ? 'statusbar.rejoinNotSplit'
-        : res && res.code === 'parts-missing'
-          ? 'statusbar.rejoinPartsMissing'
-          : 'statusbar.rejoinFailed';
-    showStatusbarHint(schluessel, { duration: 5000, error: true });
+    // 4T-002876 (Weg W3): Eine Abweisung des Definitions-Schutzes zeigt ihren
+    // Satz mit Rolle und Tabelle (4T-002906, Festlegungen 1 und 2).
+    if (res && typeof res.satz === 'string' && res.satz) {
+      showStatusbarHint(null, { duration: 6000, error: true, text: res.satz });
+      return;
+    }
+    showStatusbarHint(rejoinFehlerSchluessel(res && res.code), { duration: 5000, error: true });
     return;
   }
   // Der Text hat sich geaendert: Die Zuordnungs-Zeile ist fort. Der Reiter

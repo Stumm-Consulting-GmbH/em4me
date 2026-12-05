@@ -28,6 +28,7 @@
 const path = require('node:path');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { isSamePath } = require('./area-path.js');
+const { istEigeneHilfsdatei } = require('../documents/atomic-write');
 
 // Vergleichs-Schluessel eines Pfades: absolut aufgeloest, ohne
 // Trailing-Separatoren, Schreibung nach Dateisystem-Eigenschaft. Dieselbe
@@ -74,7 +75,13 @@ function baueIgnorierRegel(eintrag, isMddPath) {
   if (typeof isMddPath !== 'function') {
     throw new TypeError('baueIgnorierRegel erwartet isMddPath als Funktion');
   }
-  return (p) => isMddPath(p) || istImSperrOrdner(eintrag.rootPath, eintrag.sperrOrdner, p);
+  // 4T-002923, Plan-Punkt 6: Schattenkopien und Sperr-Dateien des Schreibwegs
+  // entstehen und vergehen bei jedem Speichern; ohne den Ausschluss lüde jedes
+  // Speichern die Dateiliste aller Fenster des Bereichs neu.
+  return (p) =>
+    isMddPath(p) ||
+    istEigeneHilfsdatei(path.basename(p)) ||
+    istImSperrOrdner(eintrag.rootPath, eintrag.sperrOrdner, p);
 }
 
 /**

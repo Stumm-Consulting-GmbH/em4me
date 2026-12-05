@@ -66,7 +66,9 @@ const { MDDL_EXT, extensionOf } = require('../../shared/markdown-data-family.js'
 // Gültigkeits-Regel den führenden Punkt erzwingt. Eine zweite Kopie der
 // Bedingung wäre die Stelle, an der beide auseinanderliefen.
 const { isIgnoredDirName } = require('../index/scan.js');
-const { ersetzeDatei } = require('../documents/atomic-write.js');
+// 4T-002874 (Epic 3E-000451, Weg W16): Geschrieben wird über den Baustein der
+// Reihe je Datei, Vergleich und Schreiben im Platz der Zähler-Datei.
+const { inDerReihe, ersetzeVerglichen } = require('../documents/schreib-reihe.js');
 // Der lesende Zugriff auf eine Beleg-Datei. Die Wiedergewinnung liest sie über
 // denselben Weg wie jeder andere Leser; ein zweiter Parser entsteht nicht.
 const { leseBelegDatei } = require('./change-log.js');
@@ -132,7 +134,7 @@ function nahtstellen(deps) {
   const d = deps && typeof deps === 'object' ? deps : {};
   return {
     fsp: d.fsp || frischerDateizugriff,
-    ersetzen: typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeDatei,
+    ersetzen: typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeVerglichen,
     leseBelege: typeof d.leseBelege === 'function' ? d.leseBelege : leseBelegDatei,
     abstaendeUnsichtbar: Array.isArray(d.abstaendeUnsichtbar)
       ? d.abstaendeUnsichtbar
@@ -439,7 +441,7 @@ async function zieheVorgang(bereichsWurzel, deps) {
     // Zeichenkette: Eine Neuanlage ist kein Konflikt, aber eine Datei, die
     // inzwischen ein anderer angelegt hat, ist einer.
     const ergebnis = await ersetzen(gelesen.pfad, text, {
-      expected: gelesen.roh === null ? '' : gelesen.roh,
+      erwartet: gelesen.roh === null ? '' : gelesen.roh,
     });
     if (ergebnis && ergebnis.ok === true) {
       return { ok: true, vorgang, wiedergewonnen, pfad: gelesen.pfad };
@@ -450,6 +452,15 @@ async function zieheVorgang(bereichsWurzel, deps) {
         'Die Zähler-Datei hat sich zwischen Lesen und Schreiben geändert.',
       );
     }
+    // 4T-002874: Die kurze Schreib-Sperre der Zähler-Datei ist belegt. Das
+    // heißt dasselbe wie eine nicht zu bekommende Zähler-Sperre: Der Zähler ist
+    // gerade nicht zu haben, nichts ist geschrieben.
+    if (ergebnis && ergebnis.reason === 'busy') {
+      return fehler(
+        VORGANG_CODES.gesperrt,
+        'Die Schreib-Sperre der Zähler-Datei war nicht zu bekommen.',
+      );
+    }
     return fehler(
       VORGANG_CODES.schreiben,
       ergebnis && ergebnis.error ? ergebnis.error : 'Das Ersetzen der Zähler-Datei schlug fehl.',
@@ -457,7 +468,9 @@ async function zieheVorgang(bereichsWurzel, deps) {
   };
 
   try {
-    const ergebnis = await d.mitSperre(arbeit);
+    // 4T-002874 (W16): erst die Zähler-Sperre, dann der Platz in der Reihe; der
+    // Pfad der Zähler-Datei steht ohne Lesen fest.
+    const ergebnis = await d.mitSperre(() => inDerReihe(vorgangsDateiPfad(bereichsWurzel), arbeit));
     // Der zweite Ausgang der Naht: Die Sperre war nicht zu bekommen, die Arbeit
     // ist gar nicht erst gelaufen. Das ist nach B5 ein Fehlschlag des Ziehens
     // und kein Normalfall — ohne Kennung wird nichts geschrieben.

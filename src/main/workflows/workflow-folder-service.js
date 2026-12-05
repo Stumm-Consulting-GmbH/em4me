@@ -52,8 +52,10 @@ const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { beobachteWurzel } = require('../area/bereichs-beobachtung');
 const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 const { readAreaSettingsRaw } = require('../area/area-migration');
+// 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei. area-config.js
+// importiert nichts aus workflows/; kein Ordner-Zyklus.
+const { erzeugeBereichsEinstellungsSchreiber } = require('../area/area-config');
 const { isIgnoredDirName } = require('../index/scan');
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
 const { pathCompareKey } = require('../../shared/platform.js');
@@ -113,6 +115,9 @@ function standardBeobachter(folder) {
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
  * @param {Map} deps.windows Fenster-Register (Kennung des Anzeige-Prozesses -> Fenster).
  * @param {object} deps.mddStore Container-Format der Bereichsdatei.
+ * @param {Function} [deps.aendereBereichsEinstellungen] Der eine Schreiber der
+ *   Bereichsdatei (4T-002946, Weg W17); fehlt er (Prüffälle), baut der Dienst ihn
+ *   mit `mddStore` selbst.
  * @param {(p: string) => boolean} [deps.isMarkdownPath] Markdown-Erkennung am Namen.
  * @param {number} [deps.MAX_EMBED_BYTES] Größen-Grenze einer gelesenen Datei.
  * @param {(folder: string) => object} [deps.watchFolder] Beobachter-Fabrik (Prüffälle).
@@ -123,6 +128,11 @@ function standardBeobachter(folder) {
  */
 function createWorkflowFolderService(deps) {
   const { getStore, areaOfWindow, windows, mddStore } = deps;
+  // 4T-002946 (Weg W17): In der Verdrahtung kommt der Schreiber der
+  // Bereichs-Konfiguration mit; ohne sie entsteht derselbe Schreiber hier.
+  const aendereBereichsEinstellungen =
+    deps.aendereBereichsEinstellungen ||
+    erzeugeBereichsEinstellungsSchreiber({ mddStore, markSelfWriting: selbstSchreib.merke });
   const beobachte = deps.watchFolder || standardBeobachter;
   const buendelMs = Number.isFinite(deps.buendelMs) ? deps.buendelMs : BUENDEL_MS;
   const eingeschaltet =
@@ -158,28 +168,19 @@ function createWorkflowFolderService(deps) {
   // Sektion schreiben (Objekt) oder entfernen (null). Muster templates:setAreaConfig:
   // Die Bereichsdatei entsteht erst beim ersten Setzen, eine defekte wird nie
   // überschrieben.
+  //
+  // 4T-002946 (Weg W17): über den einen Schreiber; hier steht nur die Änderung
+  // am übergebenen Behälter.
   async function writeAreaWorkflowsConfig(rootPath, config) {
-    const { mddaPath } = mddaPfade(rootPath);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fsp.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
       const normalisiert = normalizeWorkflowsConfig(config);
-      if (normalisiert) container.settings.workflows = normalisiert;
-      else delete container.settings.workflows;
-      if (raw === null && !normalisiert) return { ok: true };
-      await ersetzeDateiOderWirf(mddaPath, mddStore.serializeContainer(container), {
-        markSelfWriting: selbstSchreib.merke,
+      const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
+        if (normalisiert) container.settings.workflows = normalisiert;
+        else delete container.settings.workflows;
+        if (neu && !normalisiert) return null; // nichts anzulegen
+        return container;
       });
+      if (!ergebnis.ok) return ergebnis;
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };

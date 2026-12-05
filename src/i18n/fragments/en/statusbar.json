@@ -12,7 +12,7 @@
   "statusbar.theme.tooltipSystem": "Theme: System. Click for Light.",
   "statusbar.saved": "Saved",
   "statusbar.saveFailed": "Save failed",
-  "statusbar.saveConflict": "Not saved: the file was changed outside the app. Press Ctrl+S to decide.",
+  "statusbar.saveConflict": "Not saved: the file has since been changed in another way. Press Ctrl+S to decide.",
   "statusbar.saveConflictKept": "Your version was saved. The overwritten one is in the history.",
   "statusbar.edit": "Edit (Ctrl+E)",
   "statusbar.zoom": "Zoom {percent} %",

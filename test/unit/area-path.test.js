@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import {
   isSamePath,
   isInsideArea,
+  innersteBereichsWurzel,
   areaFromRootPath,
   updatedRecentAreas,
   updatedRecentPaths,
@@ -391,5 +392,34 @@ describe('4T-001742: Zuletzt-Liste beim zusätzlichen Öffnen', () => {
     );
     expect(zweimal).toHaveLength(2);
     expect(zweimal[0]).toBe(P('c:\\notizen'));
+  });
+});
+
+// 4T-002878 (Epic 3E-000451, Befund des Zweitblicks): Der Schutz der Definition
+// im zentralen Schreib-Baustein bekommt die Bereichs-Wurzel aus den offenen
+// Bereichen. Eine Tabelle in einem Unterordner muss die Wurzel des Bereichs
+// finden, nicht ihren eigenen Ordner, sonst fände die Sicht keinen Index.
+describe('innersteBereichsWurzel (4T-002878)', () => {
+  it('liefert für eine Datei im Unterordner die Wurzel des Bereichs', () => {
+    expect(innersteBereichsWurzel([ROOT], P('C:\\Daten\\Notizen\\Kunden\\kunden.md'))).toBe(ROOT);
+  });
+
+  it('wählt bei geschachtelten Bereichen den innersten', () => {
+    const innen = P('C:\\Daten\\Notizen\\Kunden');
+    expect(innersteBereichsWurzel([ROOT, innen], P('C:\\Daten\\Notizen\\Kunden\\a.md'))).toBe(
+      innen,
+    );
+    expect(innersteBereichsWurzel([innen, ROOT], P('C:\\Daten\\Notizen\\Kunden\\a.md'))).toBe(
+      innen,
+    );
+    expect(innersteBereichsWurzel([innen, ROOT], P('C:\\Daten\\Notizen\\b.md'))).toBe(ROOT);
+  });
+
+  it('liefert null außerhalb jedes Bereichs, für Präfix-Nachbarn und ohne Bereiche', () => {
+    expect(innersteBereichsWurzel([ROOT], P('C:\\Daten\\Andere\\a.md'))).toBeNull();
+    expect(innersteBereichsWurzel([ROOT], P('C:\\Daten\\Notizen2\\a.md'))).toBeNull();
+    expect(innersteBereichsWurzel([], P('C:\\Daten\\Notizen\\a.md'))).toBeNull();
+    expect(innersteBereichsWurzel(null, P('C:\\Daten\\Notizen\\a.md'))).toBeNull();
+    expect(innersteBereichsWurzel(['', null], P('C:\\Daten\\Notizen\\a.md'))).toBeNull();
   });
 });

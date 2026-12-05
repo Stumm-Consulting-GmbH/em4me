@@ -15,7 +15,8 @@ const { isValidBlockAnchorId } = require('../../shared/block-anchors');
 const { countChanges } = require('../../shared/line-diff');
 const { sanitizeBlockValues } = require('../documents/block-data');
 const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+// 4T-002946 (Weg W19): Die Notiz schreibt der gemeinsame Schreiber der Begleitdatei.
+const { aendereBegleitdatei, alsFehlerAntwort } = require('../documents/begleitdatei-schreiber');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
 // Require-Cache).
@@ -36,6 +37,8 @@ const markSelfWriting = selbstSchreib.merke;
  * @param {Function} deps.readPreviousTextFor Datei-Stand vor dem Ueberschreiben.
  * @param {Function} deps.notifyMddDefect Hinweis auf eine defekte Begleitdatei.
  * @param {Function} deps.readAreaHistoryDefault Bereichs-Vorgabe der Historisierung.
+ * @param {Function} deps.aendereBereichsEinstellungen Der eine Schreiber der Bereichsdatei
+ *   (4T-002946, Weg W17; area/area-config.js).
  * @param {Function} deps.writeBlockDataMutation Schreib-Rand der Block-Metadaten.
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
  */
@@ -51,6 +54,8 @@ function registerHistoryIpc(handle, deps) {
     readPreviousTextFor,
     notifyMddDefect,
     readAreaHistoryDefault,
+    // 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei.
+    aendereBereichsEinstellungen,
     writeBlockDataMutation,
     broadcast,
   } = deps;
@@ -93,27 +98,17 @@ function registerHistoryIpc(handle, deps) {
   handle('history:setAreaDefault', async (event, value) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
-      if (value === true || value === false) container.settings.history = value;
-      else delete container.settings.history;
-      if (raw === null && value !== true && value !== false) {
-        return { ok: true }; // erben ohne bestehende Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter.
+      const setzt = value === true || value === false;
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (setzt) container.settings.history = value;
+        else delete container.settings.history;
+        if (neu && !setzt) return null; // erben ohne bestehende Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -223,28 +218,25 @@ function registerHistoryIpc(handle, deps) {
     const absolute = path.resolve(filePath);
     const key = mddKeyOf(absolute);
     if (mddSuspendedPaths.has(key)) return { ok: false, error: 'suspended' };
-    const mddPath = mddPathFor(absolute);
     try {
-      let container = mddStore.emptyContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseContainer(raw);
-        if (!parsed.ok) {
+      // 4T-002946 (Weg W19): im Platz des Dokuments über den gemeinsamen
+      // Schreiber, verglichen und mit erneutem Versuch. Aussetzen und Rundruf
+      // folgen genau einmal nach dem gelungenen Schreiben.
+      const ausgang = await aendereBegleitdatei(absolute, {
+        markSelfWriting,
+        aendere: (container) => {
+          mddStore.setNote(container, text, Date.now());
+        },
+      });
+      if (!ausgang.ok) {
+        if (ausgang.reason === 'defekt') {
           mddSuspendedPaths.add(key);
-          notifyMddDefect(owner, absolute, parsed.error);
-          return { ok: false, error: parsed.error };
+          notifyMddDefect(owner, absolute, ausgang.error);
+          return { ok: false, error: ausgang.error };
         }
-        container = parsed.container;
+        return alsFehlerAntwort(ausgang);
       }
-      mddStore.setNote(container, text, Date.now());
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddPath, serialized, { markSelfWriting });
-      const note = mddStore.getNote(container);
+      const note = mddStore.getNote(ausgang.container);
       broadcast('note:changed', { path: absolute, note });
       return { ok: true, note };
     } catch (err) {

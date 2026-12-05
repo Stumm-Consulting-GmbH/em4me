@@ -33,7 +33,16 @@ import {
 } from '../../src/main/database/change-log.js';
 import { belegeZuDatensatz, pruefeVerkettung } from '../../src/shared/database/change-record.js';
 import { VORGABE_MAX_BYTES } from '../../src/shared/database/change-compaction.js';
-import { SCHATTEN_MUSTER, ersetzeDatei } from '../../src/main/documents/atomic-write.js';
+import { SCHATTEN_MUSTER } from '../../src/main/documents/atomic-write.js';
+// 4T-002874: Die Verdichtung schreibt seither über den Baustein der Reihe je
+// Datei; die Nähte rufen deshalb ihn statt `ersetzeDatei`.
+// Über `createRequire` geladen, damit die Prüfung dieselbe Instanz der Reihe
+// sieht wie die Module, die sie mit `require` laden; ein `import` brächte eine
+// zweite Tafel der Plätze mit, und der Baustein fände seinen Platz nicht.
+import { createRequire } from 'node:module';
+const { ersetzeVerglichen } = createRequire(import.meta.url)(
+  '../../src/main/documents/schreib-reihe.js',
+);
 // 4T-001788 (Epic 3E-000255, AK12): die ECHTE Sperr-Verwaltung, nicht ihre
 // Attrappe. Die Prüf-Zeile ist am 2026-09-18 aus 4T-001791 hierher übergeben
 // worden; bis dahin blieb offen, ob die Verdichtung wirklich unter einer Sperre
@@ -179,7 +188,7 @@ describe('Verdichtung: die Sperre als Pflicht-Naht (4T-001791, AK8)', () => {
       },
       ersetzen: async (...args) => {
         innen.push(drin);
-        return ersetzeDatei(...args);
+        return ersetzeVerglichen(...args);
       },
     });
 
@@ -310,20 +319,20 @@ describe('Verdichtung: die Größe als Auslöser (4T-001791, AK1)', () => {
 });
 
 describe('Verdichtung: der atomare Schreibweg (4T-001791, AK7)', () => {
-  it('ersetzt über ersetzeDatei mit Konflikt-Prüfung gegen den gelesenen Stand', async () => {
+  it('ersetzt über ersetzeVerglichen mit Konflikt-Prüfung gegen den gelesenen Stand', async () => {
     const pfad = tabelle();
     const belegPfad = belegPfadFuer(pfad);
     await baueBelege(pfad, 'r-00042', 10);
     const gelesen = fs.readFileSync(belegPfad, 'utf8');
 
-    const spion = vi.fn((...args) => ersetzeDatei(...args));
+    const spion = vi.fn((...args) => ersetzeVerglichen(...args));
     const erg = await verdichteBeiBedarf(pfad, KLEINE_GRENZEN, { ...naht(), ersetzen: spion });
 
     expect(erg.verdichtet).toBe(true);
     expect(spion).toHaveBeenCalledTimes(1);
     const [ziel, inhalt, opts] = spion.mock.calls[0];
     expect(ziel).toBe(belegPfad);
-    expect(opts.expected).toBe(gelesen);
+    expect(opts.erwartet).toBe(gelesen);
     expect(inhalt).toContain('kind="merged"');
     expect(fs.readFileSync(belegPfad, 'utf8')).toBe(inhalt);
     // Keine Schattenkopie bleibt zurück: Umbenannt wurde im selben Verzeichnis.
@@ -333,11 +342,12 @@ describe('Verdichtung: der atomare Schreibweg (4T-001791, AK7)', () => {
   });
 
   it('nimmt im Regelfall den gemeinsamen atomaren Schreibweg', () => {
-    expect(QUELLE).toMatch(/require\('\.\.\/documents\/atomic-write\.js'\)/);
-    expect(QUELLE).toMatch(/ersetzen\(pfad, text, \{ expected: inhalt \}\)/);
+    // 4T-002874: Der gemeinsame Weg ist seither der Baustein der Reihe je Datei.
+    expect(QUELLE).toMatch(/require\('\.\.\/documents\/schreib-reihe\.js'\)/);
+    expect(QUELLE).toMatch(/ersetzen\(pfad, text, \{ erwartet: inhalt \}\)/);
     // Und er ist die Vorgabe, nicht bloß eine Möglichkeit: Ohne eigene Naht
     // läuft der echte Weg, und die Datei ist danach ersetzt.
-    expect(QUELLE).toMatch(/typeof d\.ersetzen === 'function' \? d\.ersetzen : ersetzeDatei/);
+    expect(QUELLE).toMatch(/typeof d\.ersetzen === 'function' \? d\.ersetzen : ersetzeVerglichen/);
   });
 
   it('lässt die Datei bei einem Abbruch byte-gleich (tragender Fall)', async () => {
@@ -481,7 +491,7 @@ describe('Verdichtung unter der echten Sperre der Beleg-Datei (4T-001788, AK12)'
       mitSperre: verwaltung.belegSperreFuer(wurzel, pfad),
       ersetzen: async (...args) => {
         beimErsetzen = fs.existsSync(sperrDatei);
-        return ersetzeDatei(...args);
+        return ersetzeVerglichen(...args);
       },
     });
 

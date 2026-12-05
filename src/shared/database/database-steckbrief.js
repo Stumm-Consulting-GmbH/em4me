@@ -269,11 +269,25 @@ function wirksameRueckfallSprache(steckbrief, weitereBeschriftungen = []) {
   return null;
 }
 
+// 4T-002931: Die Steckbriefe einer Meldung als Dateinamen. Tragen zwei denselben
+// Namen in verschiedenen Ordnern, nennt die Meldung jeden mit seinem Pfad ab dem
+// gemeinsamen Ordner aller, damit sie unterscheidbar bleiben.
+function steckbriefNamen(pfade) {
+  const teile = pfade.map((p) => String(p).split(/[\\/]/));
+  const namen = teile.map((t) => t[t.length - 1]);
+  if (new Set(namen).size === namen.length) return namen;
+  let gemeinsam = 0;
+  while (teile.every((t) => gemeinsam < t.length - 1 && t[gemeinsam] === teile[0][gemeinsam]))
+    gemeinsam += 1;
+  return teile.map((t) => t.slice(gemeinsam).join('/'));
+}
+
 module.exports = {
   DB_DATABASE_KEY,
   DB_INFO_KEYS,
   DB_LABEL_KEYS,
   istSteckbriefDokument,
   parseSteckbrief,
+  steckbriefNamen,
   wirksameRueckfallSprache,
 };

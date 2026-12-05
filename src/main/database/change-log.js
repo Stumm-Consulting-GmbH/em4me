@@ -63,7 +63,9 @@ const {
   loeseGrenzen,
   verdichte,
 } = require('../../shared/database/change-compaction.js');
-const { ersetzeDatei } = require('../documents/atomic-write.js');
+// 4T-002874 (Epic 3E-000451, Weg W15): Die Verdichtung schreibt über den
+// Baustein der Reihe je Datei, Vergleich und Schreiben im Platz der Beleg-Datei.
+const { inDerReihe, ersetzeVerglichen } = require('../documents/schreib-reihe.js');
 const { herkunftsFelder } = require('../documents/mdd-herkunft.js');
 const { ermittleHerkunft } = require('../herkunft.js');
 
@@ -97,6 +99,9 @@ const VERDICHTUNG_GRUENDE = Object.freeze({
   // anders arbeitet gerade an dieser Tabelle»; die Verdichtung unterbleibt
   // folgenlos bis zum nächsten Anlass.
   gesperrt: 'gesperrt',
+  // 4T-002874: Die kurze Schreib-Sperre der Beleg-Datei war belegt. Verhalten
+  // wie bei `gesperrt`, eigener Grund, damit die Auskunft stimmt.
+  belegt: 'belegt',
 });
 
 // 4T-001791 (Bauplan V5): Die Größe der letzten ERGEBNISLOSEN Prüfung je Datei.
@@ -269,7 +274,7 @@ async function verdichteBeiBedarf(tabellenPfad, optionen, deps) {
     return { ok: false, code: LOG_CODES.pfad, error: 'Kein Pfad der Tabellen-Datei übergeben.' };
 
   const { fsp } = nahtstellen(d);
-  const ersetzen = typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeDatei;
+  const ersetzen = typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeVerglichen;
   const grenzen = loeseGrenzen(optionen && typeof optionen === 'object' ? optionen.grenzen : null);
   const pfad = belegPfadFuer(tabellenPfad);
 
@@ -305,13 +310,15 @@ async function verdichteBeiBedarf(tabellenPfad, optionen, deps) {
     // Ganz oder gar nicht: Schattenkopie im selben Verzeichnis und
     // anschließendes Umbenennen (E11.3 Stufe 1). Ein Abbruch hinterlässt die
     // Datei unverändert, nie einen Zwischenstand.
-    const ergebnis = await ersetzen(pfad, text, { expected: inhalt });
+    const ergebnis = await ersetzen(pfad, text, { erwartet: inhalt });
     if (ergebnis && ergebnis.ok === true) {
       zuletztErgebnislos.delete(pfad);
       return { ok: true, pfad, verdichtet: true, auskunft };
     }
     if (ergebnis && ergebnis.reason === 'conflict')
       return { ok: true, pfad, verdichtet: false, grund: VERDICHTUNG_GRUENDE.konflikt };
+    if (ergebnis && ergebnis.reason === 'busy')
+      return { ok: true, pfad, verdichtet: false, grund: VERDICHTUNG_GRUENDE.belegt };
     return {
       ok: false,
       code: LOG_CODES.ersetzen,
@@ -320,7 +327,9 @@ async function verdichteBeiBedarf(tabellenPfad, optionen, deps) {
   };
 
   try {
-    const ergebnis = await d.mitSperre(pfad, arbeit);
+    // 4T-002874 (W15): erst die Sperre der Beleg-Datei, dann der Platz in der
+    // Reihe, nie umgekehrt.
+    const ergebnis = await d.mitSperre(pfad, () => inDerReihe(pfad, arbeit));
     // 4T-001788 (Bauplan L10): Der Vertrag der Naht kennt einen zweiten
     // Ausgang. Wird die Sperre nicht erlangt, führt sie die Arbeit gar nicht
     // erst aus und meldet den Konflikt; die Verdichtung bleibt dann folgenlos

@@ -19,10 +19,18 @@
 // gleich schreiben, hält der Wächter-Prüffall in
 // `test/unit/workflow-geteilte-dokumente.test.js` fest.
 //
+// **Reihe und Vergleich** (4T-002873, Epic 3E-000451, Weg W4 im Konzept
+// «Schreib-Reihenfolge je Datei»): Lesen, Bearbeiten, Urteil der Datenbank und
+// Schreiben laufen im Platz des Dokuments in der Schreib-Reihe
+// (`inDerReihe`, `src/main/documents/schreib-reihe.js`); kein anderer Weg
+// derselben Instanz, der über die Reihe schreibt, schreibt dazwischen. Vor dem
+// Schreiben vergleicht der Baustein jede Datei mit dem gelesenen Stand, bei
+// einem geteilten Dokument je Teil. Weicht der Stand ab, schreibt der Schritt
+// nicht und endet mit `conflict`; ist die kurze Schreib-Sperre belegt, mit
+// `busy`. Ein erneuter Versuch entfällt bewusst: Ein Workflow-Schritt plant auf
+// dem Stand, den der Anwender beim Start vor Augen hatte (Konzept, Kapitel 3).
+//
 // **Bewusst NICHT übernommen** aus `file:save`:
-//   - die Konflikt-Prüfung: Der Weg liest und schreibt in einem Zug, ohne einen
-//     erwarteten Stand aus einem Editor; `file:save` prüft ohne `expected`
-//     ebenso wenig (Begründung im Kapitel «Lösung» des Tasks);
 //   - die Rückfrage beim ersten Teilen: Hebt ein Workflow ein gewöhnliches
 //     Dokument erstmals über die Schwelle, wird es ungeteilt geschrieben, ohne
 //     Frage und ohne Halt; geteilt wird beim nächsten Speichern von Hand mit der
@@ -54,7 +62,12 @@
 // Eigener Zustand: keiner.
 'use strict';
 
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+const {
+  inDerReihe,
+  ersetzeVerglichen,
+  schluesselFuer,
+  mitBegleitdatei,
+} = require('../documents/schreib-reihe');
 const { merkeLaufStand } = require('../documents/self-write');
 // Zweitblick Runde 1, Befund 1: Ein unverändert geöffnetes Fenster folgt dem
 // geschriebenen Stand (Puffer-Overlay-Schicht).
@@ -349,6 +362,25 @@ function ohneBom(text) {
   return text.startsWith(BOM) ? text.slice(BOM.length) : text;
 }
 
+// 4T-002873: der gelesene Inhalt der Datei unter `pfad`, wie der Baustein ihn
+// vergleicht. Ein ungeteiltes Dokument trägt sich selbst als einzigen Teil.
+// Ein Dokument, das bisher geteilt war und nun in einer Datei steht, vergleicht
+// die Kopf-Datei mit ihrem eigenen gelesenen Inhalt, nicht mit dem Gesamt-Stand.
+function gelesenerInhalt(stand, pfad) {
+  const schluessel = pathCompareKey(path.resolve(pfad));
+  const teil = (stand.teile || []).find(
+    (t) => t && typeof t.pfad === 'string' && pathCompareKey(path.resolve(t.pfad)) === schluessel,
+  );
+  if (teil && typeof teil.content === 'string') return teil.content;
+  return stand.geteilt ? '' : stand.text;
+}
+
+// Ein Ausgang des Bausteins (`conflict`, `busy`, `definitionAbgewiesen`) als
+// Fehler, damit er durch den Schreib-Schritt bis zum Weg kommt.
+function bausteinFehler(ausgang) {
+  return Object.assign(new Error(String(ausgang.reason)), { baustein: ausgang });
+}
+
 /**
  * Teilung planen und die Dateien eines Dokuments schreiben, wie das Speichern
  * von Hand: Grenz-Prüfung jedes Ziel-Pfads, Sicherung des alten Gesamt-Stands
@@ -360,11 +392,21 @@ function ohneBom(text) {
  * Dokument auf demselben Weg schreibt. Die Schreib-Marke reicht der Aufrufer
  * herein: der Lauf eines Workflows die Lauf-Marke, das Rückschreiben keine.
  *
- * @param {{root: string, owner: object}} ctx Wurzel des Bereichs und Fenster.
+ * @param {{root: string, owner: object, bereichsWurzel?: string|null}} ctx
+ *   Wurzel des Bereichs und Fenster; `bereichsWurzel` ist die Wurzel für den
+ *   Definitions-Schutz. Der Lauf eines Workflows setzt sie nicht und bekommt
+ *   im Baustein den innersten offenen Bereich (4T-002878, Runde 3).
  * @param {object} stand Stand aus `liesStand`, mit `ordner`.
  * @param {string} zielPfad Pfad der Kopf-Datei.
  * @param {string} neu neuer Gesamt-Stand mit LF.
  * @param {boolean} recordHistory ob die Historie den Schreibvorgang aufnimmt.
+ * 4T-002873: Der Schritt schreibt über den Baustein der Schreib-Reihe und
+ * vergleicht jede Datei vorher mit dem gelesenen Stand (`stand.teile`); der
+ * Aufruf muss im Platz des Dokuments laufen. Meldet der Baustein einen Ausgang
+ * wie `conflict`, wirft die Funktion mit dem Feld `baustein` (Ausgang samt
+ * `pfad`), ohne geschrieben zu haben. Seit 4T-002877 schreiben beide Aufrufer
+ * so; den Schalter `verglichen` gibt es nicht mehr.
+ *
  * @param {{recordMddOnSave: Function, markSelfWriting?: Function}} wege
  * @returns {Promise<{text: string, kopfGeschrieben: boolean}>} geschriebener
  *   Gesamt-Stand und ob die Kopf-Datei darunter war.
@@ -384,7 +426,12 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
   // Erstes Teilen eines gewöhnlichen Dokuments: ungeteilt weiter (siehe Kopf).
   const teilen = plan.geteilt && !(plan.neuGeteilt && !teilung.istTabelle);
   if (!teilen) {
-    await ersetzeDateiOderWirf(zielPfad, neu, { markSelfWriting });
+    const ergebnis = await ersetzeVerglichen(zielPfad, neu, {
+      erwartet: gelesenerInhalt(stand, zielPfad),
+      markSelfWriting,
+      bereichsWurzel: ctx.bereichsWurzel,
+    });
+    if (!ergebnis.ok) throw bausteinFehler({ ...ergebnis, pfad: zielPfad });
     return { text: neu, kopfGeschrieben: true };
   }
   // Sicherheits-Review, Runde 1: Jede Datei, die gleich geschrieben wird, liegt
@@ -407,13 +454,74 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
   if (mehrDateien && !recordHistory) {
     await recordMddOnSave(owner, zielPfad, stand.text, stand.text);
   }
-  const res = await writeDocumentParts(zielPfad, plan.teile, { markSelfWriting });
+  const res = await writeDocumentParts(zielPfad, plan.teile, {
+    markSelfWriting,
+    vergleich: stand.teile || [],
+    bereichsWurzel: ctx.bereichsWurzel,
+  });
+  if (!res.ok && res.reason) throw bausteinFehler(res);
   if (!res.ok) throw Object.assign(new Error(res.error), { code: res.code });
   const kopf = pathCompareKey(zielPfad);
   return {
     text: assembleParts(plan.teile.map((t) => ({ index: t.index, content: t.text }))).text,
     kopfGeschrieben: (res.geschrieben || []).some((p) => pathCompareKey(p) === kopf),
   };
+}
+
+// 4T-002873: der Pfad für den Satz eines Halts, in der Form des Workflows:
+// die genannte Datei unter ihrem Pfad im Schritt, eine andere Datei desselben
+// Dokuments mit ihrem Namen im selben Ordner.
+function anzeigePfad(ziel, pfad) {
+  if (typeof ziel.rel !== 'string') return pfad;
+  const genannt = pathCompareKey(path.resolve(ziel.abs));
+  if (pathCompareKey(path.resolve(pfad)) === genannt) return ziel.rel;
+  const ordner = path.posix.dirname(ziel.rel.split(path.sep).join('/'));
+  return ordner === '.' ? path.basename(pfad) : `${ordner}/${path.basename(pfad)}`;
+}
+
+// 4T-002873: Dateien des Dokuments, deren Platz die laufende Arbeit nicht
+// hält: Kopf-Datei, gelesene Teile und der Grundname, unter dem neue Teile
+// entstünden. Geliefert wird je fehlendem Platz ein Pfad.
+async function fehlendePlaetze(stand, abs, gehaltenePfade) {
+  const gehalten = new Set(await Promise.all(gehaltenePfade.map((p) => schluesselFuer(p))));
+  const kopf = stand.headPath || abs;
+  // Dazu die Begleitdatei der Kopf-Datei, in die Historie und Teil-Katalog
+  // schreiben (`mitBegleitdatei` in schreib-reihe.js).
+  const kandidaten = [
+    ...mitBegleitdatei(kopf),
+    ...(stand.teile || []).map((t) => t && t.pfad).filter(Boolean),
+  ];
+  if (stand.basisName) {
+    kandidaten.push(
+      path.join(path.dirname(kopf), `${stand.basisName}${path.extname(kopf) || '.md'}`),
+    );
+  }
+  const fehlend = new Map();
+  for (const p of kandidaten) {
+    const s = await schluesselFuer(p);
+    if (!gehalten.has(s) && !fehlend.has(s)) fehlend.set(s, p);
+  }
+  return [...fehlend.values()];
+}
+
+// 4T-002873: Ausgang des Bausteins als Fehlschlag des Schritts. Den
+// Definitions-Schutz trifft ein Workflow praktisch nie, weil das Urteil der
+// Datenbank vorher anhält (4T-002906, Plan-Punkt 6); kommt es doch dazu, steht
+// der Satz des Urteils, kein eigener Wortlaut (4T-002906, Festlegung 2).
+function ausgangAlsFehlschlag(ausgang, ziel, zielPfad) {
+  const anzeige = anzeigePfad(ziel, ausgang.pfad || zielPfad);
+  if (ausgang.reason === 'conflict' || ausgang.reason === 'busy') {
+    return fehlschlag(ausgang.reason, { path: anzeige });
+  }
+  if (ausgang.reason === 'definitionAbgewiesen') {
+    const urteil = ausgang.urteil || {};
+    if (urteil.art === 'steckbrief') return fehlschlag('dbProfileByText', { path: anzeige });
+    return fehlschlag('dbStructureByText', {
+      path: anzeige,
+      table: urteil.tabelle || path.basename(zielPfad),
+    });
+  }
+  return fehlschlag('writeFailed', { fsCode: ausgang.code || null });
 }
 
 /**
@@ -439,11 +547,37 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
    *   Stand vor und nach der Bearbeitung, bevor eine Datei geschrieben wird;
    *   ein Fehlschlag daraus beendet den Schritt ohne Schreiben.
    * @returns {Promise<object>} `{ ok: true, effect }` oder `{ ok: false, code, detail }`;
-   *   eigene Codes `partsMissing`, `targetMissing`, `writeFailed`.
+   *   eigene Codes `partsMissing`, `targetMissing`, `writeFailed`, `conflict`
+   *   und `busy` (4T-002873), bei einer Abweisung des Definitions-Schutzes die
+   *   Codes des Urteils der Datenbank.
    */
   async function schreibeBearbeitung(ctx, ziel, edit, optionen = {}) {
+    // 4T-002873: Der Platz entsteht aus dem Namen der genannten Datei; ein
+    // Folgeteil teilt ihn mit seiner Kopf-Datei. Nur wenn die Zuordnungs-Zeile
+    // einen anderen Grundnamen trägt als die Dateinamen, liegen Dateien des
+    // Dokuments in einem weiteren Platz. Dann läuft eine zweite Runde mit allen
+    // Plätzen, in der neu gelesen wird.
+    // Mit dem Platz der Begleitdatei, in die die Historie schreibt
+    // (`mitBegleitdatei`); für ein Markdown-Ziel ist es derselbe.
+    const eigene = mitBegleitdatei(ziel.abs);
+    const erste = await inDerReihe(eigene, () =>
+      bearbeiteImPlatz(ctx, ziel, edit, optionen, eigene),
+    );
+    if (!erste.weitere) return erste;
+    const alle = [...eigene, ...erste.weitere];
+    const zweite = await inDerReihe(alle, () => bearbeiteImPlatz(ctx, ziel, edit, optionen, alle));
+    if (!zweite.weitere) return zweite;
+    // Die Datei-Menge hat sich zwischen beiden Runden geändert.
+    return fehlschlag('conflict', { path: anzeigePfad(ziel, ziel.abs) });
+  }
+
+  // Der Ablauf im gehaltenen Platz. Liefert `{ weitere }`, wenn Dateien des
+  // Dokuments außerhalb der gehaltenen Plätze liegen; dann ist nichts geschehen.
+  async function bearbeiteImPlatz(ctx, ziel, edit, optionen, gehaltenePfade) {
     const stand = await liesStand(ctx.root, ziel);
     if (!stand.ok) return stand;
+    const weitere = await fehlendePlaetze(stand, ziel.abs, gehaltenePfade);
+    if (weitere.length > 0) return { weitere };
     const ergebnis = applyContentEdit(stand.text, edit);
     if (!ergebnis.ok) return fehlschlag(ergebnis.code);
     // Der Kopf-Pfad, nicht der genannte: Ein Folgeteil als Ziel meint das ganze
@@ -477,6 +611,7 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
       folgePlattenStand(zielPfad, geschrieben.text);
     } catch (err) {
       if (err && err.grenze) return fehlschlag('outsideArea', { path: ziel.rel || zielPfad });
+      if (err && err.baustein) return ausgangAlsFehlschlag(err.baustein, ziel, zielPfad);
       return fehlschlag('writeFailed', { fsCode: fehlerCode(err) });
     }
     return { ok: true, effect: { kind: 'edited', paths: [zielPfad], via: 'disk' } };
@@ -486,9 +621,13 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
 }
 
 // 4T-002813: `liesStand` und `schreibeDokumentTeile` auch für das zeilen-genaue
-// Rückschreiben der Aufgaben-Abfrage (`src/main/ipc/aufgaben-zeile-schreiben.js`).
+// Rückschreiben der Aufgaben-Abfrage (`src/main/ipc/aufgaben-zeile-schreiben.js`),
+// seit 4T-002877 dort auch `fehlendePlaetze`; seit 4T-002875 `fehlendePlaetze`
+// und `gelesenerInhalt` auch für das Speichern (`src/main/ipc/files.js`).
 module.exports = {
   createPlattenSchreibweg,
+  fehlendePlaetze,
+  gelesenerInhalt,
   kopfPfadVon,
   liesDokument,
   liesQuelle,

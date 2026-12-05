@@ -167,6 +167,57 @@ describe('uebertragMeldung', () => {
       expect(uebertragMeldung(null, TAG, vonHand).key).toBe('journal.carryOver.failed');
     }
   });
+
+  // 4T-002948: Ausgänge des Schreib-Bausteins.
+  it('belegt und dritter Zusammenstoß bekommen die gemeinsamen Sätze des Speicherns', () => {
+    for (const vonHand of [false, true]) {
+      const belegt = uebertragMeldung(
+        { ok: false, grund: 'geaendert', code: 'busy' },
+        TAG,
+        vonHand,
+      );
+      expect(belegt.key).toBe('save.writeBusy');
+      expect(belegt.error).toBe(true);
+      const stoss = uebertragMeldung(
+        { ok: false, grund: 'geaendert', code: 'collision' },
+        TAG,
+        vonHand,
+      );
+      expect(stoss.key).toBe('save.writeCollision');
+      expect(stoss.error).toBe(true);
+    }
+  });
+
+  it('fremd geändertes Ziel nach dem Schreibfehler hat einen eigenen Satz', () => {
+    for (const vonHand of [false, true]) {
+      const m = uebertragMeldung(
+        { ok: false, grund: 'schreibfehler', zielZurueck: false, zielFremdGeaendert: true },
+        TAG,
+        vonHand,
+      );
+      expect(m.key).toBe('journal.carryOver.targetKept');
+      expect(m.error).toBe(true);
+      expect(
+        uebertragMeldung({ ok: false, grund: 'schreibfehler', zielZurueck: true }, TAG, vonHand)
+          .key,
+      ).toBe('journal.carryOver.failed');
+    }
+  });
+
+  it('nicht zurückgeschriebenes Ziel ohne fremde Änderung hat einen eigenen Satz', () => {
+    for (const vonHand of [false, true]) {
+      const m = uebertragMeldung(
+        { ok: false, grund: 'schreibfehler', zielZurueck: false },
+        TAG,
+        vonHand,
+      );
+      expect(m.key).toBe('journal.carryOver.targetNotReverted');
+      expect(m.error).toBe(true);
+      expect(uebertragMeldung({ ok: false, grund: 'schreibfehler' }, TAG, vonHand).key).toBe(
+        'journal.carryOver.failed',
+      );
+    }
+  });
 });
 
 describe('Auslöser beim Anlegen und Befehl von Hand', () => {

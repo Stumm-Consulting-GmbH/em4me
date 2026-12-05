@@ -24,7 +24,14 @@ const { registerIndexViewsIpc } = require('../../src/main/ipc/index-views.js');
 const { parseFile } = require('../../src/main/index/parse.js');
 const { writePartLine, PART_SEP, PART_INFIX } = require('../../src/shared/document-parts.js');
 const { readStateForSave, mddPathFor } = require('../../src/main/documents/document-parts-io.js');
-const { emptyContainer, serializeContainer } = require('../../src/main/documents/mdd-store.js');
+const {
+  emptyContainer,
+  serializeContainer,
+  parseContainer,
+  setNote,
+  getNote,
+} = require('../../src/main/documents/mdd-store.js');
+const { aendereBegleitdatei } = require('../../src/main/documents/begleitdatei-schreiber.js');
 const {
   createWorkflowMaintenanceSteps,
 } = require('../../src/main/workflows/workflow-maintenance-steps.js');
@@ -227,6 +234,34 @@ describe('task:applyLineEdit an einem geteilten Dokument (4T-002813)', () => {
     expect(lies(datei)).toBe(`${bom}# Titel\r\n${abgehakt(BROT)}\r\n- [ ] Rest\r\n`);
     expect(k.deps.recordMddOnSave.mock.calls[0][1]).toBe(datei);
     expect(k.deps.meldeDateiAenderung).not.toHaveBeenCalled();
+  });
+
+  it('(d2) Abhaken in einer Textdatei mit Historie schreibt auch ihre Begleitdatei, ohne zu werfen', async () => {
+    // Zweitblick Runde 3 zu 4T-002946: `Liste.txt` hat einen eigenen Platz,
+    // ihre Begleitdatei `Liste.mdd` den von `Liste.md`. Das Abhaken nennt ihn
+    // mit; ohne ihn würfe die echte Begleitdatei-Schreibung.
+    const root = wegwerfWurzel();
+    const datei = path.join(root, 'Liste.txt');
+    fs.writeFileSync(datei, `# Liste\n${BROT}\n`, 'utf8');
+    const k = kanal(root);
+    k.deps.recordMddOnSave.mockImplementation(async (_owner, pfad) => {
+      const ausgang = await aendereBegleitdatei(pfad, {
+        aendere: (c) => {
+          setNote(c, 'abgehakt', Date.parse('2026-11-03T10:00:00Z'));
+        },
+      });
+      if (!ausgang.ok) throw new Error(`Begleitdatei: ${ausgang.reason}`);
+    });
+    const res = await k.schreibe({
+      filePath: datei,
+      line: indexZeile(datei, BROT),
+      expectedText: BROT,
+      newText: abgehakt(BROT),
+    });
+    expect(res).toMatchObject({ ok: true, line: 2 });
+    expect(lies(datei)).toBe(`# Liste\n${abgehakt(BROT)}\n`);
+    const begleit = parseContainer(lies(path.join(root, 'Liste.mdd')));
+    expect(getNote(begleit.container).text).toBe('abgehakt');
   });
 
   it('(e) ein abweichender erwarteter Text ergibt den Konflikt, nichts wird geschrieben', async () => {

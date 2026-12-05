@@ -15,7 +15,14 @@ import { getPaneEls, state } from '../app/app-state.js';
 import { hideContextMenu, placeContextMenuAt } from '../dialogs/context-menu-utils.js';
 import { showStatusbarHint } from '../views/views.js';
 
-import { BOOK_DND_MIME, dropTreeOp, dropZone, pathKey, subtreeKeys } from './book-helpers.js';
+import {
+  BOOK_DND_MIME,
+  SCHREIB_BAUSTEIN_KEYS,
+  dropTreeOp,
+  dropZone,
+  pathKey,
+  subtreeKeys,
+} from './book-helpers.js';
 import { activeBook, booksApi, missingKeys, openChapter, setPendingFocus } from './book-state.js';
 import { moveChapterFile, startReassign } from './book-repair.js';
 
@@ -30,6 +37,7 @@ let dragState = null;
 // Übrige fällt auf den allgemeinen Hinweis zurück. Übersetzt wird erst hier,
 // die Kennungen selbst bleiben maschinenlesbar.
 const OP_ERROR_KEYS = {
+  ...SCHREIB_BAUSTEIN_KEYS,
   cycle: 'bookPanel.opCycle',
   'duplicate-path': 'bookPanel.opDuplicate',
 };
@@ -40,6 +48,7 @@ const OP_ERROR_KEYS = {
 const OP_ERRORS_SILENT = new Set(['no-previous-sibling', 'at-root']);
 
 const CREATE_ERROR_KEYS = {
+  ...SCHREIB_BAUSTEIN_KEYS,
   exists: 'bookPanel.newChapterExists',
   'duplicate-path': 'bookPanel.newChapterExists',
   'invalid-name': 'bookPanel.newChapterInvalid',

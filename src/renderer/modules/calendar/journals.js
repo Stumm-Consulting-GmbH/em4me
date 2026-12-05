@@ -36,6 +36,7 @@ import {
 import { analyzeTemplate, fillTemplate } from '../../../shared/template-engine.js';
 // 4T-001407 (Epic 3E-000244): Zuordnung des Datei-Bestands zu den Perioden.
 import { ordneEintraegeZu, ordnerPraefix } from '../../../shared/journal-nachpflege.js';
+import { abweisungsText } from '../../../shared/database/abweisungs-text.js';
 import {
   applyJournalProperties,
   isoDateToMs,
@@ -232,11 +233,28 @@ export function uebertragMeldung(antwort, journal, vonHand) {
     case 'ungespeichert':
       return meldung('journal.carryOver.unsaved', { entry: a.eintrag }, true, 6000);
     case 'geaendert':
+      // 4T-002948: «belegt» und der dritte Zusammenstoß des Schreib-Bausteins
+      // bekommen die gemeinsamen Sätze des Speicherns.
+      if (a.code === 'busy') return meldung('save.writeBusy', {}, true, 6000);
+      if (a.code === 'collision') return meldung('save.writeCollision', {}, true, 6000);
       return meldung('journal.carryOver.changed', {}, true, 6000);
     case 'zu-gross':
       return meldung('journal.carryOver.tooLarge', {}, true);
     case 'zu-viele-dateien':
       return meldung('journal.carryOver.tooManyFiles', {}, true);
+    case 'schreibfehler':
+      // 4T-002948: Das Ziel blieb nach dem Fehler an der Quelle stehen; die
+      // Aufgaben stehen in beiden Einträgen. Trug es vor der Rücknahme einen
+      // fremden Stand, sagt der Satz das; sonst scheiterte die Rücknahme selbst,
+      // oder der Stand des Ziels war danach nicht lesbar. Ist das Ziel
+      // verschwunden, fehlt `zielZurueck`, und es gilt der allgemeine Satz.
+      if (a.zielFremdGeaendert === true) {
+        return meldung('journal.carryOver.targetKept', {}, true, 8000);
+      }
+      if (a.zielZurueck === false) {
+        return meldung('journal.carryOver.targetNotReverted', {}, true, 8000);
+      }
+      return meldung('journal.carryOver.failed', {}, true);
     default:
       return meldung('journal.carryOver.failed', {}, true);
   }
@@ -453,11 +471,23 @@ export async function trageJournalEigenschaftenNach() {
     .replace('{geaendert}', String(ergebnis.geaendert))
     .replace('{unveraendert}', String(ergebnis.unveraendert))
     .replace('{fehler}', String(ergebnis.fehler));
+  const text = [meldung, ...abweisungsSaetze(ergebnis.abgewiesen)].join(' ');
   showStatusbarHint('journal.nachtragen.fertig', {
     duration: 6000,
     error: ergebnis.fehler > 0,
-    text: meldung,
+    text,
   });
+}
+
+// 4T-002879 (Festlegung 3 aus 4T-002906): Das Ergebnis nennt die Dateien, die
+// der Definitions-Schutz abgewiesen hat, mit dem Satz des Speicherns (Rolle und
+// Tabelle) und dem Pfad im Bereich; höchstens drei, damit die Statusleiste
+// lesbar bleibt. Die Zahl aller übersprungenen steht schon in der Meldung.
+export function abweisungsSaetze(abgewiesen) {
+  if (!Array.isArray(abgewiesen)) return [];
+  return abgewiesen
+    .slice(0, 3)
+    .map((eintrag) => `${abweisungsText(eintrag.urteil || {}, t)} (${eintrag.relPath})`);
 }
 
 // --- Kommandos ---------------------------------------------------------------------

@@ -16,7 +16,12 @@
 'use strict';
 
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+const {
+  inDerReihe,
+  ersetzeVerglichen,
+  mitErneutemVersuch,
+  mitBegleitdatei,
+} = require('../documents/schreib-reihe');
 const {
   isExtensionEnabled,
   effectiveDisabledSet,
@@ -55,7 +60,7 @@ const { istFeldKonflikt } = require('../documents/save-guard.js');
 const { pruefeAbfrageParams } = require('./dashboard.js');
 const { stateResponse } = require('../index/query-result-set.js');
 // 4T-002813 (Epic 3E-000444): zeilen-genaues Rückschreiben, auch in Teile zerlegter Dokumente.
-const { createAufgabenZeileSchreiben } = require('./aufgaben-zeile-schreiben.js');
+const { createAufgabenZeileSchreiben, meldungFuer } = require('./aufgaben-zeile-schreiben.js');
 
 /**
  * Registriert die Kanaele der Index-Sichten, der Bereichs-Suche und der Embeds.
@@ -78,7 +83,6 @@ const { createAufgabenZeileSchreiben } = require('./aufgaben-zeile-schreiben.js'
  * @param {Function} deps.recordMddOnSave Historien-Paket beim Speichern schreiben.
  * @param {Function} deps.resolveQueryTemplatesFolder Vorlagen-Ordner, den eine Abfrage ausschließt.
  * @param {(p: string) => string} deps.mddPathFor Pfad der Begleitdatei.
- * @param {Function} [deps.definitionsSchutz] Schutz der Definition (4T-002310).
  */
 function registerIndexViewsIpc(handle, deps) {
   const {
@@ -102,13 +106,16 @@ function registerIndexViewsIpc(handle, deps) {
     resolveQueryTemplatesFolder,
     mddPathFor,
     meldeDateiAenderung,
+    tForWindow,
   } = deps;
   // 4T-002813: der Rumpf von task:applyLineEdit, gewöhnliche wie geteilte Dokumente.
+  // 4T-002877: mit der Übersetzung für die Sätze der Schreib-Reihe.
   const aufgabenZeile = createAufgabenZeileSchreiben({
     resolveHistoryFor,
     readPreviousTextFor,
     recordMddOnSave,
     meldeDateiAenderung,
+    tForWindow,
   });
   // 4T-000999: registerIpc laeuft nach loadStore, der Speicher steht also fest.
   // Der Bezeichner bleibt `store`, damit die Handler-Rumpfe unveraendert sind.
@@ -138,11 +145,11 @@ function registerIndexViewsIpc(handle, deps) {
   // 4T-001524 (Epic 3E-000169): Die Ersetzen-Strecke braucht die Historie und
   // steht deshalb hier statt als freie Funktion. Gebaut wird sie einmal bei der
   // Registrierung, weil ihre Abhaengigkeiten dann bereits feststehen.
-  // 4T-002310 (Epic 3E-000263): mit dem Schutz der Definition aus der Verdrahtung.
+  // 4T-002878: Der Schutz der Definition (4T-002310) läuft seither über die
+  // Einhänge-Stelle des Schreib-Bausteins und nicht mehr über diese Strecke.
   const { ersetzeImBereich } = createAreaReplace({
     resolveHistoryFor,
     recordMddOnSave,
-    definitionsSchutz: deps.definitionsSchutz,
   });
   // 4T-002003: Der Ermittler liest die Notizen über dieselbe Pfad-Bildung wie
   // `note:read` und steht deshalb ebenfalls hier. Gebaut wird er beim ersten
@@ -294,8 +301,9 @@ function registerIndexViewsIpc(handle, deps) {
     // 4T-002813: Grenze eines geteilten Dokuments ist die Wurzel, die auch der
     // Index der Abfrage nimmt: der Bereich, wenn die Datei darin liegt, sonst
     // ihr Ordner.
-    const root = filePath ? backlinks.rootForActiveFile(filePath, areaRootForEvent(event)) : null;
-    return aufgabenZeile.schreibeAufgabenZeile(senderWindow(event), root, params);
+    const bereich = areaRootForEvent(event);
+    const root = filePath ? backlinks.rootForActiveFile(filePath, bereich) : null;
+    return aufgabenZeile.schreibeAufgabenZeile(senderWindow(event), root, params, bereich);
   });
 
   // 4T-001978 (Epic 3E-000330): Handgriff an einem Treffer der Aufgaben-Abfrage
@@ -378,21 +386,56 @@ function registerIndexViewsIpc(handle, deps) {
   // (documents/save-guard.js), damit beide Schreibwege EINEN Ort haben; eine
   // zweite Begruendung hier waere der Doppel-Mechanismus, den dieser Vorgang
   // gerade behebt. `expectedFields` bleibt optional.
+  //
+  // 4T-002877 (Epic 3E-000451): Der ganze Ablauf läuft im Platz der Datei
+  // (`inDerReihe`) und schreibt verglichen mit dem roh gelesenen Stand
+  // (`ersetzeVerglichen`). Weicht der Stand ab, liest der Kanal neu, prüft die
+  // Felder am frischen Stand und versucht es erneut (`mitErneutemVersuch`).
+  // Passen die Felder dann nicht mehr, bleibt es beim `conflict` wie bisher;
+  // ein dritter Zusammenstoß endet ebenso als `conflict`, denn der Satz
+  // `events.agg.conflict` («Quell-Datei wurde zwischenzeitlich geändert,
+  // nichts geschrieben») trifft auch ihn. «Belegt» und die Abweisung des
+  // Definitions-Schutzes tragen ihren Satz im Feld `message` (`meldungFuer`).
   handle('events:applyFrontmatterEdit', async (event, params) => {
-    const BOM_RE = new RegExp('^\\uFEFF');
     const filePath = params && typeof params.filePath === 'string' ? params.filePath : '';
     if (!filePath) return { ok: false, error: 'no path' };
+    const owner = senderWindow(event);
+    const bereich = areaRootForEvent(event);
+    // Mit dem Platz der Begleitdatei, in die die Historie schreibt (`mitBegleitdatei`).
+    const ergebnis = await inDerReihe(mitBegleitdatei(filePath), () =>
+      mitErneutemVersuch({
+        lesen: () => liesEreignisDatei(filePath),
+        planen: (gelesen) => planeEreignis(gelesen, params),
+        schreiben: (plan, gelesen) => schreibeEreignis(owner, filePath, plan, gelesen.raw, bereich),
+      }),
+    );
+    if (ergebnis.ok !== false) return ergebnis;
+    if (ergebnis.reason === 'collision') return { ok: false, reason: 'conflict' };
+    const t = (k) => (typeof tForWindow === 'function' ? tForWindow(owner, k) : k);
+    const message = meldungFuer(ergebnis, t);
+    if (message !== null) return { ok: false, reason: ergebnis.reason, message };
+    if (ergebnis.reason) return { ok: false, reason: ergebnis.reason };
+    return { ok: false, error: ergebnis.error };
+  });
+
+  // 4T-002877: Lesen, Planen und Schreiben des Ereignis-Kanals, je Versuch.
+  async function liesEreignisDatei(filePath) {
     try {
       await fs.stat(filePath);
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
-    let raw;
     try {
-      raw = await fs.readFile(filePath, 'utf8');
+      return { raw: await fs.readFile(filePath, 'utf8') };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
+  }
+
+  function planeEreignis(gelesen, params) {
+    if (gelesen.ok === false) return gelesen;
+    const BOM_RE = new RegExp('^\\uFEFF');
+    const raw = gelesen.raw;
     const hadBom = BOM_RE.test(raw);
     const text = hadBom ? raw.replace(BOM_RE, '') : raw;
     const fm = extractFrontmatter(text);
@@ -418,12 +461,20 @@ function registerIndexViewsIpc(handle, deps) {
     }
     const written = writeFrontmatter(text, newData);
     if (!written.ok) return { ok: false, error: written.error };
-    const newContent = (hadBom ? '\uFEFF' : '') + written.text;
+    return { newContent: (hadBom ? '\uFEFF' : '') + written.text };
+  }
+
+  async function schreibeEreignis(owner, filePath, plan, raw, bereichsWurzel) {
+    const BOM_RE = new RegExp('^\\uFEFF');
+    const newContent = plan.newContent;
     try {
-      const owner = senderWindow(event);
       const recordHistory = (await resolveHistoryFor(owner, filePath, newContent)).effective;
       const previousText = recordHistory ? await readPreviousTextFor(filePath) : null;
-      await ersetzeDateiOderWirf(filePath, newContent);
+      const ausgang = await ersetzeVerglichen(filePath, newContent, {
+        erwartet: raw,
+        bereichsWurzel,
+      });
+      if (!ausgang.ok) return ausgang;
       if (recordHistory) {
         const newTextNorm = newContent.replace(BOM_RE, '').replace(/\r\n/g, '\n');
         await recordMddOnSave(owner, filePath, previousText, newTextNorm);
@@ -432,7 +483,7 @@ function registerIndexViewsIpc(handle, deps) {
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
-  });
+  }
 
   // 4T-000453 (Epic 3E-000084): Graph-Daten fuer Bereichs-Graph-Tab und Datei-
   // Graph-Panel (Knoten plus gerichtete Link-Kanten des Suchraums). Read-only-

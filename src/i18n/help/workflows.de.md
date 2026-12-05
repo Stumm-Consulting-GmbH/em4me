@@ -257,6 +257,8 @@ Das Kommando eines Workflows erhält seine Kennung aus dem Pfad der Datei im Wor
 3. Die Schritte laufen strikt nacheinander; jeder wartet auf den vorigen. Bedingungen und Schleifen bestimmen, welche Schritte laufen und wie oft.
 4. Der erste Fehlschlag beendet den Lauf. Die Statusleiste zeigt „Workflow ‹Name› abgebrochen in Zeile N: Grund".
 
+**Ändert ein anderer Weg eine Datei, während ein Schritt sie bearbeitet**, schreibt der Schritt nichts, und der Lauf bricht mit dem Grund ab, dass die Datei seit dem Lesen auf anderem Weg geändert wurde; still überschrieben wird nie. Unter Windows bricht er ebenso ab, wenn die Datei gerade von einem anderen Rechner oder einer zweiten laufenden EM4me gespeichert wird.
+
 Ausgeführte Schritte bleiben ausgeführt; eine Rücknahme eines Laufs gibt es nicht (Abschnitt „Was ein Lauf getan hat"). **Je Fenster läuft höchstens ein Workflow**; ein zweiter Start während eines Laufs wird mit einem Hinweis abgewiesen.
 
 **Meldungen:** Bei einem Start von Hand zeigt `notify` seinen Text in der Statusleiste. Bei einem Lauf nach Zeitplan, auch einem nachgeholten, und bei einem Lauf durch ein Ereignis geht der Text zusätzlich als **Benachrichtigung des Betriebssystems** hinaus, mit dem Namen des Workflows als Titel; ebenso der Abbruch eines solchen Laufs mit Zeile und Grund, auch wenn der Workflow kein `notify` enthält. Die Benachrichtigung erscheint nur, wenn kein Fenster der Anwendung im Vordergrund ist, und je Meldung einmal; sonst genügt der Hinweis in der Statusleiste. Ob und wie das Betriebssystem sie zeigt, regeln seine eigenen Mitteilungs-Einstellungen.

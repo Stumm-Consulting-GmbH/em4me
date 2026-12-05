@@ -30,6 +30,9 @@
 // Pfad kommt in die Menge der ausgesetzten Dokumente, das Fenster bekommt die
 // Defekt-Meldung), schreiben mit `ersetzeDateiOderWirf` und Selbst-Schreib-Marke.
 // Eine Änderung, die den Container nicht verändert, schreibt nichts.
+// 4T-002946 (Weg W19): Seitdem über den gemeinsamen Schreiber der Begleitdatei
+// (documents/begleitdatei-schreiber.js), im Platz der Workflow-Datei, verglichen
+// und mit erneutem Versuch.
 //
 // **Ein Schreibfehler ändert das Ergebnis des Laufs nicht:** Der Lauf ist
 // geschehen, nur seine Spur fehlt. Antwort `runStateNotSaved`, und der Grund
@@ -39,10 +42,8 @@
 'use strict';
 
 const path = require('node:path');
-const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 const mddStore = require('../documents/mdd-store');
-const { mddPathFor } = require('../documents/document-parts-io');
+const { aendereBegleitdatei } = require('../documents/begleitdatei-schreiber');
 const selbstSchreib = require('../documents/self-write');
 const { isInsideArea } = require('../area/area-path');
 const { lookupCommand } = require('../../shared/workflows/workflow-catalog.js');
@@ -268,33 +269,34 @@ function createWorkflowRunState(deps) {
       console.error('[workflow] Lauf-Stand nicht gesichert, Begleitdatei ausgesetzt:', absolute);
       return nichtGesichert;
     }
-    const mddPath = mddPathFor(absolute);
+    // 4T-002946 (Weg W19): Der Zeitpunkt gilt für jeden Versuch derselbe; die
+    // Änderung läuft je Versuch am frisch gelesenen Behälter, Aussetzen und
+    // Defekt-Meldung folgen genau einmal nach der Rückkehr.
+    const zeit = jetzt();
     try {
-      let container = mddStore.emptyContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddPath, 'utf8');
-      } catch (err) {
-        if (!err || err.code !== 'ENOENT') throw err;
+      const ausgang = await aendereBegleitdatei(absolute, {
+        markSelfWriting,
+        aendere: (container) => {
+          const vorher = mddStore.serializeContainer(container);
+          aenderung(container, zeit);
+          return { schreiben: mddStore.serializeContainer(container) !== vorher };
+        },
+      });
+      if (ausgang.ok) return { ok: true };
+      if (ausgang.reason === 'defekt') {
+        mddSuspendedPaths.add(key);
+        notifyMddDefect(owner, absolute, ausgang.error);
+        console.error('[workflow] Lauf-Stand nicht gesichert, Begleitdatei defekt:', absolute);
+        return nichtGesichert;
       }
-      if (raw !== null) {
-        const parsed = mddStore.parseContainer(raw);
-        if (!parsed.ok) {
-          mddSuspendedPaths.add(key);
-          notifyMddDefect(owner, absolute, parsed.error);
-          console.error('[workflow] Lauf-Stand nicht gesichert, Begleitdatei defekt:', mddPath);
-          return nichtGesichert;
-        }
-        container = parsed.container;
-      }
-      const vorher = mddStore.serializeContainer(container);
-      aenderung(container, jetzt());
-      const nachher = mddStore.serializeContainer(container);
-      if (nachher === vorher) return { ok: true };
-      await ersetzeDateiOderWirf(mddPath, nachher, { markSelfWriting });
-      return { ok: true };
+      console.error(
+        '[workflow] Lauf-Stand nicht gesichert:',
+        absolute,
+        ausgang.reason || ausgang.error,
+      );
+      return nichtGesichert;
     } catch (err) {
-      console.error('[workflow] Lauf-Stand nicht gesichert:', mddPath, err && err.message);
+      console.error('[workflow] Lauf-Stand nicht gesichert:', absolute, err && err.message);
       return nichtGesichert;
     }
   }

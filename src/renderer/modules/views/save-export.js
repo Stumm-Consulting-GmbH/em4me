@@ -159,6 +159,14 @@ export async function stampTabTimestamps(paneIdx, tabIdx, tab) {
 // aktuellen Inhalt. Vorbild ist die Kette der Entwurfs-Schreibvorgänge
 // (enqueueDraftWrite in src/main/documents/draft-cache.js), hier je Pfad.
 //
+// 4T-002875 (Epic 3E-000451): Die Reihe bleibt neben der Reihe je Datei im
+// Hauptprozess (`inDerReihe` in src/main/documents/schreib-reihe.js), denn sie
+// schützt nicht die Datei, sondern die Erwartung des Reiters: Ohne sie schickte
+// ein zweites Speichern den alten Stand als `expected` mit, solange das erste
+// noch schreibt, und erhielte einen Zusammenstoß gegen sich selbst. Dazu steuert
+// `speichernVonHandOffen` das Hintergrund-Speichern. Beides leistet die Reihe
+// des Hauptprozesses nicht.
+//
 // Pfad -> { kette, offen, vonHand }: `kette` ist das Ende der Reihe, `offen`
 // zählt laufende und wartende Vorgänge, `vonHand` davon die vom Anwender
 // ausgelösten. Das Hintergrund-Speichern fragt `vonHand` ab und überspringt
@@ -190,6 +198,39 @@ export function reiheSpeichern(pfad, vonHand, fn) {
 export function speichernVonHandOffen(pfad) {
   const reihe = speicherReihen.get(pfad);
   return !!reihe && reihe.vonHand > 0;
+}
+
+// 4T-002875 (Epic 3E-000451, Plan-Punkte 5 und 11): Die Meldung eines
+// Fehlschlags beim Speichern, bei «Speichern unter» und bei den beiden Exporten.
+// «Belegt» (`busy`) ist ein vorübergehender Zustand des Schreib-Bausteins und
+// erscheint als Hinweis in der Statusleiste mit dem gemeinsamen Satz; der Reiter
+// bleibt dabei geändert, weil der Aufrufer false zurückgibt. Jeder andere
+// Fehlschlag geht als Angabe mit Pfad und Code an den Fehler-Dialog des
+// Hauptprozesses (`dialog:showSaveError` in src/main/ipc/dialogs.js), der dazu
+// einen Satz in der Sprache der Anwendung bildet. Der rohe Fehler-Text reist nur
+// als `roh` fürs Protokoll mit und erscheint nie im Dialog.
+export function speicherFehlerAngabe(pfad, antwort) {
+  const a = antwort && typeof antwort === 'object' ? antwort : {};
+  const angabe = { pfad: typeof pfad === 'string' ? pfad : '', code: 'unknown' };
+  if (typeof a.code === 'string' && a.code) angabe.code = a.code;
+  else if (typeof a.reason === 'string' && a.reason) angabe.code = a.reason;
+  if (typeof a.satz === 'string' && a.satz) angabe.satz = a.satz;
+  if (typeof a.error === 'string' && a.error) angabe.roh = a.error;
+  return angabe;
+}
+
+export async function meldeSpeicherFehlschlag(pfad, antwort) {
+  if (antwort && antwort.reason === 'busy') {
+    showStatusbarHint('save.writeBusy', { error: true, duration: 6000 });
+    return;
+  }
+  await api.showSaveError(speicherFehlerAngabe(pfad, antwort));
+}
+
+// Eine Ausnahme im Anzeige-Prozess selbst (etwa ein abgebrochener Aufruf über
+// die Prozess-Grenze) bekommt den allgemeinen Satz; ihr Text geht ins Protokoll.
+function ausnahmeAlsAntwort(err) {
+  return { code: 'unknown', error: (err && err.message) || String(err) };
 }
 
 // Wo steht dieser Reiter jetzt? Nach dem Warten in der Reihe können Spalten-
@@ -253,8 +294,8 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // gestempelte Text ist damit sowohl der gespeicherte als auch der im Tab
     // gehaltene Stand (originalContent unten zieht ihn als sauber nach).
     await stampTabTimestamps(paneIdx, tabIdx, tab);
-    // W-02 (4T-000309): {ok,error}-Vertrag — Schreibfehler ueber den vorhandenen
-    // catch (showSaveError) statt frueherer IPC-Exception.
+    // W-02 (4T-000309): {ok,error}-Vertrag statt frueherer IPC-Exception;
+    // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     // 4T-000945 (Story 4S-000786): Der zuletzt gelesene bzw. geschriebene Stand
     // geht als Erwartung mit; weicht die Datei davon ab, schreibt der Main
     // nicht, sondern meldet den Konflikt.
@@ -268,12 +309,32 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // nicht der Puffer nach der Antwort. Was währenddessen getippt wird, steht
     // nicht in der Datei und darf nicht als gespeichert gelten (AK9).
     let geschrieben = tab.content;
+    // 4T-003060 (Story 4S-001262, AK9): Stand vom Datenträger beim Start der
+    // Runde. Jede Stelle, die einen neuen Stand in den Reiter übernimmt
+    // (Neuladen, Ersetzen, Nachführen von Verweisen, Datei-Aktionen), setzt
+    // `originalContent`; weicht es nach dem Schreib-Aufruf hiervon ab, hat der
+    // Anwender während der Runde neu geladen, etwa bei offener Teilungs-Frage.
+    const standBeimStart = tab.originalContent;
     let res = await api.saveFile(tab.path, geschrieben, {
       expected: vorentschieden ? tab.foreignOverride : tab.originalContent,
       force: vorentschieden,
     });
-    if (res && res.reason === 'conflict') {
-      const choice = await withDialog(() => api.confirmConflict({ detail: tab.path }));
+    // 4T-002876 (Epic 3E-000451, Plan-Punkt 7): «Eigene Version behalten» gilt
+    // nur gegen den Stand, der beim Erscheinen des Dialogs vorlag
+    // (`res.vorgefunden`). Ist danach etwas dazugekommen, meldet der
+    // Hauptprozess erneut einen Zusammenstoß, und der Dialog erscheint noch
+    // einmal, nun mit dem Grund (`erneut`). Jede Runde verlangt eine Antwort
+    // des Anwenders; eine Schleife ohne ihn gibt es nicht.
+    let erneut = false;
+    // 4T-003060: Hat der Reiter seit dem Start der Runde einen neuen Stand vom
+    // Datenträger übernommen, gilt der Zusammenstoß dem Text von vor dem
+    // Neuladen. Der Anwender hat sich mit dem Neuladen bereits entschieden;
+    // die Runde endet ohne Dialog und ohne zu schreiben, der Reiter bleibt, wie
+    // das Neuladen ihn hinterlassen hat. Nur vor dem ersten Dialog: Nach
+    // «Eigene Version behalten» schreibt die Runde gegen den gezeigten Stand.
+    if (res && res.reason === 'conflict' && tab.originalContent !== standBeimStart) return false;
+    while (res && res.reason === 'conflict') {
+      const choice = await withDialog(() => api.confirmConflict({ detail: tab.path, erneut }));
       if (choice !== 'keepOurs') {
         // Neu laden: der eigene Puffer weicht dem fremden Stand. Der Dialog
         // ist bereits beantwortet, deshalb ohne zweite Rueckfrage.
@@ -282,9 +343,11 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       }
       // Eigene Fassung behalten: schreiben und die ueberschriebene fremde
       // Fassung in der Historie sichern. Geschrieben ist dann der Text dieses
-      // zweiten Aufrufs.
+      // Aufrufs. Fehlt der vorgefundene Stand, weist der Hauptprozess ab
+      // (`force-ohne-stand`), und der Fehler-Dialog zeigt den allgemeinen Satz.
       geschrieben = tab.content;
-      res = await api.saveFile(tab.path, geschrieben, { force: true });
+      res = await api.saveFile(tab.path, geschrieben, { expected: res.vorgefunden, force: true });
+      erneut = true;
     }
     // 4T-001291 (Epic 3E-000224): Das Dokument müsste geteilt werden, und der
     // Anwender hat in der Ankündigung «nur lesen» gewählt. Geschrieben wurde
@@ -305,7 +368,12 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       meldeFehlendeTeile(res.fehlend);
       return false;
     }
-    if (!res || !res.ok) throw new Error((res && res.error) || 'save failed');
+    // 4T-002875 (Plan-Punkt 5): «belegt» und jeder andere Fehlschlag; der
+    // Reiter bleibt geändert, denn geschrieben ist nichts.
+    if (!res || !res.ok) {
+      await meldeSpeicherFehlschlag(tab.path, res);
+      return false;
+    }
     // Der geschriebene Stand weicht vom Puffer ab, wenn das Dokument eben zum
     // ersten Mal geteilt wurde: Die Kopf-Datei trägt jetzt die Zuordnungs-Zeile
     // im Frontmatter. Der Puffer zieht nach, sonst meldete das nächste
@@ -363,7 +431,7 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     zeigeKarteiBefunde(tab.path, res.karteiBefunde, { vonHand: true });
     return true;
   } catch (err) {
-    await api.showSaveError(`${tab.path}\n${(err && err.message) || String(err)}`);
+    await meldeSpeicherFehlschlag(tab.path, ausnahmeAlsAntwort(err));
     return false;
   }
 }
@@ -470,9 +538,12 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
       contentToSave,
     );
     // W-03 (4T-000309): {ok, canceled, error}-Vertrag. Abbruch: still false.
-    // Schreibfehler: ueber den catch (showSaveError).
+    // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag` mit dem
+    // gewählten Ziel, das der Kanal als `pfad` mitgibt.
     if (!result || !result.ok) {
-      if (result && result.error) throw new Error(result.error);
+      if (!result || !result.canceled) {
+        await meldeSpeicherFehlschlag((result && result.pfad) || tab.path || '', result);
+      }
       return false;
     }
     const oldPath = tab.path;
@@ -539,7 +610,7 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     } while (dup);
     return true;
   } catch (err) {
-    await api.showSaveError((err && err.message) || String(err));
+    await meldeSpeicherFehlschlag(tab.path || '', ausnahmeAlsAntwort(err));
     return false;
   }
 }
@@ -650,14 +721,16 @@ export async function exportCurrentTabAsPortable() {
     }
     const result = await api.saveFileAs(suggestedPath, portableText);
     // W-03/K-05 (4T-000309): Abbruch meldet jetzt false (nicht faelschlich true);
-    // Schreibfehler ueber den catch.
+    // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     if (!result || !result.ok) {
-      if (result && result.error) throw new Error(result.error);
+      if (!result || !result.canceled) {
+        await meldeSpeicherFehlschlag((result && result.pfad) || suggestedPath || '', result);
+      }
       return false;
     }
     return true;
   } catch (err) {
-    await api.showSaveError((err && err.message) || String(err));
+    await meldeSpeicherFehlschlag('', ausnahmeAlsAntwort(err));
     return false;
   }
 }
@@ -767,8 +840,11 @@ export async function exportCurrentCanvasAsJsonCanvas() {
       'jsonCanvas',
     );
     // Abbruch im Speichern-Dialog ist kein Fehler: keine Datei, keine Meldung.
+    // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     if (!result || !result.ok) {
-      if (result && result.error) throw new Error(result.error);
+      if (!result || !result.canceled) {
+        await meldeSpeicherFehlschlag((result && result.pfad) || '', result);
+      }
       return false;
     }
     await api.showCanvasExchangeReport({
@@ -783,7 +859,7 @@ export async function exportCurrentCanvasAsJsonCanvas() {
     });
     return true;
   } catch (err) {
-    await api.showSaveError((err && err.message) || String(err));
+    await meldeSpeicherFehlschlag('', ausnahmeAlsAntwort(err));
     return false;
   }
 }

@@ -18,7 +18,7 @@
 // **Der eine echte Abbruch** läuft in einem Kindprozess, der sich unmittelbar
 // nach der Marke beendet (Muster `db-intent-recovery-absturz.test.js`, eigener
 // Helfer als Skript-Text, damit keine zweite Helfer-Datei entsteht).
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,7 +84,25 @@ let tmpDirs = [];
 let verwaltungen = [];
 const offeneWurzeln = new Set();
 
+// 4T-002874: Ein Absturz-Nachbau hält seinen Auftrag für immer an. Seit der
+// Datenbank-Auftrag im Platz der Reihe je Datei schreibt, hielte der angehaltene
+// Auftrag diesen Platz und unter Windows den Griff der kurzen Schreib-Sperre,
+// und der Wiederanlauf wartete auf ihn. Ein abgestürzter Prozess hält weder das
+// eine noch das andere: Die Reihe lebt nur im Speicher, den Griff schließt das
+// Betriebssystem. Der Nachbau leert deshalb die Reihe, und die Prüfungen dieser
+// Datei laufen mit der leeren Sperr-Fassung, die keinen Griff öffnet.
+const reihe = require_('../../src/main/documents/schreib-reihe.js');
+
+function nachgebauterAbsturz() {
+  reihe._ruecksetzenFuerPruefungen();
+  return new Promise(() => {});
+}
+
+beforeEach(() => reihe.setzeSperrFassung(null));
+
 afterEach(async () => {
+  reihe._ruecksetzenFuerPruefungen();
+  reihe.setzeSperrFassung(reihe.STANDARD_SPERR_FASSUNG);
   for (const v of verwaltungen) await v.gibAllesFrei();
   verwaltungen = [];
   if (offeneWurzeln.size > 0) {
@@ -540,7 +558,7 @@ function eingespritzt(stelle, art, beimDurchschreiben = null) {
   const abbruch = () => {
     melde();
     if (art === 'werfen') throw Object.assign(new Error('gestellter Abbruch'), { code: 'EIO' });
-    return new Promise(() => {});
+    return nachgebauterAbsturz();
   };
   const zahl = {};
   const zaehle = (k) => (zahl[k] = (zahl[k] || 0) + 1);

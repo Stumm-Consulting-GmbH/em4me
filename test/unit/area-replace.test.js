@@ -492,6 +492,79 @@ describe('Bereichsweites Ersetzen: die reale Konstellation', () => {
   });
 });
 
+// 4T-002878 (Epic 3E-000451): Reihe, Vergleich und erneuter Versuch über den
+// Schreib-Baustein. Der Einschub kommt über die Zwangs-Sicherung, die der
+// Baustein unmittelbar vor dem Schreiben ruft.
+describe('Bereichsweites Ersetzen: Reihe und erneuter Versuch (4T-002878)', () => {
+  const { setzeSperrFassung } = require('../../src/main/documents/schreib-reihe.js');
+  afterEach(() => setzeSperrFassung(null));
+
+  it('meldet eine Datei nach dem dritten Zusammenstoß als verändert und schreibt sie nicht', async () => {
+    const root = makeRoot();
+    const vorher = 'Notiz eins\n';
+    const fremd = 'Notiz eins\nFremder Absatz\n';
+    const ziel = write(root, 'alpha.md', vorher);
+    const gefunden = await auswahl(root);
+
+    // Jede Sicherung schiebt eine fremde Änderung ein; jedes Lesen der Strecke
+    // findet wieder den Stand der Suche vor. So bleibt die Ersetzung bei jedem
+    // Versuch anwendbar, und erst die Grenze der Versuche beendet den Lauf.
+    const spur = { sicherungen: 0, lesen: 0 };
+    const echtesLesen = fsp.readFile;
+    vi.spyOn(fsp, 'readFile').mockImplementation(async (p, ...rest) => {
+      if (path.resolve(String(p)) === path.resolve(ziel)) {
+        spur.lesen += 1;
+        fs.writeFileSync(ziel, vorher, 'utf8');
+      }
+      return echtesLesen(p, ...rest);
+    });
+    const ersetzeImBereich = streckeFuer(root, {
+      recordMddOnSave: async () => {
+        spur.sicherungen += 1;
+        fs.writeFileSync(ziel, fremd, 'utf8');
+        return { ok: true };
+      },
+    });
+    const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+
+    expect(ergebnis).toEqual({ geaendert: [], fehlgeschlagen: [], veraendert: [ziel] });
+    expect(spur).toEqual({ sicherungen: 3, lesen: 3 });
+    expect(lies(ziel)).toBe(fremd);
+  });
+
+  it('meldet eine belegte Datei mit Grund und schreibt die übrigen', async () => {
+    const root = makeRoot();
+    const alpha = write(root, 'alpha.md', 'Notiz eins\n');
+    const beta = write(root, 'beta.md', 'zweite Notiz\n');
+    const gamma = write(root, 'gamma.md', 'dritte Notiz\n');
+    const gefunden = await auswahl(root);
+    setzeSperrFassung({
+      nimmSperren: async (pfade) =>
+        path.basename(pfade[0]) === 'beta.md'
+          ? { ok: false, reason: 'busy' }
+          : { ok: true, freigeben: () => {} },
+    });
+
+    const ersetzeImBereich = streckeFuer(root);
+    const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+
+    expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: beta, grund: 'belegt' }]);
+    expect(ergebnis.geaendert).toEqual(
+      expect.arrayContaining([
+        { pfad: alpha, anzahl: 1 },
+        { pfad: gamma, anzahl: 1 },
+      ]),
+    );
+    expect(ergebnis.geaendert).toHaveLength(2);
+    expect(ergebnis.veraendert).toEqual([]);
+    expect(lies(beta)).toBe('zweite Notiz\n');
+    // Die Sperre greift vor der Sicherung: Die belegte Datei bekommt keine.
+    expect(fs.existsSync(mddPfad(beta))).toBe(false);
+    expect(lies(alpha)).toBe('Merk eins\n');
+    expect(lies(gamma)).toBe('dritte Merk\n');
+  });
+});
+
 // 4T-002003 (Epic 3E-000307): Ein Ziel darf je Fundstelle einen eigenen Text
 // tragen (`ersetzungen`). Die Strecke dedupliziert und sortiert die Offsets
 // eines Ziels; die Fälle hier belegen, dass die Zuordnung Offset -> Text das
@@ -573,7 +646,12 @@ describe('Bereichsweites Ersetzen: Text je Fundstelle (4T-002003)', () => {
 // 4T-002310 (Epic 3E-000263): Der Schutz der Definition je Datei. Eine Datei,
 // deren Ersetzung die Definition einer Tabelle ändern würde, wird übersprungen
 // und mit Grund gemeldet; die übrigen Dateien des Laufs werden geschrieben.
+// 4T-002878: Der Schutz hängt seither am Schreib-Baustein
+// (`setzeDefinitionsPruefung`, 4T-002906) und nicht mehr an der Strecke.
 describe('Bereichsweites Ersetzen: Schutz der Definition (4T-002310)', () => {
+  const { setzeDefinitionsPruefung } = require('../../src/main/documents/schreib-reihe.js');
+  afterEach(() => setzeDefinitionsPruefung(null));
+
   const tabelle = (label) =>
     `---\ndb-table:\n  fields:\n    - name: titel\n      label: ${label}\n---\n\n# Bücher\n\nNotiz im Text.\n`;
 
@@ -589,11 +667,11 @@ describe('Bereichsweites Ersetzen: Schutz der Definition (4T-002310)', () => {
       },
       erweiterungAktiv: () => true,
     });
+    setzeDefinitionsPruefung(definitionsSchutz);
     const historie = historieFuer(root, false);
     const { ersetzeImBereich } = createAreaReplace({
       resolveHistoryFor: historie.resolveHistoryFor,
       recordMddOnSave: historie.recordMddOnSave,
-      definitionsSchutz,
     });
     return { ersetzeImBereich, aufrufe };
   }
@@ -636,5 +714,26 @@ describe('Bereichsweites Ersetzen: Schutz der Definition (4T-002310)', () => {
       auftrag({ dateien: [...(await auswahl(root2)).values()] }),
     );
     expect(lauf2.geaendert).toEqual([{ pfad: zweite, anzahl: 2 }]);
+  });
+
+  it('gibt dem Schutz die Wurzel des Laufs mit, nicht die des innersten Bereichs (4T-002878)', async () => {
+    const root = makeRoot();
+    write(root, 'notiz.md', 'Eine Notiz\n');
+    const gefunden = await auswahl(root);
+    const wurzeln = [];
+    // 4T-002946 (Weg W19): Die Zwangs-Sicherung schreibt die Begleitdatei über
+    // den Baustein, der Schutz wird auch für sie gefragt; gezählt wird hier nur
+    // das Dokument.
+    setzeDefinitionsPruefung((frage) => {
+      if (frage.pfad.endsWith('.md')) wurzeln.push(frage.bereichsWurzel);
+      return { abgewiesen: false };
+    });
+    const historie = historieFuer(root, false);
+    const { ersetzeImBereich } = createAreaReplace({
+      resolveHistoryFor: historie.resolveHistoryFor,
+      recordMddOnSave: historie.recordMddOnSave,
+    });
+    await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+    expect(wurzeln).toEqual([root]);
   });
 });

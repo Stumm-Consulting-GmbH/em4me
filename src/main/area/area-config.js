@@ -15,11 +15,24 @@
 // Require: documents/ importiert seinerseits aus area/ (templates.js ->
 // area-path.js), und ein Require hier ergaebe einen Ordner-Zyklus
 // (Entwicklungsrichtlinien §1).
+//
+// 4T-002946 (Weg W17): Dazu kommt der eine Schreiber der Bereichsdatei
+// (`aendereBereichsEinstellungen`), über den alle zwölf Schreibstellen gehen,
+// und der Platz für Vorgänge mit mehreren Schreibvorgängen
+// (`imPlatzDerBereichsdatei`). Zwei Module aus documents/ kommen dafür per
+// Require: die Schreib-Reihe und allein der Dateiname aus mdd-store.js. Beide
+// importieren nichts aus area/, ein Datei-Zyklus entsteht nicht.
 'use strict';
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
+// 4T-002946 (Weg W17): Die Schreib-Reihe statt des Ersetzens ohne Vergleich.
+// schreib-reihe.js importiert nichts aus area/; kein Ordner-Zyklus.
+const { imPlatz, mitErneutemVersuch, ersetzeVerglichen } = require('../documents/schreib-reihe');
+// 4T-002946: allein der Dateiname für den Platz eines Vorgangs, der mehrere
+// Schreibvorgänge klammert (imPlatzDerBereichsdatei). mdd-store.js importiert
+// nichts aus area/; kein Datei-Zyklus (Vorbild calendar-epoch-scan.js).
+const { MDDA_FILENAME } = require('../documents/mdd-store');
 const { readAreaSettingsRaw } = require('./area-migration');
 // 4T-001364 (Epic 3E-000171): Bereichs-Grenze der Start-Seiten-Aufloesung.
 // area-path.js ist ein Blatt ohne Rueckimport aus area/ — kein Ordner-Zyklus.
@@ -66,6 +79,12 @@ const {
 function createAreaConfig(deps) {
   const { getStore, areaOfWindow, markSelfWriting, mddStore, attachmentPath } = deps;
   const { resolveTemplatesConfig, normalizeTemplatesConfig } = deps;
+  // 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei, gebaut mit den
+  // Nähten der Fabrik; Vertrag im Kommentar an erzeugeBereichsEinstellungsSchreiber.
+  const aendereBereichsEinstellungen = erzeugeBereichsEinstellungsSchreiber({
+    mddStore,
+    markSelfWriting,
+  });
 
   // 4T-000332: Bereichs-Default aus der Bereichsdatei Area_Settings.mdda im
   // Bereichs-Wurzelordner. undefined = kein Default gesetzt (erben); eine
@@ -235,37 +254,27 @@ function createAreaConfig(deps) {
   // 4T-000747: Abgeleitete Zeitrechnungen bleiben in ihrer kurzen Form
   // erhalten; die aufgeloeste Abschrift wuerde die Verbindung zum Bezug kappen.
   // Eigenstaendige Kalender werden weiter normalisiert abgelegt.
+  //
+  // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+  // Schreiber; hier steht nur noch die Änderung am übergebenen Behälter.
   async function writeAreaCalendarConfig(rootPath, config) {
-    const mddaPath = path.join(rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
       const normalized = normalizeCalendarConfig(config);
-      // 4T-002361: Was diese Fassung im alten Stand nicht darstellt (Zeitrechnung
-      // oder Feld einer neueren Fassung), hat die Oberfläche nie gesehen; es
-      // bleibt deshalb stehen, statt mit der Sektion still ersetzt zu werden.
-      const persistable = unbekannteDurchreichen(
-        container.settings.calendarSystems,
-        configForPersist(config, normalized),
-      );
-      if (persistable) container.settings.calendarSystems = persistable;
-      else delete container.settings.calendarSystems;
-      if (raw === null && !normalized) {
-        return { ok: true, config: null }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
-      return { ok: true, config: normalized };
+      const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
+        // 4T-002361: Was diese Fassung im alten Stand nicht darstellt (Zeitrechnung
+        // oder Feld einer neueren Fassung), hat die Oberfläche nie gesehen; es
+        // bleibt deshalb stehen, statt mit der Sektion still ersetzt zu werden.
+        const persistable = unbekannteDurchreichen(
+          container.settings.calendarSystems,
+          configForPersist(config, normalized),
+        );
+        if (persistable) container.settings.calendarSystems = persistable;
+        else delete container.settings.calendarSystems;
+        if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
+      return { ok: true, config: ergebnis.geschrieben ? normalized : null };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
@@ -364,25 +373,17 @@ function createAreaConfig(deps) {
   // tatsaechlichen Setzen, eine defekte Bereichsdatei wird nie ueberschrieben.
   // Die Funktion liegt hier und nicht im IPC-Handler, weil sie zwei Aufrufer
   // hat — das Setzen durch den Anwender und die Nachfuehrung beim Umbenennen.
+  //
+  // 4T-002946 (Weg W17): über den einen Schreiber; ein Fehlschlag außer der
+  // defekten Datei wird wie bisher geworfen (wirfOderDefekt).
   async function writeAreaStartPage(rootPath, relative) {
-    const mddaPath = path.join(rootPath, mddStore.MDDA_FILENAME);
-    let container = mddStore.emptySettingsContainer();
-    let raw = null;
-    try {
-      raw = await fs.readFile(mddaPath, 'utf8');
-    } catch (err) {
-      if (err && err.code !== 'ENOENT') throw err;
-    }
-    if (raw !== null) {
-      const parsed = mddStore.parseSettingsContainer(raw);
-      if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-      container = parsed.container;
-    }
-    if (relative) container.settings.startPage = relative;
-    else delete container.settings.startPage;
-    if (raw === null && !relative) return { ok: true }; // nichts anzulegen
-    const serialized = mddStore.serializeContainer(container);
-    await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
+    const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
+      if (relative) container.settings.startPage = relative;
+      else delete container.settings.startPage;
+      if (neu && !relative) return null; // nichts anzulegen
+      return container;
+    });
+    if (!ergebnis.ok) return wirfOderDefekt(ergebnis);
     return { ok: true };
   }
 
@@ -451,36 +452,29 @@ function createAreaConfig(deps) {
   // im Vorgang der Umbenennung.
   //
   // @param {object} [optionen] `{ sperrOrdnerName }` setzt den Ordnernamen.
+  //
+  // 4T-002946 (Weg W17): über den einen Schreiber. Der bewahrte Ordnername
+  // kommt aus dem frisch gelesenen Behälter jedes Versuchs, nicht aus einem
+  // Stand von vorher.
   async function writeAreaDatabaseConfig(rootPath, config, optionen) {
     const normalisiert = normalisiereDatenbankKonfig(config);
-    const mddaPath = path.join(rootPath, mddStore.MDDA_FILENAME);
-    let container = mddStore.emptySettingsContainer();
-    let raw = null;
-    try {
-      raw = await fs.readFile(mddaPath, 'utf8');
-    } catch (err) {
-      if (err && err.code !== 'ENOENT') throw err;
-    }
-    if (raw !== null) {
-      const parsed = mddStore.parseSettingsContainer(raw);
-      if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-      container = parsed.container;
-    }
-    const bestehend = container.settings.database;
-    const bewahrterOrdner =
-      bestehend && typeof bestehend === 'object' && typeof bestehend.lockFolderName === 'string'
-        ? bestehend.lockFolderName
-        : null;
-    const sektion = {};
-    if (normalisiert.overviewOnOpen === true) sektion.overviewOnOpen = true;
-    const ordner = gesetzterSperrOrdner(optionen, bewahrterOrdner);
-    if (ordner !== null) sektion.lockFolderName = ordner;
-    const leer = Object.keys(sektion).length === 0;
-    if (leer) delete container.settings.database;
-    else container.settings.database = sektion;
-    if (raw === null && leer) return { ok: true }; // nichts anzulegen
-    const serialized = mddStore.serializeContainer(container);
-    await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
+    const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
+      const bestehend = container.settings.database;
+      const bewahrterOrdner =
+        bestehend && typeof bestehend === 'object' && typeof bestehend.lockFolderName === 'string'
+          ? bestehend.lockFolderName
+          : null;
+      const sektion = {};
+      if (normalisiert.overviewOnOpen === true) sektion.overviewOnOpen = true;
+      const ordner = gesetzterSperrOrdner(optionen, bewahrterOrdner);
+      if (ordner !== null) sektion.lockFolderName = ordner;
+      const leer = Object.keys(sektion).length === 0;
+      if (leer) delete container.settings.database;
+      else container.settings.database = sektion;
+      if (neu && leer) return null; // nichts anzulegen
+      return container;
+    });
+    if (!ergebnis.ok) return wirfOderDefekt(ergebnis);
     return { ok: true };
   }
 
@@ -521,30 +515,15 @@ function createAreaConfig(deps) {
   // zurueckgeschrieben wird.
   async function writeAreaLinks(rootPath, links) {
     const eintraege = normalizeAreaLinks(links, { selfRoot: rootPath });
-    const mddaPath = path.join(rootPath, mddStore.MDDA_FILENAME);
-    let container = mddStore.emptySettingsContainer();
-    let raw = null;
-    try {
-      raw = await fs.readFile(mddaPath, 'utf8');
-    } catch (err) {
-      if (err && err.code !== 'ENOENT') throw err;
-    }
-    if (raw !== null) {
-      const parsed = mddStore.parseSettingsContainer(raw);
-      if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-      container = parsed.container;
-    }
-    if (eintraege.length > 0) container.settings.areaLinks = eintraege;
-    else delete container.settings.areaLinks;
-    if (raw === null && eintraege.length === 0) return { ok: true }; // nichts anzulegen
-    const serialized = mddStore.serializeContainer(container);
-    // 3E-000274: ueber den gemeinsamen Schreibweg statt direkt, wie der
-    // Schwester-Schreiber der Start-Seite eine Ebene hoeher. Die Stelle entstand
-    // am 2026-09-05 in diesem Zug-Zweig, eine Stunde bevor 4T-001435 den damals
-    // sichtbaren Bestand auf das absturzsichere Ersetzen umstellte; keine der
-    // beiden Seiten konnte die andere sehen. Gefunden hat sie der Waechter
-    // jener Umstellung im ersten Lauf nach dem Rebase auf 1.129.0.
-    await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
+    // 4T-002946 (Weg W17): über den einen Schreiber, wie die Schwester-Schreiber
+    // der Start-Seite und der Datenbank-Sektion.
+    const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
+      if (eintraege.length > 0) container.settings.areaLinks = eintraege;
+      else delete container.settings.areaLinks;
+      if (neu && eintraege.length === 0) return null; // nichts anzulegen
+      return container;
+    });
+    if (!ergebnis.ok) return wirfOderDefekt(ergebnis);
     return { ok: true };
   }
 
@@ -654,6 +633,7 @@ function createAreaConfig(deps) {
     normalisiereDatenbankKonfig,
     readAreaLinks,
     writeAreaLinks,
+    aendereBereichsEinstellungen,
     resolveTemplatesForWindow,
     resolveQueryTemplatesFolder,
   };
@@ -706,8 +686,202 @@ function gesetzterSperrOrdner(optionen, bewahrt) {
   return geprueft.name;
 }
 
+// 4T-002946 (Weg W17): Der eine Schreiber der Bereichsdatei
+// (`Area_Settings.mdda`). Jede Stelle, die eine Sektion setzt oder entfernt,
+// gibt nur noch ihre Änderung hierher; Lesen, Vergleichen und Schreiben stehen
+// damit an genau einer Stelle.
+//
+// **Ablauf.** Der Schreiber nimmt den Platz der Bereichsdatei mit `imPlatz`
+// (`src/main/documents/schreib-reihe.js`), damit ein Aufrufer, der diesen
+// Platz schon hält, eintreten kann, etwa der Vorgang des Sperr-Ordners in
+// `area:setDatabaseConfig`. Im Platz liest er den Behälter über
+// `readAreaSettingsRaw`, ruft `aendere(container, { neu })` am frischen Stand,
+// legt das Ergebnis aus und schreibt es mit `ersetzeVerglichen` gegen den
+// gelesenen Rohstand, in `mitErneutemVersuch` mit drei Versuchen. Schreibt ein
+// Weg ohne Reihe dazwischen, löst der Vergleich einen neuen Versuch am neuen
+// Stand aus; nach dem dritten Zusammenstoß lautet der Ausgang `collision`.
+//
+// **Auflage 1 der Steuerung.** `aendere` kann bei einem erneuten Versuch noch
+// einmal laufen. Es arbeitet deshalb nur am übergebenen Behälter und hat keine
+// Wirkung nach außen: kein Schreiben, kein Rundruf an Fenster, kein Zustand im
+// Speicher. Jede Folge nach außen steht beim Aufrufer hinter dem gelungenen
+// Schreiben (`geschrieben: true`) und tritt dort genau einmal ein.
+//
+// **Vertrag von `aendere`.** Rückgabe `null` heißt «nichts zu schreiben»
+// (Vorbild `aendereVerzeichnis` in draft-cache.js); so bleibt «nichts
+// anzulegen» erhalten, wenn `neu` gilt und die Änderung nichts setzt. Ein
+// Objekt mit `ok: false` bricht ab und ist das Ergebnis. Sonst liefert es den
+// zu schreibenden Behälter. `neu` gilt nur, wenn weder `.mdda` noch die
+// Alt-Datei `.mddb` besteht.
+//
+// **Alt-Datei (AK6).** Besteht nur die `.mddb` und scheitert ihr Umbenennen,
+// ist ihr Inhalt der Ausgangsstand; die neue `.mdda` trägt danach die alten
+// Angaben samt Änderung, statt sie mit einem leeren Behälter zu verlieren.
+//
+// **Erwarteter Stand.** Verglichen wird gegen den Rohtext, wenn die `.mdda`
+// gelesen oder die Alt-Datei auf sie umbenannt wurde. Fehlt die `.mdda`, ist
+// der erwartete Stand die leere Zeichenkette: Eine fehlende Datei ist beim
+// Vergleich nie ein Konflikt (`pruefeVorgefundenenStand` in atomic-write.js),
+// die Neuanlage gelingt also, und eine inzwischen fremd angelegte Datei mit
+// Inhalt weicht ab und wird neu gelesen statt still überschrieben.
+//
+// **Fehler.** Eine defekte Bereichsdatei wird nie überschrieben
+// (`{ ok: false, code: 'defekt', error: 'mdda defekt: …' }`). Ein Lesefehler
+// der `.mdda` außer «fehlt» bricht ab, bevor eine Alt-Datei über eine nur
+// unlesbare `.mdda` gezogen würde. `collision`, `busy` und
+// `definitionAbgewiesen` (mit `urteil`) kommen als `code` mit gleichlautendem
+// `error`, ein Schreibfehler mit dem Code des Dateisystems.
+//
+// Die Funktion steht wie ihre Nachbarn unterhalb der Fabrik (Vertrags-Wächter
+// der IPC-Deps); die Fabrik baut sie mit ihren Nähten, und ein Dienst, der
+// ohne die Verdrahtung entsteht, baut sie hier mit seinen eigenen.
+//
+// @param {{mddStore: object, markSelfWriting?: Function}} naehte
+// @returns {(rootPath: string, aendere: Function) => Promise<object>}
+//   `{ ok: true, geschrieben, container }` oder ein Ausgang mit `ok: false`.
+function erzeugeBereichsEinstellungsSchreiber({ mddStore, markSelfWriting }) {
+  return async function aendereBereichsEinstellungen(rootPath, aendere) {
+    if (typeof rootPath !== 'string' || rootPath === '') {
+      throw new TypeError('aendereBereichsEinstellungen: rootPath fehlt');
+    }
+    if (typeof aendere !== 'function') {
+      throw new TypeError('aendereBereichsEinstellungen: aendere ist kein Rückruf');
+    }
+    const mddaPath = path.join(rootPath, mddStore.MDDA_FILENAME);
+    const mddbPath = path.join(rootPath, mddStore.LEGACY_MDDB_FILENAME);
+    const ausgang = await imPlatz(mddaPath, () =>
+      mitErneutemVersuch({
+        lesen: () => liesBereichsdatei(mddaPath, mddbPath, markSelfWriting),
+        planen: (stand) => planeBereichsdatei(stand, aendere, mddStore),
+        schreiben: async (plan, stand) => {
+          const ergebnis = await ersetzeVerglichen(mddaPath, plan.text, {
+            erwartet: stand.erwartet,
+            markSelfWriting,
+          });
+          return ergebnis && ergebnis.ok === true
+            ? { ok: true, geschrieben: true, container: plan.container }
+            : ergebnis;
+        },
+        versuche: 3,
+      }),
+    );
+    return bereichsdateiErgebnis(ausgang);
+  };
+}
+
+// 4T-002946: Liest den Rohstand über den Migrations-Lese-Pfad und merkt sich,
+// woher er kam. `readAreaSettingsRaw` schluckt jeden Lesefehler der `.mdda`;
+// ein anderer als «fehlt» wird hier festgehalten, und die Alt-Datei wird dann
+// gar nicht erst gelesen, damit kein Umbenennen über eine nur unlesbare
+// `.mdda` geht.
+async function liesBereichsdatei(mddaPath, mddbPath, markSelfWriting) {
+  let mddaFehler = null;
+  let quelle = null;
+  let umbenannt = false;
+  const readFile = async (p) => {
+    if (p === mddaPath) {
+      try {
+        const text = await fs.readFile(p, 'utf8');
+        quelle = 'mdda';
+        return text;
+      } catch (err) {
+        if (!err || err.code !== 'ENOENT') mddaFehler = err || new Error('Lesefehler');
+        throw err;
+      }
+    }
+    if (mddaFehler) throw mddaFehler;
+    const text = await fs.readFile(p, 'utf8');
+    quelle = 'mddb';
+    return text;
+  };
+  const rename = async (von, nach) => {
+    await fs.rename(von, nach);
+    umbenannt = true;
+  };
+  const raw = await readAreaSettingsRaw({ mddaPath, mddbPath, readFile, rename, markSelfWriting });
+  if (mddaFehler) {
+    return {
+      ok: false,
+      code: mddaFehler.code,
+      error: mddaFehler.message ? mddaFehler.message : String(mddaFehler),
+    };
+  }
+  if (raw === undefined) return { ok: true, raw: null, erwartet: '', neu: true };
+  const liegtAlsMdda = quelle === 'mdda' || (quelle === 'mddb' && umbenannt);
+  return { ok: true, raw, erwartet: liegtAlsMdda ? raw : '', neu: false };
+}
+
+// 4T-002946: Legt den Stand aus und lässt die Änderung daran laufen. Eine
+// defekte Datei endet hier, bevor `aendere` läuft.
+async function planeBereichsdatei(stand, aendere, mddStore) {
+  if (!stand.ok) return stand;
+  let container = mddStore.emptySettingsContainer();
+  if (!stand.neu) {
+    const parsed = mddStore.parseSettingsContainer(stand.raw);
+    if (!parsed.ok) return { ok: false, code: 'defekt', error: `mdda defekt: ${parsed.error}` };
+    container = parsed.container;
+  }
+  const geaendert = await aendere(container, { neu: stand.neu });
+  if (geaendert === null) return { ok: false, unveraendert: true, container };
+  if (geaendert && geaendert.ok === false) return geaendert;
+  if (!geaendert || typeof geaendert !== 'object' || Array.isArray(geaendert)) {
+    throw new TypeError('aendereBereichsEinstellungen: aendere liefert keinen Behälter');
+  }
+  return { container: geaendert, text: mddStore.serializeContainer(geaendert) };
+}
+
+// 4T-002946: Die Ausgänge des Bausteins auf die Form des Schreibers.
+function bereichsdateiErgebnis(ausgang) {
+  if (ausgang && ausgang.ok === true) return ausgang;
+  if (ausgang && ausgang.unveraendert === true) {
+    return { ok: true, geschrieben: false, container: ausgang.container };
+  }
+  const reason = ausgang && ausgang.reason;
+  if (reason === 'collision' || reason === 'busy')
+    return { ok: false, code: reason, error: reason };
+  if (reason === 'definitionAbgewiesen') {
+    return { ok: false, code: reason, error: reason, urteil: ausgang.urteil };
+  }
+  return ausgang;
+}
+
+// 4T-002946: Der Platz der Bereichsdatei für einen Vorgang, der mehrere
+// Schreibvorgänge an ihr zusammenhalten muss (area:setDatabaseConfig: die
+// Umbenennung des Sperr-Ordners samt erstem Schreiben und das zweite
+// Schreiben). Der Schreiber tritt in den gehaltenen Platz ein, ein anderer
+// Schreiber derselben Datei wartet bis zum Ende von `arbeit`. Derselbe
+// Schlüssel wie im Schreiber: die `.mdda` im Wurzelordner des Bereichs.
+//
+// @param {string} rootPath Wurzelpfad des Bereichs.
+// @param {() => Promise<any>} arbeit Der geklammerte Vorgang.
+// @returns {Promise<any>} Ergebnis von `arbeit`.
+function imPlatzDerBereichsdatei(rootPath, arbeit) {
+  if (typeof rootPath !== 'string' || rootPath === '') {
+    throw new TypeError('imPlatzDerBereichsdatei: rootPath fehlt');
+  }
+  return imPlatz(path.join(rootPath, MDDA_FILENAME), arbeit);
+}
+
+// 4T-002946: Für die Schreibwege, die heute bei einem Ein- oder Ausgabefehler
+// werfen. Die defekte Bereichsdatei bleibt dort wie bisher ein Rückgabewert
+// `{ ok: false, error }`; jeder andere Fehlschlag des Schreibers wird zu einem
+// geworfenen Fehler mit `code`, wie ihn `ersetzeDateiOderWirf` warf.
+function wirfOderDefekt(ergebnis) {
+  if (ergebnis.code === 'defekt') return { ok: false, error: ergebnis.error };
+  const fehler = new Error(ergebnis.error || 'write-failed');
+  if (ergebnis.code) fehler.code = ergebnis.code;
+  throw fehler;
+}
+
 // 4T-001787 (Epic 3E-000255, E9): normalisiereDatenbankKonfig steht zusaetzlich
 // als Modul-Export bereit. Der Sperr-Speicher und der Bereichs-Watcher brauchen
 // den wirksamen Ordnernamen, und beide sollen ihn aus DIESER einen Regel
 // bekommen statt aus einer nachgebauten.
-module.exports = { createAreaConfig, normalisiereDatenbankKonfig };
+// 4T-002946: dazu der Bau des Schreibers für Dienste ohne die Verdrahtung und
+// der Platz der Bereichsdatei für geklammerte Vorgänge.
+module.exports = {
+  createAreaConfig,
+  normalisiereDatenbankKonfig,
+  erzeugeBereichsEinstellungsSchreiber,
+  imPlatzDerBereichsdatei,
+};

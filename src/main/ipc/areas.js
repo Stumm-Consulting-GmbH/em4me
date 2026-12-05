@@ -46,6 +46,12 @@ const {
 // Er liegt als eigener Vorgang, weil Ordner und Bereichsdatei zusammen gelten
 // oder zusammen ausbleiben; dieser Kanal ruft ihn nur auf.
 const { setzeSperrOrdnerName } = require('../database/lock-folder-rename');
+// 4T-002946 (Weg W17): Der Platz der Bereichsdatei klammert die beiden
+// Schreibvorgänge von area:setDatabaseConfig. Der Name der Datei kommt aus
+// area-config.js mit, damit der Lösch-Weg dieses Moduls kein Begleit-Wissen
+// trägt (Wächter in area-loeschen.test.js). area-config.js importiert nichts
+// aus ipc/; kein Ordner-Zyklus.
+const { imPlatzDerBereichsdatei } = require('../area/area-config');
 
 /**
  * Registriert die Bereichs- und Demo-Area-Kanaele.
@@ -609,9 +615,18 @@ function registerAreasIpc(handle, deps) {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
     try {
-      const umbenannt = await sperrOrdnerNachziehen(area.rootPath, config);
-      if (umbenannt !== null && !umbenannt.ok) return umbenannt;
-      const ergebnis = await writeAreaDatabaseConfig(area.rootPath, config);
+      // 4T-002946 (Weg W17): Umbenennung samt erstem Schreiben und das zweite
+      // Schreiben der übrigen Angaben laufen in EINEM Platz der Bereichsdatei.
+      // Der Schreiber tritt in den gehaltenen Platz ein (imPlatz); ein anderer
+      // Schreiber derselben Datei wartet, bis beide Schritte stehen, statt sich
+      // zwischen sie zu schieben. Datenbank-Sperren nimmt der Vorgang nicht, er
+      // fragt nur die lebenden ab (lock-folder-rename.js, Schritt 2); eine
+      // Reihenfolge zu Sperren entsteht deshalb nicht. Kein Dialog im Platz.
+      const ergebnis = await imPlatzDerBereichsdatei(area.rootPath, async () => {
+        const umbenannt = await sperrOrdnerNachziehen(area.rootPath, config);
+        if (umbenannt !== null && !umbenannt.ok) return umbenannt;
+        return writeAreaDatabaseConfig(area.rootPath, config);
+      });
       // 4T-001787 (Epic 3E-000255, E9): Der Bereichs-Watcher kann je
       // Dateisystem-Ereignis keine Datei lesen und haelt den Namen des
       // Sperr-Ordners deshalb an seinem Eintrag. Nach jedem gelungenen

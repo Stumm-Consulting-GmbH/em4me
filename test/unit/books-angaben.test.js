@@ -9,6 +9,7 @@
 // Main-Tests (test/unit/books-main.test.js).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -376,5 +377,60 @@ describe('Eigene Angaben schreiben (4T-001885)', () => {
       ok: true,
       title: 'Direkt gelesen',
     });
+  });
+});
+
+// 4T-002879 (Epic 3E-000451, Weg W12): Die Angaben schreiben über den zentralen
+// Schreib-Baustein, in der Reihe der Datei und mit Vergleich vor dem Schreiben.
+// Der Einschub sitzt im Lesen der Strecke (`fs.readFile`); der Vergleich des
+// Bausteins liest über einen eigenen Griff und sieht ihn deshalb. Spion und
+// Sperr-Fassung brauchen dasselbe Modul-Objekt wie der Weg; deshalb kommen
+// hier alle Module über `require` aus einem Modul-Graphen.
+describe('Eigene Angaben: Reihe und erneuter Versuch (4T-002879)', () => {
+  const req = createRequire(import.meta.url);
+  const fspR = req('node:fs/promises');
+  const { setzeSperrFassung } = req('../../src/main/documents/schreib-reihe.js');
+  const angabenR = req('../../src/main/books/angaben.js');
+  const shelvesR = req('../../src/main/books/shelves.js');
+  afterEach(() => {
+    setzeSperrFassung(null);
+    vi.restoreAllMocks();
+  });
+
+  it('meldet nach dem dritten Zusammenstoß «collision» und überschreibt die fremde Änderung nicht', async () => {
+    const root = makeDir();
+    const bookDir = makeBook(root, 'Reise', '---\ntitle: Alt\n---\n# Reise\n');
+    const ziel = path.join(bookDir, 'Reise.md');
+    // Nach jedem Lesen schreibt ein fremder Weg eine neue Fassung; der Vergleich
+    // vor dem Schreiben findet deshalb nie den gelesenen Stand.
+    let lesen = 0;
+    const echtesLesen = fspR.readFile;
+    vi.spyOn(fspR, 'readFile').mockImplementation(async (p, ...rest) => {
+      const inhalt = await echtesLesen(p, ...rest);
+      if (path.resolve(String(p)) === path.resolve(ziel)) {
+        lesen += 1;
+        fs.writeFileSync(ziel, `---\ntitle: Alt\n---\n# Reise\nFremd ${lesen}\n`, 'utf8');
+      }
+      return inhalt;
+    });
+
+    const ergebnis = await angabenR.schreibeAngaben(bookDir, 'Reise.md', { title: 'Neu' });
+
+    expect(ergebnis).toEqual({ ok: false, error: 'collision' });
+    expect(lesen).toBe(3);
+    expect(liesBuchDatei(bookDir, 'Reise')).toBe('---\ntitle: Alt\n---\n# Reise\nFremd 3\n');
+  });
+
+  it('meldet eine belegte Schreib-Sperre als «busy» und schreibt nichts', async () => {
+    const root = makeDir();
+    const shelfDir = makeShelf(root, 'Bibliothek', '---\ntitle: Alt\n---\n');
+    const vorher = fs.readFileSync(path.join(shelfDir, 'Bibliothek.md'), 'utf8');
+    setzeSperrFassung({ nimmSperren: async () => ({ ok: false, reason: 'busy' }) });
+
+    expect(await shelvesR.writeShelfInfo(shelfDir, { title: 'Neu' })).toEqual({
+      ok: false,
+      error: 'busy',
+    });
+    expect(fs.readFileSync(path.join(shelfDir, 'Bibliothek.md'), 'utf8')).toBe(vorher);
   });
 });

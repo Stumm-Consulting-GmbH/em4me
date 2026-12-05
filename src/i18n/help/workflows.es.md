@@ -257,6 +257,8 @@ El comando de un workflow recibe su identificador de la ruta del archivo en la c
 3. Los pasos se ejecutan estrictamente uno tras otro; cada uno espera al anterior. Las condiciones y los bucles deciden qué pasos se ejecutan y cuántas veces.
 4. El primer fallo termina la ejecución. La barra de estado muestra «Workflow ‹Nombre› cancelado en la línea N: motivo».
 
+**Si otra vía modifica un archivo mientras un paso lo está procesando**, el paso no escribe nada, y la ejecución se cancela con el motivo de que el archivo se ha modificado por otra vía desde que se leyó; nunca se sobrescribe nada sin avisar. En Windows, la ejecución se cancela igualmente si otro equipo o un segundo EM4me en ejecución está guardando el archivo en ese momento.
+
 Los pasos ejecutados quedan ejecutados; no hay forma de deshacer una ejecución (sección «Lo que ha hecho una ejecución»). **En cada ventana se ejecuta como máximo un workflow**; un segundo inicio durante una ejecución se rechaza con un aviso.
 
 **Mensajes:** en un inicio a mano, `notify` muestra su texto en la barra de estado. En una ejecución programada, también si es recuperada, y en una ejecución por un evento, el texto sale además como **notificación del sistema operativo**, con el nombre del workflow como título; lo mismo la cancelación de una ejecución así con línea y motivo, aunque el workflow no contenga `notify`. La notificación solo aparece si ninguna ventana de la aplicación está en primer plano, y una vez por mensaje; si no, basta el aviso de la barra de estado. Si el sistema operativo la muestra y cómo lo hace depende de sus propios ajustes de notificaciones.

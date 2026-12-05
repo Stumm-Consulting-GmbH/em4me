@@ -175,7 +175,10 @@ async function ladeGeschriebeneNach(geschrieben) {
 // 4T-002113: `eigene` ist der Schlüssel-Vorsatz eines Aufrufers mit eigenem
 // Wortlaut für einzelne Gründe (Tag-Umbenennung); was er nicht kennt, kommt
 // wie bisher aus den Gründen des Ersetzens.
+// 4T-002878: «belegt» aus der kurzen Schreib-Sperre trägt den gemeinsamen Satz
+// des Schreib-Bausteins (4T-002871) und keinen eigenen der Strecke.
 export function grundText(grund, eigene = null) {
+  if (grund === 'belegt') return t('save.writeBusy');
   if (eigene) {
     const eigenerSchluessel = `${eigene}${grund}`;
     const eigenerText = t(eigenerSchluessel);

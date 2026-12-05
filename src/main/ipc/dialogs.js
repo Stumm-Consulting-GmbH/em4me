@@ -28,6 +28,9 @@ const { pflichtBegleitPfade } = require('../documents/companion-files');
 // 4T-002405 (Epic 3E-000266): der Name der Tabelle einer Karteikarte in der Rückfrage.
 const { tabellenName } = require('../../shared/database/auftrag-text.js');
 
+// 4T-002875 (Epic 3E-000451, Plan-Punkt 11): Pfad und Satz zum Code im Fehler-Dialog.
+const { speicherFehlerInhalt } = require('./speicher-fehler-inhalt');
+
 /**
  * Registriert die Dialog- und Systemdienst-Kanaele.
  *
@@ -370,7 +373,17 @@ function registerDialogsIpc(handle, deps) {
     const result = await dialog.showMessageBox(owner || undefined, {
       type: 'warning',
       title: t('save.conflictTitle'),
-      message: t(anderesFenster ? 'save.conflictMessageOtherWindow' : 'save.conflictMessage'),
+      // 4T-002876 (Epic 3E-000451, Auflage 2 der Steuerung): Der zweite Dialog
+      // derselben Speicher-Runde sagt, warum er wieder da ist; sonst läse ihn
+      // der Anwender als «mein Klick wurde nicht angenommen». Der Satz der
+      // Speicher-Runde geht dem Satz zum anderen Fenster (4T-002891) vor.
+      message: t(
+        opts && opts.erneut === true
+          ? 'save.conflictMessageAgain'
+          : anderesFenster
+            ? 'save.conflictMessageOtherWindow'
+            : 'save.conflictMessage',
+      ),
       detail: opts && opts.detail ? opts.detail : '',
       buttons: [t('save.conflictReload'), t('save.conflictKeepOurs')],
       defaultId: 1,
@@ -669,15 +682,26 @@ function registerDialogsIpc(handle, deps) {
     return true;
   });
 
-  // Schreibfehler-Dialog (Datei nicht schreibbar etc.).
-  handle('dialog:showSaveError', async (event, detail) => {
+  // Schreibfehler-Dialog (Datei nicht schreibbar etc.). 4T-002875: Die Angabe
+  // ist `{ pfad, code, satz?, roh? }`; gezeigt werden Pfad und Satz
+  // (`speicherFehlerInhalt`), der rohe Text steht im Protokoll.
+  handle('dialog:showSaveError', async (event, angabe) => {
     const owner = senderWindow(event);
     const t = (k) => tForWindow(owner, k);
+    const inhalt = speicherFehlerInhalt(angabe, t);
+    if (inhalt.roh) {
+      console.error(
+        'Speichern fehlgeschlagen:',
+        inhalt.pfad || '(ohne Pfad)',
+        inhalt.code || '(ohne Code)',
+        inhalt.roh,
+      );
+    }
     await dialog.showMessageBox(owner || undefined, {
       type: 'error',
       title: t('save.errorTitle'),
       message: t('save.errorMessage'),
-      detail: detail || '',
+      detail: inhalt.detail,
       buttons: ['OK'],
     });
   });

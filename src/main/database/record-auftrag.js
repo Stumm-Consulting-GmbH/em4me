@@ -48,7 +48,9 @@ const { frischerDateizugriff } = require('../documents/frisch-lesen.js');
 const path = require('node:path');
 
 const { pathCompareKey } = require('../../shared/platform.js');
-const { ersetzeDatei } = require('../documents/atomic-write.js');
+// 4T-002874 (Epic 3E-000451, Wege W14 bis W16): Vorgabe der Naht `ersetzen` ist
+// der Baustein der Reihe je Datei; er vergleicht und schreibt im Platz der Datei.
+const { inDerReihe, ersetzeVerglichen } = require('../documents/schreib-reihe.js');
 const { herkunftsFelder } = require('../documents/mdd-herkunft.js');
 const { ermittleHerkunft } = require('../herkunft.js');
 const { zeitpunktAus } = require('../../shared/database/change-record.js');
@@ -207,7 +209,7 @@ function erzeugeSchreibSchnittstelle(deps) {
   const pruefNaht = typeof d.pruefNaht === 'function' ? d.pruefNaht : null;
   const rechteFuer = typeof d.rechteFuer === 'function' ? d.rechteFuer : null;
   const fsp = d.fsp || frischerDateizugriff;
-  const ersetzen = typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeDatei;
+  const ersetzen = typeof d.ersetzen === 'function' ? d.ersetzen : ersetzeVerglichen;
   const jetzt = typeof d.jetzt === 'function' ? d.jetzt : () => zeitpunktAus(new Date());
   const herkunft = typeof d.herkunft === 'function' ? d.herkunft : ermittleHerkunft;
   // Die Warte-Auslegung ist als Naht übersteuerbar, damit ein Prüffall nicht
@@ -247,10 +249,19 @@ function erzeugeSchreibSchnittstelle(deps) {
    * @returns {Promise<object>} Das Ergebnis des letzten Anlaufs.
    */
   async function wiederholeBeiBelegung(lauf, wartetBei) {
+    let schreibSperreWiederholt = false;
     for (let versuch = 0; ; versuch += 1) {
       const ergebnis = await lauf();
       if (!ergebnis || ergebnis.nichtGenommen !== true) return ergebnis;
       if (versuch >= warteAbstaende.length || !wartetBei(ergebnis)) return ergebnis;
+      // 4T-002874 (Zweitblick, Befund 1): Die kurze Schreib-Sperre meldet
+      // «belegt» erst nach ihrer eigenen Wartezeit (`SPERR_WARTEZEIT_MS` in
+      // src/main/documents/schreib-reihe.js); ein Anlauf mehr genügt, sonst
+      // stünde der Auftrag mit gehaltenen Sperren der Datenbank minutenlang.
+      if (ergebnis.schreibSperreBelegt === true) {
+        if (schreibSperreWiederholt) return ergebnis;
+        schreibSperreWiederholt = true;
+      }
       await schlafe(Math.round(warteAbstaende[versuch] * (1 + WARTE_STREUUNG * zufall())));
     }
   }
@@ -269,8 +280,12 @@ function erzeugeSchreibSchnittstelle(deps) {
   }
 
   // Auf welche Belegung eines Auftrags gewartet werden darf: auf die
-  // Beleg-Datei, nicht auf einen Datensatz.
+  // Beleg-Datei, nicht auf einen Datensatz. 4T-002874: ebenso auf die kurze
+  // Schreib-Sperre der Zieldateien, die die Klammer im Platz der Reihe nimmt;
+  // auch sie hält nie ein Mensch. Weil sie «belegt» erst nach ihrer eigenen
+  // Wartezeit meldet, begrenzt `wiederholeBeiBelegung` sie auf einen Anlauf mehr.
   function istBelegSperre(ergebnis) {
+    if (ergebnis.schreibSperreBelegt === true) return true;
     return !!ergebnis.gegenstand && ergebnis.gegenstand.art === ART_CHANGE_LOG;
   }
 
@@ -340,6 +355,9 @@ function erzeugeSchreibSchnittstelle(deps) {
       return abgewiesenMit(LAGEN.gesperrt, {
         gegenstand: ergebnis.gegenstand || null,
         konflikt: ergebnis.konflikt || null,
+        // 4T-002874: die kurze Schreib-Sperre einer Zieldatei, nicht eine
+        // Sperre der Datenbank.
+        ...(ergebnis.schreibSperreBelegt === true ? { grund: 'schreibSperreBelegt' } : {}),
       });
     return abgewiesenMit(LAGEN.gesperrt, {
       gegenstand: (ergebnis && ergebnis.gegenstand) || null,
@@ -836,7 +854,7 @@ function erzeugeSchreibSchnittstelle(deps) {
               grund: geschrieben.code,
             });
           const ersetzt = await ersetzen(aufgeloest.pfad, geschrieben.text, {
-            expected: kopfText,
+            erwartet: kopfText,
           });
           if (!ersetzt || ersetzt.ok !== true)
             return abgewiesenMit(LAGEN.schreibenFehlgeschlagen, {
@@ -861,8 +879,13 @@ function erzeugeSchreibSchnittstelle(deps) {
     try {
       // Dieselbe Warte-Auslegung wie beim Auftrag: Die Sperre der Beleg-Datei
       // hält nie ein Mensch, sondern immer nur ein laufender Vorgang.
+      // 4T-002874 (W14): erst die Sperre der Beleg-Datei, dann der Platz der
+      // Kopf-Datei in der Reihe; Lesen, Ziehen und Schreiben laufen darin.
       ergebnis = await wiederholeBeiBelegung(
-        () => sperrVerwaltung.mitSperren(bereichsWurzel, gegenstaende(), arbeit),
+        () =>
+          sperrVerwaltung.mitSperren(bereichsWurzel, gegenstaende(), () =>
+            inDerReihe(aufgeloest.pfad, arbeit),
+          ),
         istBelegSperre,
       );
     } catch (err) {

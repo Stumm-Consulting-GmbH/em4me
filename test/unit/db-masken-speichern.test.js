@@ -479,6 +479,39 @@ describe('Der Ablauf auf dem Zustands-Objekt (B4 bis B6)', () => {
     expect(n.gelungen).not.toHaveBeenCalled();
   });
 
+  // 4T-002874 (Antwort 2 der Steuerung, Auflage 1): Schreibt ein Workflow die
+  // Tabellen-Datei, nachdem der Auftrag sie gelesen hat, weist der Auftrag im
+  // Platz der Reihe ab (`auftragSchreibenFehlgeschlagen`, Grund `conflict`).
+  // Die Eingabe bleibt stehen, der Satz steht im Kopf, und ein zweites
+  // Speichern schickt denselben Auftrag; «noch einmal versuchen» ist ein Handgriff.
+  it('ein Zusammenstoß beim Schreiben lässt die Eingabe stehen; erneutes Speichern schickt sie wieder', async () => {
+    const lage = {
+      code: 'auftragSchreibenFehlgeschlagen',
+      tabelle: TAB,
+      datei: TAB,
+      grund: 'conflict',
+    };
+    const { seite, n, ablauf } = aufbau({ ok: false, code: lage.code, lagen: [lage] });
+    seite.entwurf.Name = 'Anna B.';
+    seite.entwurf.Menge = '13';
+    ablauf.speichern();
+    await vi.waitFor(() => expect(seite.befunde).not.toBeNull());
+
+    expect(seite.entwurf).toEqual({ Name: 'Anna B.', Menge: '13', Aktiv: 'x' });
+    expect(seite.befunde.ok).toBe(false);
+    expect(seite.befunde.fremd).toBeNull();
+    expect(seite.befunde.kopf).toEqual([de['database.auftrag.auftragSchreibenFehlgeschlagen']]);
+    expect(n.gelungen).not.toHaveBeenCalled();
+    expect(seite.sendet).toBe(false);
+
+    n.sende.mockResolvedValueOnce({ ok: true });
+    ablauf.speichern();
+    await vi.waitFor(() => expect(n.gelungen).toHaveBeenCalledWith('update'));
+    expect(n.sende).toHaveBeenCalledTimes(2);
+    expect(n.sende.mock.calls[1][0]).toEqual(n.sende.mock.calls[0][0]);
+    expect(n.sende.mock.calls[1][0].anweisungen[0].werte).toEqual({ Name: 'Anna B.', Menge: '13' });
+  });
+
   it('die verborgenen Felder der Seite reisen mit: die Abweisung steht im Kopf, kein Fokus', async () => {
     const { seite, ablauf } = aufbau(
       {

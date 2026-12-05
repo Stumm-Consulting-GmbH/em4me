@@ -20,11 +20,18 @@ const path = require('node:path');
 
 const {
   erzeugeDefinitionsSchutz,
+  mitBereichsWurzel,
   vergleicheDefinition,
   abweisungsText,
 } = require('../../src/main/database/definitions-schutz.js');
+// 4T-002878: Bereichs-Wurzel für den Fall «ergänzt ohne Fenster die Wurzel».
+const ROOT_FUER_WURZEL = require('node:path').resolve(
+  require('node:os').tmpdir(),
+  'em4me-wurzel-probe',
+);
 const { erzeugeRechteFuer } = require('../../src/main/database/record-regel-berechtigung.js');
 const { registerFilesIpc } = require('../../src/main/ipc/files.js');
+const { setzeDefinitionsPruefung } = require('../../src/main/documents/schreib-reihe.js');
 const { computeLineReplacement } = require('../../src/main/documents/task-line-edit.js');
 const {
   writeFrontmatter,
@@ -400,6 +407,7 @@ let tmpDirs = [];
 afterEach(() => {
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
   tmpDirs = [];
+  setzeDefinitionsPruefung(null);
 });
 
 function speicherKanal(definitionsSchutz) {
@@ -413,7 +421,10 @@ function speichernUnter(definitionsSchutz, ziel) {
   return (text) => handlers.get('file:saveAs')({ sender: { id: 1 } }, ziel, text);
 }
 
+// 4T-002875: Der Schutz erreicht beide Kanäle über die Einhänge-Stelle des
+// Schreib-Bausteins, nicht mehr als Abhängigkeit des Kanals.
 function kanaele(definitionsSchutz, ziel) {
+  setzeDefinitionsPruefung(definitionsSchutz);
   const handlers = new Map();
   registerFilesIpc((k, fn) => handlers.set(k, fn), {
     dialog: { showSaveDialog: async () => ({ canceled: false, filePath: ziel }) },
@@ -426,13 +437,11 @@ function kanaele(definitionsSchutz, ziel) {
     unwatchFile: () => {},
     resolveHistoryFor: async () => ({ effective: false }),
     recordMddExternalOnOpen: async () => {},
-    readPreviousTextFor: async () => null,
     recordMddOnSave: async () => {},
     saveGuard: { istKonflikt: () => false },
     pushRecent: () => {},
     getStore: () => null,
     readAreaLinks: async () => [],
-    definitionsSchutz,
   });
   return handlers;
 }
@@ -476,10 +485,12 @@ describe('Definitions-Schutz im Speicher-Kanal (4T-002310)', () => {
       return { abgewiesen: false, lage: 'unveraendert' };
     });
     await speichere(datei, `${TABELLE}\r\nNachtrag`);
+    // 4T-002875: Ohne Bereich des Fensters geht keine Wurzel mit; die
+    // eingehängte Prüfung bestimmt sie dann aus den offenen Bereichen
+    // (`mitBereichsWurzel`). Gerufen wird genau einmal.
     expect(aufrufe).toEqual([
       {
         pfad: path.resolve(datei),
-        bereichsWurzel: null,
         alterText: TABELLE,
         neuerText: `${TABELLE}\nNachtrag`,
       },
@@ -523,6 +534,28 @@ describe('Definitions-Schutz in «Speichern unter» (4T-002310)', () => {
     });
     const notiz = path.join(dir, 'Notiz.md');
     expect(await speichernUnter(schutzMit(), notiz)('# Notiz\n')).toMatchObject({ ok: true });
+  });
+
+  // 4T-002906, AK3: Seit dem Anschluss an den Baustein (4T-002875) läuft der
+  // Schutz für «Speichern unter» genau einmal, gegen den vorgefundenen Stand
+  // der Zieldatei; eine neue Datei hat den alten Text `null`.
+  it('fragt den Schutz genau einmal je Schreibvorgang (4T-002906)', async () => {
+    const dir = ordner();
+    const ziel = path.join(dir, 'Library.md');
+    fs.writeFileSync(ziel, TABELLE, 'utf8');
+    const aufrufe = [];
+    const schutz = async (auftrag) => {
+      aufrufe.push(auftrag);
+      return { abgewiesen: false, lage: 'unveraendert' };
+    };
+    const prosa = TABELLE.replace('Ein Satz', 'Ein anderer Satz');
+    expect(await speichernUnter(schutz, ziel)(prosa)).toEqual({ ok: true, path: ziel });
+    expect(aufrufe).toEqual([{ pfad: path.resolve(ziel), alterText: TABELLE, neuerText: prosa }]);
+
+    aufrufe.length = 0;
+    const neu = path.join(dir, 'Notiz.md');
+    expect(await speichernUnter(schutz, neu)('# Notiz\n')).toMatchObject({ ok: true });
+    expect(aufrufe).toEqual([{ pfad: path.resolve(neu), alterText: null, neuerText: '# Notiz\n' }]);
   });
 });
 
@@ -589,15 +622,44 @@ describe('Definitions-Schutz: die Sicht ohne Puffer (4T-002310)', () => {
 describe('Definitions-Schutz: die Verdrahtung (4T-002310)', () => {
   const lesen = (rel) => fs.readFileSync(path.join(__dirname, '../../src/main', rel), 'utf8');
 
-  it('baut den Schutz einmal über die Sicht ohne Puffer und reicht ihn beiden Schreibwegen (4T-002310)', () => {
+  it('baut den Schutz einmal über die Sicht ohne Puffer und hängt ihn in den Baustein (4T-002310)', () => {
     const verdrahtung = lesen('app/wiring.js');
     expect(verdrahtung.match(/erzeugeDefinitionsSchutz\(/g)).toHaveLength(1);
     expect(verdrahtung).toContain(
       'backlinks.datenbankSicht(pfad, bereichsWurzel, { ohnePuffer: true })',
     );
     expect(verdrahtung).toMatch(/erweiterungAktiv: datenbankAktiv,\n\s*\}\);/);
-    expect(verdrahtung).toMatch(/^\s*definitionsSchutz,$/m);
-    expect(lesen('ipc/files.js')).toMatch(/^\s*definitionsSchutz,$/m);
-    expect(lesen('ipc/index-views.js')).toContain('definitionsSchutz: deps.definitionsSchutz,');
+    // 4T-002875: Speichern und Speichern unter bekommen den Schutz nicht mehr
+    // selbst; die Verdrahtung reicht ihn keinem Kanal mehr.
+    expect(verdrahtung).not.toMatch(/^\s*definitionsSchutz,$/m);
+    expect(lesen('ipc/files.js')).not.toContain('definitionsSchutz');
+    // 4T-002878: Das Ersetzen im Bereich bekommt den Schutz nicht mehr selbst;
+    // er läuft über die Einhänge-Stelle des Schreib-Bausteins, mit der
+    // Bereichs-Wurzel des innersten offenen Bereichs der Datei.
+    expect(lesen('ipc/index-views.js')).not.toContain('definitionsSchutz');
+    expect(verdrahtung).toContain(
+      'setzeDefinitionsPruefung(mitBereichsWurzel(definitionsSchutz, () => appRegistry.areaRoots()));',
+    );
+  });
+
+  it('ergänzt ohne Fenster die Wurzel des innersten offenen Bereichs der Datei (4T-002878)', async () => {
+    const auftraege = [];
+    const schutz = mitBereichsWurzel(
+      async (auftrag) => {
+        auftraege.push(auftrag);
+        return { abgewiesen: false };
+      },
+      () => [path.join(ROOT_FUER_WURZEL, 'Andere'), ROOT_FUER_WURZEL],
+    );
+    const tief = path.join(ROOT_FUER_WURZEL, 'Kunden', 'Tabellen', 'kunden.md');
+    await schutz({ pfad: tief, alterText: 'a', neuerText: 'b' });
+    await schutz({ pfad: tief, bereichsWurzel: '/gegeben', alterText: 'a', neuerText: 'b' });
+    await schutz({
+      pfad: path.join(path.sep, 'ausserhalb', 'x.md'),
+      alterText: 'a',
+      neuerText: 'b',
+    });
+    expect(auftraege.map((a) => a.bereichsWurzel)).toEqual([ROOT_FUER_WURZEL, '/gegeben', null]);
+    expect(auftraege[0]).toMatchObject({ pfad: tief, alterText: 'a', neuerText: 'b' });
   });
 });

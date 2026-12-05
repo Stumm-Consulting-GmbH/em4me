@@ -257,6 +257,8 @@ Il comando di un workflow riceve il suo identificativo dal percorso del file nel
 3. I passi vengono eseguiti rigorosamente uno dopo l'altro; ciascuno attende il precedente. Condizioni e cicli decidono quali passi vengono eseguiti e quante volte.
 4. Il primo fallimento termina l'esecuzione. La barra di stato mostra «Workflow ‹Nome› interrotto alla riga N: motivo».
 
+**Se un'altra via modifica un file mentre un passo lo sta elaborando**, il passo non scrive nulla, e l'esecuzione si interrompe con il motivo che il file è stato modificato per un'altra via dopo la lettura; nulla viene mai sovrascritto senza avvisare. Su Windows l'esecuzione si interrompe allo stesso modo se il file è in fase di salvataggio da parte di un altro computer o di un secondo EM4me in esecuzione.
+
 I passi eseguiti restano eseguiti; non c'è un annullamento di un'esecuzione (sezione «Che cosa ha fatto un'esecuzione»). **In ogni finestra è in esecuzione al massimo un workflow**; un secondo avvio durante un'esecuzione viene respinto con un avviso.
 
 **Messaggi:** in un avvio a mano, `notify` mostra il suo testo nella barra di stato. In un'esecuzione pianificata, anche recuperata, e in un'esecuzione da un evento, il testo esce in più come **notifica del sistema operativo**, con il nome del workflow come titolo; lo stesso vale per l'interruzione di una tale esecuzione con riga e motivo, anche se il workflow non contiene `notify`. La notifica compare solo se nessuna finestra dell'applicazione è in primo piano, e una sola volta per messaggio; altrimenti basta l'avviso nella barra di stato. Se e come il sistema operativo la mostri dipende dalle sue impostazioni di notifica.

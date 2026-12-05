@@ -7,14 +7,15 @@
 // Markierung fehlender Kapitel, Abschnitt „nicht eingehängt" und der
 // Leer-Hinweis ohne aktives Buch. Dazu kommen die Struktur-Pflege (4T-000845),
 // das Verschieben der Kapitel-Datei (4T-000847) und die Reparatur fehlender
-// Kapitel (4T-000848).
+// Kapitel (4T-000848). Die reinen Helfer stehen seit 4T-002946 in
+// book-helpers.test.js.
 //
 // Der Preload-Namensraum `books` ist gemockt (Muster area-panel-render.test.js:
 // window.api-Stub plus Pane-Markup VOR dem Modul-Import, weil getPaneEls die
 // Element-Referenzen beim ersten Zugriff memoisiert).
 import { describe, it, expect, beforeEach } from 'vitest';
 import './api-stub.js';
-import { pathCompareKey, setPlatformForTests } from '../../../src/shared/platform.js';
+import { pathCompareKey } from '../../../src/shared/platform.js';
 
 const pane0 = document.querySelector('.pane-group[data-pane="0"]');
 pane0.innerHTML = `
@@ -96,15 +97,8 @@ window.api.books = {
 // geschnitten. Die reinen Helfer liegen in book-helpers.js, das Verschieben der
 // Kapitel-Datei in book-repair.js, Anzeige und Verdrahtung im Kern. Die
 // Testfälle selbst sind unverändert; nur die Bezugsquellen ziehen mit.
-const {
-  chapterLabel,
-  chapterPathFromFile,
-  dropTreeOp,
-  dropZone,
-  pathKey,
-  readingTarget,
-  subtreeKeys,
-} = await import('../../../src/renderer/modules/books/book-helpers.js');
+const { dropTreeOp, dropZone, subtreeKeys } =
+  await import('../../../src/renderer/modules/books/book-helpers.js');
 const { initBookPanel, renderBookPanel, setBookState, stepReading } =
   await import('../../../src/renderer/modules/books/book-panel.js');
 const { moveActiveChapterFile, moveChapterFile } =
@@ -214,93 +208,6 @@ beforeEach(() => {
   // Ohne aktives Buch baut das Panel die Zeilen nicht neu auf; ein offener
   // Zuordnungs-Block des vorigen Falls bliebe sonst stehen.
   pane0.querySelectorAll('.book-reassign').forEach((el) => el.remove());
-});
-
-describe('Reine Helfer (4T-000844)', () => {
-  // 4T-001276 (Epic 3E-000232): Trenner und Schluss-Trenner vereinheitlicht `pathKey`
-  // unverändert selbst; die SCHREIBWEISE kommt seither von der zentralen
-  // Plattform-Auskunft und ist damit plattformabhängig. Als Paar geprüft.
-  it('pathKey vereinheitlicht Trenner, Schluss-Trenner und Schreibweise', () => {
-    setPlatformForTests('win32');
-    expect(pathKey('Teil 1\\Aufbruch.MD')).toBe('teil 1/aufbruch.md');
-    expect(pathKey('C:/Buch/')).toBe('c:/buch');
-    setPlatformForTests('linux');
-    // Trenner und Schluss-Trenner unverändert vereinheitlicht, Schreibweise erhalten.
-    expect(pathKey('Teil 1\\Aufbruch.MD')).toBe('Teil 1/Aufbruch.MD');
-    expect(pathKey('C:/Buch/')).toBe('C:/Buch');
-    setPlatformForTests(undefined);
-    expect(pathKey(null)).toBe('');
-  });
-
-  it('chapterPathFromFile liefert den buch-relativen Pfad in Datei-Schreibweise', () => {
-    expect(chapterPathFromFile(BOOK_DIR, `${BOOK_DIR}\\Teil 1\\Aufbruch.md`)).toBe(
-      'Teil 1/Aufbruch.md',
-    );
-  });
-
-  // 4T-001276 (Epic 3E-000232): Die Grenzprüfung «liegt die Datei im Buch-Ordner»
-  // fragt seither die zentrale Plattform-Auskunft. Ob eine abweichend
-  // geschriebene Ordner-Angabe denselben Ordner meint, ist damit eine Frage an
-  // das Dateisystem und keine Konstante — geprüft als Paar mit injizierter
-  // Plattform. Vorher stand hier nur der Windows-Fall, kommentiert mit
-  // «Schreibweise des Ordners egal (Windows-Dateisystem)»; unter Linux war er rot.
-  it('deutet eine abweichend geschriebene Ordner-Angabe je Dateisystem', () => {
-    setPlatformForTests('win32');
-    // Ergebnis bleibt die Schreibweise der DATEI, verglichen wird über den Schlüssel.
-    expect(chapterPathFromFile(BOOK_DIR.toLowerCase(), `${BOOK_DIR}/Teil 2/Heimkehr.md`)).toBe(
-      'Teil 2/Heimkehr.md',
-    );
-    setPlatformForTests('linux');
-    // Ein anders geschriebener Ordner ist hier ein ANDERER Ordner; die Datei
-    // liegt damit ausserhalb.
-    expect(
-      chapterPathFromFile(BOOK_DIR.toLowerCase(), `${BOOK_DIR}/Teil 2/Heimkehr.md`),
-    ).toBeNull();
-    // Bei übereinstimmender Schreibweise greift die Grenze unverändert.
-    expect(chapterPathFromFile(BOOK_DIR, `${BOOK_DIR}/Teil 2/Heimkehr.md`)).toBe(
-      'Teil 2/Heimkehr.md',
-    );
-    setPlatformForTests(undefined);
-  });
-
-  it('chapterPathFromFile lehnt Dateien ausserhalb des Buch-Ordners ab', () => {
-    expect(chapterPathFromFile(BOOK_DIR, 'C:\\Woanders\\Datei.md')).toBeNull();
-    // Praefix-Falle: derselbe Namensanfang ist kein Unterordner.
-    expect(chapterPathFromFile(BOOK_DIR, `${BOOK_DIR} Anhang\\Datei.md`)).toBeNull();
-    expect(chapterPathFromFile(BOOK_DIR, BOOK_DIR)).toBeNull();
-    expect(chapterPathFromFile('', 'C:\\Datei.md')).toBeNull();
-  });
-
-  it('readingTarget geht in der Lese-Ordnung vor und zurueck', () => {
-    const order = ['a.md', 'b.md', 'c.md'];
-    expect(readingTarget(order, 'a.md', 1)).toBe('b.md');
-    expect(readingTarget(order, 'b.md', -1)).toBe('a.md');
-    expect(readingTarget(order, 'c.md', 1)).toBeNull();
-    expect(readingTarget(order, 'a.md', -1)).toBeNull();
-  });
-
-  it('readingTarget startet ohne gelesenes Kapitel beim ersten Kapitel', () => {
-    const order = ['a.md', 'b.md'];
-    // Beim Oeffnen steht der Reiter auf der Buch-Datei: "vor" ist der
-    // Einstieg, "zurueck" hat kein Ziel.
-    expect(readingTarget(order, null, 1)).toBe('a.md');
-    expect(readingTarget(order, null, -1)).toBeNull();
-    expect(readingTarget([], null, 1)).toBeNull();
-  });
-
-  // 4T-001775 (Epic 3E-000304): Seit der Umstellung auf die gemeinsame
-  // Beschriftungs-Funktion fallen ALLE als Markdown gefuehrten Endungen, nicht
-  // allein `.md`; vorher behielt ein Kapitel `Hafen.markdown` seine Endung,
-  // waehrend der Reiter derselben Datei sie schon nicht mehr trug. Eine fremde
-  // Endung bleibt stehen.
-  it('chapterLabel zeigt den Dateinamen ohne Ordner und Endung', () => {
-    expect(chapterLabel('Teil 1/Der Hafen.md')).toBe('Der Hafen');
-    expect(chapterLabel('Anhang.MD')).toBe('Anhang');
-    expect(chapterLabel('Teil 1/Der Hafen.markdown')).toBe('Der Hafen');
-    expect(chapterLabel('Anhang.mkd')).toBe('Anhang');
-    expect(chapterLabel('Notiz.mdx')).toBe('Notiz.mdx');
-    expect(chapterLabel('')).toBe('');
-  });
 });
 
 describe('Rendering des Inhaltsverzeichnisses (4T-000844)', () => {
@@ -936,6 +843,15 @@ describe('Reparatur fehlender Kapitel (4T-000848)', () => {
     option.click();
     await abwarten();
     expect(hinweis().textContent).toBe('bookPanel.reassignFailed');
+    // 4T-002946 (Weg W18): Sätze des Schreib-Bausteins.
+    reassignAntwort = { ok: false, error: 'busy' };
+    option.click();
+    await abwarten();
+    expect(hinweis().textContent).toBe('save.writeBusy');
+    reassignAntwort = { ok: false, error: 'collision' };
+    option.click();
+    await abwarten();
+    expect(hinweis().textContent).toBe('save.writeCollision');
   });
 
   it('abgebrochener Datei-Dialog und dieselbe Datei bleiben still', async () => {
@@ -960,6 +876,20 @@ describe('Rückmeldung abgelehnter Operationen (4T-000845)', () => {
     expect(hinweis().classList.contains('error')).toBe(true);
   });
 
+  it('belegt und dritter Zusammenstoß zeigen die Sätze des Schreib-Bausteins (4T-002946)', async () => {
+    for (const [error, key] of [
+      ['busy', 'save.writeBusy'],
+      ['collision', 'save.writeCollision'],
+    ]) {
+      setBookState(buchStand());
+      opAntwort = { ok: false, error };
+      taste(zeileMit('Teil 2/Heimkehr.md'), 'ArrowUp');
+      await abwarten();
+      expect(hinweis().textContent).toBe(key);
+      expect(hinweis().classList.contains('error')).toBe(true);
+    }
+  });
+
   it('der Rand einer Ebene bleibt still', async () => {
     setBookState(buchStand());
     opAntwort = { ok: false, error: 'at-root' };
@@ -978,5 +908,17 @@ describe('Rückmeldung abgelehnter Operationen (4T-000845)', () => {
     eingabe.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await abwarten();
     expect(hinweis().textContent).toBe('bookPanel.newChapterExists');
+  });
+
+  it('belegt beim Anlegen zeigt den Satz des Schreib-Bausteins (4T-002946)', async () => {
+    setBookState(buchStand());
+    opAntwort = { ok: false, error: 'busy' };
+    rechtsklick(pane0.querySelector('.book-tree'));
+    menueEintrag('book-new-chapter-root').click();
+    const eingabe = pane0.querySelector('.book-new-chapter-input');
+    eingabe.value = 'Vorwort';
+    eingabe.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await abwarten();
+    expect(hinweis().textContent).toBe('save.writeBusy');
   });
 });

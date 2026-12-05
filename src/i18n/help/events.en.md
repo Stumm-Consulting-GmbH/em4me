@@ -129,7 +129,7 @@ query: WHERE event-category = 'geburtstag'
 The query text uses the clause language of the [Perspective Query](frontmatter-query.md) (`FROM`, `WHERE`, comparisons, functions); an empty query collects all files with the `Ereignis` profile. Files in the [templates folder](templates.md) are excluded; the aggregation collects them only if `FROM` names the folder explicitly, for instance `FROM "Templates"`. Text values are in quotes (`'geburtstag'`) — a bare word would be a field reference.
 
 - **Row click** opens the source file; the origin of each entry stays visible.
-- **Editing writes back**: edits in the aggregated table land in the frontmatter of the source file, even if it is not open. If the source file is open with unsaved changes, a hint points there; if it was changed on disk in the meantime, nothing is written (conflict hint).
+- **Editing writes back**: edits in the aggregated table land in the frontmatter of the source file, even if it is not open. If the source file is open with unsaved changes, a hint points there; if it was changed on disk in the meantime, nothing is written (conflict hint). If another path changes the file exactly while it is being written, the application reads it again and silently tries again, at most three times, before the same hint appears.
 - **Limits**: adding and deleting do not exist in the aggregation — new event files arise as regular documents with the `Ereignis` profile. The aggregation needs an open area with an index.
 
 ## Links

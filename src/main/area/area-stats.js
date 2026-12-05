@@ -88,6 +88,8 @@ const { readAssembledDocument } = require('../documents/document-parts-io.js');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const { isInsideArea } = require('./area-path.js');
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
+// 4T-002923, Plan-Punkt 6: eigene Hilfsdateien des Schreibwegs zählen nicht mit.
+const { istEigeneHilfsdatei } = require('../documents/atomic-write');
 
 // Verzeichnis-Eintraege zwischen zwei Yields (Muster BUILD_BATCH_SIZE des
 // Index-Aufbaus).
@@ -151,7 +153,7 @@ async function scanArea(root, { mitMarkdown = false } = {}) {
         dirs.push(full);
         continue;
       }
-      if (!entry.isFile()) continue;
+      if (!entry.isFile() || istEigeneHilfsdatei(entry.name)) continue;
       const istMarkdown = MD_EXT_RE.test(entry.name);
       if (istMarkdown && !mitMarkdown) continue;
       let bytes = 0;

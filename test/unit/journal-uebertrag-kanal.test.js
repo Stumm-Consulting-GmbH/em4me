@@ -4,6 +4,9 @@
 // Erweiterungen, ungespeicherte Stände (V8), Größe (V16), Reihenfolge,
 // Vergleich vor dem Schreiben und Rückweg (V9), Dokument-Historie. Nach jedem
 // erfolgreichen Lauf wird der Inhalt beider Dateien auf der Platte geprüft.
+// 4T-002948: Geschrieben wird über den Schreib-Baustein; geprüft werden dazu
+// eingeschobene Änderungen, der dritte Zusammenstoß, «belegt» und die
+// Rücknahme des Ziels mit und ohne fremde Änderung.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -17,7 +20,6 @@ import {
 } from '../../src/main/ipc/area-journals-uebertrag.js';
 import { VORGABE_ZEICHEN } from '../../src/shared/journal-uebertrag.js';
 import { TASK_STATE_DEFAULTS } from '../../src/shared/markdown/plugins/tasks.js';
-import { ersetzeDateiOderWirf } from '../../src/main/documents/atomic-write.js';
 import selbstSchreib from '../../src/main/documents/self-write.js';
 
 // Die Plattform-Eigenschaft wird über DIESELBE Modul-Instanz gesetzt, die der
@@ -25,7 +27,10 @@ import selbstSchreib from '../../src/main/documents/self-write.js';
 // (Muster area-path.test.js). Mit 'import' griff die Umschaltung nur dort, wo
 // der Wirt ohnehin Windows ist; unter Linux blieb der Fall der anderen
 // Schreibweise rot.
-const { setPlatformForTests } = createRequire(import.meta.url)('../../src/shared/platform.js');
+const req = createRequire(import.meta.url);
+const { setPlatformForTests } = req('../../src/shared/platform.js');
+// Der Baustein über dieselbe Modul-Instanz wie der Kanal (require).
+const reihe = req('../../src/main/documents/schreib-reihe.js');
 
 const TAG = {
   id: 'tag',
@@ -37,8 +42,13 @@ const HEUTE = new Date(2026, 10, 15).getTime();
 const MB5 = 5 * 1024 * 1024;
 
 let tmpDirs = [];
-afterEach(() => {
+afterEach(async () => {
   setPlatformForTests(undefined);
+  try {
+    await vi.waitFor(() => expect(reihe._tafelGroesse()).toBe(0), { timeout: 2000, interval: 5 });
+  } finally {
+    reihe._ruecksetzenFuerPruefungen();
+  }
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
   tmpDirs = [];
 });
@@ -73,7 +83,6 @@ function abh(root, over = {}) {
     },
     groesse: async (abs) => (await fsp.stat(abs)).size,
     leseDatei: (abs) => fsp.readFile(abs, 'utf8'),
-    schreibeDatei: (abs, text) => ersetzeDateiOderWirf(abs, text),
     pufferTexte: () => [],
     einstellungen: () => ({}),
     ...over,
@@ -189,7 +198,6 @@ describe('Erfolgreicher Übertrag', () => {
     const eintraege = [];
     const historie = {
       resolveHistoryFor: async () => ({ effective: true }),
-      readPreviousTextFor: async (abs) => fs.readFileSync(abs, 'utf8'),
       recordMddOnSave: async (owner, abs, vorher, nachher) => {
         eintraege.push({ name: path.basename(abs), vorher, nachher });
         throw new Error('Historie defekt');
@@ -417,26 +425,34 @@ describe('Antwort-Gründe ohne Schreiben', () => {
   it('geaendert: ein Eintrag wächst zwischen Planen und Schreiben über die Grenze', async () => {
     const root = standard();
     let abfragen = 0;
-    const groesse = async () => (++abfragen > 2 ? MB5 + 10 : 1);
-    const schreibeDatei = vi.fn();
-    const r = await fuehreUebertragAus(abh(root, { groesse, schreibeDatei }), {
+    // Die Quelle wächst auf der Platte, während der Weg im Platz plant: Der
+    // Vergleich vor dem Schreiben stößt zusammen, der zweite Versuch findet sie
+    // über der Grenze.
+    const groesse = async (abs) => (++abfragen > 2 ? (await fsp.stat(abs)).size : 1);
+    const gross = `${QUELLE}${'x'.repeat(MB5)}`;
+    const ersetzeTeile = vi.fn(async (teile, opts) => {
+      fs.writeFileSync(pfad(root, '2026-11-12'), gross, 'utf8');
+      return reihe.ersetzeTeileVerglichen(teile, opts);
+    });
+    const r = await fuehreUebertragAus(abh(root, { groesse, ersetzeTeile }), {
       journalId: 'tag',
       periodStartMs: HEUTE,
     });
     expect(r).toEqual({ ok: false, grund: 'geaendert' });
-    expect(schreibeDatei).not.toHaveBeenCalled();
+    expect(ersetzeTeile).toHaveBeenCalledTimes(1);
+    expect(lies(root, '2026-11-15')).toBe(ZIEL);
   });
 
   it('zu-viele-dateien: eine abgeschnittene Auflistung überträgt nichts', async () => {
     const root = standard();
-    const schreibeDatei = vi.fn();
+    const ersetzeTeile = vi.fn();
     const listeEintraege = (r, ordner) => ({ ...listeMarkdownDateien(r, ordner), gekappt: true });
-    const r = await fuehreUebertragAus(abh(root, { listeEintraege, schreibeDatei }), {
+    const r = await fuehreUebertragAus(abh(root, { listeEintraege, ersetzeTeile }), {
       journalId: 'tag',
       periodStartMs: HEUTE,
     });
     expect(r).toEqual({ ok: false, grund: 'zu-viele-dateien' });
-    expect(schreibeDatei).not.toHaveBeenCalled();
+    expect(ersetzeTeile).not.toHaveBeenCalled();
   });
 
   it('zu-gross: 501 Wurzeln (Grund des Kerns unverändert)', async () => {
@@ -484,32 +500,91 @@ describe('Liste ungespeicherter Pfade des Fensters', () => {
 });
 
 describe('Zwischen Planen und Schreiben', () => {
-  function zweitesLesenAnders(root, tag) {
-    const zaehler = new Map();
-    return async (abs) => {
-      const n = (zaehler.get(abs) || 0) + 1;
-      zaehler.set(abs, n);
-      const text = await fsp.readFile(abs, 'utf8');
-      return n >= 2 && abs === pfad(root, tag) ? `${text}- [ ] neu getippt\n` : text;
-    };
+  // 4T-002948: Ein fremder Schreiber ändert einen Eintrag auf der Platte,
+  // nachdem der Weg gelesen hat. Der Vergleich vor dem Schreiben stößt
+  // zusammen; der Weg liest neu, plant am frischen Stand und überträgt.
+  function schiebtEin(root, tag, zusatz, mal = 1) {
+    let n = 0;
+    return vi.fn(async (teile, opts) => {
+      if (n < mal) {
+        n += 1;
+        fs.appendFileSync(pfad(root, tag), zusatz, 'utf8');
+      }
+      return reihe.ersetzeTeileVerglichen(teile, opts);
+    });
   }
 
-  it('geaendert: Quelle oder Ziel liefert beim zweiten Lesen anderes, nichts geschrieben', async () => {
-    for (const tag of ['2026-11-12', '2026-11-15']) {
-      const root = standard();
-      const schreibeDatei = vi.fn();
-      const r = await fuehreUebertragAus(
-        abh(root, { leseDatei: zweitesLesenAnders(root, tag), schreibeDatei }),
-        {
-          journalId: 'tag',
-          periodStartMs: HEUTE,
-        },
-      );
-      expect(r).toEqual({ ok: false, grund: 'geaendert' });
-      expect(schreibeDatei).not.toHaveBeenCalled();
-      expect(lies(root, '2026-11-12')).toBe(QUELLE);
-      expect(lies(root, '2026-11-15')).toBe(ZIEL);
-    }
+  it('eingeschobene Änderung am Ziel: erhalten, Übertrag am frischen Stand', async () => {
+    const root = standard();
+    const ersetzeTeile = schiebtEin(root, '2026-11-15', 'fremd am Ziel\n');
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toMatchObject({ ok: true, anzahl: 1 });
+    expect(ersetzeTeile).toHaveBeenCalledTimes(2);
+    expect(lies(root, '2026-11-15')).toContain('fremd am Ziel');
+    expect(lies(root, '2026-11-15')).toContain('- [ ] offen');
+    expect(lies(root, '2026-11-12')).not.toBe(QUELLE);
+  });
+
+  it('eingeschobene Änderung an der Quelle: erhalten und mit übertragen', async () => {
+    const root = standard();
+    const ersetzeTeile = schiebtEin(root, '2026-11-12', '- [ ] neu getippt\n');
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toMatchObject({ ok: true, anzahl: 2 });
+    expect(lies(root, '2026-11-15')).toContain('- [ ] neu getippt');
+    expect(lies(root, '2026-11-12')).toContain('neu getippt');
+    expect(lies(root, '2026-11-12')).not.toContain('- [ ] neu getippt');
+  });
+
+  it('dreimal Zusammenstoß: collision, der Weg hat keine Datei geändert', async () => {
+    const root = standard();
+    const ersetzeTeile = schiebtEin(root, '2026-11-15', 'fremd\n', 3);
+    const historie = {
+      resolveHistoryFor: vi.fn(async () => ({ effective: true })),
+      recordMddOnSave: vi.fn(),
+    };
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile, historie }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({ ok: false, grund: 'geaendert', code: 'collision' });
+    expect(ersetzeTeile).toHaveBeenCalledTimes(3);
+    expect(lies(root, '2026-11-15')).toBe(`${ZIEL}fremd\nfremd\nfremd\n`);
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+    expect(historie.recordMddOnSave).not.toHaveBeenCalled();
+  });
+
+  it('belegt: die kurze Schreib-Sperre ist belegt, nichts geschrieben', async () => {
+    const root = standard();
+    reihe.setzeSperrFassung({ nimmSperren: async () => ({ ok: false, reason: 'busy' }) });
+    const r = await fuehreUebertragAus(abh(root), { journalId: 'tag', periodStartMs: HEUTE });
+    expect(r).toEqual({ ok: false, grund: 'geaendert', code: 'busy' });
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+    expect(lies(root, '2026-11-15')).toBe(ZIEL);
+  });
+
+  it('beide Plätze werden in einem Eintritt gehalten, geschrieben wird im Platz', async () => {
+    const root = standard();
+    const gesehen = [];
+    const ersetzeTeile = vi.fn(async (teile, opts) => {
+      for (const t of teile) gesehen.push(reihe._vorgaengeAm(await reihe.schluesselFuer(t.pfad)));
+      return reihe.ersetzeTeileVerglichen(teile, opts);
+    });
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r.ok).toBe(true);
+    expect(gesehen).toEqual([1, 1]);
+    expect(ersetzeTeile.mock.calls[0][0].map((t) => path.basename(t.pfad))).toEqual([
+      '2026-11-15.md',
+      '2026-11-12.md',
+    ]);
   });
 
   // Befund des Probe-Durchlaufs der Prüf-Anleitung vom 2026-11-15: Die
@@ -580,37 +655,36 @@ describe('Zwischen Planen und Schreiben', () => {
     let aufrufe = 0;
     const pufferTexte = (abs) =>
       abs === pfad(root, '2026-11-15') && ++aufrufe > 1 ? ['anderer Stand\n'] : [];
-    const schreibeDatei = vi.fn();
-    const r = await fuehreUebertragAus(abh(root, { pufferTexte, schreibeDatei }), {
+    const ersetzeTeile = vi.fn();
+    const r = await fuehreUebertragAus(abh(root, { pufferTexte, ersetzeTeile }), {
       journalId: 'tag',
       periodStartMs: HEUTE,
     });
     expect(r).toEqual({ ok: false, grund: 'ungespeichert', eintrag: '2026-11-15' });
-    expect(schreibeDatei).not.toHaveBeenCalled();
+    expect(ersetzeTeile).not.toHaveBeenCalled();
   });
 });
 
 describe('Schreibfehler und Rückweg', () => {
-  function scheitertBei(root, tag, { auchZurueck = false } = {}) {
-    let versuche = 0;
-    return async (abs, text) => {
-      if (abs === pfad(root, tag)) throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
-      if (auchZurueck && abs === pfad(root, '2026-11-15') && ++versuche > 1) {
-        throw Object.assign(new Error('gesperrt'), { code: 'EBUSY' });
-      }
-      await ersetzeDateiOderWirf(abs, text);
+  // 4T-002948: Das Ziel wird geschrieben, die Quelle scheitert. Die Prüf-Fassung
+  // schreibt das Ziel über den Baustein und meldet für die Quelle einen
+  // Schreibfehler in der Form des Bausteins; `vorDemFehler` läuft dazwischen.
+  function quelleScheitert(vorDemFehler = () => {}) {
+    return async (teile, opts) => {
+      const [ziel, quelle] = teile;
+      const r = await reihe.ersetzeTeileVerglichen([ziel], opts);
+      if (!r.ok) return r;
+      vorDemFehler();
+      return { ok: false, code: 'EBUSY', error: 'gesperrt', pfad: quelle.pfad };
     };
   }
 
   it('Schreiben der Quelle scheitert: Ziel wird zurückgeschrieben', async () => {
     const root = standard();
-    const r = await fuehreUebertragAus(
-      abh(root, { schreibeDatei: scheitertBei(root, '2026-11-12') }),
-      {
-        journalId: 'tag',
-        periodStartMs: HEUTE,
-      },
-    );
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile: quelleScheitert() }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
     expect(r).toEqual({ ok: false, grund: 'schreibfehler', zielZurueck: true });
     expect(lies(root, '2026-11-15')).toBe(ZIEL);
     expect(lies(root, '2026-11-12')).toBe(QUELLE);
@@ -618,8 +692,8 @@ describe('Schreibfehler und Rückweg', () => {
 
   it('auch das Zurückschreiben scheitert: zielZurueck false, Quelle unverändert', async () => {
     const root = standard();
-    const schreibeDatei = scheitertBei(root, '2026-11-12', { auchZurueck: true });
-    const r = await fuehreUebertragAus(abh(root, { schreibeDatei }), {
+    const ersetze = vi.fn(async () => ({ ok: false, code: 'EBUSY', error: 'gesperrt' }));
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile: quelleScheitert(), ersetze }), {
       journalId: 'tag',
       periodStartMs: HEUTE,
     });
@@ -628,15 +702,101 @@ describe('Schreibfehler und Rückweg', () => {
     expect(lies(root, '2026-11-12')).toBe(QUELLE);
   });
 
+  it('fremde Änderung am Ziel vor der Rücknahme: bleibt stehen, zielFremdGeaendert', async () => {
+    const root = standard();
+    const fremd = `${ZIEL_NEU}fremd nach dem Übertrag\n`;
+    const ersetzeTeile = quelleScheitert(() =>
+      fs.writeFileSync(pfad(root, '2026-11-15'), fremd, 'utf8'),
+    );
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({
+      ok: false,
+      grund: 'schreibfehler',
+      zielZurueck: false,
+      zielFremdGeaendert: true,
+    });
+    expect(lies(root, '2026-11-15')).toBe(fremd);
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+  });
+
+  it('Stand des Ziels nach dem Zusammenstoß nicht lesbar: zielZurueck false, ohne fremde Änderung', async () => {
+    const root = standard();
+    // Ein Ordner an der Stelle des Ziels: vorhanden, aber nicht als Text lesbar.
+    const ersetzeTeile = quelleScheitert(() => {
+      fs.rmSync(pfad(root, '2026-11-15'));
+      fs.mkdirSync(pfad(root, '2026-11-15'));
+    });
+    const ersetze = vi.fn(async () => ({ ok: false, reason: 'conflict' }));
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile, ersetze }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({ ok: false, grund: 'schreibfehler', zielZurueck: false });
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+  });
+
+  it('Ziel nach dem Zusammenstoß verschwunden: allgemeines Scheitern ohne zielZurueck', async () => {
+    const root = standard();
+    const ersetzeTeile = quelleScheitert(() => fs.rmSync(pfad(root, '2026-11-15')));
+    const ersetze = vi.fn(async () => ({ ok: false, reason: 'conflict' }));
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile, ersetze }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({ ok: false, grund: 'schreibfehler' });
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+  });
+
+  it('Lesefehler an der Quelle vor dem Schreiben: Ziel steht auf seinem vorigen Stand', async () => {
+    const root = standard();
+    const ersetzeTeile = async (teile) => ({
+      ok: false,
+      code: 'EACCES',
+      error: 'nicht lesbar',
+      pfad: teile[1].pfad,
+    });
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({ ok: false, grund: 'schreibfehler', zielZurueck: true });
+    expect(lies(root, '2026-11-15')).toBe(ZIEL);
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+  });
+
+  it('vom Schutz der Definition abgewiesen: schreibfehler mit Code, keine Datei geändert', async () => {
+    const root = standard();
+    const protokoll = vi.fn();
+    const ersetzeTeile = async () => ({
+      ok: false,
+      reason: 'definitionAbgewiesen',
+      urteil: { abgewiesen: true },
+    });
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile, protokoll }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
+    expect(r).toEqual({ ok: false, grund: 'schreibfehler', code: 'definitionAbgewiesen' });
+    expect(protokoll).toHaveBeenCalled();
+    expect(lies(root, '2026-11-15')).toBe(ZIEL);
+    expect(lies(root, '2026-11-12')).toBe(QUELLE);
+  });
+
   it('Schreiben des Ziels scheitert: schreibfehler, Quelle nie angefasst', async () => {
     const root = standard();
-    const r = await fuehreUebertragAus(
-      abh(root, { schreibeDatei: scheitertBei(root, '2026-11-15') }),
-      {
-        journalId: 'tag',
-        periodStartMs: HEUTE,
-      },
-    );
+    const ersetzeTeile = async (teile) => ({
+      ok: false,
+      code: 'EBUSY',
+      error: 'gesperrt',
+      pfad: teile[0].pfad,
+    });
+    const r = await fuehreUebertragAus(abh(root, { ersetzeTeile }), {
+      journalId: 'tag',
+      periodStartMs: HEUTE,
+    });
     expect(r).toEqual({ ok: false, grund: 'schreibfehler' });
     expect(lies(root, '2026-11-15')).toBe(ZIEL);
     expect(lies(root, '2026-11-12')).toBe(QUELLE);

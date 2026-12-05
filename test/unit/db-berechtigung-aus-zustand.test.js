@@ -69,6 +69,7 @@ const { registerFilesIpc } = require('../../src/main/ipc/files.js');
 const { registerDatabaseIpc } = require('../../src/main/ipc/database.js');
 const { sucheImBereich, gibBereichsVorratFrei } = require('../../src/main/area/area-search.js');
 const { createAreaReplace } = require('../../src/main/area/area-replace.js');
+const { setzeDefinitionsPruefung } = require('../../src/main/documents/schreib-reihe.js');
 const { createMddHistory } = require('../../src/main/documents/mdd-history.js');
 const { erzeugeSchreibSchnittstelle } = require('../../src/main/database/record-auftrag.js');
 const { LAGEN } = require('../../src/main/database/record-auftrag-pruefung.js');
@@ -186,6 +187,7 @@ let tmpDirs = [];
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setzeDefinitionsPruefung(null);
   gibBereichsVorratFrei();
   for (const dir of tmpDirs) {
     try {
@@ -255,7 +257,10 @@ function schutzFuer(b, tor) {
 }
 
 // Die beiden Schreibwege der Datei-Kanäle, registriert wie in der Nachbar-Prüfdatei.
+// Seit 4T-002875 fragen beide den Schutz im zentralen Schreib-Baustein;
+// eingehängt wird er dort wie beim Programmstart.
 function dateiKanaele(definitionsSchutz, ziel = null) {
+  setzeDefinitionsPruefung(definitionsSchutz);
   const handlers = new Map();
   registerFilesIpc((k, fn) => handlers.set(k, fn), {
     dialog: { showSaveDialog: async () => ({ canceled: false, filePath: ziel }) },
@@ -268,13 +273,11 @@ function dateiKanaele(definitionsSchutz, ziel = null) {
     unwatchFile: () => {},
     resolveHistoryFor: async () => ({ effective: false }),
     recordMddExternalOnOpen: async () => {},
-    readPreviousTextFor: async () => null,
     recordMddOnSave: async () => {},
     saveGuard: { istKonflikt: () => false },
     pushRecent: () => {},
     getStore: () => null,
     readAreaLinks: async () => [],
-    definitionsSchutz,
   });
   return {
     speichere: (pfad, text) => handlers.get('file:save')({ sender: { id: 1 } }, pfad, text, {}),
@@ -283,7 +286,10 @@ function dateiKanaele(definitionsSchutz, ziel = null) {
 }
 
 // Die Ersetzen-Strecke mit der echten Historie (abgeschaltet) und dem Schutz.
+// Seit 4T-002878 fragt das Ersetzen den Schutz im zentralen Schreib-Baustein;
+// eingehängt wird er dort wie beim Programmstart.
 function ersetzenStrecke(wurzel, definitionsSchutz) {
+  setzeDefinitionsPruefung(definitionsSchutz);
   const store = {
     get: (schluessel, vorgabe) => (schluessel === 'historyEnabled' ? false : vorgabe),
   };
@@ -295,7 +301,6 @@ function ersetzenStrecke(wurzel, definitionsSchutz) {
   const { ersetzeImBereich } = createAreaReplace({
     resolveHistoryFor: historie.resolveHistoryFor,
     recordMddOnSave: historie.recordMddOnSave,
-    definitionsSchutz,
   });
   return ersetzeImBereich;
 }

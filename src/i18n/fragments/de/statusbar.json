@@ -12,7 +12,7 @@
   "statusbar.theme.tooltipSystem": "Theme: System. Klicken für Hell.",
   "statusbar.saved": "Gespeichert",
   "statusbar.saveFailed": "Speichern fehlgeschlagen",
-  "statusbar.saveConflict": "Nicht gespeichert: Die Datei wurde von außen geändert. Zum Entscheiden Strg+S drücken.",
+  "statusbar.saveConflict": "Nicht gespeichert: Die Datei wurde inzwischen auf anderem Weg geändert. Zum Entscheiden Strg+S drücken.",
   "statusbar.saveConflictKept": "Eigene Fassung gespeichert. Die überschriebene liegt in der Historie.",
   "statusbar.edit": "Bearbeiten (Strg+E)",
   "statusbar.zoom": "Zoom {percent} %",

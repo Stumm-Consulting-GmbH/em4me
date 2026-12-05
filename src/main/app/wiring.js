@@ -55,7 +55,7 @@ const { bearbeitbarRegel } = require('../database/record-regel-bearbeitbar');
 // Erlaubnis-Menge aus derselben Auflösung wie Übersicht und Lese-Kanäle.
 const { berechtigungRegel, erzeugeRechteFuer } = require('../database/record-regel-berechtigung');
 // 4T-002310 (Epic 3E-000263): der Schutz der Definition für Speichern und Ersetzen.
-const { erzeugeDefinitionsSchutz } = require('../database/definitions-schutz');
+const { erzeugeDefinitionsSchutz, mitBereichsWurzel } = require('../database/definitions-schutz');
 // 4T-002889: Schutz der Definition beim Entfernen, Verschieben und Umbenennen.
 const { erzeugeEingriffsSchutz } = require('../database/eingriffs-schutz');
 // 4T-002404 (Epic 3E-000266): die Prüfung einer Karteikarte beim Speichern.
@@ -71,6 +71,7 @@ const { createMddHistory } = require('../documents/mdd-history');
 const { createDraftCache } = require('../documents/draft-cache');
 const { createFileWatching } = require('../documents/file-watching');
 const { createLinkUpdate } = require('../documents/link-update');
+const { setzeDefinitionsPruefung } = require('../documents/schreib-reihe');
 const { createBlockData } = require('../documents/block-data');
 const { buildTaskEnv } = require('../index/task-env');
 const { attachAufgabenUmgebung } = require('../index/aufgaben-erledigt');
@@ -247,12 +248,20 @@ function createMainWiring(deps) {
   // Schreibwege, die eine ganze Datei als Text neu schreiben (`file:save`,
   // `file:saveAs`, `areaReplace:run`), mit derselben Rechte-Funktion wie die
   // Schnittstelle; die Wurzel bestimmt die Datei, auch außerhalb eines
-  // gebundenen Bereichs.
+  // gebundenen Bereichs. 4T-002875: Seither erreicht er alle drei Wege allein
+  // über die Einhänge-Stelle des Bausteins darunter.
   const definitionsSchutz = erzeugeDefinitionsSchutz({
     tabellenSicht: gespeicherteSicht,
     rechteFuer,
     erweiterungAktiv: datenbankAktiv,
   });
+  // 4T-002906 (Epic 3E-000451): Derselbe Schutz im zentralen Schreib-Baustein,
+  // damit jeder dort angeschlossene Weg die Definition prüft; kein zweites
+  // Schutz-Objekt. 4T-002878 (Befund des Zweitblicks): Der Baustein kennt kein
+  // Fenster; die Bereichs-Wurzel ist die des innersten offenen Bereichs, der die
+  // Datei enthält. Ohne sie nähme die Sicht den Ordner der Datei, fände dort
+  // keinen Index und wiese jede Tabelle in einem Unterordner ab.
+  setzeDefinitionsPruefung(mitBereichsWurzel(definitionsSchutz, () => appRegistry.areaRoots()));
   // 4T-002889 (Story 4S-001263): Der Schutz der Definition beim Entfernen,
   // Verschieben und Umbenennen einer Tabellen-Datei oder eines Steckbriefs, für
   // alle Wege im Programm. Dieselbe Sicht des gespeicherten Stands wie der
@@ -704,7 +713,6 @@ function createMainWiring(deps) {
     // 4T-001938 (Epic 3E-000257): Das Tor als dritter Verbraucher für den
     // lesenden Datensatz-Kanal; EINE Funktion, damit kein Kanal es nachbaut.
     datenbankAktiv,
-    definitionsSchutz,
     eingriffsSchutz,
     speicherPruefung,
     karteiWeichen,

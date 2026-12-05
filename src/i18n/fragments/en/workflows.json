@@ -103,6 +103,8 @@
   "workflow.fehlschlag.notAFolder": "'{path}' is not a folder",
   "workflow.fehlschlag.outsideArea": "The path lies outside the area",
   "workflow.fehlschlag.partsMissing": "'{path}' consists of several parts, not all of which are present (missing: {teile}); nothing written",
+  "workflow.fehlschlag.conflict": "'{path}' was changed elsewhere since it was read; nothing written",
+  "workflow.fehlschlag.busy": "'{path}' is currently being saved by another computer or a second running instance of EM4me; nothing written",
   "workflow.fehlschlag.runStateNotSaved": "Run status not saved",
   "workflow.fehlschlag.sourceMissing": "Source not found",
   "workflow.fehlschlag.splitDocument": "'{path}' is a split document",

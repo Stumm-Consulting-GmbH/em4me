@@ -53,6 +53,7 @@ const { ermittleHerkunft } = require('../herkunft.js');
 const { ART_SWEEP, sperrDateiName, sperrOrdnerPfad } = require('./lock-store.js');
 const { SPERR_FRIST_MS, VORGABE_PROZESS } = require('./lock-lifecycle.js');
 const { belegPfadFuer, leseBelegDatei } = require('./change-log.js');
+const { inDerReihe } = require('../documents/schreib-reihe.js');
 const { leseBelege } = require('../../shared/database/change-record.js');
 const {
   ABSICHT_PRAEFIX,
@@ -523,15 +524,32 @@ function erzeugeWiederanlauf(deps) {
     if (jetzt.fort) return ergebnis(L.fertiggeschrieben, { tabellen, bereitsFort: true });
     if (!jetzt.lesbar) return ergebnis(L.abgebrochen, { tabellen, grund: jetzt.grund });
 
-    const umbenannt = await benenneRestUm(jetzt.inhalt.umbenennungen);
-    if (!umbenannt.ok) return ergebnis(L.unvollstaendig, { tabellen, pfad: umbenannt.pfad });
-    const angefuegt = await fuegeRestAn(jetzt.inhalt.belege);
-    const entsorgt = await entsorgeRest(jetzt.inhalt.entsorgen);
-    // Ohne Papierkorb bleibt das Protokoll stehen; der nächste Lauf versucht es
-    // erneut, und die schon angefügten Belege erkennt er an ihren Kennungen.
-    if (!entsorgt.ok)
-      return ergebnis(L.abgebrochen, { tabellen, pfad: entsorgt.pfad, grund: entsorgt.grund });
-    await entferne(gefunden.pfad);
+    // 4T-002874 (Weg W13): Zu Ende geschrieben wird im Platz der Reihe je Datei
+    // über dieselben Dateien wie in der Klammer, genommen nach den Sperren der
+    // Datenbank; im Platz wird keine weitere genommen.
+    const pfade = [
+      ...jetzt.inhalt.umbenennungen.map((u) => u.nach),
+      ...jetzt.inhalt.belege.map((b) => b.pfad),
+      ...(jetzt.inhalt.entsorgen || []),
+    ];
+    const schreibe = async () => {
+      const umbenannt = await benenneRestUm(jetzt.inhalt.umbenennungen);
+      if (!umbenannt.ok)
+        return { fehler: ergebnis(L.unvollstaendig, { tabellen, pfad: umbenannt.pfad }) };
+      const angefuegt = await fuegeRestAn(jetzt.inhalt.belege);
+      const entsorgt = await entsorgeRest(jetzt.inhalt.entsorgen);
+      // Ohne Papierkorb bleibt das Protokoll stehen; der nächste Lauf versucht es
+      // erneut, und die schon angefügten Belege erkennt er an ihren Kennungen.
+      if (!entsorgt.ok)
+        return {
+          fehler: ergebnis(L.abgebrochen, { tabellen, pfad: entsorgt.pfad, grund: entsorgt.grund }),
+        };
+      await entferne(gefunden.pfad);
+      return { umbenannt, angefuegt, entsorgt };
+    };
+    const lauf = pfade.length > 0 ? await inDerReihe(pfade, schreibe) : await schreibe();
+    if (lauf.fehler) return lauf.fehler;
+    const { umbenannt, angefuegt, entsorgt } = lauf;
     return ergebnis(L.fertiggeschrieben, {
       tabellen,
       umbenennungen: umbenannt.zahlen,

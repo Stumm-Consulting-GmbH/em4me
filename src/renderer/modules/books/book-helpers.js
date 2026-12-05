@@ -168,3 +168,11 @@ export function dropTreeOp(tree, sourcePath, target, fromUnlinked = false) {
   }
   return { type, path: source, parentPath, index };
 }
+
+// 4T-002946 (Weg W18): Belegte Schreib-Sperre und dritter Zusammenstoß beim
+// Schreiben der Struktur zeigen die gemeinsamen Sätze des zentralen
+// Schreib-Bausteins, nie die Kennung.
+export const SCHREIB_BAUSTEIN_KEYS = {
+  busy: 'save.writeBusy',
+  collision: 'save.writeCollision',
+};

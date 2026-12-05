@@ -39,7 +39,14 @@ import {
   belegeDesDatensatzes,
   schreibeBeleg,
 } from '../../src/main/database/change-log.js';
-import { ersetzeDatei } from '../../src/main/documents/atomic-write.js';
+// 4T-002874: Der echte Schreibweg der Nähte ist seither der Baustein der Reihe.
+// Über `createRequire` geladen, damit die Prüfung dieselbe Instanz der Reihe
+// sieht wie die Module, die sie mit `require` laden; ein `import` brächte eine
+// zweite Tafel der Plätze mit, und der Baustein fände seinen Platz nicht.
+import { createRequire } from 'node:module';
+const { ersetzeVerglichen } = createRequire(import.meta.url)(
+  '../../src/main/documents/schreib-reihe.js',
+);
 import { ermittleHerkunft } from '../../src/main/herkunft.js';
 import { DEFAULT_LOCK_FOLDER_NAME } from '../../src/shared/database/lock-folder-name.js';
 
@@ -784,7 +791,7 @@ describe('Schreib-Schnittstelle: die ausgelöste Verdichtung (4T-001821, AK10)',
     // allein der AUGENBLICK des Ersetzens sichtbar werden.
     const ersetzen = async (ziel, inhalt, optionen) => {
       if (ziel === belegPfad) beobachtet.push(sperrDateien(wurzel));
-      return ersetzeDatei(ziel, inhalt, optionen);
+      return ersetzeVerglichen(ziel, inhalt, optionen);
     };
 
     await schnittstelle(verwaltung(), { ersetzen }).fuehreAuftragAus(wurzel, {

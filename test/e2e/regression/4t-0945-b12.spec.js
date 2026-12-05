@@ -712,19 +712,28 @@ test.describe('KS: Konflikt-Schutz beim Speichern (4T-000945)', () => {
       await halteZweitesUmbenennenAuf(app, dir);
 
       // Erstes Speichern, abgewartet bis zum Ende in der Oberfläche; eng
-      // abgefragt, damit das zweite kurz danach beginnt.
+      // abgefragt, damit das zweite kurz danach beginnt. Der neue Inhalt für
+      // das zweite Speichern wird schon getippt, während das erste läuft
+      // (der Reiter bleibt danach geändert, KS-10); so liegt die Eingabe nicht
+      // im Abstand zwischen beiden Umbenennen. Seit dem Speichern über den
+      // gemeinsamen Schreib-Baustein (4T-002875) liest der Hauptprozess vor dem
+      // Schreiben ein zweites Mal; mit der Eingabe im Abstand verfehlte die Lage
+      // unter Linux ihr Zeitfenster (126 statt unter 120 ms).
       await tippeAmEnde(page, 'Erste Ergaenzung');
       await sendeSpeichern(app);
+      await page.keyboard.type(' und mehr');
       await expect
         .poll(async () => (await speicherStand(app)).speichernAbgeschlossen, {
           intervals: [5],
           timeout: 10000,
         })
         .toBe(1);
+      // Vorbedingung: Das erste Speichern schrieb den Stand vor der Eingabe, der
+      // zweite hat also einen neuen Inhalt zu schreiben (wie in KS-10).
+      expect(fs.readFileSync(datei, 'utf8')).not.toContain('und mehr');
 
-      // Zweites Speichern mit neuem Inhalt; sein Umbenennen wird aufgehalten.
+      // Zweites Speichern mit dem neuen Inhalt; sein Umbenennen wird aufgehalten.
       await scharfeVerzoegerung(app);
-      await page.keyboard.type(' und mehr');
       await sendeSpeichern(app);
       await expect
         .poll(
@@ -740,6 +749,10 @@ test.describe('KS: Konflikt-Schutz beim Speichern (4T-000945)', () => {
       // aufgehalten und kurz nach dem ersten begonnen; das Speichern selbst
       // meldete keinen Konflikt (sonst wäre es der Speicher-Weg aus KS-07).
       const umb = await umbenennenStand(app);
+      if (umb.length === 2) {
+        // Gemessener Abstand im Protokoll, damit ein knapper Lauf vor dem roten sichtbar wird.
+        console.log(`KS-11 Abstand ${(umb[1].start - umb[0].ende).toFixed(1)} ms`);
+      }
       expect(umb.length).toBe(2);
       expect(umb[1].verzoegert).toBe(true);
       expect(umb[1].start - umb[0].ende).toBeLessThan(HOECHSTER_ABSTAND_MS);

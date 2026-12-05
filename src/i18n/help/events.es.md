@@ -129,7 +129,7 @@ query: WHERE event-category = 'geburtstag'
 El texto de consulta usa el lenguaje de cláusulas de la [Consulta Perspective](frontmatter-query.md) (`FROM`, `WHERE`, comparaciones, funciones); una consulta vacía recopila todos los archivos con el perfil `Ereignis`. Quedan excluidos los archivos de la [carpeta de plantillas](templates.md); la agregación solo los recopila si `FROM` nombra la carpeta expresamente, por ejemplo `FROM "Plantillas"`. Los valores de texto van entre comillas (`'geburtstag'`): una palabra desnuda sería una referencia de campo.
 
 - **Clic en una fila** abre el archivo de origen; la procedencia de cada entrada permanece visible.
-- **La edición escribe de vuelta**: las modificaciones en la tabla agregada llegan al frontmatter del archivo de origen, aunque no esté abierto. Si el archivo de origen está abierto con cambios sin guardar, un aviso remite allí; si se modificó entre tanto en el disco, no se escribe nada (aviso de conflicto).
+- **La edición escribe de vuelta**: las modificaciones en la tabla agregada llegan al frontmatter del archivo de origen, aunque no esté abierto. Si el archivo de origen está abierto con cambios sin guardar, un aviso remite allí; si se modificó entre tanto en el disco, no se escribe nada (aviso de conflicto). Si otra vía modifica el archivo justo mientras se escribe, la aplicación lo vuelve a leer y lo intenta de nuevo sin avisar, como máximo tres veces, antes de que aparezca el mismo aviso.
 - **Límites**: en la agregación no existen añadir ni eliminar: los nuevos archivos de evento surgen como documentos normales con el perfil `Ereignis`. La agregación necesita un área abierta con índice.
 
 ## Vínculos

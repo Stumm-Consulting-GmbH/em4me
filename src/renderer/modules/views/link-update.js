@@ -20,6 +20,8 @@ import { showLinkPreviewDialog, showLinkReportDialog } from '../dialogs/dialogs.
 
 import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
 import { renderTabbar } from './tabbar.js';
+// 4T-002879: Satz für eine nicht geschriebene Datei.
+import { linkFehlerText } from './link-update-fehler.js';
 
 // 4T-000346 (Epic 3E-000062): Anzeigename einer Datei im Vorschau-/Bericht-Dialog
 // (Basename, Unterseiten in Slash-Schreibweise).
@@ -76,7 +78,7 @@ export function showLinkUpdateReport(result) {
   }));
   const failedRows = (lu.failed || []).map((f) => ({
     text: linkUpdateDisplayName(f.path),
-    detail: f.error || '',
+    detail: linkFehlerText(f, t),
   }));
   return showLinkReportDialog({
     title: t('linkUpdate.report.title'),

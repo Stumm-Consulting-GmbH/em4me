@@ -25,6 +25,8 @@
   "journal.carryOver.tooLarge": "Trop de tâches ou entrée trop volumineuse, rien n’a été reporté",
   "journal.carryOver.tooManyFiles": "Trop de fichiers dans les dossiers du journal, rien n’a été reporté",
   "journal.carryOver.failed": "Échec du report",
+  "journal.carryOver.targetKept": "Report seulement partiel : les tâches ouvertes figurent maintenant dans la nouvelle entrée et restent ouvertes dans la précédente, car la nouvelle entrée a été modifiée entre-temps. Vérifiez les deux entrées",
+  "journal.carryOver.targetNotReverted": "Report seulement partiel : les tâches ouvertes figurent maintenant dans la nouvelle entrée et restent ouvertes dans la précédente, car la nouvelle entrée n’a pas pu être restaurée. Vérifiez les deux entrées",
   "journal.pick.title": "Choisir un journal",
   "journal.datePicker.title": "Entrée de journal pour une date",
   "journal.datePicker.description": "Date au format AAAA-MM-JJ.",

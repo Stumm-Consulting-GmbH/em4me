@@ -11,7 +11,6 @@
 'use strict';
 
 const path = require('node:path');
-const fs = require('node:fs/promises');
 const { isInsideArea } = require('../area/area-path');
 // 4T-001407 (Epic 3E-000244): die Journal-Kanaele liegen seit dem Schnitt hier.
 const { registerJournalIpc } = require('./area-journals');
@@ -23,12 +22,6 @@ const { normalizeCalendarConfig } = require('../../shared/calendar/calendar-conf
 const { verborgeneEintraege } = require('../../shared/calendar/calendar-passthrough');
 const { normalizeSidebarVariantList } = require('../../shared/sidebar-variants');
 const { normalizeBookmarksTree, collectBookmarkFilePaths } = require('../../shared/bookmark-tree');
-const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
-
-// 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
-// Require-Cache).
-const markSelfWriting = selbstSchreib.merke;
 
 /**
  * Registriert die Kanaele der bereichsgebundenen Funktionen.
@@ -38,10 +31,11 @@ const markSelfWriting = selbstSchreib.merke;
  * @param {(event: object) => object|null} deps.senderWindow Fenster des Absenders.
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
- * @param {object} deps.mddStore Container-Kern der Begleitdateien.
  * @param {Function} deps.readAreaJournalsConfig Journal-Sektion der Bereichsdatei lesen.
  * @param {Function} deps.readAreaCalendarConfig Kalender-Sektion der Bereichsdatei lesen.
  * @param {Function} deps.writeAreaCalendarConfig Kalender-Sektion der Bereichsdatei schreiben.
+ * @param {Function} deps.aendereBereichsEinstellungen Der eine Schreiber der Bereichsdatei
+ *   (4T-002946, Weg W17; area/area-config.js).
  * @param {Function} deps.readAreaSidebarVariantsConfig Varianten-Sektion der Bereichsdatei lesen.
  * @param {Function} deps.readAreaBookmarksConfig Lesezeichen-Sektion der Bereichsdatei lesen.
  * @param {() => object|null} deps.getStore Einstellungs-Speicher (4T-002737).
@@ -54,10 +48,10 @@ function registerAreaFeaturesIpc(handle, deps) {
     senderWindow,
     areaOfWindow,
     broadcast,
-    mddStore,
     readAreaJournalsConfig,
     readAreaCalendarConfig,
     writeAreaCalendarConfig,
+    aendereBereichsEinstellungen,
     readAreaSidebarVariantsConfig,
     readAreaBookmarksConfig,
     getStore,
@@ -74,8 +68,8 @@ function registerAreaFeaturesIpc(handle, deps) {
     senderWindow,
     areaOfWindow,
     broadcast,
-    mddStore,
     readAreaJournalsConfig,
+    aendereBereichsEinstellungen,
     getStore,
     resolveHistoryFor,
     readPreviousTextFor,
@@ -150,30 +144,21 @@ function registerAreaFeaturesIpc(handle, deps) {
   handle('sidebarVariants:setAreaConfig', async (event, config) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne
+      // Wirkung nach außen.
       const normalized = normalizeSidebarVariantList(config);
-      if (normalized.length > 0) container.settings.sidebarLayouts = normalized;
-      else delete container.settings.sidebarLayouts;
-      if (raw === null && normalized.length === 0) {
-        return { ok: true, config: [] }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
-      broadcast('sidebarVariants:changed', { rootPath: area.rootPath });
-      return { ok: true, config: normalized };
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (normalized.length > 0) container.settings.sidebarLayouts = normalized;
+        else delete container.settings.sidebarLayouts;
+        if (neu && normalized.length === 0) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
+      // Der Rundruf steht hinter dem gelungenen Schreiben und nur dort.
+      if (ergebnis.geschrieben) broadcast('sidebarVariants:changed', { rootPath: area.rootPath });
+      return ergebnis.geschrieben ? { ok: true, config: normalized } : { ok: true, config: [] };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
@@ -216,30 +201,21 @@ function registerAreaFeaturesIpc(handle, deps) {
       const abs = path.resolve(area.rootPath, rel);
       if (!isInsideArea(area.rootPath, abs)) return { ok: false, error: 'outside-area' };
     }
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne
+      // Wirkung nach außen.
       const normalized = normalizeBookmarksTree(config);
-      if (normalized.length > 0) container.settings.bookmarks = normalized;
-      else delete container.settings.bookmarks;
-      if (raw === null && normalized.length === 0) {
-        return { ok: true, config: [] }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
-      broadcast('bookmarks:changed', { rootPath: area.rootPath });
-      return { ok: true, config: normalized };
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (normalized.length > 0) container.settings.bookmarks = normalized;
+        else delete container.settings.bookmarks;
+        if (neu && normalized.length === 0) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
+      // Der Rundruf steht hinter dem gelungenen Schreiben und nur dort.
+      if (ergebnis.geschrieben) broadcast('bookmarks:changed', { rootPath: area.rootPath });
+      return ergebnis.geschrieben ? { ok: true, config: normalized } : { ok: true, config: [] };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }

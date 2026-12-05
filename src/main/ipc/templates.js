@@ -31,8 +31,6 @@ const {
 } = require('../documents/templates');
 // 4T-001456 (Epic 3E-000190): Qualifizierung der Vorlage einer Ordner-Regel.
 const { splitAreaLink } = require('../../shared/area-link-syntax');
-const selbstSchreib = require('../documents/self-write');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 
 // 4T-002649: Grenzen der globalen Konfiguration. Pfad-Länge wie die Kanäle des
 // Workflow-Ordners; die Zahl der Regeln liegt weit über jedem Hand-Bestand.
@@ -76,10 +74,6 @@ function checkGlobalTemplatesConfig(config) {
   return { ok: true, folder, rules };
 }
 
-// 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
-// Require-Cache).
-const markSelfWriting = selbstSchreib.merke;
-
 /**
  * Registriert die Vorlagen-Kanaele.
  *
@@ -90,7 +84,8 @@ const markSelfWriting = selbstSchreib.merke;
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
  * @param {(win: object, key: string) => string} deps.tForWindow Uebersetzung im Fenster-Kontext.
  * @param {() => object|null} deps.getStore Einstellungs-Speicher (steht bei der Registrierung fest).
- * @param {object} deps.mddStore Container-Kern der Begleitdateien.
+ * @param {Function} deps.aendereBereichsEinstellungen Der eine Schreiber der Bereichsdatei
+ *   (4T-002946, Weg W17; area/area-config.js).
  * @param {(p: string) => boolean} deps.isMarkdownPath Markdown-Erkennung am Pfad.
  * @param {number} deps.MAX_EMBED_BYTES Groessen-Limit fuer gelesenen Markdown-Text.
  * @param {Function} deps.readAreaTemplatesConfig Vorlagen-Sektion der Bereichsdatei lesen.
@@ -103,7 +98,8 @@ function registerTemplatesIpc(handle, deps) {
     areaOfWindow,
     tForWindow,
     getStore,
-    mddStore,
+    // 4T-002946 (Weg W17): der eine Schreiber der Bereichsdatei.
+    aendereBereichsEinstellungen,
     isMarkdownPath,
     MAX_EMBED_BYTES,
     readAreaTemplatesConfig,
@@ -262,28 +258,18 @@ function registerTemplatesIpc(handle, deps) {
   handle('templates:setAreaConfig', async (event, config) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
-    const mddaPath = path.join(area.rootPath, mddStore.MDDA_FILENAME);
     try {
-      let container = mddStore.emptySettingsContainer();
-      let raw = null;
-      try {
-        raw = await fs.readFile(mddaPath, 'utf8');
-      } catch (err) {
-        if (err && err.code !== 'ENOENT') throw err;
-      }
-      if (raw !== null) {
-        const parsed = mddStore.parseSettingsContainer(raw);
-        if (!parsed.ok) return { ok: false, error: `mdda defekt: ${parsed.error}` };
-        container = parsed.container;
-      }
+      // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
+      // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne
+      // Wirkung nach außen.
       const normalized = normalizeTemplatesConfig(config);
-      if (normalized) container.settings.templates = normalized;
-      else delete container.settings.templates;
-      if (raw === null && !normalized) {
-        return { ok: true }; // nichts gesetzt und keine Datei: nichts anzulegen
-      }
-      const serialized = mddStore.serializeContainer(container);
-      await ersetzeDateiOderWirf(mddaPath, serialized, { markSelfWriting });
+      const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
+        if (normalized) container.settings.templates = normalized;
+        else delete container.settings.templates;
+        if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
+        return container;
+      });
+      if (!ergebnis.ok) return ergebnis;
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };

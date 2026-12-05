@@ -257,6 +257,8 @@ La commande d'un workflow reçoit son identifiant du chemin du fichier dans le d
 3. Les étapes s'exécutent strictement l'une après l'autre ; chacune attend la précédente. Les conditions et les boucles décident des étapes qui s'exécutent et du nombre de fois.
 4. Le premier échec met fin à l'exécution. La barre d'état affiche « Workflow ‹Nom› interrompu à la ligne N : motif ».
 
+**Si une autre voie modifie un fichier pendant qu'une étape le traite**, l'étape n'écrit rien, et l'exécution s'interrompt avec le motif que le fichier a été modifié par une autre voie depuis sa lecture ; rien n'est jamais écrasé sans le signaler. Sous Windows, l'exécution s'interrompt de même si le fichier est en cours d'enregistrement par un autre ordinateur ou un second EM4me en cours d'exécution.
+
 Les étapes exécutées le restent ; il n'y a pas d'annulation d'une exécution (section « Ce qu'une exécution a fait »). **Au plus un workflow s'exécute par fenêtre** ; un second lancement pendant une exécution est refusé avec un message.
 
 **Messages :** lors d'un lancement à la main, `notify` affiche son texte dans la barre d'état. Lors d'une exécution planifiée, même rattrapée, et lors d'une exécution déclenchée par un événement, le texte part en outre comme **notification du système d'exploitation**, avec le nom du workflow pour titre ; de même l'interruption d'une telle exécution avec la ligne et le motif, même si le workflow ne contient pas de `notify`. La notification n'apparaît que si aucune fenêtre de l'application n'est au premier plan, et une seule fois par message ; sinon, le message dans la barre d'état suffit. Si et comment le système d'exploitation l'affiche relève de ses propres réglages de notification.

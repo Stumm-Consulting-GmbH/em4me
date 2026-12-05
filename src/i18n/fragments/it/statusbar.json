@@ -12,7 +12,7 @@
   "statusbar.theme.tooltipSystem": "Tema: sistema. Clicca per chiaro.",
   "statusbar.saved": "Salvato",
   "statusbar.saveFailed": "Salvataggio non riuscito",
-  "statusbar.saveConflict": "Non salvato: il file è stato modificato fuori dall'applicazione. Premi Ctrl+S per decidere.",
+  "statusbar.saveConflict": "Non salvato: il file è stato modificato nel frattempo per un'altra via. Premi Ctrl+S per decidere.",
   "statusbar.saveConflictKept": "La tua versione è stata salvata. Quella sovrascritta si trova nella cronologia.",
   "statusbar.edit": "Modifica (Ctrl+E)",
   "statusbar.zoom": "Zoom {percent} %",

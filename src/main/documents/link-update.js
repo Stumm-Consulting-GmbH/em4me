@@ -14,7 +14,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('./atomic-write');
+const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('./schreib-reihe');
 // 4T-001789 (Epic 3E-000255): Das Mitziehen der Begleit-Dateien ist eine
 // Mechanik ueber eine Liste und liegt deshalb in einem eigenen Modul.
 const { pruefeBegleitZiele, bewegeMitBegleitDateien } = require('./companion-files');
@@ -132,44 +132,81 @@ function createLinkUpdate(deps) {
   // stoppt den Lauf nicht (Best-Effort, der Linter bleibt das Netz). `anchorNew`
   // ist der neue Pfad der Hauptdatei (Suchraum-Anker). Liefert
   // { updated:[{path,count}], failed:[{path,error}] }.
+  //
+  // 4T-002879 (Weg W8): Lesen, Umschreiben und Schreiben je Datei laufen im
+  // Platz der Datei über `mitErneutemVersuch`; weicht der Stand vor dem
+  // Schreiben ab, schreibt der Weg am frisch gelesenen Stand erneut um,
+  // höchstens dreimal. Ein Ausgang des Bausteins (`collision`, `busy`,
+  // `definitionAbgewiesen`) steht in `failed` mit `error` und `code`, eine
+  // Abweisung dazu mit `urteil`
+  // (4T-002906, Festlegung 3). Die Wurzel für den Definitions-Schutz ist die des
+  // Fensters, wie beim Speichern.
   async function applyLinkUpdatesForRename(owner, pairs, anchorNew) {
     const renames = renamesFromPairs(pairs);
     const candidates = await collectMarkdownFilesInScope(owner, anchorNew);
+    const area = owner ? areaOfWindow(owner) : null;
+    const bereichsWurzel = (area && area.rootPath) || null;
     const updated = [];
     const failed = [];
     for (const filePath of candidates) {
-      let result;
-      let raw;
+      let ausgang;
       try {
-        raw = await fs.readFile(filePath, 'utf8');
-        result = computeLinkRewrites(raw, { renames, contextPath: filePath });
+        ausgang = await inDerReihe(filePath, () =>
+          mitErneutemVersuch({
+            lesen: () => fs.readFile(filePath, 'utf8'),
+            planen: (raw) => planeVerweise(raw, renames, filePath),
+            schreiben: (plan) => schreibeVerweise(owner, filePath, plan, bereichsWurzel),
+          }),
+        );
       } catch (err) {
         failed.push({ path: filePath, error: err && err.message ? err.message : String(err) });
         continue;
       }
-      if (!result.changed) continue;
-      // 4T-000847 (Epic 3E-000147): Ein Rewrite, der denselben Text ergibt, ist
-      // keine Änderung. Beim reinen Umbenennen kam der Fall nicht vor (der
-      // Basename ändert sich immer); das physische Verschieben einer
-      // Kapitel-Datei lässt ihn genau eintreten, weil der Basename bleibt.
-      // Ohne diesen Halt würde jede Datei mit einem Wiki-Link auf die bewegte
-      // Datei unverändert neu geschrieben und historisiert.
-      if (result.newContent === raw) continue;
-      try {
-        const recordHistory = (await resolveHistoryFor(owner, filePath, result.newContent))
-          .effective;
-        const previousText = recordHistory ? await readPreviousTextFor(filePath) : null;
-        await ersetzeDateiOderWirf(filePath, result.newContent, { markSelfWriting });
-        if (recordHistory) {
-          const newTextNorm = result.newContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-          await recordMddOnSave(owner, filePath, previousText, newTextNorm);
-        }
-        updated.push({ path: filePath, count: result.hits.length });
-      } catch (err) {
-        failed.push({ path: filePath, error: err && err.message ? err.message : String(err) });
+      if (ausgang.unveraendert) continue;
+      if (ausgang.ok === false) {
+        const grund = ausgang.reason || ausgang.error || 'write-failed';
+        const eintrag = { path: filePath, error: String(grund), code: ausgang.reason || null };
+        if (ausgang.urteil) eintrag.urteil = ausgang.urteil;
+        failed.push(eintrag);
+        continue;
       }
+      updated.push({ path: filePath, count: ausgang.count });
     }
     return { updated, failed };
+  }
+
+  // Plant das Umschreiben am gelesenen Stand; ohne Änderung bleibt die Datei
+  // unberührt.
+  function planeVerweise(raw, renames, filePath) {
+    const result = computeLinkRewrites(raw, { renames, contextPath: filePath });
+    if (!result.changed) return { ok: false, unveraendert: true };
+    // 4T-000847 (Epic 3E-000147): Ein Rewrite, der denselben Text ergibt, ist
+    // keine Änderung. Beim reinen Umbenennen kam der Fall nicht vor (der
+    // Basename ändert sich immer); das physische Verschieben einer
+    // Kapitel-Datei lässt ihn genau eintreten, weil der Basename bleibt.
+    // Ohne diesen Halt würde jede Datei mit einem Wiki-Link auf die bewegte
+    // Datei unverändert neu geschrieben und historisiert.
+    if (result.newContent === raw) return { ok: false, unveraendert: true };
+    return { text: result.newContent, roh: raw, count: result.hits.length };
+  }
+
+  // Schreibt über den Baustein und protokolliert danach wie das Speichern. Der
+  // Vor-Stand der Historie ist der gelesene Stand, gegen den der Baustein
+  // vergleicht.
+  async function schreibeVerweise(owner, filePath, plan, bereichsWurzel) {
+    const recordHistory = (await resolveHistoryFor(owner, filePath, plan.text)).effective;
+    const previousText = recordHistory ? await readPreviousTextFor(filePath) : null;
+    const ergebnis = await ersetzeVerglichen(filePath, plan.text, {
+      erwartet: plan.roh,
+      markSelfWriting,
+      bereichsWurzel,
+    });
+    if (!ergebnis || ergebnis.ok === false) return ergebnis;
+    if (recordHistory) {
+      const newTextNorm = plan.text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+      await recordMddOnSave(owner, filePath, previousText, newTextNorm);
+    }
+    return { ok: true, count: plan.count };
   }
 
   // 4T-000345 (Epic 3E-000062): Dry-Run fuer die Vorschau (4T-000346). Ermittelt pro

@@ -60,9 +60,10 @@ const SCHATTEN_MARKE = 'em4me-neu';
 
 // `.<Zielname>.em4me-neu-<PID>-<Zaehler>`
 //
-// Der fuehrende Punkt haelt die Schattenkopie aus Index und abgeleiteten
-// Sichten: src/main/index/scan.js ueberspringt jeden Namen, der mit einem Punkt
-// beginnt. Ohne ihn braeuchte es dort einen zweiten Filter.
+// Der führende Punkt allein hält die Schattenkopie nicht aus Index und
+// Statistik: src/main/index/scan.js und src/main/area/area-stats.js überspringen
+// nur Punkt-Ordner, keine Punkt-Dateien (berichtigt in 4T-002923). Beide
+// übergehen eigene Hilfsdateien deshalb über `istEigeneHilfsdatei` unten.
 //
 // Prozess-Kennung und Zaehler halten gleichzeitige Schreibvorgaenge
 // auseinander — auch zwei Fenster derselben Anwendung, die dieselbe Datei
@@ -83,6 +84,18 @@ const SCHATTEN_MUSTER = /^\..+\.em4me-neu-\d+-\d+$/;
 // in diesem Modul.
 const ABSICHT_MARKE = 'em4me-absicht';
 const ABSICHT_MUSTER = /^\..+\.em4me-absicht-\d+-\d+$/;
+
+// 4T-002923 (Epic 3E-000451): Die Sperr-Datei der kurzen Schreib-Sperre
+// (src/main/documents/schreib-sperre.js) liegt für die Dauer von Vergleich und
+// Ersetzen neben dem Dokument:
+//
+// `.<Dateiname>.em4me-schreibsperre`
+//
+// Ohne das Anhängsel `-<Ziffern>-<Ziffern>` beider Schatten-Muster; damit fasst
+// `raeumeSchattenkopien` auch sie nie an. Die Namensform steht wie die der
+// Schattenkopien allein in diesem Modul.
+const SPERR_MARKE = 'em4me-schreibsperre';
+const SPERR_MUSTER = /^\..+\.em4me-schreibsperre$/;
 
 let zaehler = 0;
 
@@ -128,13 +141,49 @@ function istAbsichtsSchattenkopie(name) {
   return typeof name === 'string' && ABSICHT_MUSTER.test(name);
 }
 
+/**
+ * Pfad der Sperr-Datei der kurzen Schreib-Sperre für eine Datei.
+ *
+ * 4T-002923: im Ordner der Datei, nach `SPERR_MUSTER`.
+ *
+ * @param {string} dateiPfad
+ * @returns {string}
+ */
+function sperrPfadFuer(dateiPfad) {
+  return path.join(path.dirname(dateiPfad), `.${path.basename(dateiPfad)}.${SPERR_MARKE}`);
+}
+
+/**
+ * Ist dieser Datei-Name eine eigene Hilfsdatei des Schreibwegs, also eine
+ * Schattenkopie, die Schattenkopie eines Datenbank-Auftrags oder eine
+ * Sperr-Datei der kurzen Schreib-Sperre?
+ *
+ * 4T-002923, Plan-Punkt 6: für Bereichs-Beobachtung, Index-Aufbau und
+ * Bereichs-Statistik, die solche Dateien übergehen. Auflage 1 der Steuerung:
+ * nur beim vollen Muster. Eine Datei des Anwenders, die eine Marke nur enthält,
+ * mit Punkt beginnt oder ein unvollständiges Anhängsel trägt, bleibt sichtbar.
+ *
+ * @param {string} name Datei-Name ohne Pfad.
+ * @returns {boolean}
+ */
+function istEigeneHilfsdatei(name) {
+  return (
+    istSchattenkopie(name) ||
+    istAbsichtsSchattenkopie(name) ||
+    (typeof name === 'string' && SPERR_MUSTER.test(name))
+  );
+}
+
 // 4T-001436: Ab wann gilt eine Schattenkopie als zurueckgeblieben?
 //
-// Das Wiederhol-Fenster oben dauert rund drei Sekunden; laenger kann ein
-// laufender Schreibvorgang seine Schattenkopie nicht halten. Fuenf Minuten
-// liegen um zwei Groessenordnungen darueber und decken damit auch einen
-// fremden Prozess auf einer geteilten Ablage ab, dessen laufende Vorgaenge
-// diese Anwendung nicht kennt.
+// Das Wiederhol-Fenster oben dauert rund drei Sekunden; davor liegt das
+// Schreiben der Schattenkopie selbst, das mit der Groesse der Datei und der
+// Geschwindigkeit des Datentraegers waechst und bei grossen Dateien oder
+// langsamen Netz-Freigaben einige Sekunden dauern kann. Eine feste Obergrenze
+// gibt es damit nicht (Konzept «Schreib-Reihenfolge je Datei», Absatz
+// «Zusammenwirken»). Fuenf Minuten liegen um zwei Groessenordnungen ueber dem
+// Regelfall und decken damit auch einen fremden Prozess auf einer geteilten
+// Ablage ab, dessen laufende Vorgaenge diese Anwendung nicht kennt.
 const RESTE_MINDESTALTER_MS = 5 * 60 * 1000;
 
 // Je Verzeichnis hoechstens alle zehn Minuten nachsehen. Ohne die Drossel
@@ -262,20 +311,33 @@ async function durchschreibeDatei(pfad) {
  * dieselbe Prüfung benutzt und keine zweite Auslegung von «fehlende Datei ist
  * kein Konflikt» entsteht.
  *
+ * 4T-002906 (Epic 3E-000451): Der gelesene Stand kommt im Feld `text` mit
+ * zurück (`null` bei fehlender Datei), damit der Definitions-Schutz im
+ * zentralen Schreib-Baustein gegen genau diesen Stand prüft, ohne ein zweites
+ * Mal zu lesen. Mit `opts.lesen` wird auch ohne erwarteten Stand gelesen, aber
+ * nicht verglichen. Ohne Lesen fehlt das Feld; die bisherigen Aufrufer werten
+ * es nicht aus.
+ *
  * @param {string} zielPfad Absoluter Pfad der Zieldatei.
  * @param {string} [erwartet] Zuletzt gelesener Stand; fehlt er, wird nicht geprüft.
- * @returns {Promise<{ok: true}|{ok: false, reason: 'conflict'}|{ok: false, code?: string, error: string}>}
+ * @param {object} [opts]
+ * @param {boolean} [opts.lesen] Auch ohne erwarteten Stand lesen.
+ * @returns {Promise<{ok: true, text?: string|null}|{ok: false, reason: 'conflict'}
+ *   |{ok: false, code?: string, error: string}>}
  */
-async function pruefeVorgefundenenStand(zielPfad, erwartet) {
-  if (typeof erwartet !== 'string') return { ok: true };
+async function pruefeVorgefundenenStand(zielPfad, erwartet, opts = {}) {
+  const vergleichen = typeof erwartet === 'string';
+  if (!vergleichen && opts.lesen !== true) return { ok: true };
   const stand = await saveGuard.readDiskState(zielPfad);
   // Eine fehlende Datei ist eine Neuanlage und kein Konflikt; jeder andere
   // Lesefehler heißt, dass der Stand nicht geprüft werden kann, und dann wird
   // nicht blind geschrieben.
   if (!stand.ok && stand.code !== 'ENOENT') return fehlerAntwort(stand);
   const vorher = stand.ok ? stand.text : null;
-  if (saveGuard.istKonflikt(vorher, erwartet)) return { ok: false, reason: 'conflict' };
-  return { ok: true };
+  if (vergleichen && saveGuard.istKonflikt(vorher, erwartet)) {
+    return { ok: false, reason: 'conflict' };
+  }
+  return { ok: true, text: vorher };
 }
 
 /**
@@ -598,6 +660,12 @@ module.exports = {
   ABSICHT_MARKE,
   ABSICHT_MUSTER,
   istAbsichtsSchattenkopie,
+  // 4T-002923: Sperr-Datei der kurzen Schreib-Sperre und die gemeinsame
+  // Erkennung aller eigenen Hilfsdateien.
+  SPERR_MARKE,
+  SPERR_MUSTER,
+  sperrPfadFuer,
+  istEigeneHilfsdatei,
   RESTE_MINDESTALTER_MS,
   RESTE_DROSSEL_MS,
   istSchattenkopie,

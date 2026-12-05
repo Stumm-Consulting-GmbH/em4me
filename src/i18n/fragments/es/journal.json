@@ -25,6 +25,8 @@
   "journal.carryOver.tooLarge": "Demasiadas tareas o entrada demasiado grande, no se ha trasladado nada",
   "journal.carryOver.tooManyFiles": "Demasiados archivos en las carpetas del diario, no se ha trasladado nada",
   "journal.carryOver.failed": "Error al trasladar",
+  "journal.carryOver.targetKept": "Traslado solo parcial: las tareas abiertas están ahora en la nueva entrada y siguen abiertas en la anterior, porque la nueva entrada se modificó mientras tanto. Revise ambas entradas",
+  "journal.carryOver.targetNotReverted": "Traslado solo parcial: las tareas abiertas están ahora en la nueva entrada y siguen abiertas en la anterior, porque no se pudo restaurar la nueva entrada. Revise ambas entradas",
   "journal.pick.title": "Elegir diario",
   "journal.datePicker.title": "Entrada de diario para una fecha",
   "journal.datePicker.description": "Fecha en el formato AAAA-MM-DD.",

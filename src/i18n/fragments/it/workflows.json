@@ -103,6 +103,8 @@
   "workflow.fehlschlag.notAFolder": "'{path}' non è una cartella",
   "workflow.fehlschlag.outsideArea": "Il percorso è al di fuori dell'area",
   "workflow.fehlschlag.partsMissing": "'{path}' è composto da più parti e non tutte sono presenti (mancanti: {teile}); non è stato scritto nulla",
+  "workflow.fehlschlag.conflict": "'{path}' è stato modificato altrove dopo la lettura; non è stato scritto nulla",
+  "workflow.fehlschlag.busy": "'{path}' è in fase di salvataggio da parte di un altro computer o di un secondo EM4me in esecuzione; non è stato scritto nulla",
   "workflow.fehlschlag.runStateNotSaved": "Stato dell'esecuzione non salvato",
   "workflow.fehlschlag.sourceMissing": "Origine non trovata",
   "workflow.fehlschlag.splitDocument": "'{path}' è un documento suddiviso",

@@ -25,6 +25,8 @@
   "journal.carryOver.tooLarge": "Too many tasks or entry too large, nothing carried over",
   "journal.carryOver.tooManyFiles": "Too many files in the folders of the journal, nothing carried over",
   "journal.carryOver.failed": "Carrying over failed",
+  "journal.carryOver.targetKept": "Carried over only in part: the open tasks are now in the new entry and still open in the earlier one, because the new entry was changed in the meantime. Check both entries",
+  "journal.carryOver.targetNotReverted": "Carried over only in part: the open tasks are now in the new entry and still open in the earlier one, because the new entry could not be written back. Check both entries",
   "journal.pick.title": "Choose journal",
   "journal.datePicker.title": "Journal entry for date",
   "journal.datePicker.description": "Date in the format YYYY-MM-DD.",

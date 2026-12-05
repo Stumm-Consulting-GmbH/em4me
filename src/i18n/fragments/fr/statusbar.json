@@ -12,7 +12,7 @@
   "statusbar.theme.tooltipSystem": "Thème : système. Cliquez pour clair.",
   "statusbar.saved": "Enregistré",
   "statusbar.saveFailed": "Échec de l'enregistrement",
-  "statusbar.saveConflict": "Non enregistré : le fichier a été modifié en dehors de l'application. Appuyez sur Ctrl+S pour décider.",
+  "statusbar.saveConflict": "Non enregistré : le fichier a été modifié entre-temps par une autre voie. Appuyez sur Ctrl+S pour décider.",
   "statusbar.saveConflictKept": "Votre version a été enregistrée. Celle qui a été remplacée se trouve dans l'historique.",
   "statusbar.edit": "Modifier (Ctrl+E)",
   "statusbar.zoom": "Zoom {percent} %",

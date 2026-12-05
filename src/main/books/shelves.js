@@ -15,7 +15,6 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 // 4T-001276 (Epic 3E-000232, Befund B1): Ordner-Identität über die zentrale Auskunft.
 const { pathCompareKey } = require('../../shared/platform.js');
 // 4T-001899: Die Regal-Datei ist eine Markdown-Datei (angelegt als «Name.md»);
@@ -40,7 +39,18 @@ const {
 // Buch-Erkennung und Namens-Prüfung aus der Buch-Datei-Ebene: readBookSettings
 // beantwortet „ist dieser Ordner ein Buch-Ordner?", sanitizeBookName gilt für
 // Regal-Namen unverändert (dieselben Windows-Ordnernamen-Regeln).
-const { readBookSettings, sanitizeBookName } = require('./books.js');
+//
+// 4T-002946 (Weg W18): Finden, Lesen und der Begleitdatei-Weg im Platz der
+// Schreib-Reihe kommen ebenfalls von dort, damit Buch und Regal denselben haben.
+const {
+  readBookSettings,
+  sanitizeBookName,
+  findeBegleitdatei,
+  liesBegleitdatei,
+  aendereBegleitdatei,
+} = require('./books.js');
+// 4T-002946 (Weg W18): Geschrieben wird verglichen, nur im Platz der Begleitdatei.
+const { ersetzeVerglichen } = require('../documents/schreib-reihe');
 // 4T-000868: Bausteine der Regal-Ansicht — Kapitel-Anzahl aus dem Kapitel-Baum
 // des Buches, Titel/Autor/Beschreibung/Bild aus dem Frontmatter der
 // Buch-Datei (dieselben Parser wie überall, keine zweite Fassung).
@@ -82,25 +92,11 @@ const sanitizeShelfName = sanitizeBookName;
 //                                            benannte Regal-Datei
 // Die Unterscheidung trägt die Meldung an den Anwender (Muster books.js).
 async function readShelfSettings(shelfDir) {
-  if (typeof shelfDir !== 'string' || shelfDir === '') return { ok: false, error: 'no-shelf' };
-  let entries;
-  try {
-    entries = await fs.readdir(shelfDir);
-  } catch {
-    return { ok: false, error: 'no-shelf' };
-  }
-  const entry = findShelfSettingsEntry(entries);
-  if (entry === null) return { ok: false, error: 'no-shelf' };
-  const settingsPath = path.join(shelfDir, entry);
-  let raw;
-  try {
-    raw = await fs.readFile(settingsPath, 'utf8');
-  } catch (err) {
-    return { ok: false, error: 'invalid', detail: err && err.message ? err.message : String(err) };
-  }
-  const parsed = parseShelfContainer(raw);
-  if (!parsed.ok) return { ok: false, error: 'invalid', detail: parsed.error };
-  return { ok: true, container: parsed.container, settingsPath };
+  const settingsPath = await findeBegleitdatei(shelfDir, findShelfSettingsEntry);
+  if (settingsPath === null) return { ok: false, error: 'no-shelf' };
+  const gelesen = await liesBegleitdatei(settingsPath, parseShelfContainer);
+  if (!gelesen.ok) return gelesen;
+  return { ok: true, container: gelesen.container, settingsPath };
 }
 
 // --- Erkennung beim Datei-Öffnen ---------------------------------------------
@@ -258,8 +254,29 @@ async function createShelf(parentDir, rawName) {
 // Schreibt den Container zurück. Bewusst ohne Zwischendatei (Begründung in
 // books.js: eine halb geschriebene Datei fiele beim nächsten Lesen als
 // 'invalid' auf, statt still eine falsche Zuordnung zu behaupten).
-async function writeShelfSettings(settingsPath, container) {
-  await ersetzeDateiOderWirf(settingsPath, serializeShelfContainer(container));
+//
+// 4T-002946 (Weg W18): Geschrieben wird verglichen mit `erwartet`, dem im selben
+// Platz gelesenen Rohstand, und nur im gehaltenen Platz der Begleitdatei; der
+// Weg liefert den Ausgang von `ersetzeVerglichen`, statt zu werfen.
+async function writeShelfSettings(settingsPath, container, erwartet) {
+  return ersetzeVerglichen(settingsPath, serializeShelfContainer(container), { erwartet });
+}
+
+// 4T-002946 (Weg W18): Begleitdatei-Weg des Regals nach dem Muster des Buches
+// (aendereBegleitdatei in books.js): finden über das Verzeichnis, im Platz
+// lesen, ändern und verglichen schreiben, bei einem Zusammenstoß am frischen
+// Stand erneut. Zu den Fehlern kommen `collision` und `busy`.
+async function aendereRegalBehaelter(shelfDir, aendere) {
+  const settingsPath = await findeBegleitdatei(shelfDir, findShelfSettingsEntry);
+  if (settingsPath === null) return { ok: false, error: 'no-shelf' };
+  return aendereBegleitdatei(settingsPath, {
+    parse: parseShelfContainer,
+    schreibe: writeShelfSettings,
+    aendere: async (container) => {
+      const ergebnis = await aendere(container);
+      return { schreiben: ergebnis.ok === true, ergebnis };
+    },
+  });
 }
 
 // Ordnet einen Buch-Ordner dem Regal zu. Zugeordnet wird nur, was tatsächlich
@@ -268,9 +285,18 @@ async function writeShelfSettings(settingsPath, container) {
 //   { ok: false, error: 'no-shelf' | 'invalid' | 'invalid-name' |
 //                       'unknown-dir' | 'not-a-book' | 'duplicate-book' |
 //                       'write-failed', detail? }
+//
+// 4T-002946 (Weg W18): Die Prüfungen lesen höchstens (fs.stat, Buch-Erkennung)
+// und laufen bei einem Zusammenstoß mit der Zuordnung am frischen Stand erneut.
 async function assignBookDir(shelfDir, rawDirName) {
-  const settings = await readShelfSettings(shelfDir);
-  if (!settings.ok) return settings;
+  return aendereRegalBehaelter(shelfDir, (container) =>
+    planeBuchZuordnung(shelfDir, container, rawDirName),
+  );
+}
+
+// Prüft den Buch-Ordner und ordnet ihn im übergebenen Behälter zu; nur bei
+// `ok: true` ist der Behälter geändert.
+async function planeBuchZuordnung(shelfDir, container, rawDirName) {
   const dirName = normalizeBookDirName(rawDirName);
   if (dirName === null) return { ok: false, error: 'invalid-name' };
   const target = path.join(path.resolve(shelfDir), dirName);
@@ -281,18 +307,9 @@ async function assignBookDir(shelfDir, rawDirName) {
   }
   const book = await readBookSettings(target);
   if (!book.ok) return { ok: false, error: 'not-a-book' };
-  const result = assignBook(readBookList(settings.container), dirName);
+  const result = assignBook(readBookList(container), dirName);
   if (!result.ok) return { ok: false, error: result.error };
-  setBookList(settings.container, result.books);
-  try {
-    await writeShelfSettings(settings.settingsPath, settings.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
+  setBookList(container, result.books);
   return { ok: true, books: result.books };
 }
 
@@ -303,22 +320,16 @@ async function assignBookDir(shelfDir, rawDirName) {
 //   { ok: true, books }
 //   { ok: false, error: 'no-shelf' | 'invalid' | 'invalid-name' |
 //                       'unknown-book' | 'write-failed', detail? }
+//
+// 4T-002946 (Weg W18): Im Platz der Begleitdatei, bei einem Zusammenstoß am
+// frischen Stand erneut.
 async function unassignBookDir(shelfDir, rawDirName) {
-  const settings = await readShelfSettings(shelfDir);
-  if (!settings.ok) return settings;
-  const result = unassignBook(readBookList(settings.container), rawDirName);
-  if (!result.ok) return { ok: false, error: result.error };
-  setBookList(settings.container, result.books);
-  try {
-    await writeShelfSettings(settings.settingsPath, settings.container);
-  } catch (err) {
-    return {
-      ok: false,
-      error: 'write-failed',
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
-  return { ok: true, books: result.books };
+  return aendereRegalBehaelter(shelfDir, (container) => {
+    const result = unassignBook(readBookList(container), rawDirName);
+    if (!result.ok) return { ok: false, error: result.error };
+    setBookList(container, result.books);
+    return { ok: true, books: result.books };
+  });
 }
 
 // --- Ansichts-Daten (4T-000868, Story 4S-000761) ----------------------------------

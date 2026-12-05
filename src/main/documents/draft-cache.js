@@ -18,11 +18,23 @@
 //                     Quit koennen mehrere Renderer ihr drafts:save quasi-
 //                     gleichzeitig schicken; die Kette verhindert eine
 //                     Read-modify-write-Race auf dem Manifest.
+//
+// 4T-002954 (Epic 3E-000451, Weg W21): Jede Änderung am Verzeichnis läuft
+// zusätzlich in der Reihe des Verzeichnisses (`inDerReihe` mit dem Pfad von
+// manifest.json) und schreibt es über `mitErneutemVersuch` und
+// `ersetzeVerglichen` gegen den gelesenen Stand. Im selben Platz liegen das
+// Schreiben neuer Inhalts-Dateien, ihr Löschen und das Aufräumen verwaister
+// Inhalts-Dateien beim Lesen; so gilt die frisch geschriebene Inhalts-Datei
+// eines laufenden Anhängens nie als verwaist. Ein Eintrag steht erst nach
+// seiner Inhalts-Datei im Verzeichnis, eine Inhalts-Datei wird erst nach dem
+// Austragen ihres Eintrags gelöscht. Die Kette bleibt für das Abwarten beim
+// Öffnen eines Arbeitsbereichs (`awaitDraftWrites`, src/main/area/area-apps.js):
+// Sie wartet auch auf Schreibvorgänge, die die Reihe noch nicht erreicht haben.
 'use strict';
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { ersetzeDateiOderWirf } = require('./atomic-write');
+const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('./schreib-reihe');
 const crypto = require('node:crypto');
 const { normalizeManifest, findOrphans } = require('./draft-store');
 
@@ -54,10 +66,68 @@ function createDraftCache(deps) {
     }
   }
 
+  // 4T-002954: Roher Stand des Verzeichnisses für den Vergleich; eine fehlende
+  // Datei ist `null` (Neuanlage), jeder andere Lesefehler geht weiter.
+  async function leseVerzeichnisRoh() {
+    try {
+      return await fs.readFile(draftManifestPath(), 'utf8');
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  function verzeichnisAus(roh) {
+    if (roh === null) return [];
+    try {
+      return normalizeManifest(JSON.parse(roh));
+    } catch {
+      return [];
+    }
+  }
+
+  // 4T-002954: Ändert das Verzeichnis im Platz der Reihe am jeweils frisch
+  // gelesenen Stand. `aendere(manifest)` liefert das neue Verzeichnis oder
+  // `null` für «keine Änderung». Ein Ausgang des Bausteins (`collision`,
+  // `busy`) wirft wie bisher ein fehlgeschlagenes Schreiben.
+  async function aendereVerzeichnis(aendere) {
+    const ausgang = await mitErneutemVersuch({
+      lesen: leseVerzeichnisRoh,
+      planen: (roh) => {
+        const neu = aendere(verzeichnisAus(roh));
+        if (!neu) return { ok: false, unveraendert: true };
+        return { roh, neu };
+      },
+      schreiben: async (plan) => {
+        const ergebnis = await ersetzeVerglichen(
+          draftManifestPath(),
+          JSON.stringify(plan.neu, null, 2),
+          plan.roh === null
+            ? { keinBereichsDokument: true }
+            : { erwartet: plan.roh, keinBereichsDokument: true },
+        );
+        if (!ergebnis || ergebnis.ok === false) return ergebnis;
+        return { ok: true, neu: plan.neu };
+      },
+    });
+    if (ausgang.unveraendert) return null;
+    if (ausgang.ok === false) {
+      const grund = ausgang.reason || ausgang.error || 'write-failed';
+      const err = new Error(`Verzeichnis der Entwürfe nicht geschrieben: ${grund}`);
+      err.code = grund;
+      throw err;
+    }
+    return ausgang.neu;
+  }
+
   // Liest Manifest und Inhalte; raeumt verwaiste Inhalts-Dateien (ohne
   // Manifest-Eintrag) und uebergeht Manifest-Eintraege ohne Datei. Ergebnis:
   // geordnete Entwuerfe [{ id, area, content, tabSettings, order }].
   async function readAllDrafts() {
+    return inDerReihe(draftManifestPath(), liesAlleImPlatz);
+  }
+
+  async function liesAlleImPlatz() {
     const manifest = await readDraftManifest();
     let fileIds;
     try {
@@ -114,33 +184,53 @@ function createDraftCache(deps) {
       ? entries.filter((e) => e && typeof e.content === 'string' && e.content.trim() !== '')
       : [];
     if (list.length === 0) return;
-    await fs.mkdir(draftsDir(), { recursive: true });
-
-    const manifest = await readDraftManifest();
-    const base = manifest.length;
-    const savedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    for (let i = 0; i < list.length; i++) {
-      const entry = list[i];
-      const id = crypto.randomUUID();
-      await ersetzeDateiOderWirf(path.join(draftsDir(), `${id}.md`), entry.content);
-      manifest.push({
-        id,
-        area: areaRootPath || null,
-        workspaceId: workspaceId || null,
-        appKey: appKey || null,
-        order: base + (Number.isFinite(entry.order) ? entry.order : i),
-        tabSettings:
-          entry.tabSettings && typeof entry.tabSettings === 'object' ? entry.tabSettings : {},
-        savedAt,
+    // Die Kennungen stehen vor der Reihe fest, damit der Platz die neuen
+    // Inhalts-Dateien mit dem Verzeichnis zusammen hält.
+    const neue = list.map((entry, i) => ({ id: crypto.randomUUID(), entry, i }));
+    const inhaltsPfade = neue.map(({ id }) => path.join(draftsDir(), `${id}.md`));
+    await inDerReihe([draftManifestPath(), ...inhaltsPfade], async () => {
+      await fs.mkdir(draftsDir(), { recursive: true });
+      // Erst die Inhalts-Dateien, dann die Einträge. Neu angelegt unter einem
+      // Zufallsnamen; ein Vergleich hat hier keinen Stand. Ein Entwurf ist kein
+      // Dokument eines Bereichs: Der Schutz der Definition fände ohne Bereich
+      // keinen Index und wiese den Entwurf einer Tabelle ab (Zweitblick R1-1).
+      const savedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      for (let k = 0; k < neue.length; k++) {
+        const ergebnis = await ersetzeVerglichen(inhaltsPfade[k], neue[k].entry.content, {
+          keinBereichsDokument: true,
+        });
+        if (!ergebnis || ergebnis.ok === false) {
+          const grund = (ergebnis && (ergebnis.reason || ergebnis.error)) || 'write-failed';
+          const err = new Error(`Entwurf nicht geschrieben: ${grund}`);
+          err.code = grund;
+          throw err;
+        }
+      }
+      await aendereVerzeichnis((manifest) => {
+        const base = manifest.length;
+        return manifest.concat(
+          neue.map(({ id, entry, i }) => ({
+            id,
+            area: areaRootPath || null,
+            workspaceId: workspaceId || null,
+            appKey: appKey || null,
+            order: base + (Number.isFinite(entry.order) ? entry.order : i),
+            tabSettings:
+              entry.tabSettings && typeof entry.tabSettings === 'object' ? entry.tabSettings : {},
+            savedAt,
+          })),
+        );
       });
-    }
-    await ersetzeDateiOderWirf(draftManifestPath(), JSON.stringify(manifest, null, 2));
+    });
   }
 
   // Leert den Speicher vollstaendig (nach der Uebergabe an die Fenster beim
   // Start). Die neue Sitzung fuellt ihn beim naechsten App-Ende frisch, sodass
   // der neue Stand den alten ersetzt, ohne dass additive Multi-Fenster-Schreib-
   // vorgaenge innerhalb einer Quit-Runde kollidieren.
+  //
+  // 4T-002954: nur noch im Platz der Reihe gerufen, nachdem das leere
+  // Verzeichnis verglichen geschrieben ist.
   async function clearDrafts() {
     try {
       await fs.rm(draftsDir(), { recursive: true, force: true });
@@ -153,41 +243,50 @@ function createDraftCache(deps) {
   // Entwuerfe verschwinden (Manifest-Rewrite plus Inhalts-Dateien); liegende
   // Arbeitsbereichs-Entwuerfe geschlossener Arbeitsbereiche ueberleben den
   // Start. Ein leer gewordenes Manifest raeumt den Ordner komplett.
+  //
+  // 4T-002954: im Platz der Reihe; erst wird ausgetragen (verglichen gegen den
+  // gelesenen Stand), danach werden die Inhalts-Dateien gelöscht. Ist das
+  // Verzeichnis danach leer, wird der Ordner im selben Platz geräumt.
   async function removeDraftsByIds(ids) {
     const idSet = new Set(ids);
     if (idSet.size === 0) return;
-    const manifest = await readDraftManifest();
-    const remaining = manifest.filter((e) => !idSet.has(e.id));
-    if (remaining.length === 0) {
-      await clearDrafts();
-      return;
-    }
-    for (const id of idSet) {
-      try {
-        await fs.rm(path.join(draftsDir(), `${id}.md`), { force: true });
-      } catch {
-        /* ignorieren */
+    await inDerReihe(draftManifestPath(), async () => {
+      const rest = await aendereVerzeichnis((manifest) => {
+        const remaining = manifest.filter((e) => !idSet.has(e.id));
+        return remaining.length === manifest.length ? null : remaining;
+      });
+      if (rest && rest.length === 0) {
+        await clearDrafts();
+        return;
       }
-    }
-    await ersetzeDateiOderWirf(draftManifestPath(), JSON.stringify(remaining, null, 2));
+      for (const id of idSet) {
+        try {
+          await fs.rm(path.join(draftsDir(), `${id}.md`), { force: true });
+        } catch {
+          /* ignorieren */
+        }
+      }
+    });
   }
 
   // 4T-000539: Entwuerfe eines geloeschten Arbeitsbereichs wandern in den
   // globalen Topf (workspaceId loesen, nichts geht verloren; Degradierungs-
   // Logik aus Workshop-Punkt 4).
+  // 4T-002954: im Platz der Reihe am frisch gelesenen Stand.
   async function retagDraftsToGlobal(workspaceId) {
     if (!workspaceId) return;
-    const manifest = await readDraftManifest();
-    let changed = false;
-    for (const e of manifest) {
-      if (e.workspaceId === workspaceId) {
-        e.workspaceId = null;
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    await fs.mkdir(draftsDir(), { recursive: true });
-    await ersetzeDateiOderWirf(draftManifestPath(), JSON.stringify(manifest, null, 2));
+    await inDerReihe(draftManifestPath(), () =>
+      aendereVerzeichnis((manifest) => {
+        let changed = false;
+        for (const e of manifest) {
+          if (e.workspaceId === workspaceId) {
+            e.workspaceId = null;
+            changed = true;
+          }
+        }
+        return changed ? manifest : null;
+      }),
+    );
   }
 
   // Wandelt interne Entwuerfe in das Renderer-Payload (Inhalt + tabSettings, nach

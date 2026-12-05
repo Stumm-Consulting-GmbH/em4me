@@ -103,6 +103,8 @@
   "workflow.fehlschlag.notAFolder": "'{path}' n'est pas un dossier",
   "workflow.fehlschlag.outsideArea": "Le chemin se trouve hors de la zone",
   "workflow.fehlschlag.partsMissing": "'{path}' se compose de plusieurs parties qui ne sont pas toutes présentes (manquantes : {teile}) ; rien n'a été écrit",
+  "workflow.fehlschlag.conflict": "'{path}' a été modifié ailleurs depuis sa lecture ; rien n'a été écrit",
+  "workflow.fehlschlag.busy": "'{path}' est en cours d'enregistrement par un autre ordinateur ou un second EM4me en cours d'exécution ; rien n'a été écrit",
   "workflow.fehlschlag.runStateNotSaved": "État d'exécution non enregistré",
   "workflow.fehlschlag.sourceMissing": "Source introuvable",
   "workflow.fehlschlag.splitDocument": "'{path}' est un document divisé",

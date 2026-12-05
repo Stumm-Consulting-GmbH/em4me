@@ -464,7 +464,9 @@ describe('Zweite Linie: die Ordner-Prüfungen greifen auch ohne Namens-Prüfung 
     const k = kanaele(s.bereich, kanalModul.registerFilesIpc);
     const { notiz, text } = praeparierteNotiz(s.ordner, 'Geheim');
     const r = await k.speichere(notiz, 'Fremder Text.\n', {});
-    expect(r).toEqual({ ok: false, error: 'outside-folder' });
+    // Seit 4T-002875 trägt die Antwort zusätzlich den Code, aus dem der
+    // Fehler-Dialog seinen Satz bildet.
+    expect(r).toEqual({ ok: false, code: 'outside-folder', error: 'outside-folder' });
     expect(lies(s.geheim)).toBe(s.geheimText);
     expect(lies(notiz)).toBe(text);
     expect(k.spur.historieBeimSpeichern).toEqual([]);
