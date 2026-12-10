@@ -48,7 +48,12 @@ function index(tafel) {
   return (_basePath, name) => {
     const eintrag = tafel[name];
     if (!eintrag) return { status: 'ready', candidates: [] };
-    return { status: 'ready', candidates: eintrag.candidates, konflikt: eintrag.konflikt || null };
+    return {
+      status: 'ready',
+      candidates: eintrag.candidates,
+      konflikt: eintrag.konflikt || null,
+      viaAlias: eintrag.viaAlias || null,
+    };
   };
 }
 
@@ -207,7 +212,16 @@ describe('sucheVerweisZiel: Wiki-Verweis (Art name)', () => {
     const r = await suche('Gleich', 'name', {
       zielImIndex: index({ Gleich: { candidates: beide } }),
     });
-    expect(r).toEqual({ ok: false, error: 'ambiguous', kandidaten: beide });
+    expect(r).toEqual({ ok: false, error: 'ambiguous', kandidaten: beide, viaAlias: null });
+  });
+
+  // 4T-003021: Das Auswahl-Fenster nennt den Alias nur, wenn die Treffer ihn teilen.
+  it('ein doppelter Alias meldet beide Kandidaten samt dem Alias', async () => {
+    const beide = [path.join(bereich, 'x/Gleich.md'), path.join(bereich, 'y/Gleich.md')];
+    const r = await suche('Bee', 'name', {
+      zielImIndex: index({ Bee: { candidates: beide, viaAlias: 'Bee' } }),
+    });
+    expect(r).toEqual({ ok: false, error: 'ambiguous', kandidaten: beide, viaAlias: 'Bee' });
   });
 
   it('Pfad-Form und Unterseiten-Form zugleich: der Konflikt wird gemeldet', async () => {
@@ -216,7 +230,7 @@ describe('sucheVerweisZiel: Wiki-Verweis (Art name)', () => {
     const r = await suche('z/Gleich', 'name', {
       zielImIndex: index({ 'z/Gleich': { candidates: [a], konflikt: [a, b] } }),
     });
-    expect(r).toEqual({ ok: false, error: 'ambiguous', kandidaten: [a, b] });
+    expect(r).toEqual({ ok: false, error: 'ambiguous', kandidaten: [a, b], viaAlias: null });
   });
 
   it('ein Kandidat außerhalb des Bereichs zählt nicht mit', async () => {

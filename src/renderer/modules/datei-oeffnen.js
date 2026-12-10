@@ -79,7 +79,9 @@ async function loeseEintragAuf(eintrag) {
     return null;
   }
   if (kandidaten.length === 0) return null;
-  return kandidaten.length === 1 ? kandidaten[0] : await showAliasDialog(eintrag.name, kandidaten);
+  // 4T-003021: Ein Eintrag über den Dateinamen nennt den Namen, nicht einen Alias.
+  if (kandidaten.length === 1) return kandidaten[0];
+  return showAliasDialog(eintrag.name, kandidaten, eintrag.kind === 'alias' ? 'alias' : 'name');
 }
 
 async function oeffneEintrag(eintrag) {

@@ -36,7 +36,7 @@
 const fs = require('node:fs/promises');
 
 const { MDD_EXT, MDDL_EXT, companionPathFor } = require('../../shared/markdown-data-family');
-const { benenneUmMitWiederholung } = require('./atomic-write');
+const { benenneUmMitWiederholung, benenneUmOhneErsetzen } = require('./atomic-write');
 
 // Die Begleit-Datei-Arten. `pflicht` sagt, ob ein nicht bewegbares Exemplar
 // das Umbenennen scheitern lässt.
@@ -161,7 +161,9 @@ async function pruefeBegleitZiele(von, nach) {
 async function nimmZurueck(vollzogen, abstaende) {
   for (const schritt of [...vollzogen].reverse()) {
     try {
-      await benenneUmMitWiederholung(schritt.nach, schritt.von, { abstaende });
+      // 4T-003024: Auch die Rücknahme ersetzt nie, was inzwischen am alten
+      // Namen liegt.
+      await benenneUmOhneErsetzen(schritt.nach, schritt.von, { abstaende });
     } catch (err) {
       return err;
     }
@@ -188,6 +190,7 @@ async function nimmZurueck(vollzogen, abstaende) {
  *   Ausschöpfungs-Fall nicht drei Sekunden echte Zeit verwartet.
  * @returns {Promise<{ok: true}
  *   | {ok: false, error: string}
+ *   | {ok: false, code: 'exists', error: string, conflictPath: string}
  *   | {ok: false, code: 'companion', error: string}
  *   | {ok: false, code: 'companion-rollback', error: string, from: string, to: string}>}
  */
@@ -196,8 +199,14 @@ async function bewegeMitBegleitDateien(von, nach, opts = {}) {
   const vollzogen = [];
 
   try {
-    await benenneUmMitWiederholung(von, nach, { abstaende });
+    // 4T-003024: Die Hauptdatei ersetzt nie ein Ziel, das nach der
+    // Vorab-Prüfung des Aufrufers entstanden ist.
+    await benenneUmOhneErsetzen(von, nach, { abstaende });
   } catch (err) {
+    // Belegtes Ziel: dieselbe Antwort wie die Vorab-Prüfung der Kaskade.
+    if (err && err.code === 'EEXIST') {
+      return { ok: false, code: 'exists', error: fehlerText(err), conflictPath: nach };
+    }
     // Die Hauptdatei selbst: unveränderte Antwort-Form des bisherigen Weges,
     // damit der Aufrufer diesen Fall weiterhin als allgemeinen Fehlschlag
     // meldet und nicht als Begleit-Fall.
@@ -212,7 +221,10 @@ async function bewegeMitBegleitDateien(von, nach, opts = {}) {
     // «Nicht vorhanden» ist kein Fehler, sondern der Normalfall.
     if (!(await quelleVorhanden(quelle))) continue;
     try {
-      await benenneUmMitWiederholung(quelle, ziel, { abstaende });
+      // 4T-003024: Eine Pflicht-Art ersetzt nie; die Dokument-Begleitdatei
+      // ersetzt ein vorhandenes Ziel wie bisher (ihr Auffang besteht).
+      const bewege = art.pflicht ? benenneUmOhneErsetzen : benenneUmMitWiederholung;
+      await bewege(quelle, ziel, { abstaende });
       vollzogen.push({ von: quelle, nach: ziel });
     } catch (err) {
       if (!art.pflicht) {

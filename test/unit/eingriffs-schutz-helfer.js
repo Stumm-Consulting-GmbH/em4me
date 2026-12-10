@@ -212,7 +212,9 @@ function umbenennenKanal(b, schutz) {
 }
 
 // Die Workflow-Schritte des Hauptprozesses (Datei- und Pflege-Befehle).
-function workflow(b, schutz) {
+// 4T-003054: `definitionsSchutz` ist der Schutz der Definition für `create` und
+// `copy` (`database/definitions-schutz.js`); ohne ihn prüfen sie nichts.
+function workflow(b, schutz, { definitionsSchutz } = {}) {
   const korb = papierkorb();
   const root = b.wurzel;
   const isMarkdownPath = (p) => /\.(md|markdown|mdown|mkd)$/i.test(p);
@@ -246,6 +248,7 @@ function workflow(b, schutz) {
     ...deps,
     cascade: createRenameCascade(deps),
     eingriffsSchutz: schutz,
+    definitionsSchutz,
   });
   const backlinks = { bufferTextFor: () => null, bufferOwnerFor: () => null };
   const pflege = createWorkflowMaintenanceSteps({

@@ -630,8 +630,9 @@ describe('Definitions-Schutz: die Verdrahtung (4T-002310)', () => {
     );
     expect(verdrahtung).toMatch(/erweiterungAktiv: datenbankAktiv,\n\s*\}\);/);
     // 4T-002875: Speichern und Speichern unter bekommen den Schutz nicht mehr
-    // selbst; die Verdrahtung reicht ihn keinem Kanal mehr.
-    expect(verdrahtung).not.toMatch(/^\s*definitionsSchutz,$/m);
+    // selbst. 4T-003054: Die Verdrahtung reicht ihn genau einmal hinaus, für
+    // die Workflow-Schritte `create` und `copy` (Sicherheits-Review Runde 4).
+    expect(verdrahtung.match(/^\s*definitionsSchutz,$/gm)).toHaveLength(1);
     expect(lesen('ipc/files.js')).not.toContain('definitionsSchutz');
     // 4T-002878: Das Ersetzen im Bereich bekommt den Schutz nicht mehr selbst;
     // er läuft über die Einhänge-Stelle des Schreib-Bausteins, mit der

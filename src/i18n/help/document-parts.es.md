@@ -44,6 +44,8 @@ Diario de viaje•part-00003.md
 
 El separador es la **viñeta** `•`. Es deliberadamente distinto al de las [subpáginas](subpages.md), que usan la barra de división `∕`: una parte no es una subpágina, y ambas deben distinguirse a simple vista.
 
+Si la carpeta ya contiene un archivo cuyo nombre coincide con una parte pero que no pertenece a este documento, la **primera división** nunca lo reemplaza. El documento permanece entonces sin dividir en su archivo, y la barra de estado le indica una vez el motivo. Un workflow también escribe el documento sin dividir en este caso, sin aviso. En cuanto cambie el nombre del otro archivo o lo mueva, el siguiente guardado divide como de costumbre.
+
 Cada archivo de parte es un archivo Markdown corriente y legible por sí mismo. En su cabecera hay una línea técnica que registra su pertenencia y su posición:
 
 ```yaml

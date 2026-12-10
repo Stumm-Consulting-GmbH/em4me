@@ -50,6 +50,18 @@
 // `dbDefineMissing`, `dbDefineMissingDatabase`, `dbDefineMissingCopy` oder
 // `dbRightsUndetermined`, bevor sich etwas bewegt.
 //
+// **Neue Definition** (4T-003054, Story 4S-001215, AK11; Regel von der
+// Steuerung entschieden am 2026-12-05): Entsteht durch `create` oder `copy`
+// eine Markdown-Datei, deren Text eine Tabelle oder einen Steckbrief definiert,
+// fragt der Schritt den Schutz der Definition wie beim ersten Speichern
+// (`database/definitions-schutz.js`, alter Stand fehlt, neuer Stand ist der zu
+// schreibende Text). Fehlt das Recht «Definition ändern», scheitert er mit
+// `dbDefineMissingNew` oder `dbDefineMissingNewDatabase`, ist die
+// Erlaubnis-Menge nicht bestimmbar, mit `dbRightsUndeterminedNew`; beides vor
+// jedem Schreibzugriff, auch vor dem Anlegen des Ziel-Ordners. Ein belegtes Ziel
+// meldet vorher `targetExists`, damit diese Meldung nicht vom Recht abhängt.
+// Die Kopie einer Karteikarte über die Kartei-Weiche bleibt davon unberührt.
+//
 // **Wurzel des Bereichs** (4T-002889, Entscheidung 109 des Auftraggebers):
 // `rename` auf die Wurzel scheitert ohne den Zusatz `allow-root` mit
 // `renameAreaRoot`; erkannt wird sie am aufgelösten Pfad, nie an der
@@ -146,6 +158,9 @@ async function ordnerInhalt(wurzel) {
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
  * @param {object} [deps.karteiWeichen] 4T-002691: Weiche einer Karteikarte
  *   (`database/kartei-weichen.js`); ohne sie ist nichts eine Karteikarte.
+ * @param {Function} [deps.definitionsSchutz] 4T-003054: Schutz der Definition
+ *   (`database/definitions-schutz.js`); ohne ihn prüfen `create` und `copy`
+ *   nichts, wie ohne Erweiterung «Datenbank».
  * @returns {{runFileStep: Function}}
  */
 function createWorkflowFileSteps(deps) {
@@ -153,7 +168,7 @@ function createWorkflowFileSteps(deps) {
   const { applyLinkUpdatesForRename, renamesFromPairs, broadcast } = deps;
   // 4T-002889: Schutz der Definition (`database/eingriffs-schutz.js`); ohne
   // ihn prüft der Schritt nichts, wie ohne Erweiterung «Datenbank».
-  const { eingriffsSchutz } = deps;
+  const { eingriffsSchutz, definitionsSchutz } = deps;
   const kartei = createWorkflowKarteiWeiche(deps);
 
   // 4T-002691: Liegt der Pfad im Ordner der Tabelle einer Karteikarte?
@@ -200,6 +215,35 @@ function createWorkflowFileSteps(deps) {
     return fehlschlag('dbRecordRenamedIn', { path: angabe, table: tabellenName(tabelle), name });
   }
 
+  // 4T-003054: Ist das Ziel schon belegt? Ein Fehler beim Nachsehen zählt als
+  // frei; dann meldet der exklusive Schreibzugriff danach, was los ist.
+  async function zielBelegt(abs) {
+    try {
+      return (await statOderNull(abs)) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  // 4T-003054: Eine neue Tabellen-Datei oder ein neuer Steckbrief nur mit
+  // «Definition ändern», geprüft wie beim ersten Speichern einer Definition.
+  // Sonst null.
+  async function neueDefinitionHalt(ctx, text, zielAbs) {
+    if (!definitionsSchutz || text === null || !isMarkdownPath(zielAbs)) return null;
+    const urteil = await definitionsSchutz({
+      pfad: zielAbs,
+      bereichsWurzel: ctx.root,
+      alterText: null,
+      neuerText: text,
+    });
+    if (!urteil || !urteil.abgewiesen) return null;
+    let code = 'dbRightsUndeterminedNew';
+    if (urteil.code === 'defineNichtErlaubt') {
+      code = urteil.art === 'steckbrief' ? 'dbDefineMissingNewDatabase' : 'dbDefineMissingNew';
+    }
+    return fehlschlag(code, { table: urteil.tabelle || '', role: urteil.rolle || '' });
+  }
+
   async function anlegen(ctx, step) {
     const ziel = await resolveAreaPath(ctx.root, step.args[0]);
     if (!ziel.ok) return ziel;
@@ -207,6 +251,9 @@ function createWorkflowFileSteps(deps) {
     if (!quelle.ok) return quelle;
     const halt = await hineinlegenHalt(quelle.text, ziel.abs, step.args[0]);
     if (halt) return halt;
+    if (await zielBelegt(ziel.abs)) return fehlschlag('targetExists', { path: step.args[0] });
+    const recht = await neueDefinitionHalt(ctx, quelle.text, ziel.abs);
+    if (recht) return recht;
     try {
       await fs.mkdir(path.dirname(ziel.abs), { recursive: true });
       merkeLaufStand(ziel.abs, quelle.text);
@@ -257,6 +304,12 @@ function createWorkflowFileSteps(deps) {
       const res = await renameSingleFile(datei, ziel(datei));
       if (!res.ok) {
         await sendBookStateForDirs(bookDirs);
+        // 4T-003024, Review vom 2026-11-30: Ist das Ziel der ersten Datei erst
+        // nach der Prüfung oben entstanden, hat sich nichts bewegt; die Antwort
+        // ist dieselbe wie bei der Kaskade, nicht «teilweise verschoben».
+        if (res.code === 'exists' && bewegt === 0) {
+          return fehlschlag('targetExists', { path: res.conflictPath });
+        }
         const code = BEGLEIT_CODES.includes(res.code) ? res.code : 'partial';
         return fehlschlag(code, {
           renamedCount: bewegt,
@@ -467,6 +520,11 @@ function createWorkflowFileSteps(deps) {
       const halt = await hineinlegenHalt(text, ziel.abs, step.args[0]);
       if (halt) return halt;
     }
+    // 4T-003054: Eine Tabellen-Datei oder ein Steckbrief entsteht als Kopie nur
+    // mit «Definition ändern»; ein belegtes Ziel meldet sich vorher.
+    if (await zielBelegt(ziel.abs)) return fehlschlag('targetExists', { path: step.args[1] });
+    const recht = await neueDefinitionHalt(ctx, text, ziel.abs);
+    if (recht) return recht;
     try {
       await fs.mkdir(path.dirname(ziel.abs), { recursive: true });
       merkeLaufStand(ziel.abs, await fs.readFile(quelle.abs));

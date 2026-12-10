@@ -842,18 +842,19 @@ describe('collectAreaStats — Verweise ohne Ziel in Folgeteilen (4T-002783)', (
     ]);
   });
 
-  // Zweitblick zu 4T-002783, Befund 4: Der aus dem Namen abgeleitete Kopf-Pfad
-  // muss nicht bestehen. Fehlt die Kopf-Datei, bleibt der Eintrag unter der
-  // Teil-Datei ohne Zeile, statt auf eine Datei zu zeigen, die es nicht gibt.
-  //
   // 4T-002863 (Epic 3E-000449): Mit eingeschalteten privaten Kommentaren fällt ein
   // Folgeteil ohne Kopf ganz aus dem Index, weil ein Kommentar im fehlenden Kopf
-  // ihn verdecken könnte (sichere Seite, teil-kommentare.js). Der Fall prüft den
-  // Pfad deshalb bei abgeschalteter Erweiterung und belegt die Grenze daneben.
-  it('lässt den Eintrag bei fehlender Kopf-Datei unter der Teil-Datei ohne Zeile', async () => {
+  // ihn verdecken könnte (sichere Seite, teil-kommentare.js).
+  //
+  // 4T-003046 (Story 4S-000127, AK10): Private Kommentare bleiben in jedem
+  // Arbeitsmodus verborgen. Der Fall prüfte bis dahin bei abgeschalteter
+  // Erweiterung den Pfad des Zweitblicks zu 4T-002783, Befund 4 (Eintrag unter
+  // der Teil-Datei ohne Zeile, wenn die Kopf-Datei fehlt); seit 4T-003046 gilt
+  // die sichere Seite auch im Aus-Zustand, der Folgeteil ohne Kopf fehlt also.
+  it('nimmt einen Folgeteil ohne Kopf auch bei abgeschalteter Erweiterung nicht auf (4T-003046, AK10)', async () => {
     const root = makeRoot();
     const kopf = geteiltesDokument(root);
-    const waise = write(
+    write(
       root,
       'Weg•part-00002.md',
       writePartLine('## Rest\n[[Fehlt-Waise]]\n', { index: 2, base: 'Weg' }).text,
@@ -862,9 +863,9 @@ describe('collectAreaStats — Verweise ohne Ziel in Folgeteilen (4T-002783)', (
     try {
       await indexFor(kopf, 'test:stats-folgeteile-ohne-kopf', root);
       const { verweiseOhneZiel } = await collectAreaStats(root, { statusTypeOf }, { statsFor });
-      const eintrag = verweiseOhneZiel.eintraege.find((e) => e.verweis === '[[Fehlt-Waise]]');
-      expect(eintrag).toMatchObject({ pfad: waise, zeile: null });
-      expect(fs.existsSync(path.join(root, 'Weg.md'))).toBe(false);
+      const verweise = verweiseOhneZiel.eintraege.map((e) => e.verweis);
+      expect(verweise).not.toContain('[[Fehlt-Waise]]');
+      expect(verweise).toContain('[[Fehlt-Teil]]');
     } finally {
       setzeKommentarRegel([]);
     }

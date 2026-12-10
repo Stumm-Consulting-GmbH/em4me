@@ -39,6 +39,7 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
 const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { warteAufText } = require('../helpers/dateien');
 const { SEL } = require('../helpers/selectors');
 const { LOCALE_CODES } = require('../../../src/shared/locales.js');
 
@@ -247,8 +248,10 @@ test.describe('DB-ROL-04: mehrere Steckbriefe sperren den Schutz der Definition 
       await expect(page.locator('#name-input-modal')).toBeVisible();
       await page.locator('#name-input-field').fill('A Datenbank');
       await page.locator('#btn-name-input-ok').click();
-      await expect.poll(() => fs.existsSync(neu)).toBe(true);
-      expect(fs.readFileSync(neu, 'utf8')).toBe(steckbriefText(true));
+      // 4T-003042: Das Programm legt die Datei erst leer an und füllt sie
+      // danach. Gewartet wird deshalb auf den Inhalt, nicht auf die Existenz.
+      const inhalt = await warteAufText(neu, steckbriefText(true));
+      expect(inhalt).toBe(steckbriefText(true));
 
       // Der Index kennt beide Steckbriefe, die angelegte Datei zuerst.
       await expect

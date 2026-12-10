@@ -521,3 +521,20 @@ describe('Tag-Umbenennung: Text-Zellen der Datentabelle (4T-002013)', () => {
     );
   });
 });
+
+// 4T-003046, Runde 2 der Reviews (Zweitblick, Befund 1): Die Umbenennung
+// ermittelt ihre Fundstellen im rohen Text. Ein Tag im privaten Kommentar darf
+// die Datei nicht als «offsetUngueltig» abweisen lassen; der Kommentarschutz
+// gilt nur dem einfachen Ersetzen aus der Bereichssuche.
+describe('Tag-Umbenennung und private Kommentare (4T-003046)', () => {
+  it('benennt um, auch wenn das Tag zusätzlich in einem Kommentar steht, und dort mit', async () => {
+    const root = makeRoot();
+    const P = '%'.repeat(2);
+    const p = write(root, 'notiz.md', `Stand #projekt ${P}früher #projekt${P}\n`);
+    const { ergebnis } = await umbenenne(root, 'projekt', 'arbeit');
+    expect(ergebnis.fehlgeschlagen).toEqual([]);
+    expect(ergebnis.geaendert).toHaveLength(1);
+    // Wie vor 4T-003046 auch im Kommentar (Zweitblick, Runde 3, Hinweis 2).
+    expect(lies(p)).toBe(`Stand #arbeit ${P}früher #arbeit${P}\n`);
+  });
+});

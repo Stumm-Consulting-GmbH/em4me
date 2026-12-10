@@ -339,11 +339,16 @@
    erbt es vom Punkt, damit `1lh` dessen Zeilenhöhe ist; seine Größe hängt an
    der ausdrücklichen Breite und Höhe, nicht an der Schrift.
 
-   **Das Status-Kästchen bleibt im Zeilenfluss** und trägt das bewährte Paar aus
-   Innenabstand und negativem Erst-Zeilen-Einzug (Muster `.perspective-query-task`
-   in frontmatter.css samt Rücksetzer auf den Nachkommen): Das Aufgaben-Plugin
+   **Das Status-Kästchen bleibt im Zeilenfluss** und rückt mit einem negativen
+   linken Außenabstand in den Innenabstand des Punkts: Das Aufgaben-Plugin
    entfernt das Leerzeichen hinter `[/]`, die Breite ist also genau rechenbar,
-   und seine senkrechte Lage bleibt unverändert. Eine registrierte Eigenschaft
+   und seine senkrechte Lage bleibt unverändert. Seine linke Kante steht wie die
+   des gewöhnlichen Kästchens bei `--aufgabe-kasten-links`. 4T-002807: Bis zum
+   2026-12-04 trug es stattdessen einen negativen Erst-Zeilen-Einzug am Punkt;
+   der griff in einer engen Liste nicht, sobald der Punkt Unterpunkte hatte (die
+   erste Zeile liegt dann in einem anonymen Block), und das Kästchen stand rund
+   eine Kästchen-Breite rechts der Flucht, ohne Unterpunkte 4px links davon.
+   Der Außenabstand hängt am Kästchen selbst und gilt in jeder Lage. Eine registrierte Eigenschaft
    (`@property`) ist bewusst vermieden: Der Stil des Web-Handbuchs übernimmt nur
    Regeln mit `.markdown-body` (scripts/build-web-handbuch-stil.js).
 
@@ -367,16 +372,15 @@
   margin: calc((1lh - var(--aufgabe-kasten-breite)) / 2) 0 0;
 }
 /* Status-Kästchen: Breite und Abstand aus `.task-state-box` (1.1em und 0.4em,
-   Rahmen innen, in dessen Schrift von 0.85em), umgerechnet in die des Punkts. */
+   Rahmen innen, in dessen Schrift von 0.85em), umgerechnet in die des Punkts;
+   der Außenabstand von -1.5em in der Schrift des Kästchens nimmt genau diese
+   Breite zurück, sodass das Kästchen bei `--aufgabe-kasten-links` beginnt. */
 .markdown-body li.task-list-item.task-state-item {
-  --aufgabe-einzug: calc(0.85 * (1.1em + 0.4em));
-  text-indent: calc(-1 * var(--aufgabe-einzug));
+  --aufgabe-einzug: calc(var(--aufgabe-kasten-links) + 0.85 * (1.1em + 0.4em));
 }
-.markdown-body li.task-state-item * {
-  text-indent: 0;
-}
-.markdown-body li.task-state-item > p:first-child {
-  text-indent: calc(-1 * var(--aufgabe-einzug));
+.markdown-body li.task-state-item > .task-state-box,
+.markdown-body li.task-state-item > p:first-child > .task-state-box {
+  margin-left: -1.5em;
 }
 .markdown-body li.task-list-item > ul,
 .markdown-body li.task-list-item > ol {

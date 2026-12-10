@@ -208,10 +208,11 @@ function sonderRuempfeOhneKommentare(text, aktiv, zerleger) {
 // 4T-002838: Der Export-Text ohne private Kommentare, erst der Fließtext
 // (code-bewusst, Blöcke gelten dort als Code), dann die Rümpfe der
 // Sonder-Blöcke. `deaktiviert` ist die Menge der abgeschalteten Erweiterungen;
-// steht «comments» darin, bleibt der Text unverändert. `zerleger` ist die
-// Instanz der Anzeige.
+// sie entscheidet nur noch über die Regeln der Blöcke. 4T-003046 (Story
+// 4S-000127, AK10): Die Erweiterung «comments» spielt keine Rolle mehr, die
+// Kommentare entfallen in jedem Arbeitsmodus. `zerleger` ist die Instanz der
+// Anzeige.
 function textOhneKommentare(text, deaktiviert, zerleger) {
-  if (deaktiviert.has('comments')) return text;
   const aktiv = (id) => !deaktiviert.has(id);
   return sonderRuempfeOhneKommentare(stripPercentComments(text), aktiv, zerleger);
 }

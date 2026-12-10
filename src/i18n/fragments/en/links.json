@@ -23,6 +23,7 @@
   "backlinks.viaCanvas": "on a canvas",
   "alias.dialogTitle": "Which file do you mean?",
   "alias.dialogDescription": "Multiple files carry the alias '{alias}'.",
+  "alias.dialogDescriptionName": "Multiple files have the name '{name}'.",
   "alias.cancel": "Cancel",
   "subpage.create.title": "Create subpage",
   "subpage.create.description": "New subpage of '{page}'.",

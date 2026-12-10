@@ -242,7 +242,47 @@ function neuerWikiName(core, ctx) {
   const ohneEndung = endung ? core.slice(0, core.length - endung.length) : core;
   if (!ohneEndung) return null;
   const neu = resolveWikiNewName(ohneEndung, ctx);
-  return neu === null ? null : neu + endung;
+  if (neu !== null) return neu + endung;
+  // 4T-003049 (Epic 3E-000463): Ein Ziel mit anderer Endung, etwa
+  // `![[bild.png]]` oder `cover: "[[bild.png]]"`, sucht die Anwendung über den
+  // vollen Dateinamen samt Endung; der Nachzug folgt derselben Regel.
+  return endung ? null : neuerNameMitEndung(core, ctx);
+}
+
+// Neuer Wert eines Ziels, das über den vollen Dateinamen samt Endung gesucht
+// wird (Bild-Angaben), oder null. Ein Verzeichnis-Anteil des Ziels bleibt
+// stehen; nur Umbenennungen mit Endung kommen in Frage. Trägt das Ziel einen
+// Verzeichnis-Anteil, muss der alte Pfad der Umbenennung auf genau diesen
+// Anteil samt Namen enden; sonst zeigt der Verweis auf eine gleichnamige Datei
+// in einem anderen Ordner und bleibt stehen (Zweitblick Runde 4, Nr. 2).
+// Führende `./`, `../` und `/` zählen nicht zum Anteil, und der alte Pfad
+// wird vor dem Vergleich auf `/` vereinheitlicht, weil er unter Windows mit
+// `\` ankommt (Zweitblick Runde 5, Nr. 1 und 2).
+function neuerNameMitEndung(kern, ctx) {
+  const name = normalizeNameKey(posixBasename(kern));
+  if (!/\.[^.]+$/.test(name)) return null;
+  const mitOrdner = kern.includes('/');
+  const endstueck = '/' + normalizeNameKey(kern.replace(/^(?:\.{1,2}\/|\/)+/, ''));
+  for (const r of ctx.renamesAlle) {
+    if (normalizeNameKey(posixBasename(r.oldAbs)) !== name) continue;
+    if (mitOrdner && !normalizeNameKey(toPosix(r.oldAbs)).endsWith(endstueck)) continue;
+    const lastSlash = kern.lastIndexOf('/');
+    return (lastSlash >= 0 ? kern.slice(0, lastSlash + 1) : '') + posixBasename(r.newAbs);
+  }
+  return null;
+}
+
+// 4T-003049 (Epic 3E-000463): Bild-Einbettung `![…](ziel.endung)` mit
+// beliebiger Endung, Gruppen wie bei `createMdLinkRegex` (1 und 2 in der
+// Klammer-Form, 3 und 4 sonst). Der Ausdruck der Links trifft nur
+// Markdown-Endungen; ohne diesen zog `![](bild.png)` nirgends nach.
+function createBildLinkRegex() {
+  return /!\[[^\]\n]*\]\((?:<([^<>\n]+?\.[a-z0-9]+)(?:#([^<>\n]*))?>|([^)\s#?]+\.[a-z0-9]+)(?:#([^)\s]+))?)\)/gi;
+}
+
+// Markdown-Links und Bild-Einbettungen einer Zeile.
+function collectAlleMdRewrites(line, masked, ctx) {
+  return collectMdRewrites(line, masked, ctx).concat(collectMdRewrites(line, masked, ctx, true));
 }
 
 // Sammelt die Wiki-Link-Ersetzungen einer Zeile. `masked` ist die inline-code-
@@ -293,13 +333,15 @@ function collectWikiRewrites(line, masked, ctx) {
 // Sammelt die relativen Markdown-Link-Ersetzungen einer Zeile. Ersetzt nur den
 // Dateinamen (letztes Pfad-Segment); Verzeichnis-Praefix, Endung, Anker und
 // Kodierungsform bleiben, weil eine Umbenennung nur den Basename aendert.
-function collectMdRewrites(line, masked, ctx) {
+function collectMdRewrites(line, masked, ctx, bilder = false) {
   const out = [];
-  const re = createMdLinkRegex();
+  const re = bilder ? createBildLinkRegex() : createMdLinkRegex();
   let m;
   while ((m = re.exec(masked)) !== null) {
     const { target: linkTarget, anchor, angle } = mdLinkTargetFromMatch(m);
     if (/^[a-z]+:\/\//i.test(linkTarget) || linkTarget.startsWith('//')) continue;
+    // Markdown-Ziele einer Bild-Einbettung trifft schon der Ausdruck der Links.
+    if (bilder && MD_EXT_RE.test(linkTarget)) continue;
     const resolvedAbs = posixResolve(ctx.contextDir, safeDecode(linkTarget));
     const r = ctx.renameByOldAbs.get(normalizeNameKey(resolvedAbs));
     if (!r) continue;
@@ -498,13 +540,7 @@ function neuerBildWert(wert, ctx) {
   if (!kern) return null;
   const ueberPfad = neuerPfadWert(kern, ctx);
   if (ueberPfad !== null) return ueberPfad;
-  const name = normalizeNameKey(posixBasename(kern));
-  for (const r of ctx.renamesAlle) {
-    if (normalizeNameKey(posixBasename(r.oldAbs)) !== name) continue;
-    const lastSlash = kern.lastIndexOf('/');
-    return (lastSlash >= 0 ? kern.slice(0, lastSlash + 1) : '') + posixBasename(r.newAbs);
-  }
-  return null;
+  return neuerNameMitEndung(kern, ctx);
 }
 
 // Sammelt die Ersetzungen einer Karten-Marker-Zeile. Anders als bei Wiki- und
@@ -748,7 +784,9 @@ function computeLinkRewrites(content, options) {
         const zellZeile = zellScanZeile(zellZustand, line);
         if (zellZeile === null) continue;
         const masked = maskInlineCode(zellZeile);
-        found = collectWikiRewrites(line, masked, ctx).concat(collectMdRewrites(line, masked, ctx));
+        found = collectWikiRewrites(line, masked, ctx).concat(
+          collectAlleMdRewrites(line, masked, ctx),
+        );
       } else if (dashboardFunde.has(i)) {
         // 4T-002517: die Angabe `abfrage=` einer Dashboard-Kachel.
         found = collectDashboardRewrites(line, dashboardFunde.get(i), ctx);
@@ -757,7 +795,9 @@ function computeLinkRewrites(content, options) {
       }
     } else {
       const masked = maskInlineCode(line);
-      found = collectWikiRewrites(line, masked, ctx).concat(collectMdRewrites(line, masked, ctx));
+      found = collectWikiRewrites(line, masked, ctx).concat(
+        collectAlleMdRewrites(line, masked, ctx),
+      );
     }
     uebernimm(found, lineStart, lineNum);
   }

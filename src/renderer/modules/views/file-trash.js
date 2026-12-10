@@ -15,11 +15,11 @@ import { t } from '../../i18n.js';
 
 import { api } from '../app/api.js';
 import { state, withDialog } from '../app/app-state.js';
-import { closeTab } from '../tabs/tabs.js';
+import { bestaetigeAufgabeDesInhalts, closeTab } from '../tabs/tabs.js';
+// 4T-003018 (Bündel 3E-000462): späte Eingaben bleiben als unbenanntes Dokument.
+import { loeseReiterVonGeloeschterDatei } from '../tabs/tab-ersetzen.js';
 
 import { showStatusbarHint } from './views.js';
-// 4T-002405 (Epic 3E-000266): Sichern statt Schließen vor dem Lösch-Auftrag.
-import { sichereOffeneReiter } from './file-actions.js';
 // 4T-002405 (Epic 3E-000266): der Grund einer Abweisung durch die Datenbank.
 import { grundDerDatenbank } from './datenbank-abweisung.js';
 
@@ -43,11 +43,15 @@ import { grundDerDatenbank } from './datenbank-abweisung.js';
  * **Eine Karteikarte geht einen eigenen Weg** (4T-002405, F4 A). Ihr Löschen
  * ist ein Auftrag an die Datenbank, den der Lösch-Schutz abweisen kann; ein
  * Reiter, der vor der Abweisung geschlossen wurde, wäre ohne Grund zu. Für sie
- * gilt deshalb: Rückfrage, offene Reiter **sichern** (ein Abbruch stoppt alles),
- * Lösch-Auftrag, und erst nach seiner Annahme die Reiter schließen. Bei einer
- * Abweisung bleiben sie offen. Der Schluss nach der Annahme fragt nicht mehr
- * nach ungesichertem Stand: Gesichert ist vorher, und ein Speichern danach
- * legte die gelöschte Karteikarte am Datenbank-Weg vorbei neu an. Für jede
+ * gilt deshalb: Rückfrage, für jedes geänderte offene Dokument die Rückfrage
+ * des Schließens («Speichern», «Verwerfen», «Abbrechen»; ein Abbruch
+ * stoppt alles, 4T-003018), Lösch-Auftrag, und erst nach seiner Annahme die
+ * Reiter schließen. Bei einer Abweisung bleiben sie offen. Der Schluss nach der
+ * Annahme fragt nicht mehr nach ungesichertem Stand: Entschieden ist vorher,
+ * und ein Speichern danach legte die gelöschte Karteikarte am Datenbank-Weg
+ * vorbei neu an. Wer nach der Rückfrage noch eingegeben hat, verliert das
+ * nicht: Ein solcher Reiter bleibt als unbenanntes, ungespeichertes Dokument
+ * offen (4T-003018, von der Steuerung entschieden). Für jede
  * andere Datei bleibt die Reihenfolge oben, weil dort die Abfrage beim
  * Schließen das Verwerfen anbietet und ihr Abbruch das Löschen unterbindet
  * (Ablauf-Fall BP-08); einen Abweisungs-Grund gibt es dort nicht.
@@ -81,8 +85,12 @@ export async function trashFileAtPath(absPath, anzeigeName) {
   // gesichert oder geschlossen, die Datei liegt unverändert da.
   if (!(await eingriffErlaubt(absPath, anzeigeName))) return;
   const karteikarte = await istKarteikarte(absPath);
+  // 4T-003018: der Inhalt jedes Reiters nach der Rückfrage, für den Vergleich
+  // nach dem Lösch-Auftrag.
+  let stand = null;
   if (karteikarte) {
-    if (!(await sichereOffeneReiter(absPath))) return;
+    stand = await frageNachOffenenReitern(absPath);
+    if (!stand) return;
   } else if (!(await schliesseOffeneReiter(absPath))) return;
   let ergebnis;
   try {
@@ -110,7 +118,7 @@ export async function trashFileAtPath(absPath, anzeigeName) {
     return;
   }
   // 4T-002405: Die Karteikarte ist fort; erst jetzt schließen ihre Reiter.
-  if (karteikarte) await schliesseOffeneReiter(absPath, { skipDirtyCheck: true });
+  const behalten = karteikarte ? await schliesseNachDemLoeschen(absPath, stand) : 0;
   // 4T-001800: Die Datei ist weg, ihre Änderungsbelege nicht. Das ist kein
   // Fehlschlag des Löschens und deshalb kein Grund zu schweigen: Der Anwender
   // erfährt statt der Erfolgs-Meldung, unter welchem Namen die Belege noch im
@@ -130,7 +138,69 @@ export async function trashFileAtPath(absPath, anzeigeName) {
     });
     return;
   }
+  // 4T-003018: Ist ein Dokument mit späten Eingaben unbenannt offen geblieben,
+  // sagt die Meldung das statt der Erfolgs-Meldung, länger sichtbar, weil sie
+  // gelesen werden muss. Die Belege-Meldung oben geht vor: Sie nennt einen
+  // Namen, der sonst nirgends steht, während das unbenannte Dokument im
+  // Streifen selbst zu sehen ist.
+  if (behalten > 0) {
+    showStatusbarHint('areaPanel.deleteKeptUnsaved', { duration: 8000 });
+    return;
+  }
   showStatusbarHint('areaPanel.deleteDone', { duration: 3000 });
+}
+
+// 4T-003018: Stellt für jedes geänderte offene Dokument der Datei die Rückfrage
+// des Schließens, über alle Spalten. Liefert null bei «Abbrechen» und sonst je
+// Reiter seinen Inhalt nach der Rückfrage; an ihm misst der Schluss nach dem
+// Lösch-Auftrag, ob danach noch eingegeben wurde. Gesammelt werden die
+// Reiter-Objekte, nicht ihre Stellen, weil die Rückfrage einen Reiter nach
+// vorn holt und Stellen sich dabei verschieben können.
+async function frageNachOffenenReitern(absPath) {
+  const reiter = state.panes.flatMap((pane) => pane.tabs.filter((tab) => tab.path === absPath));
+  const stand = new Map();
+  for (const tab of reiter) {
+    const stelle = stelleDesReiters(tab);
+    if (!stelle) continue;
+    if (!(await bestaetigeAufgabeDesInhalts(stelle.paneIdx, stelle.tabIdx))) return null;
+    stand.set(tab, tab.content);
+  }
+  return stand;
+}
+
+// 4T-003018: Schließt nach dem angenommenen Lösch-Auftrag jeden Reiter der
+// Datei ohne Rückfrage, außer in ihm wurde nach der Rückfrage noch etwas
+// eingegeben, oder er ist erst danach aufgegangen und geändert: Der bleibt als
+// unbenanntes Dokument offen. Liefert die Zahl dieser Reiter. Gesucht wird
+// jedes Mal neu, aus demselben Grund wie in `schliesseOffeneReiter`; die
+// Schleife endet, weil jeder Durchgang einen Treffer schließt oder vom Pfad
+// löst, und bricht ab, wenn ein Schließen nicht gelingt.
+async function schliesseNachDemLoeschen(absPath, stand) {
+  let behalten = 0;
+  for (;;) {
+    let treffer = null;
+    for (let p = 0; p < state.panes.length && !treffer; p++) {
+      const idx = state.panes[p].tabs.findIndex((tab) => tab.path === absPath);
+      if (idx >= 0) treffer = [p, idx];
+    }
+    if (!treffer) return behalten;
+    const tab = state.panes[treffer[0]].tabs[treffer[1]];
+    const spaetGeaendert = tab.dirty && (!stand.has(tab) || stand.get(tab) !== tab.content);
+    if (spaetGeaendert && loeseReiterVonGeloeschterDatei(tab)) {
+      behalten++;
+      continue;
+    }
+    if (!(await closeTab(treffer[0], treffer[1], { skipDirtyCheck: true }))) return behalten;
+  }
+}
+
+// Aktuelle Stelle eines Reiter-Objekts oder null (Vorbild in tab-ersetzen.js).
+function stelleDesReiters(tab) {
+  for (let p = 0; p < state.panes.length; p++) {
+    const idx = state.panes[p].tabs.indexOf(tab);
+    if (idx >= 0) return { paneIdx: p, tabIdx: idx };
+  }
+  return null;
 }
 
 // 4T-002889: Fragt den Haupt-Prozess, ob die Datei entfernt werden darf. Eine

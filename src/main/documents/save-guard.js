@@ -41,9 +41,10 @@ async function readDiskState(absolute) {
 // einen Stand, den file:read bereits um BOM und CRLF bereinigt hat. Ohne
 // dieselbe Behandlung des Platten-Texts meldete jede Datei mit Windows-
 // Zeilenenden einen Dauer-Konflikt, und die Funktion waere sofort unbrauchbar.
+// 4T-003050: Wie file:read auch das einzelne Wagenruecklauf-Zeichen.
 function normalizeForCompare(text) {
   if (typeof text !== 'string') return null;
-  return text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 }
 
 /**

@@ -44,6 +44,8 @@ Carnet de voyage•part-00003.md
 
 Le séparateur est la **puce** `•`. Il est volontairement différent de celui des [sous-pages](subpages.md), qui utilisent la barre de division `∕` : une partie n'est pas une sous-page, et les deux doivent se distinguer au premier coup d'œil.
 
+Si le dossier contient déjà un fichier dont le nom correspond à une partie mais qui n'appartient pas à ce document, la **première division** ne le remplace jamais. Le document reste alors entier dans son fichier, et la barre d'état vous en indique une fois la raison. Un workflow écrit lui aussi le document sans le diviser dans ce cas, sans avertissement. Une fois l'autre fichier renommé ou déplacé, l'enregistrement suivant divise comme d'habitude.
+
 Chaque fichier de partie est un fichier Markdown ordinaire, lisible en lui-même. Son en-tête contient une ligne technique qui note son appartenance et sa position :
 
 ```yaml

@@ -44,6 +44,8 @@ Reisebericht•part-00003.md
 
 Das Trennzeichen ist der **Aufzählungspunkt** `•`. Es ist bewusst ein anderes als das der [Unterseiten](subpages.md), die den Bruchstrich `∕` verwenden: Ein Teil ist keine Unterseite, und beide sollen auf den ersten Blick unterscheidbar sein.
 
+Liegt im Ordner schon eine Datei, deren Name zu einem Teil passt, die aber nicht zu diesem Dokument gehört, ersetzt die **erste Teilung** sie nie. Das Dokument bleibt dann ungeteilt in seiner Datei, und die Statusleiste sagt Ihnen einmal, warum. Ein Workflow schreibt in diesem Fall ebenfalls ungeteilt, ohne Hinweis. Benennen oder verschieben Sie die andere Datei, wird beim nächsten Speichern wie gewohnt geteilt.
+
 Jede Teil-Datei ist eine gewöhnliche Markdown-Datei und für sich lesbar. In ihrem Kopf steht eine technische Zeile, die ihre Zugehörigkeit und ihre Position festhält:
 
 ```yaml

@@ -26,6 +26,7 @@ const markdownItFootnote = require('markdown-it-footnote');
 
 const { escapeHtml, githubLikeSlug } = require('./slug.js');
 const { extractFrontmatter } = require('./frontmatter.js');
+const { istPortablerExport } = require('./portabel-vermerk.js');
 const { titelbildAngaben, titelbildHtml } = require('./titelbild.js'); // 4T-002630
 // 4T-001547 (Epic 3E-000251): Der Datensatz-Block ist das erste Konstrukt,
 // dessen Bedeutung AUSSERHALB seiner Fence steht — die Spalten stehen in der
@@ -645,7 +646,7 @@ function buildPipelines(enabled) {
           `<div class="perspective-datatable" data-dt-index="${dtIndex}" ` +
           `data-dt-line-start="${lineStart}" data-dt-line-end="${lineEnd}" ` +
           `data-source-line="${lineStart}" data-dt-source="${escapeHtml(body)}">` +
-          `${renderPerspectiveDatatableViewer(body, { zellHtml, alleZeilen: !!(env && env.datatableAlleZeilen), ohneKommentare: enabled('comments') })}</div>\n`
+          `${renderPerspectiveDatatableViewer(body, { zellHtml, alleZeilen: !!(env && env.datatableAlleZeilen), ohneKommentare: true })}</div>\n`
         );
       }
       // 4T-002019 (Epic 3E-000192): perspective-chart rendert als Container mit
@@ -685,7 +686,7 @@ function buildPipelines(enabled) {
           `data-ev-line-start="${lineStart}" data-ev-line-end="${lineEnd}" ` +
           `data-source-line="${lineStart}" data-ev-source="${escapeHtml(body)}" ` +
           `data-ev-today="${evToday}">` +
-          `${renderPerspectiveEventsViewer(enabled('comments') ? ereignisRumpf(body) : body, {
+          `${renderPerspectiveEventsViewer(ereignisRumpf(body), {
             todayIso: evToday,
             lang: evLang,
             labels: portableLabels(evLang),
@@ -747,7 +748,8 @@ function buildPipelines(enabled) {
         return renderCanvasBlock(String(token.content || ''), {
           ...bereich,
           labels: portableLabels((env && env.lang) || 'de'),
-          ohneKommentare: enabled('comments'),
+          // 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus ohne Kommentare.
+          ohneKommentare: true,
         });
       }
       // 4T-002512 (Epic 3E-000402): perspective-dashboard rendert als Gerüst aus
@@ -978,10 +980,10 @@ function renderMarkdown(text, lang, opts) {
   const fm = extractFrontmatter(src);
   // K-01 (4T-000189): Portable-Marker tolerant erkennen — in Zeile 1
   // (Alt-Exporte und Exporte ohne Frontmatter) ODER direkt nach dem
-  // Frontmatter-Block (Neu-Exporte).
-  const markerRe = /^\s*<!--\s*perspective-portable\s*-->/;
-  const isPortable =
-    markerRe.test(src) || (fm.raw != null && markerRe.test(src.slice(fm.endOffset)));
+  // Frontmatter-Block (Neu-Exporte). 4T-003047 (Epic 3E-000463): beide
+  // Schreibweisen der Kennzeichnung, gemeinsame Erkennung mit der
+  // Kommentar-Erkennung in portabel-vermerk.js.
+  const isPortable = istPortablerExport(src);
   const renderer = isPortable ? mdPortable : md;
   // 4T-000282: Zeilen-Offset des abgetrennten Frontmatters an den
   // sourceLineMapper durchreichen (raw endet mit dem Newline der
@@ -990,8 +992,9 @@ function renderMarkdown(text, lang, opts) {
   // 4T-000479 (Epic 3E-000089): %%-Kommentare vor dem Rendern zeilentreu
   // entfernen — wirkt damit automatisch fuer Viewer, Portable-Anzeige,
   // Reading, PDF und Live-Block-Widgets (alle rendern ueber diesen
-  // Chokepoint). Bei deaktivierter Erweiterung bleibt %% Literal.
-  const body = activeEffectiveDisabled.has('comments') ? fm.body : stripPercentComments(fm.body);
+  // Chokepoint). 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus,
+  // auch bei abgeschalteter Erweiterung «Kommentare».
+  const body = stripPercentComments(fm.body);
   // 4T-000470 (Epic 3E-000087): effektiven Nummerierungs-Zustand (global ->
   // Dokument) an die Pipeline durchreichen; der heading_numbers-Ruler liest
   // env.headingNumbering. Bei deaktivierter Erweiterung ist der Ruler nicht
@@ -1074,7 +1077,8 @@ function convertMarkdownPortable(markdownText, addMarker = true, lang = 'de', la
   // davor und einen genau gleichen Schluss-Zaun.
   // 4T-002797: Beschriftungen ohne Kommentare nach der Regel der Fläche;
   // den Text der Text-Karten befreit danach die Regel des Fließtexts.
-  const flaechenOpts = { ohneKommentare: !activeEffectiveDisabled.has('comments') };
+  // 4T-003046 (Story 4S-000127, AK10): unabhängig vom Schalter der Erweiterung.
+  const flaechenOpts = { ohneKommentare: true };
   const flaeche = activeEffectiveDisabled.has(CANVAS_EXTENSION_ID)
     ? { text: restSource, getroffen: false }
     : ersetzeObersteEbene(
@@ -1086,8 +1090,8 @@ function convertMarkdownPortable(markdownText, addMarker = true, lang = 'de', la
   const { text: restMitFlaeche, getroffen: canvasConverted } = flaeche;
   // 4T-000479 (Epic 3E-000089): %%-Kommentare gehoeren nie in den exportierten
   // Datei-Text (Kommentare sind privat; keine Export-Option). Der Strip
-  // laeuft code-bewusst VOR der Fence-Konvertierung; bei deaktivierter
-  // Erweiterung bleibt der Text unveraendert.
+  // laeuft code-bewusst VOR der Fence-Konvertierung. 4T-003046 (Story
+  // 4S-000127, AK10): auch bei abgeschalteter Erweiterung «Kommentare».
   // 4T-002838: danach die Rümpfe der Sonder-Blöcke nach der Regel ihrer Sprache.
   const rest = textOhneKommentare(restMitFlaeche, activeEffectiveDisabled, md);
   const commentsStripped = rest !== restMitFlaeche;
@@ -1129,7 +1133,7 @@ function convertMarkdownPortable(markdownText, addMarker = true, lang = 'de', la
       tableEnabled,
       datatableEnabled: !activeEffectiveDisabled.has('perspective-datatable'),
       zellHtml: zellHtmlPortabel,
-      ohneKommentare: !activeEffectiveDisabled.has('comments'),
+      ohneKommentare: true,
       eventsEnabled: !activeEffectiveDisabled.has('events'),
       recordsEnabled: !activeEffectiveDisabled.has('database'),
       tocEnabled: !activeEffectiveDisabled.has(TOC_EXTENSION_ID),

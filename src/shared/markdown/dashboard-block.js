@@ -158,7 +158,8 @@ function entschaerfeUeberschrift(token) {
  */
 function textKachelHtml(text, ersteZeile, kontext) {
   const { md } = require('./markdown.js');
-  const quelle = kontext.enabled('comments') ? stripPercentComments(text) : text;
+  // 4T-003046 (Story 4S-000127, AK10): ohne Kommentare in jedem Arbeitsmodus.
+  const quelle = stripPercentComments(text);
   const aussen = kontext.env || {};
   const env = {
     lang: aussen.lang || 'de',

@@ -72,10 +72,15 @@ const { isInsideArea } = require('./area-path');
 const { readPartLine } = require('../../shared/document-parts.js');
 // 4T-001526 (Epic 3E-000169): Die Ersetzungs-Regel selbst liegt seit dem
 // zweiten Aufrufer (Puffer offener Reiter) im geteilten Kern.
-const { baueSuchAusdruck, wendeErsetzungenAn } = require('../../shared/ersetzen-kern.js');
+const {
+  baueSuchAusdruck,
+  kommentarSchutzAus,
+  wendeErsetzungenAn,
+} = require('../../shared/ersetzen-kern.js');
 const { suchStandFuer, gibBereichsVorratFrei } = require('./area-search.js');
 // 4T-001671: dieselbe Bereinigung, mit der der Bezugs-Stand entstanden ist.
 const { bereinigeSuchtext } = require('./area-search-datensaetze.js');
+const { textMitGeleertenKommentaren } = require('../index/index-kommentare.js');
 // 4T-001531 (Epic 3E-000175): Der Frontmatter-Anteil der Tag-Umbenennung. Die
 // Regel liegt im geteilten Modul, der Schreibweg hier.
 const { benenneTagImFrontmatterUm } = require('../../shared/tag-erkennung.js');
@@ -98,6 +103,21 @@ function normalisiere(text) {
 // Form wie im Vorrat der Suche, damit beide dieselbe Datei gleich benennen.
 function relPfad(absPfad, wurzel) {
   return path.relative(wurzel, absPfad).split(path.sep).join('/').normalize('NFC');
+}
+
+// Such-Text und Sperr-Stellen für den Kern (4T-003046): gesperrt ist jede
+// Stelle, die das Leeren der Kommentare betrifft. Ohne Kommentar leer. Der
+// Baustein ist mit dem Puffer-Weg geteilt (ersetzen-kern.js).
+//
+// Nur das einfache Ersetzen aus der Bereichssuche bekommt den Schutz
+// (Zweitblick zu 4T-003046, Runde 2, Befund 1): Dessen Fundstellen stammen aus
+// dem Text mit geleerten Kommentaren. Die Tag-Umbenennung und das Sichern der
+// Kalender-Werte ermitteln ihre Fundstellen dagegen im rohen Text; ein Fund in
+// einem Kommentar fände im Such-Text keinen Treffer, und die ganze Datei fiele
+// mit «offsetUngueltig» aus. Sie schreiben wie bisher auch im Kommentar.
+function kommentarSchutz(roh, ziel, tag) {
+  if (ziel.ersetzungen !== undefined || (tag && tag.alt && tag.neu)) return {};
+  return kommentarSchutzAus(roh, textMitGeleertenKommentaren(roh, '\u0000'));
 }
 
 /**
@@ -441,7 +461,12 @@ function planeErsetzung(lauf, ziel, offsets, bezug, stand) {
   // Text, gehen Offsets und Texte UNSORTIERT und im Gleichschritt an den Kern;
   // die Sortierung oben zerriss sonst die Zuordnung. Der Kern sortiert und
   // fasst selbst zusammen und weist einen mehrdeutigen Auftrag ab.
-  const optionen = { muster, flags, ersetzung, regexModus };
+  // 4T-003046 (Zweitblick und Sicherheits-Review, Runde 1): Die Suche hat im
+  // Text ohne private Kommentare gesucht. Der Kern sucht deshalb im selben
+  // Text und lässt Kommentar-Zeichen im Bereich eines Treffers stehen; sonst
+  // fände ein regulärer Ausdruck am rohen Text einen längeren Treffer, der
+  // über einen Kommentar hinwegreicht.
+  const optionen = { muster, flags, ersetzung, regexModus, ...kommentarSchutz(roh, ziel, tag) };
   const gewirkt =
     ziel.ersetzungen === undefined
       ? wendeErsetzungenAn(roh, offsets, optionen)

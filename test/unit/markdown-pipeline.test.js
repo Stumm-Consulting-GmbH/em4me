@@ -237,4 +237,20 @@ describe('Mehrspalten-Container (4T-000382, Epic 3E-000072)', () => {
     expect(html).toContain('column-count:4');
     expect(html).toContain('break-before:column');
   });
+
+  // 4T-003047 (Epic 3E-000463): Die Render-Weiche erkennt beide Schreibweisen
+  // der Kennzeichnung, in Zeile 1 und hinter dem Frontmatter.
+  it.each([
+    ['perspective-portable in Zeile 1', '<!-- perspective-portable -->\n\n'],
+    ['em4me-portable in Zeile 1', '<!-- em4me-portable -->\n\n'],
+    [
+      'perspective-portable hinter dem Frontmatter',
+      '---\na: 1\n---\n<!-- perspective-portable -->\n\n',
+    ],
+    ['em4me-portable hinter dem Frontmatter', '---\na: 1\n---\n<!-- em4me-portable -->\n\n'],
+  ])('Portable-Pfad bei %s', (_name, kopf) => {
+    const html = renderMarkdown(`${kopf}::: columns 4\nA\n\n+++\n\nB\n:::\n`, 'de');
+    expect(html).toContain('column-count:4');
+    expect(html).toContain('break-before:column');
+  });
 });

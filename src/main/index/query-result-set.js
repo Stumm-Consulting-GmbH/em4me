@@ -25,6 +25,7 @@
 
 'use strict';
 
+const path = require('node:path');
 const {
   evaluateExpression,
   // Werte-Ordnung der Gruppen-Reihenfolge (4T-000503).
@@ -59,6 +60,9 @@ const {
   makeState,
   makeResultSet,
 } = require('../../shared/query/result-set.js');
+// 4T-003026: Namensform der Folgeteile geteilter Dokumente.
+const { parsePartBasename } = require('../../shared/document-parts.js');
+const { displayTitleFromBasename } = require('../../shared/subpages.js');
 
 // --- Ergebnismenge ---------------------------------------------------------------
 
@@ -92,6 +96,24 @@ function toGroupValue(v) {
 // 4T-002039 (Epic 3E-000258): Die Datensatz-Herkunft trägt Tabelle und Kennung
 // nach dem Vertrag, dazu additiv (E8.5, Festlegung 10 des Epics) den Pfad der
 // Kopf-Datei und die Anzeige-Form des Datensatzes (getrimmt, null ohne sie).
+// 4T-003026 (Bündel 3E-000462, Story 4S-000846 AK10): Eine Aufgabe aus einem
+// Folgeteil eines geteilten Dokuments nennt als Herkunft das Dokument
+// («Einkauf»), nicht die Teil-Datei («Einkauf•part-00002»). Die Teilung ist für
+// den Anwender unsichtbar; die Suche führt die Teile aus demselben Grund unter
+// dem Namen der Kopf-Datei (area-search-teile.js).
+//
+// Nur der NAME wechselt. Pfad und Zeile der Herkunft bleiben die der
+// Teil-Datei, weil Umschalten, Verschieben und Bearbeiten aus der Abfrage bei
+// geschlossenem Dokument über Pfad, Zeile und Roh-Zeile genau in diese Datei
+// schreiben (task-query-actions.js). Der Name wird rein aus der Namensform
+// abgeleitet, ohne Datei-Zugriff, wie bei der Suche. Nicht berührt ist
+// `file.name` im Kontext: Filter und Spalten sehen den Datei-Namen wie bisher.
+function dokumentName(absPath, name) {
+  const teil = path.parse(absPath);
+  const zerlegt = parsePartBasename(teil.name);
+  return zerlegt ? displayTitleFromBasename(zerlegt.base + teil.ext) : name;
+}
+
 function originOf(ctx, scope) {
   if (scope === 'records') {
     const { table, id, path, display } = ctx.record;
@@ -100,7 +122,13 @@ function originOf(ctx, scope) {
   const { absPath, name } = ctx.file;
   if (scope === 'blocks') return blockOrigin(absPath, name, ctx.block.anchor);
   if (scope === 'tasks')
-    return taskOrigin(absPath, name, ctx.task.line, ctx.task.raw, ctx.task.sichtbar);
+    return taskOrigin(
+      absPath,
+      dokumentName(absPath, name),
+      ctx.task.line,
+      ctx.task.raw,
+      ctx.task.sichtbar,
+    );
   return fileOrigin(absPath, name);
 }
 

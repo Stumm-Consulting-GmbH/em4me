@@ -19,6 +19,7 @@ import {
   PERSPECTIVE_PORTABLE_MARKER,
 } from '../../src/shared/markdown/markdown.js';
 import { extractFrontmatter } from '../../src/shared/markdown/frontmatter.js';
+import { istPortablerExport } from '../../src/shared/markdown/portabel-vermerk.js';
 // 4T-001595: Erwartete Beschriftungen kommen aus den Sprachdateien, nicht aus
 // der Tastatur — der Wortlaut darf sich ändern, die Aussage nicht.
 import EN from '../../src/i18n/en.json';
@@ -73,6 +74,61 @@ describe('Portable-Export: Frontmatter (K-01)', () => {
   it('Export ohne Frontmatter traegt den Marker in Zeile 1', () => {
     const out = convertMarkdownPortable(`# Nur Text\n\n${PERSPECTIVE_BLOCK}\n`, true);
     expect(out.startsWith(PERSPECTIVE_PORTABLE_MARKER)).toBe(true);
+  });
+});
+
+// 4T-003047 (Epic 3E-000463, Story 4S-000451, AK10): Erkannt werden beide
+// Schreibweisen der Kennzeichnung, in Zeile 1 und hinter dem Frontmatter;
+// geschrieben wird weiter die bisherige. Am Stand vor der Behebung sind die
+// Faelle mit `em4me-portable` rot.
+describe('Portable-Export: beide Schreibweisen der Kennzeichnung (4T-003047)', () => {
+  const SCHREIBWEISEN = ['<!-- perspective-portable -->', '<!-- em4me-portable -->'];
+  const RUMPF = 'Text ==wichtig== markiert.\n';
+  const FM = '---\ntitel: Export\n---\n';
+
+  describe.each(SCHREIBWEISEN)('%s', (vermerk) => {
+    it('in Zeile 1: die Anzeige rendert portabel', () => {
+      expect(istPortablerExport(`${vermerk}\n\n${RUMPF}`)).toBe(true);
+      expect(renderMarkdown(`${vermerk}\n\n${RUMPF}`, 'de')).toContain('<mark style');
+    });
+
+    it('hinter dem Frontmatter: die Anzeige rendert portabel', () => {
+      expect(istPortablerExport(`${FM}${vermerk}\n\n${RUMPF}`)).toBe(true);
+      expect(renderMarkdown(`${FM}${vermerk}\n\n${RUMPF}`, 'de')).toContain('<mark style');
+    });
+
+    it('hinter dem Frontmatter mit Windows-Zeilenenden', () => {
+      const crlf = `${FM}${vermerk}\n\n${RUMPF}`.replace(/\n/g, '\r\n');
+      expect(istPortablerExport(crlf)).toBe(true);
+      expect(renderMarkdown(crlf, 'de')).toContain('<mark style');
+    });
+
+    it('weiter unten im Rumpf: keine Kennzeichnung', () => {
+      const tief = `# Kopf\n\n${vermerk}\n\n${RUMPF}`;
+      expect(istPortablerExport(tief)).toBe(false);
+      expect(renderMarkdown(tief, 'de')).not.toContain('<mark style');
+    });
+
+    it('hinter einem offenen Frontmatter ohne Schluss: keine Kennzeichnung', () => {
+      expect(istPortablerExport(`---\ntitel: x\n${vermerk}\n\n${RUMPF}`)).toBe(false);
+    });
+  });
+
+  it('andere Namen vor «-portable» zaehlen nicht', () => {
+    expect(istPortablerExport(`<!-- fremd-portable -->\n\n${RUMPF}`)).toBe(false);
+    expect(istPortablerExport(`<!-- portable -->\n\n${RUMPF}`)).toBe(false);
+  });
+
+  it('der Export schreibt weiter die bisherige Schreibweise (AK3)', () => {
+    expect(PERSPECTIVE_PORTABLE_MARKER).toBe('<!-- perspective-portable -->');
+    const ohneFm = convertMarkdownPortable(`# Nur Text\n\n${PERSPECTIVE_BLOCK}\n`, true);
+    expect(ohneFm.startsWith('<!-- perspective-portable -->')).toBe(true);
+    const mitFm = convertMarkdownPortable(`${FM}\n# Kopf\n\n${PERSPECTIVE_BLOCK}\n`, true);
+    const fm = extractFrontmatter(mitFm);
+    expect(mitFm.slice(fm.endOffset).trimStart().startsWith('<!-- perspective-portable -->')).toBe(
+      true,
+    );
+    expect(ohneFm + mitFm).not.toContain('em4me-portable');
   });
 });
 

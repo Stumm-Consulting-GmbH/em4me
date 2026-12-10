@@ -65,6 +65,9 @@ const {
 // 4T-002331 (Epic 3E-000264): Die Datensätze kommen als eigene Treffer-Art
 // zurück, gesucht über den Tabellen-Leser; die Fachlichkeit steht daneben.
 const { datensatzTreffer } = require('./area-search-records.js');
+// 4T-003046 (Story 4S-000127, AK10): private Kommentare, dieselbe Erkennung
+// wie Anzeige und Such-Index.
+const { textMitGeleertenKommentaren, regelStand } = require('../index/index-kommentare.js');
 
 // Vorraete je Bereichs-Wurzel: wurzel -> {
 //   dateien: Map<relPfad, { text, mtimeMs, size }>, bytes, modus
@@ -74,6 +77,40 @@ const vorraete = new Map();
 // Juengste Generation je Wurzel. Ein Aufbau, der zwischen zwei Haeppchen
 // feststellt, dass eine neuere Anfrage laeuft, bricht ab.
 const generationen = new Map();
+
+// 4T-003046 (Story 4S-000127, AK10; Entscheidung der Steuerung vom
+// 2026-12-03 zu Frage 2, Option A): Die Bereichssuche lässt privaten
+// Kommentar-Text aus, in jedem Arbeitsmodus. Geleert wird allein der Text,
+// den `sucheInTexten` durchsucht, und zwar mit Leerzeichen gleicher Länge:
+// Offset, Zeile und Spalte eines Treffers gelten damit unverändert in der
+// Datei (Sprung, «Ersetzen im Bereich»), und die Textzeile neben dem Treffer
+// zeigt keinen Kommentar-Text. Vorrat, `bereichsTexte` und `suchStandFuer`
+// bleiben beim Text der Datei, weil ihre Leser nach Offsets schreiben.
+// Folge: «Ersetzen im Bereich» ändert Text in privaten Kommentaren nicht.
+//
+// Gemerkt wird das Ergebnis je Datei zum selben Text und Regel-Stand, damit
+// nicht jeder Tastendruck jede Datei mit Marker neu zerlegt; nur im
+// Vorrats-Weg, dessen Texte ohnehin im Speicher liegen. Der direkte Weg ist
+// für Bereiche oberhalb des Speicher-Deckels da und merkt sich nichts
+// (Zweitblick zu 4T-003046, Runde 1, Befund 3).
+const geleerteTexte = new Map();
+
+function suchTextOhneKommentare(e, merken) {
+  if (typeof e.text !== 'string' || !e.text.includes('%%')) return e;
+  if (!merken) return { ...e, text: textMitGeleertenKommentaren(e.text) };
+  const stand = regelStand();
+  const gemerkt = geleerteTexte.get(e.kennung);
+  if (gemerkt && gemerkt.roh === e.text && gemerkt.stand === stand) {
+    return { ...e, text: gemerkt.text };
+  }
+  const text = textMitGeleertenKommentaren(e.text);
+  geleerteTexte.set(e.kennung, { roh: e.text, stand, text });
+  return { ...e, text };
+}
+
+function ohneKommentare(eintraege, merken) {
+  return eintraege.map((e) => suchTextOhneKommentare(e, merken));
+}
 
 // 4T-001293: Der Volltext-Cache liegt in area-search-cache.js; hier bleibt nur
 // die Durchreiche der Konfiguration.
@@ -250,7 +287,7 @@ async function sucheDirekt(
       if (b) karten.set(gruppe, b.karte);
       eintraege.push(eintrag(wurzel, gruppe, b ? b.text : inhalte[k]));
     }
-    const teil = sucheInTexten(eintraege, regex);
+    const teil = sucheInTexten(ohneKommentare(eintraege, false), regex);
     gesamt.treffer.push(...teil.treffer);
     gesamt.gruppen.push(...teil.gruppen);
     if (teil.abgeschnitten) gesamt.abgeschnitten = true;
@@ -349,7 +386,10 @@ async function sucheImBereich(wurzel, optionen = {}) {
   const ergebnis =
     zustand.modus === 'direkt'
       ? await sucheDirekt(zustand, regex, wurzel, generation, opt, karten)
-      : sucheInTexten(eintraegeAusVorrat(zustand, wurzel, opt, grosseTexte, karten), regex);
+      : sucheInTexten(
+          ohneKommentare(eintraegeAusVorrat(zustand, wurzel, opt, grosseTexte, karten), true),
+          regex,
+        );
   if (!ergebnis) return { ...leer, generation, vorratModus: 'ueberholt' };
 
   // 4T-002331: Die Datensatz-Treffer stehen hinter den Dokument-Treffern und
@@ -485,10 +525,12 @@ function gibBereichsVorratFrei(wurzel) {
   if (typeof wurzel === 'string' && wurzel) {
     vorraete.delete(wurzel);
     generationen.delete(wurzel);
+    geleerteTexte.clear();
     return;
   }
   vorraete.clear();
   generationen.clear();
+  geleerteTexte.clear();
 }
 
 module.exports = {

@@ -249,7 +249,7 @@ Comments on a slide are its **speaker notes**. Both forms count:
 
 Comments with instructions for formatting tools, such as `<!-- prettier-ignore -->` or `<!-- markdownlint-disable -->`, are an exception: like comments with settings per slide, they are not speaker notes and appear neither on the slide nor in the presenter view nor in any export.
 
-Notes do not appear on the slide or in the slide show. The **presenter view** shows them to the speaker, formatted like text on a slide, that is with bold, italic, lists and links; HTML in a note appears there as text. In the PDF and the HTML pages they appear only when switched on (see “Including speaker notes”). In the editor they stay visible. If the “Comments” extension is switched off, `%%` is ordinary text and appears on the slide; HTML comments stay notes even then. More about private comments with `%%` is on the page [Inline constructs](inline.md).
+Notes do not appear on the slide or in the slide show. The **presenter view** shows them to the speaker, formatted like text on a slide, that is with bold, italic, lists and links; HTML in a note appears there as text. In the PDF and the HTML pages they appear only when switched on (see “Including speaker notes”). In the editor they stay visible. Even with the “Comments” extension switched off, `%%` comments stay notes, just like HTML comments. More about private comments with `%%` is on the page [Inline constructs](inline.md).
 
 ## The “Slides” view
 

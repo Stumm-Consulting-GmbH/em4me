@@ -45,6 +45,7 @@ const require = createRequire(import.meta.url);
 // unter `md`, die Erkennung derselben Instanz ist die, die er anmeldet.
 const kern = require('../../../src/shared/markdown/markdown.js');
 const erkennung = require('../../../src/shared/markdown/plugins/comments.js');
+const { extractFrontmatter } = require('../../../src/shared/markdown/frontmatter.js');
 
 const GEHEIM = 'GEHEIMVERMERK';
 const K = `%%${GEHEIM}%%`;
@@ -313,6 +314,14 @@ function lage(html) {
 }
 
 const zeichne = (doc) => renderMarkdown(doc, 'de', { frontmatterBlock: false });
+// 4T-003046: der unbereinigte Rumpf, gezeichnet mit dem Zerleger der Anzeige
+// (ohne Entfernung der privaten Kommentare), wie `renderMarkdown` ihn abtrennt.
+const zeichneRoh = (doc) =>
+  kern.md.render(extractFrontmatter(doc).body, {
+    lang: 'de',
+    sourceLineOffset: 0,
+    headingNumbering: { enabled: false, startLevel: 1 },
+  });
 
 afterEach(() => {
   configureExtensions([]);
@@ -324,11 +333,11 @@ describe('Private Kommentare und Code: Erkennung und Anzeige stimmen überein (4
     () => {
       const rnd = zufall(KEIM);
       const dokumente = Array.from({ length: ANZAHL }, () => erzeuge(rnd));
-      // Was die Anzeige am unveraenderten Text fuer Code haelt: einmal
-      // umgeschaltet fuer den ganzen Bestand, das Umschalten baut den Zerleger neu.
-      configureExtensions(['comments']);
-      const roh = dokumente.map((doc) => lage(zeichne(doc)));
-      configureExtensions([]);
+      // Was die Anzeige am unveraenderten Text fuer Code haelt.
+      // 4T-003046 (Story 4S-000127, AK10): Das Abschalten der Erweiterung
+      // «Kommentare» laesst den Text seither nicht mehr stehen; der unbereinigte
+      // Text wird deshalb direkt mit dem Zerleger der Anzeige gezeichnet.
+      const roh = dokumente.map((doc) => lage(zeichneRoh(doc)));
       const lecks = [];
       const verschwunden = [];
       const exportAbweichungen = [];

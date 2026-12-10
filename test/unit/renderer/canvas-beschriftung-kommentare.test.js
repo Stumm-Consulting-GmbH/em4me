@@ -176,9 +176,11 @@ describe('Canvas-Fläche: Kopfzeile von Verweis- und Bild-Karte (4T-002797, Z8)'
 
 // 4T-002797 (Epic 3E-000449), Zweitblick Runde 2, Hinweis Z8: Die Einbettung
 // reicht den Schalter der Erweiterung «Private Kommentare» an die gezeichnete
-// Fläche und an den Namen der Fläche. Gegenprobe: Ausgeschaltet bleiben die
-// Marker Text.
-describe('Canvas-Einbettung: privater Kommentar (4T-002797, Z8)', () => {
+// Fläche und an den Namen der Fläche.
+// 4T-003046 (Story 4S-000127, AK10): Seither bleibt der Kommentar auch bei
+// ausgeschalteter Erweiterung verborgen; die Einbettung fragt den Schalter
+// für das Ausblenden nicht mehr ab.
+describe('Canvas-Einbettung: privater Kommentar (4T-002797, Z8, 4T-003046 AK10)', () => {
   const RUMPF_EINBETTUNG = [
     '!karte k1 x=0 y=0 b=200 h=100',
     `%%${GEHEIM}%%`,
@@ -193,13 +195,13 @@ describe('Canvas-Einbettung: privater Kommentar (4T-002797, Z8)', () => {
     istAktiv.mockImplementation(() => true);
   });
 
-  it('der Name der Fläche zeigt keinen Kommentar', () => {
+  it('der Name der Fläche zeigt keinen Kommentar, auch bei ausgeschalteter Erweiterung (4T-003046, AK10)', () => {
     expect(canvasZustandAus(TEXT).flaechen[0].titel).toBe('Start');
     kommentareAus();
-    expect(canvasZustandAus(TEXT).flaechen[0].titel).toContain(GEHEIM);
+    expect(canvasZustandAus(TEXT).flaechen[0].titel).toBe('Start');
   });
 
-  it('die gezeichnete Fläche bekommt den Schalter der Erweiterung', () => {
+  it('die gezeichnete Fläche zeigt keinen Kommentar, auch bei ausgeschalteter Erweiterung (4T-003046, AK10)', () => {
     const form = (aus) => {
       if (aus) kommentareAus();
       const canvasEl = document.createElement('div');
@@ -217,6 +219,7 @@ describe('Canvas-Einbettung: privater Kommentar (4T-002797, Z8)', () => {
     };
     expect(form(false)).toContain('Prüfen');
     expect(form(false)).not.toContain(GEHEIM);
-    expect(form(true)).toContain(GEHEIM);
+    expect(form(true)).toContain('Prüfen');
+    expect(form(true)).not.toContain(GEHEIM);
   });
 });

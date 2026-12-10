@@ -153,6 +153,22 @@ function eintraegeAusText(mdInstance, text, env) {
   return sammleEintraege(mdInstance.parse(String(text || ''), unterEnv), mdInstance, unterEnv);
 }
 
+// 4T-003052 (Bündel 3E-000463): die Anker der Überschriften eines Textes in
+// Dokument-Reihenfolge, so wie die gerenderte Ansicht sie setzt (Klartext ohne
+// Auszeichnung, eine eigene Kennung `{#id}` gewinnt, Gleichnamige mit `-1`,
+// `-2` …). Der Text sind die Quellzeilen der Überschriften wie beim Block
+// (`tocQuelle`); der Editor findet über die Brücke die Zeile zu einem Anker. Was
+// keine Zeichenkette ist oder nicht zerlegt werden kann (doppelte eigene
+// Kennung), bleibt ohne Antwort (null).
+function ueberschriftenAnker(mdInstance, text) {
+  if (typeof text !== 'string') return null;
+  try {
+    return eintraegeAusText(mdInstance, text, {}).map((e) => e.slug);
+  } catch {
+    return null;
+  }
+}
+
 // core-Ruler: hängt an jeden `toc`-Zaun das fertige Verzeichnis (token.meta).
 // Läuft am Ende der core-Kette, also nach markdown-it-anchor und nach
 // `heading_numbers`; Zäune erzeugen keine Überschriften-Token, Überschriften in
@@ -206,6 +222,7 @@ module.exports = {
   tocOptionen,
   sammleEintraege,
   eintraegeAusText,
+  ueberschriftenAnker,
   baueVerzeichnis,
   tocPlugin,
   tocZaunHtml,

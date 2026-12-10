@@ -23,6 +23,7 @@
   "backlinks.viaCanvas": "su una tela",
   "alias.dialogTitle": "Quale file intendi?",
   "alias.dialogDescription": "Più file portano l'alias «{alias}».",
+  "alias.dialogDescriptionName": "Più file hanno il nome «{name}».",
   "alias.cancel": "Annulla",
   "subpage.create.title": "Crea sottopagina",
   "subpage.create.description": "Nuova sottopagina di «{page}».",

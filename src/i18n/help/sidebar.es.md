@@ -68,3 +68,11 @@ Los paneles aislados se comportan igual en ambos casos. Las alturas de ambos aju
 ## Títulos como símbolo
 
 Los títulos de los paneles pueden cambiarse de texto al símbolo del panel correspondiente (Ajustes → Barra lateral). El cambio afecta por igual a las cabeceras de sección y a las pestañas de paneles agrupados; el nombre del panel sigue disponible como indicación breve y para lectores de pantalla. Como la disposición, el conmutador surte efecto con Aplicar u OK.
+
+## Índice
+
+El panel «Índice» muestra los encabezados del documento de la columna como una lista, con sangría según su nivel. Un clic en un encabezado salta a su posición en el documento.
+
+El triángulo delante de un encabezado contrae sus subapartados en la lista y los vuelve a expandir; así, un documento largo muestra solo la parte de su estructura que se necesita. Un subapartado contraído sigue contraído cuando se vuelve a expandir el apartado superior. Lo contraído vale para cada documento abierto hasta que se cierra y no se guarda en el archivo.
+
+En la vista de lectura, el triángulo solo aparece en los encabezados con subapartados, y el documento en sí no cambia. En las vistas Codigo fuente, Dividido y En vivo aparece en cada encabezado, y el mismo clic pliega a la vez el texto bajo el encabezado en el editor, sin mover el cursor. En cambio, plegar en el editor desde el margen izquierdo no modifica la lista.

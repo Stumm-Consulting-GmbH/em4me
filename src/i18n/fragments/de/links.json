@@ -23,6 +23,7 @@
   "backlinks.viaCanvas": "auf einer Fläche",
   "alias.dialogTitle": "Welche Datei meinst du?",
   "alias.dialogDescription": "Mehrere Dateien führen den Alias '{alias}'.",
+  "alias.dialogDescriptionName": "Mehrere Dateien tragen den Namen '{name}'.",
   "alias.cancel": "Abbrechen",
   "subpage.create.title": "Unterseite anlegen",
   "subpage.create.description": "Neue Unterseite von '{page}'.",

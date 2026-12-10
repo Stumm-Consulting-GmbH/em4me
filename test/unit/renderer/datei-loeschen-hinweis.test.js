@@ -84,11 +84,24 @@ vi.mock('../../../src/renderer/modules/app/app-state.js', () => ({
 }));
 
 vi.mock('../../../src/renderer/modules/tabs/tabs.js', () => ({
+  // 4T-003018: Vor dem Lösch-Auftrag einer Karteikarte kommt die Rückfrage
+  // des Schließens; ihr Inhalt hat eigene Prüfungen
+  // (karteikarte-loeschen-rueckfrage.test.js), hier zählt die Stelle.
+  bestaetigeAufgabeDesInhalts: async () => {
+    ablauf.push('rueckfrage');
+    return true;
+  },
   closeTab: async (p, i, optionen = {}) => {
     ablauf.push(optionen.skipDirtyCheck ? 'schliessen-ohne-abfrage' : 'schliessen');
     zustand.panes[p].tabs.splice(i, 1);
     return true;
   },
+}));
+
+// 4T-003018: Das Lösen eines Reiters von der gelöschten Datei ist hier nicht
+// Gegenstand.
+vi.mock('../../../src/renderer/modules/tabs/tab-ersetzen.js', () => ({
+  loeseReiterVonGeloeschterDatei: () => false,
 }));
 
 const { trashFileAtPath } = await import('../../../src/renderer/modules/views/file-trash.js');
@@ -236,6 +249,8 @@ describe('Abweisung durch die Datenbank (4T-002405)', () => {
 
 // 4T-002405 (F4 A, Nacharbeit): Eine Karteikarte wird erst geschlossen, wenn die
 // Datenbank das Löschen angenommen hat. Gemessen wird die Abfolge samt Reiter.
+// Seit 4T-003018 steht vor dem Lösch-Auftrag die Rückfrage des Schließens statt
+// des Sicherns ohne Frage.
 describe('Reihenfolge beim Löschen einer Karteikarte (4T-002405)', () => {
   const KARTE = 'C:\\Bereich\\Authors\\Umberto Eco.md';
 
@@ -249,7 +264,7 @@ describe('Reihenfolge beim Löschen einer Karteikarte (4T-002405)', () => {
 
     await trashFileAtPath(KARTE, 'Umberto Eco.md');
 
-    expect(ablauf).toEqual(['sichern', 'loeschen']);
+    expect(ablauf).toEqual(['rueckfrage', 'loeschen']);
     expect(zustand.panes[0].tabs).toEqual([{ path: KARTE }]);
     expect(hinweise.map((h) => h.key)).toEqual(['areaPanel.deleteRefused']);
   });
@@ -259,7 +274,7 @@ describe('Reihenfolge beim Löschen einer Karteikarte (4T-002405)', () => {
 
     await trashFileAtPath(KARTE, 'Umberto Eco.md');
 
-    expect(ablauf).toEqual(['sichern', 'loeschen', 'schliessen-ohne-abfrage']);
+    expect(ablauf).toEqual(['rueckfrage', 'loeschen', 'schliessen-ohne-abfrage']);
     expect(zustand.panes[0].tabs).toEqual([]);
     expect(hinweise.map((h) => h.key)).toEqual(['areaPanel.deleteDone']);
   });

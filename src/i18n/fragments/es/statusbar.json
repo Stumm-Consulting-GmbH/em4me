@@ -4,6 +4,7 @@
   "statusbar.rejoinPartsMissing": "Falta una parte. Reunir perdería definitivamente el contenido que falta.",
   "statusbar.rejoinFailed": "No se pudieron reunir las partes.",
   "statusbar.splitNoHeading": "El documento es muy grande pero no tiene ningún encabezado de los dos primeros niveles por el que dividirlo. Permanece sin dividir.",
+  "statusbar.splitForeignFile": "El documento es muy grande, pero al dividirlo una parte habría reemplazado otro archivo de esta carpeta cuyo nombre coincide con la división. Permanece sin dividir.",
   "statusbar.splitReadOnly": "Esta pestaña está en solo lectura porque se rechazó la división. Vuelve a abrir el archivo para guardarlo.",
   "statusbar.splitPending": "Este documento ha crecido tanto que debe dividirse al guardarlo. Guárdalo una vez de forma manual.",
   "statusbar.partsMissing": "Este documento consta de varias partes y falta la parte {teile}. Por eso es de solo lectura. Vuelve a colocar el archivo que falta, o elimina el archivo complementario si quieres continuar sin él.",

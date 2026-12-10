@@ -52,6 +52,7 @@ import { hideContextMenu, showContextMenuItems } from './dialogs/context-menu-ut
 // 4T-001341 (Epic 3E-000238): Die Modus-Liste kommt aus der einen Quelle.
 import { EDIT_VIEW_MODES } from './views/view-modes.js';
 import { paneEditors, updateWindowTitle } from './editor/editor.js';
+import { zeilenBereichAenderung } from './editor/editor-zeilen-bereich.js';
 import { ladeEingabeSchalter } from './editor/editor-eingabe-schalter.js';
 import { initListFoldTrackPositionFromStore } from './editor/list-fold-track-setting.js';
 // 4T-000581 (Epic 3E-000107): Store-Schluessel und Normalisierung des Schalters.
@@ -350,28 +351,12 @@ export function startRenderer() {
 // dem Dokument-Ende) auseinanderlaufen koennen.
 //
 // Zeilen-Nummern sind 1-basiert; `bisZeile < vonZeile` heisst «nichts zu
-// ersetzen, nur einfuegen».
-function ersetzeZeilenBereich(paneIdx, { vonZeile, bisZeile, text }) {
+// ersetzen, nur einfuegen». Die Rechnung steht seit 4T-003055 pruefbar in
+// `editor/editor-zeilen-bereich.js`, unveraendert.
+function ersetzeZeilenBereich(paneIdx, daten) {
   const view = paneEditors[paneIdx];
   if (!view || view.state.readOnly) return false;
-  const doc = view.state.doc;
-  const von = Math.max(1, Math.min(Number(vonZeile) || 1, doc.lines + 1));
-  const bis = Number(bisZeile) || 0;
-  let changes;
-  if (bis < von) {
-    // Kein Bereich zu ersetzen: Der Text wird als neue Zeile eingefuegt.
-    if (von > doc.lines) changes = { from: doc.length, to: doc.length, insert: `\n${text}` };
-    else {
-      const stelle = doc.line(von).from;
-      changes = { from: stelle, to: stelle, insert: `${text}\n` };
-    }
-  } else {
-    changes = {
-      from: doc.line(von).from,
-      to: doc.line(Math.min(bis, doc.lines)).to,
-      insert: text,
-    };
-  }
+  const changes = zeilenBereichAenderung(view.state.doc, daten);
   view.dispatch({ changes, userEvent: 'input' });
   return true;
 }

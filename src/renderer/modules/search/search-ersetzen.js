@@ -35,7 +35,10 @@ import { paneEditors } from '../editor/editor.js';
 import { showLinkReportDialog } from '../dialogs/dialogs.js';
 import { invalidatePaneRenderCache, renderPaneContent } from '../views/pane-render.js';
 import { renderTabbar } from '../views/tabbar.js';
-import { wendeErsetzungenAn } from '../../../shared/ersetzen-kern.js';
+import { kommentarSchutzAus, wendeErsetzungenAn } from '../../../shared/ersetzen-kern.js';
+import { textMitGeleertenKommentaren } from '../../../shared/markdown/plugins/comments-geleert.js';
+// 4T-003046: meldet die Brücke als Code-Frage des Scanners an (comments-geleert.js).
+import '../app/kommentar-code-frage.js';
 // 4T-001531 (Epic 3E-000175): Der Frontmatter-Weg der Tag-Umbenennung, geteilt
 // mit dem Hauptprozess aus demselben Grund wie die Ersetzungs-Regel selbst.
 import { benenneTagImFrontmatterUm } from '../../../shared/tag-erkennung.js';
@@ -74,6 +77,31 @@ function anzeigeName(pfad) {
   return api.basename(pfad);
 }
 
+// 4T-003046 (Sicherheits-Review, Runde 2, Befund 1): Derselbe Schutz wie auf
+// der Platte (area-replace.js). Die Fundstellen des einfachen Ersetzens stammen
+// aus dem Text ohne private Kommentare; gesucht wird deshalb im Text mit
+// geleerten Kommentaren, und Kommentar-Zeichen im Treffer bleiben stehen. Die
+// bereinigte Fassung kommt aus dem Zerleger der Anzeige über die Brücke, wie
+// beim Quelltext-Export. Tag-Umbenennung und Kalender-Werte ermitteln ihre
+// Fundstellen im rohen Text und bleiben ohne Schutz, wie auf der Platte.
+function kommentarSchutz(text, ziel, tag) {
+  if (Array.isArray(ziel.ersetzungen) || tag) return {};
+  return kommentarSchutzAus(text, textMitGeleertenKommentaren(text, '\u0000', rumpfUeberBruecke));
+}
+
+// Die bereinigte Fassung des Rumpfs aus dem Zerleger der Anzeige, oder null.
+// Anders als beim Quelltext-Export gibt es hier keinen Rückfall auf die Regel
+// des Fließtexts (Sicherheits-Review zu 4T-003046, Runde 3, Hinweis 1): Er ließe
+// Kommentare in den Rümpfen der Sonder-Blöcke ungeschützt. Mit null leert der
+// Kern den ganzen Rumpf, die sichere Seite; das Ersetzen meldet die Datei dann,
+// statt in ihr zu schreiben.
+function rumpfUeberBruecke(rumpf) {
+  const bruecke = typeof window !== 'undefined' && window ? window.api : null;
+  if (!bruecke || typeof bruecke.quelltextOhneKommentare !== 'function') return null;
+  const frei = bruecke.quelltextOhneKommentare(rumpf);
+  return typeof frei === 'string' ? frei : null;
+}
+
 /**
  * Ersetzt in den offenen, geänderten Reitern auf deren Puffer.
  *
@@ -92,9 +120,10 @@ function ersetzeInPuffern(ziele, opts) {
     // Ersetzungs-Text tragen (`ersetzungen`, gleiche Länge wie `offsets`) — der
     // Kalender-Schutz schreibt jeden Wert anders um. Ohne sie gilt die eine
     // Ersetzung des Laufs wie bisher.
+    const optionen = { ...opts, ...kommentarSchutz(tab.content, ziel, tag) };
     const gewirkt = Array.isArray(ziel.ersetzungen)
-      ? wendeErsetzungenAn(tab.content, ziel.offsets, opts, ziel.ersetzungen)
-      : wendeErsetzungenAn(tab.content, ziel.offsets, opts);
+      ? wendeErsetzungenAn(tab.content, ziel.offsets, optionen, ziel.ersetzungen)
+      : wendeErsetzungenAn(tab.content, ziel.offsets, optionen);
     if (!gewirkt.ok) {
       if (!erledigt.has(ziel.pfad)) veraendert.push(ziel.pfad);
       erledigt.add(ziel.pfad);

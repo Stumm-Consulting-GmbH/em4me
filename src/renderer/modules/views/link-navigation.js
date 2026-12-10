@@ -223,7 +223,12 @@ export async function folgeVerweis(paneIdx, basePath, ziel, art, oeffne) {
     return;
   }
   if (antwort && antwort.error === 'ambiguous' && Array.isArray(antwort.kandidaten)) {
-    const wahl = await showAliasDialog(ziel.replace(MD_ENDUNG_RE, ''), antwort.kandidaten);
+    // 4T-003021: Der Satz des Fensters folgt dem, was die Treffer teilen.
+    const wahl = await showAliasDialog(
+      ziel.replace(MD_ENDUNG_RE, ''),
+      antwort.kandidaten,
+      antwort.viaAlias ? 'alias' : 'name',
+    );
     if (wahl) await weiter(wahl);
     return;
   }

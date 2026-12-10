@@ -14,7 +14,13 @@
 
 import { sucheInTexten } from '../../../shared/search-scope.js';
 import { handbuchEintraege } from './search-manual.js';
-import { zeigeTreffer, leereTreffer, setzeAuswahl, zeigeSuchPanel } from './search-panel.js';
+import {
+  zeigeTreffer,
+  leereTreffer,
+  setzeAuswahl,
+  zeigeSuchPanel,
+  setzeLaufAusstehend,
+} from './search-panel.js';
 import { state } from '../app/app-state.js';
 
 // Lieferanten je Raum. Ein Lieferant gibt entweder die Eintrags-Liste des
@@ -43,6 +49,24 @@ let bestand = { treffer: [], gruppen: [], abgeschnitten: false, raum: null, inde
 // bis er antwortet, kann der Anwender weitergetippt oder den Reiter
 // gewechselt haben. Nur die jüngste Anfrage darf ihr Ergebnis anzeigen.
 let generation = 0;
+
+// 4T-003051: Generation und Raum des Laufs, der auf seinen Lieferanten wartet
+// (0: keiner). Ein Lauf steht nur aus, solange er der jüngste ist; ein Leeren
+// des Bestands oder ein neuer Lauf erhöht die Generation und nimmt ihn damit
+// von selbst aus dem Zustand.
+let ausstehend = 0;
+let ausstehenderRaum = null;
+
+/**
+ * Wartet der jüngste Suchlauf dieses Raums noch auf sein Ergebnis? Die
+ * Suchleiste meldet dann im Bereich das Einlesen statt «Keine Treffer».
+ *
+ * @param {string} raum
+ * @returns {boolean}
+ */
+export function raumLaufAusstehend(raum) {
+  return ausstehend !== 0 && ausstehend === generation && ausstehenderRaum === raum;
+}
 
 export function raumBestand() {
   return bestand;
@@ -93,6 +117,9 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
     return true;
   }
 
+  ausstehend = meine;
+  ausstehenderRaum = raum;
+  setzeLaufAusstehend(raum);
   let geliefert;
   try {
     geliefert = await lieferant(regex);
@@ -100,6 +127,7 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
     geliefert = [];
   }
   if (meine !== generation) return false;
+  ausstehend = 0;
   const vorherigerIndex = behalteIndex && bestand.raum === raum ? bestand.index : -1;
 
   // Eintrags-Liste: hier suchen. Fertiges Ergebnis: übernehmen, aber die

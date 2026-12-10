@@ -249,7 +249,7 @@ Kommentare auf einer Folie sind ihre **Sprecher-Notizen**. Beide Formen gelten:
 
 Ausgenommen sind Kommentare mit Anweisungen für Format-Werkzeuge, etwa `<!-- prettier-ignore -->` oder `<!-- markdownlint-disable -->`: Sie sind wie die Kommentare mit Angaben je Folie keine Sprecher-Notizen und erscheinen weder auf der Folie noch in der Referenten-Ansicht noch in einem Export.
 
-Notizen erscheinen nicht auf der Folie und nicht in der Vorführung. Die **Referenten-Ansicht** zeigt sie dem Vortragenden, formatiert wie Text auf einer Folie, also mit fett, kursiv, Listen und Verweisen; HTML in einer Notiz erscheint dort als Text. In PDF und HTML-Seiten erscheinen sie nur, wenn sie eingeschaltet sind (siehe «Sprecher-Notizen mitgeben»). Im Editor bleiben sie sichtbar. Ist die Erweiterung „Kommentare" abgeschaltet, ist `%%` gewöhnlicher Text und erscheint auf der Folie; HTML-Kommentare bleiben auch dann Notizen. Mehr zu den privaten Kommentaren mit `%%` steht auf der Seite [Inline-Konstrukte](inline.md).
+Notizen erscheinen nicht auf der Folie und nicht in der Vorführung. Die **Referenten-Ansicht** zeigt sie dem Vortragenden, formatiert wie Text auf einer Folie, also mit fett, kursiv, Listen und Verweisen; HTML in einer Notiz erscheint dort als Text. In PDF und HTML-Seiten erscheinen sie nur, wenn sie eingeschaltet sind (siehe «Sprecher-Notizen mitgeben»). Im Editor bleiben sie sichtbar. Auch bei abgeschalteter Erweiterung „Kommentare" bleiben `%%`-Kommentare Notizen, ebenso wie HTML-Kommentare. Mehr zu den privaten Kommentaren mit `%%` steht auf der Seite [Inline-Konstrukte](inline.md).
 
 ## Die Ansicht «Folien»
 

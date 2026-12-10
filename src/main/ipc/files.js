@@ -35,10 +35,11 @@ const {
   readAssembledDocument,
   readStateForSave,
   writeDocumentParts,
+  planeTeilung, // 4T-003048: Planung samt Schutz fremder Dateien
   rejoinDocument,
   isInFolder, // 4T-002811: Bindung an den Ordner der geöffneten Datei
 } = require('../documents/document-parts-io');
-const { planeZerlegung, ueberSchwelle } = require('../../shared/document-split');
+const { ueberSchwelle } = require('../../shared/document-split');
 // 4T-001550: Schwelle, Lese-Hilfe und Ankuendigung je nach Art der Datei.
 const { teilungsOptionen } = require('../documents/teilungs-optionen');
 const { assembleParts } = require('../../shared/document-assembly');
@@ -212,7 +213,10 @@ function registerFilesIpc(handle, deps) {
       // EditorState.create() intern auf LF, und der dirty-Flag-Vergleich
       // gegen tab.originalContent schlug bei CRLF-Dateien sonst sofort an —
       // selbst ohne User-Aenderung wurde der Tab als geaendert markiert.
-      const content = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+      // 4T-003050 (Epic 3E-000463): auch das einzelne Wagenruecklauf-Zeichen,
+      // denn CodeMirror trennt Zeilen auch dort; sonst galt eine solche Datei
+      // nach dem Oeffnen als geaendert.
+      const content = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
       // 4T-001290 (Epic 3E-000224): Ist das Dokument geteilt, wird es HIER zu
       // einem Dokument zusammengesetzt. Dies ist die einzige Lese-Stelle der
       // Anwendung; alles dahinter — Editor, Historie, Beobachtung, Suche —
@@ -346,7 +350,7 @@ function registerFilesIpc(handle, deps) {
     }
     try {
       const absolute = path.resolve(filePath);
-      const normalized = String(content || '').replace(/\r\n/g, '\n');
+      const normalized = String(content || '').replace(/\r\n?/g, '\n');
       const expected = opts && typeof opts.expected === 'string' ? opts.expected : null;
       const force = !!(opts && opts.force);
       // 4T-002876 (Epic 3E-000451, Plan-Punkt 8): Erzwungen wird nur gegen
@@ -361,7 +365,7 @@ function registerFilesIpc(handle, deps) {
       // Datei > Bereich > App aus 4T-000332).
       const owner = senderWindow(event);
       const recordHistory = (await resolveHistoryFor(owner, absolute, normalized)).effective;
-      const vorlauf = pruefeUndPlane(
+      const vorlauf = await pruefeUndPlane(
         await readStateForSave(absolute),
         absolute,
         normalized,
@@ -431,7 +435,11 @@ function registerFilesIpc(handle, deps) {
         // Hinweis fuer die Statusleiste: Das Dokument ist ueber der Schwelle,
         // hat aber keine Ueberschrift der obersten zwei Ebenen, an der sich
         // schneiden liesse (AK3, O5). Es bleibt ungeteilt.
-        hinweis: plan.grund === 'kein-schnittpunkt' ? 'kein-schnittpunkt' : undefined,
+        // 4T-003048: ebenso, wenn die erste Teilung eine fremde Datei träfe.
+        hinweis:
+          plan.grund === 'kein-schnittpunkt' || plan.grund === 'fremde-datei'
+            ? plan.grund
+            : undefined,
       };
     } catch (err) {
       return { ok: false, error: fehlerText(err), code: fehlerCode(err) };
@@ -469,7 +477,7 @@ function registerFilesIpc(handle, deps) {
   // 4T-002875: Prüfungen und Plan des Speicherns an einem gelesenen Stand, für
   // Vorlauf und Schreib-Abschnitt dieselben. Liefert `{ antwort }` bei einem
   // Halt, sonst den Plan samt der Angabe, ob das erste Teilen ansteht.
-  function pruefeUndPlane(stand, absolute, normalized, expected) {
+  async function pruefeUndPlane(stand, absolute, normalized, expected) {
     // Ein Lesevorgang deckt alle Zwecke ab: Aenderungsprotokoll,
     // Konflikt-Pruefung, Sicherung der ueberschriebenen Fassung und seit
     // 4T-001291 (Epic 3E-000224) den Bestand der Teile eines geteilten
@@ -516,13 +524,13 @@ function registerFilesIpc(handle, deps) {
     if (!isInFolder(zielPfad, path.dirname(absolute))) {
       return { antwort: { ok: false, code: 'outside-folder', error: 'outside-folder' } };
     }
-    const teilung = teilungsOptionen(normalized); // 4T-001550
-    const plan = planeZerlegung({
-      text: normalized,
+    // 4T-001550 Vorgaben je Text; 4T-003048 (Story 4S-000846, AK11): Träfe die
+    // erste Teilung eine vorhandene Datei, die nicht zum Dokument gehört,
+    // unterbleibt sie, ohne Frage, und die Antwort trägt den Grund für den
+    // Hinweis wie bei «kein Schnittpunkt» (`planeTeilung` im Teile-Modul).
+    const plan = await planeTeilung(zielPfad, normalized, {
       base: stand.ok ? stand.basisName : path.parse(absolute).name,
-      schwelle: teilung.schwelle,
       bestand: stand.ok && stand.geteilt ? stand.teile : [],
-      segmentFelder: teilung.segmentFelder,
     });
     if (plan.ok === false) {
       return { antwort: { ok: false, code: 'split-failed', error: plan.error } };
@@ -532,7 +540,7 @@ function registerFilesIpc(handle, deps) {
     // Teilung dann bereits angenommen hat (Entscheidung des Product Owners vom
     // 2026-08-31). 4T-001550: Bei der technischen Ablage entfaellt die Frage
     // (Auflage der Architektur), dort war die Datei nie sein Eigentum.
-    const ersteTeilung = !!(plan.geteilt && plan.neuGeteilt && !teilung.istTabelle);
+    const ersteTeilung = !!(plan.geteilt && plan.neuGeteilt && !plan.teilung.istTabelle);
     return { stand, zielPfad, plan, ersteTeilung, previousText };
   }
 
@@ -553,7 +561,7 @@ function registerFilesIpc(handle, deps) {
     // Erneut verglichen: Hat ein anderer Weg die Datei während der
     // Teilungs-Frage geändert, endet das Speichern hier mit `conflict`, und der
     // Anwender sieht den Konflikt-Dialog (AK3).
-    const lage = pruefeUndPlane(stand, absolute, normalized, expected);
+    const lage = await pruefeUndPlane(stand, absolute, normalized, expected);
     if (lage.antwort) return lage.antwort;
     // Hat sich die Antwort auf «erstes Teilen?» seit dem Vorlauf geändert, gilt
     // die Antwort des Anwenders nicht für diesen Stand. Das kann nur ohne
@@ -803,7 +811,7 @@ function registerFilesIpc(handle, deps) {
         continue;
       }
       try {
-        const normalized = String(content || '').replace(/\r\n/g, '\n');
+        const normalized = String(content || '').replace(/\r\n?/g, '\n');
         // 4T-002875 (Epic 3E-000451, Weg W2): Geschrieben wird im Platz des
         // Ziels über den Baustein, verglichen gegen den eben gelesenen Inhalt.
         // Der Anwender hat im Dialog entschieden, die Datei zu ersetzen, ohne

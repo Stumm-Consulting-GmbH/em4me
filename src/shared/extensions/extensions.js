@@ -273,8 +273,11 @@ const INTERNAL_EXTENSIONS = [
   },
   {
     // 4T-000479 (Epic 3E-000089): %%-Kommentare — privater Text zwischen
-    // %%-Markern, in keiner Ansicht und keinem Export sichtbar. Aus-
-    // Zustand: %% bleibt Literal (kein Strippen, keine Editor-Einfaerbung).
+    // %%-Markern, in keiner Ansicht und keinem Export sichtbar.
+    // 4T-003046 (Story 4S-000127, AK8 und AK10): Aus-Zustand: Die Kommentare
+    // bleiben verborgen wie im An-Zustand; es entfallen nur die Bedienhilfen
+    // im Editor (Einfärbung der Marker, Linter-Hinweis auf einen unpaarigen
+    // Marker).
     id: 'comments',
     category: 'render',
     modeLevel: 'advanced',

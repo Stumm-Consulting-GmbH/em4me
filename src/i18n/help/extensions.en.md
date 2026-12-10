@@ -47,6 +47,7 @@ Custom modes apply in all areas and travel with your own setup — see [Exportin
 ## Effect of the disabled state
 
 - **Rendering extensions:** the syntax renders as plain text or standard Markdown. `==highlighted==` stays visible plain text, for example, and a Mermaid block becomes an ordinary code block.
+- **Private comments** are exempt from this: text between `%%` markers stays hidden in the view, in exports and in search, including «Search in the area», and «Replace in area» leaves it in place, even with the «Comments» extension switched off; switching it off only removes the colouring in the editor and the linter hint on an unpaired marker. More on the page [Inline constructs](inline.md), section «Comments».
 - **Formula library:** a call of a formula such as `humidity.dewpoint(20, 50)` stays in the source and shows the notice «Formula library switched off» in place of the result, in the form in which the calculating place shows messages; the basic mathematical functions and constants such as `round` and `pi()` belong to the core and keep calculating. Details for each place on the page [Formula library](formula-library.md).
 - **Panels and access points:** related sidebar panels, status bar buttons, menu entries and shortcuts disappear; no dead controls remain.
 - **Settings sections:** if an extension brings its own settings section (for example task states), it only appears in the section navigation while the extension is active.

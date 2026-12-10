@@ -1,8 +1,8 @@
 // 4T-002863 (Epic 3E-000449): Private Kommentare im Such-Index.
 //
 // **Was hier geschieht.** Der Index liest den Rumpf eines Dokuments ohne seine
-// privaten Kommentare ein, solange die Erweiterung «Private Kommentare»
-// eingeschaltet ist. Treffer, Ausschnitte, Schlagworte, Verweise, Aufgaben und
+// privaten Kommentare ein, seit 4T-003046 (Story 4S-000127, AK10) in jedem
+// Arbeitsmodus, auch bei abgeschalteter Erweiterung «Private Kommentare». Treffer, Ausschnitte, Schlagworte, Verweise, Aufgaben und
 // Erinnerungen entstehen damit aus dem Text, den die Anzeige zeigt; was nur in
 // einem Kommentar steht, zählt nicht (Entscheidung des Auftraggebers zu
 // Punkt 87, Option A, Story 4S-001260).
@@ -20,15 +20,19 @@
 //
 // **Der Zustand wird eingeschleust**, wie beim Schalter des Datensatz-Bestands
 // (index-schalter.js): gesetzt beim Start (ipc/index-views.js) und bei jedem
-// Umlegen der Erweiterungen (ipc/settings-verteilung.js), dort mit Neuaufbau,
-// wenn sich «Private Kommentare» geändert hat. Ohne Aufruf gilt «an», wie ab
-// Werk.
+// Umlegen der Erweiterungen (ipc/settings-verteilung.js). Er bestimmt nur noch
+// die Regeln der Sonder-Blöcke; ob Kommentare entfallen, hängt seit
+// 4T-003046 nicht mehr an ihm, ein Umlegen von «Private Kommentare» baut den
+// Index deshalb nicht mehr neu auf.
 //
 // **Der Kopf-Block bleibt roh**, wie in der Anzeige (`fm.body`): Ein `%%` in
 // einem Eigenschafts-Wert ist dort Text.
 'use strict';
 
 const { textOhneKommentare } = require('../../shared/markdown/portable-fences.js');
+const {
+  textMitGeleertenKommentaren: geleertKern,
+} = require('../../shared/markdown/plugins/comments-geleert.js');
 
 let deaktiviert = new Set();
 let zerlegerModul = null;
@@ -44,25 +48,28 @@ function regelStand() {
 /**
  * Liest der Index ohne private Kommentare?
  *
- * @returns {boolean} true, solange die Erweiterung «Private Kommentare» an ist.
+ * 4T-003046 (Story 4S-000127, AK10): immer, in jedem Arbeitsmodus. Die
+ * Abfrage bleibt, weil der Speicher des Index die Regel als `ohneKommentare`
+ * führt (lifecycle.js) und einen Speicher nach der früheren Regel des
+ * Aus-Zustands (false) beim Laden verwirft (cache.js).
+ *
+ * @returns {boolean} true.
  */
 function kommentareAusblenden() {
-  return !deaktiviert.has('comments');
+  return true;
 }
 
 /**
- * Setzt die wirksam abgeschalteten Erweiterungen und sagt, ob sich die Regel
- * des Index dabei geändert hat.
+ * Setzt die wirksam abgeschalteten Erweiterungen. Sie bestimmen die Regeln
+ * der Sonder-Blöcke; die Erweiterung «Private Kommentare» spielt seit
+ * 4T-003046 keine Rolle mehr.
  *
  * @param {Iterable<string>} effektivDeaktiviert Wirksam abgeschaltete Erweiterungen.
- * @returns {boolean} true, wenn «Private Kommentare» vorher anders stand.
  */
 function setzeKommentarRegel(effektivDeaktiviert) {
-  const vorher = kommentareAusblenden();
   deaktiviert = new Set(effektivDeaktiviert || []);
   regelZaehler++;
   if (zerlegerModul) zerlegerModul.configureExtensions([...deaktiviert]);
-  return vorher !== kommentareAusblenden();
 }
 
 function zerleger() {
@@ -74,13 +81,13 @@ function zerleger() {
 }
 
 /**
- * Ein Text ohne private Kommentare, nach der geltenden Regel; zeilentreu.
+ * Ein Text ohne private Kommentare; zeilentreu.
  *
  * @param {string} text Rumpf eines Dokuments.
  * @returns {string}
  */
 function textOhnePrivateKommentare(text) {
-  if (!kommentareAusblenden() || !text.includes('%%')) return text;
+  if (!text.includes('%%')) return text;
   return textOhneKommentare(text, deaktiviert, zerleger());
 }
 
@@ -99,7 +106,6 @@ function textOhnePrivateKommentare(text) {
  * @returns {string[]}
  */
 function zeilenOhneKommentare(zeilen, rumpfAb, rumpfZeilen) {
-  if (!kommentareAusblenden()) return zeilen;
   if (Array.isArray(rumpfZeilen)) return zeilen.slice(0, rumpfAb).concat(rumpfZeilen);
   const rumpf = zeilen.slice(rumpfAb).join('\n');
   const sauber = textOhnePrivateKommentare(rumpf);
@@ -107,10 +113,31 @@ function zeilenOhneKommentare(zeilen, rumpfAb, rumpfZeilen) {
   return zeilen.slice(0, rumpfAb).concat(sauber.split('\n'));
 }
 
+/**
+ * Ein Text, in dem jedes Zeichen eines privaten Kommentars durch ein Füllzeichen
+ * ersetzt ist, ohne Angabe ein Leerzeichen; Länge und Zeilenenden bleiben
+ * (4T-003046, Story 4S-000127, AK10). Für Bereichssuche und «Ersetzen im
+ * Bereich» auf der Platte (area-search.js, area-replace.js).
+ *
+ * Der Kern liegt seit Runde 2 der Reviews zu 4T-003046 prozess-neutral in
+ * `shared/markdown/plugins/comments-geleert.js`, weil der Puffer-Weg des
+ * Anzeige-Prozesses denselben Schutz braucht; Regel und Grenzen stehen dort.
+ * Hier kommt die bereinigte Fassung aus dem Zerleger und den Erweiterungen
+ * dieses Moduls, wie im Index.
+ *
+ * @param {string} text Inhalt einer Datei.
+ * @param {string} [fueller] Ein Zeichen, Vorgabe Leerzeichen.
+ * @returns {string} Gleich langer Text; ohne Marker derselbe.
+ */
+function textMitGeleertenKommentaren(text, fueller = ' ') {
+  return geleertKern(text, fueller, (rumpf) => textOhneKommentare(rumpf, deaktiviert, zerleger()));
+}
+
 module.exports = {
   kommentareAusblenden,
   regelStand,
   setzeKommentarRegel,
+  textMitGeleertenKommentaren,
   textOhnePrivateKommentare,
   zeilenOhneKommentare,
 };

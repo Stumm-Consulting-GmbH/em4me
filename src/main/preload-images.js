@@ -79,6 +79,16 @@ function liegtInWurzel(wurzel, ziel) {
   return z === w || z.startsWith(w + path.sep);
 }
 
+// 4T-003049 (Epic 3E-000463): Die Adresse steht maskiert im HTML, wie die
+// Pipeline sie schreibt (`&` als `&amp;`, Muster escapeHtml in
+// plugins/wiki.js und titelbild.js). Gesucht wird die Datei unter dem
+// geschriebenen Namen; ohne diese Stelle fehlte ein Bild mit `&` im Namen.
+// Genau ein Durchgang: `&amp;amp;` wird `&amp;`, nicht `&`.
+const MASKEN = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" };
+function entmaskiere(wert) {
+  return wert.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name) => MASKEN[name]);
+}
+
 // Das Element ohne seine Adresse; die übrigen Attribute bleiben.
 function ohneQuelle(pre, post) {
   return `<img ${pre}${post.trimStart()}>`;
@@ -132,7 +142,7 @@ function resolveImagesForBase(html, basePath, bildAufloesungsWurzel) {
     // Bildnamen (z.B. aus unkodiertem Wiki-Embed-src) wirft sonst einen
     // URIError und bricht den gesamten Voll-Render des Dokuments ab.
     try {
-      const abs = path.resolve(baseDir, decodeURI(src));
+      const abs = path.resolve(baseDir, decodeURI(entmaskiere(src)));
       // P-03 (4T-000176): Containment — der Resolver folgt sonst '../' und
       // absoluten Pfaden und liest beliebige lokale Dateien ins DOM. Die
       // Prüfung steht VOR jedem Datei-Zugriff: Schon der Größen-Zugriff auf

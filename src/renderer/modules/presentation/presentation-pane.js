@@ -37,7 +37,6 @@
 
 import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { eigeneThemes, themesStand } from './presentation-themes-stand.js';
 import { PRESENTATION_VIEW_MODE, istPraesentationsModusVerfuegbar } from './presentation-modus.js';
 import {
@@ -54,10 +53,6 @@ import { blaetterZiel, zeigeAufdeckStand } from './presentation-aufdecken.js';
 
 // Takt des verzögerten Nachzugs, gleich dem der Tafel.
 const PRESENTATION_RENDER_DEBOUNCE_MS = 200;
-
-// Erweiterung der `%%`-Kommentare: Ihr Schalt-Zustand entscheidet, ob der Kern
-// einen Kommentar-Block als Notiz liest (vereinbarte Schnittstelle).
-const KOMMENTAR_ERWEITERUNG = 'comments';
 
 /** Klassen der Fläche; die Fläche vergibt nur Klassen, Maße stehen im Stilblatt. */
 export const FLAECHE_KLASSE = 'praesentation-flaeche';
@@ -175,26 +170,22 @@ function rufeZugang(name, ...args) {
 /**
  * Liest das Modell des Dokuments über die Brücke zum Format-Kern.
  *
- * Gebunden an die Identität des Puffers und den Schalt-Zustand der
- * Kommentare; ein Takt des Nachzugs ohne Änderung liest nicht neu.
+ * Gebunden an die Identität des Puffers und den Stand der eigenen Themes;
+ * ein Takt des Nachzugs ohne Änderung liest nicht neu. 4T-003046 (Story 4S-000127, AK10): Der
+ * Schalt-Zustand der Kommentare geht nicht mehr mit; der Kern liest
+ * `%%`-Spannen in jedem Arbeitsmodus als Notiz (Vorgabe `kommentareAktiv`).
  */
 function leseModell(paneIdx, tab) {
-  const kommentareAktiv = isExtensionActive(KOMMENTAR_ERWEITERUNG);
   const stand = gelesen[paneIdx];
   const themes = themesStand();
-  if (
-    stand &&
-    stand.content === tab.content &&
-    stand.kommentareAktiv === kommentareAktiv &&
-    stand.themes === themes
-  ) {
+  if (stand && stand.content === tab.content && stand.themes === themes) {
     return stand.modell;
   }
   const modell =
     typeof api.lesePraesentation === 'function'
-      ? api.lesePraesentation(tab.content, { kommentareAktiv, eigeneThemes: eigeneThemes() })
+      ? api.lesePraesentation(tab.content, { eigeneThemes: eigeneThemes() })
       : null;
-  gelesen[paneIdx] = { content: tab.content, kommentareAktiv, themes, modell };
+  gelesen[paneIdx] = { content: tab.content, themes, modell };
   return modell;
 }
 
@@ -442,6 +433,13 @@ export function renderPresentation(paneIdx, { anSchreibmarke = false } = {}) {
   if (zaehler) zaehler.textContent = zaehlerText(index, anzahl);
   const zurueck = flaeche.querySelector(`.${ZURUECK_KLASSE}`);
   const weiter = flaeche.querySelector(`.${WEITER_KLASSE}`);
+  // Wird der Knopf gesperrt, der gerade den Fokus hält (Klick auf «Weiter»
+  // bis zur letzten, auf «Zurück» bis zur ersten Folie), verlöre ihn der
+  // Browser an das Dokument; Esc und Pfeiltasten erreichten die Fläche
+  // nicht mehr. Der Fokus geht deshalb an die Fläche (4T-003053).
+  const fokusAnFlaeche =
+    (zurueck && index <= 0 && document.activeElement === zurueck) ||
+    (weiter && index >= anzahl - 1 && document.activeElement === weiter);
   if (zurueck) {
     zurueck.textContent = t('presentation.zurueck');
     zurueck.title = t('presentation.zurueck');
@@ -452,6 +450,7 @@ export function renderPresentation(paneIdx, { anSchreibmarke = false } = {}) {
     weiter.title = t('presentation.weiter');
     weiter.disabled = index >= anzahl - 1;
   }
+  if (fokusAnFlaeche) flaeche.focus({ preventScroll: true });
   const vorfuehren = flaeche.querySelector(`.${VORFUEHREN_KLASSE}`);
   if (vorfuehren) {
     vorfuehren.textContent = t('menu.view.presentationStart');

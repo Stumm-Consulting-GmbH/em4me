@@ -195,14 +195,17 @@ describe('Datentabelle: Code in einer Zelle und ausgeschaltete Erweiterung (AK8,
     expect(html).toContain('%%b%%');
   });
 
-  it('ist die Erweiterung aus, bleiben die Marker in der Zelle gewöhnlicher Text', () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei ausgeschalteter Erweiterung
+  // «Kommentare» bleibt der Kommentar in der Zelle verborgen, in der Anzeige
+  // wie im portablen Export.
+  it('ist die Erweiterung aus, bleibt der Kommentar in der Zelle verborgen (4T-003046, AK10)', () => {
     configureExtensions(['comments']);
     const html = angezeigt(tabelle('columns: A:text', `| a %%${GEHEIM}%% |`));
-    expect(html).toContain(`%%${GEHEIM}%%`);
+    expect(html).not.toContain(GEHEIM);
     const aus = convertMarkdownPortable(
       tabelle('columns: A:text', 'kaputt', `| a %%${GEHEIM}%% |`),
     );
-    expect(aus).toContain(GEHEIM);
+    expect(aus).not.toContain(GEHEIM);
   });
 });
 
@@ -263,11 +266,13 @@ describe('Canvas-Fläche: Karten-Vorschau und Listen-Ansicht (AK6, AK8)', () => 
     expect(liste[0].text).toBe('Titel');
   });
 
-  it('ist die Erweiterung aus, bleiben die Marker auf der Karte gewöhnlicher Text', () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei ausgeschalteter Erweiterung
+  // zeigt die Vorschau der Fläche keinen Kommentar.
+  it('ist die Erweiterung aus, zeigt die Karte trotzdem keinen Kommentar (4T-003046, AK10)', () => {
     configureExtensions(['comments']);
-    expect(renderMarkdown(FLAECHE, 'de')).toContain(GEHEIM);
-    const karte = parseCanvasFence(RUMPF).elemente.find((el) => el.art === 'karte');
-    expect(canvasKartenVorschau(karte).titel).toContain(GEHEIM);
+    const html = renderMarkdown(FLAECHE, 'de');
+    expect(html).not.toContain(GEHEIM);
+    expect(html).toContain('Titel');
   });
 });
 

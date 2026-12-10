@@ -4,6 +4,7 @@
   "statusbar.rejoinPartsMissing": "Une partie est absente. La réunion perdrait définitivement le contenu manquant.",
   "statusbar.rejoinFailed": "Les parties n'ont pas pu être réunies.",
   "statusbar.splitNoHeading": "Le document est très volumineux mais ne contient aucun titre des deux premiers niveaux permettant de le diviser. Il reste entier.",
+  "statusbar.splitForeignFile": "Le document est très volumineux, mais sa division aurait remplacé un autre fichier de ce dossier dont le nom correspond à une partie. Il reste entier.",
   "statusbar.splitReadOnly": "Cet onglet est en lecture seule parce que la division a été refusée. Rouvre le fichier pour l'enregistrer.",
   "statusbar.splitPending": "Ce document est devenu si volumineux qu'il doit être divisé lors de l'enregistrement. Enregistre-le une fois manuellement.",
   "statusbar.partsMissing": "Ce document se compose de plusieurs parties et la partie {teile} est absente. Il est donc en lecture seule. Remets le fichier manquant en place, ou supprime le fichier compagnon si tu veux continuer sans lui.",

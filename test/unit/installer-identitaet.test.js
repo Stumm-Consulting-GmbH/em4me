@@ -29,3 +29,53 @@ describe('Installer-Identität (4T-001005)', () => {
     expect(nsh).toContain('ad498cc2-6de3-53e6-b6c0-7fba67d55371');
   });
 });
+
+// 4T-003017: Die Seite zur Datei-Zuordnung steht zwischen Zielordner und
+// Installation (Anforderung 4S-000682, AK1 und AK12). Im Makro customHeader
+// landete sie hinter der Installations-Seite, ihre Wahl wirkte nicht mehr.
+// Die Bau-Vorlage (app-builder-lib, assistedInstaller.nsh) fügt das Makro
+// customPageAfterChangeDir nach der Zielordner-Seite und vor MUI_PAGE_INSTFILES ein.
+describe('Installer-Seite zur Datei-Zuordnung (4T-003017)', () => {
+  const nsh = readFileSync(path.join(wurzel, 'build', 'installer.nsh'), 'utf8');
+  const makro = (name) => {
+    const m = new RegExp(`!macro ${name}\\b([\\s\\S]*?)!macroend`).exec(nsh);
+    return m ? m[1] : null;
+  };
+
+  it('die Seite hängt im Makro zwischen Zielordner und Installation', () => {
+    expect(makro('customPageAfterChangeDir')).toMatch(/Page custom AssocPageCreate AssocPageLeave/);
+  });
+
+  it('kein anderes Makro fügt die Seite ein', () => {
+    expect(nsh.match(/Page custom AssocPageCreate/g)).toHaveLength(1);
+    expect(makro('customHeader')).toBeNull();
+  });
+
+  it('die Bau-Vorlage setzt das Makro vor die Installations-Seite', () => {
+    const vorlage = readFileSync(
+      path.join(
+        wurzel,
+        'node_modules',
+        'app-builder-lib',
+        'templates',
+        'nsis',
+        'assistedInstaller.nsh',
+      ),
+      'utf8',
+    );
+    const seite = vorlage.indexOf('!insertmacro customPageAfterChangeDir');
+    expect(seite).toBeGreaterThan(vorlage.indexOf('!insertmacro MUI_PAGE_DIRECTORY'));
+    expect(seite).toBeLessThan(vorlage.indexOf('!insertmacro MUI_PAGE_INSTFILES'));
+  });
+
+  it('abgewählt entfernt die Installation eine Zuordnung einer früheren Fassung', () => {
+    // AK13 und AK14: Installation über eine frühere Fassung folgt der Wahl.
+    const install = makro('customInstall');
+    const sonst = install.slice(install.indexOf('${Else}'));
+    expect(sonst).toMatch(/!insertmacro EM4meZuordnungEntfernen/);
+    expect(makro('customUnInstall')).toMatch(/!insertmacro EM4meZuordnungEntfernen/);
+    expect(makro('EM4meZuordnungEntfernen')).toMatch(
+      /DeleteRegKey HKCU "Software\\Classes\\MarkdownViewer\.md"/,
+    );
+  });
+});

@@ -483,6 +483,7 @@ append "Authors/Umberto Eco.md" from-section "Notiz"
 | `rename` einer Karteikarte im Ordner ihrer Tabelle, der neue Name hat eine Markdown-Endung | benennt die Datei um wie von Hand; Schlüssel und Kennung bleiben | — |
 | `move` und `rename` eines ganzen Ordners unterhalb der Wurzel mit einer Kartei-Tabelle | wie von Hand: Tabelle und Karteikarten wandern gemeinsam | — |
 | `move`, `rename` und `delete` einer Tabellen-Datei oder des Steckbriefs, `delete` eines Ordners, der eine davon enthält | wie von Hand nur mit dem Recht `define`: an der Tabelle, beim Steckbrief an allen Tabellen der Datenbank; fehlt es, hält der Lauf an, bevor sich etwas ändert, und ein Ordner bleibt ganz | — |
+| `create` und `copy`, die eine Tabellen-Datei oder einen Steckbrief anlegen | nur mit dem Recht `define` wie das erste Speichern einer Definition: an der neuen Tabelle, beim Steckbrief an allen Tabellen der Datenbank; fehlt es oder lässt es sich nicht feststellen, hält der Lauf an, und es entsteht weder eine Datei noch ein Ordner. Kopiert `copy` den Steckbrief in dieselbe Datenbank, hat sie danach zwei Steckbriefe, und alle schreibenden Wege weisen sie ab, bis einer davon entfernt ist | — |
 | die übrigen Datei-Befehle an Tabellen-Dateien und am Steckbrief | wie von Hand | — |
 
 `delete` und `copy` einer Karteikarte schreiben wie die Datenbank-Befehle mit Ihren Rechten. `delete` bleibt auch hier „Nur von Hand", mit der einen Bestätigung vor dem ersten Schritt. Ergebnis-Dateien von `db-query … into` ohne `under` folgen `create`.

@@ -202,8 +202,41 @@ describe('Rückfrage vor dem Löschen der Wurzel (4T-002889, T17b und T17c)', ()
     });
     expect(dialoge).toHaveLength(1);
     expect(dialoge[0].title).toBe('Workflow ‹A›: in den Papierkorb legen?');
-    expect(dialoge[0].sections[0].rows).toEqual([{ text: SATZ }, { text: '.' }]);
     expect(schritte).toEqual(['delete:.']);
+  });
+
+  // 4T-003020 (AK1, AK2): Geht allein der Bereich, ist sein Satz die ganze
+  // Auskunft. Am Stand vor der Behebung rot: Die Liste trug den Satz und eine
+  // Zeile «.», die Zusammenfassung zählte beide «samt Begleitdateien (2)».
+  it('allein der Bereich: Satz als Auskunft, keine Zeile «.», keine Zählung', async () => {
+    await starteWorkflow({
+      path: 'C:/b/Bereich/Workflows/A.md',
+      text: W('delete "." allow-root'),
+    });
+    expect(dialoge).toHaveLength(1);
+    expect(dialoge[0].summary).toBe(SATZ);
+    expect(dialoge[0].sections).toEqual([]);
+    expect(JSON.stringify(dialoge[0])).not.toContain('Begleitdateien');
+  });
+
+  it('die Wurzel in anderer Schreibweise («./») gilt ebenso als der Bereich', async () => {
+    await starteWorkflow({
+      path: 'C:/b/Bereich/Workflows/A.md',
+      text: W('delete "./" allow-root'),
+    });
+    expect(dialoge[0].summary).toBe(SATZ);
+    expect(dialoge[0].sections).toEqual([]);
+  });
+
+  it('Bereich und weitere Ziele: Satz als Fließtext-Zeile, gezählt werden nur die Pfade', async () => {
+    await starteWorkflow({
+      path: 'C:/b/Bereich/Workflows/A.md',
+      text: W('delete "Alt.md"', 'delete "." allow-root'),
+    });
+    expect(dialoge[0].summary).toBe(
+      'Dieser Lauf legt Folgendes samt Begleitdateien in den Papierkorb (1):',
+    );
+    expect(dialoge[0].sections[0].rows).toEqual([{ text: SATZ, satz: true }, { text: 'Alt.md' }]);
   });
 
   it('ohne allow-root und unterhalb der Wurzel kein Satz zum Bereich', async () => {
@@ -222,7 +255,7 @@ describe('Rückfrage vor dem Löschen der Wurzel (4T-002889, T17b und T17c)', ()
       text: W('delete "." allow-root', 'create "Neu.md"'),
     });
     expect(ok).toBe(false);
-    expect(dialoge[0].sections[0].rows[0]).toEqual({ text: SATZ });
+    expect(dialoge[0].summary).toBe(SATZ);
     expect(schritte).toEqual([]);
     expect(rechtsAbfragen).toEqual([]);
     expect(schliesseVorDemLoeschen).not.toHaveBeenCalled();

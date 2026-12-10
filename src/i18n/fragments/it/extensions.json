@@ -24,7 +24,7 @@
   "extension.tasks.name": "Attività",
   "extension.tasks.description": "Marcatori di attività per scadenze, priorità e ricorrenza, date automatiche al cambio di stato e filtro globale.",
   "settings.extensions.title": "Estensioni",
-  "settings.extensions.intro": "Attivare o disattivare le estensioni integrate. La sintassi disattivata appare come testo semplice; i pannelli, le voci di menu e le scorciatoie associati vengono nascosti. Impostazioni e dati restano conservati.",
+  "settings.extensions.intro": "Attivare o disattivare le estensioni integrate. La sintassi disattivata appare come testo semplice, tranne i commenti privati tra marcatori %%, che restano sempre nascosti; i pannelli, le voci di menu e le scorciatoie associati vengono nascosti. Impostazioni e dati restano conservati.",
   "settings.extensions.category.render": "Rendering",
   "settings.extensions.category.linking": "Connessioni",
   "settings.extensions.category.tools": "Strumenti",

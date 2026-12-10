@@ -407,6 +407,7 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
 
     Die Werte stehen in [zeitlimits.js](zeitlimits.js), je Auslöser unter
     einem sprechenden Namen (`PROZESS_ZEITLIMIT`, `BESTAND_ZEITLIMIT`,
+    `BESTAND_INDEX_ZEITLIMIT`,
     `BAU_ZEITLIMIT`, `SCHWER_ZEITLIMIT`, `VOLLBAU_ZEITLIMIT`,
     `AUFRAEUM_ZEITLIMIT`); eine nackte Zahl an einem Fall gibt es nicht
     mehr. **Eine Prüfdatei, die reale Prozesse startet, setzt ihr Limit
@@ -1969,11 +1970,15 @@ erzeugte Überblicke (`node scripts/lint-erzeugte-sichten.js --gestagt`: Den
 Aufgaben- und den Anforderungs-Überblick erzeugt und committet allein die
 Merge-Queue, die mit `EM4ME_QUEUE_LAUF=1` durchgelassen wird; der seltene
 Hand-Weg für kuratierte Zellen ist `EM4ME_SICHTEN_HAND=1` und wird mit
-Hinweis durchgelassen), dann `npm run format:check` (Prettier), `npm run lint`
+Hinweis durchgelassen; seit dem 2026-12-05 gilt der Wächter auch für die
+Ablage der Abarbeitung `Projektmanagement/Abarbeitung/` und ihre Daten-Datei
+`Projektmanagement/Aufgaben/0 Abarbeitung.json`, die ebenfalls allein die
+Queue schreibt; für sie gilt der Hand-Weg nicht), dann `npm run format:check` (Prettier), `npm run lint`
 (ESLint) und den PM-Linter. Die Linter-Regeln, die erzeugte Abschnitte der
 Überblicke gegen die Objekte halten, prüfen seit demselben Tag nur im
 Queue-Lauf oder mit `--sichten`; die Queue fährt sie dort als Pflicht-Schritt
-vor den Gates. Dahinter laufen drei Schritte, die nur bei
+vor den Gates, seit dem 2026-12-05 zusammen mit `node
+scripts/abarbeitung-ablage.js --pruefen`. Dahinter laufen sechs Schritte, die nur bei
 Befund sperren und allein die gestagten Dateien ihrer Art lesen (ohne
 solche Datei kosten sie nichts; «nicht messbar» blockiert bewusst nicht):
 seit dem 2026-09-03 die gedrosselte Zuordnungs-Messung der gestagten
@@ -1991,7 +1996,41 @@ Landkarten-Wächter für gestagte **neue** Pflicht-Dateien
 (`node scripts/lint-doku-landkarte.js --gestagt`, aus dem Index: Erreicht der
 Commit-Stand von `DOKUMENTATION.md` jede neu angelegte Datei der
 Pflicht-Bereiche? Anlass war ein Zweig, der zwei Wurzel-Dokumente ohne
-Landkarten-Zeile anlegte und das erst nach 18 Minuten voller Gates erfuhr).
+Landkarten-Zeile anlegte und das erst nach 18 Minuten voller Gates erfuhr)
+und seit dem 2026-12-05 die Register-Prüfung der gestagten Prüfdateien
+(`node scripts/pruefdatei-register.js --gestagt`, aus dem Index; ausgelöst
+von einer gestagten `.js`-Datei unter `test/` oder einem gestagten Register).
+Sie stellt am Commit-Stand die Fragen der beiden Meta-Tests
+`aenderungsklassen.test.js` und `quellcode-export-listen.test.js` aus
+derselben Regel-Quelle: Steht jede Unit-Prüfdatei in der
+Änderungsklassen-Karte, existiert jeder Karten-Eintrag, steht jede gestagte
+Prüfdatei, die ein nicht exportiertes Werkzeug lädt oder liest, in den
+Test-Ausnahmen des Quellcode-Exports, und nennt
+`gate-auswahl-ausschnitte.test.js` jeden Eintrag, den die Karte einer Klasse
+mit fester Erwartungs-Liste neu hinzufügt? Anlass waren sieben rote
+Integrations-Läufe bis zum 2026-12-04, jedes Mal wegen einer neuen Prüfdatei
+ohne Register-Eintrag; die Zuordnungs-Messung fängt den Fall nicht, weil sie
+die gelesenen Pfade der Datei prüft und nicht die Datei selbst.
+Als letzter Schritt der Kette folgt seit dem 2026-12-05 der Metadaten-Wächter
+der gestagten Objekt-Dateien beider Achsen, Aufgaben und Anforderungen
+(`node scripts/metadaten-block.js --gestagt`, aus dem Index). Er sperrt bei
+jedem seiner Form-Befunde (Rückgabe 1), vor allem bei einer Überschrift
+«## Metadaten» mit oder ohne Tabelle, einem der entfallenen
+Kopf-Block-Schlüssel `Bereich` oder `Tätigkeit`, einem nicht lesbaren
+Kopf-Block oder einem Feld in falscher Listen- oder Wert-Form und einem
+verdoppelten Dokument (keine oder mehrere Titel-Überschriften, ein Kapitel
+mehrfach). Die Abhilfe steht in der Befund-Zeile des Wächters, die Datei
+und Befund nennt und, wo es einen eindeutigen gibt, den Handgriff. Für eine
+Tabelle ist das das Welle-Werkzeug mit dem Schalter `--trotz-aenderungen`
+(`node scripts/metadaten-welle.js --apply --trotz-aenderungen`); ohne ihn
+bricht es bei nicht festgeschriebenen Änderungen, also auch bei einer
+gestagten Datei, ohne Schreiben ab. Es stellt den ganzen Bestand im
+Arbeitsbaum um, die gestagte Datei ist danach neu zu stagen. Ein verdoppeltes
+Dokument behebt es nicht. Rückgabe 2 (nicht prüfbar) sperrt nicht. Für Aufgaben-Dateien meldet
+dasselbe schon der PM-Linter davor (Regel C9), der Schritt ist dort die
+zweite Linie. Für Anforderungs-Dateien ist er die einzige Sperre am
+Commit-Tor, weil der Anforderungs-Linter (Regel C10) nur in der Suite läuft;
+eine solche Datei fiel bisher erst im Queue-Lauf auf.
 Dazu seit dem 2026-10-10 ein weiterer Hinweis ohne Sperr-Wirkung vor den
 sperrenden Schritten: `node scripts/gate-auswahl.js --gestagt --warnung`
 nennt gestagte Pfade ohne Muster in der Änderungsklassen-Karte, für die die
@@ -2023,8 +2062,9 @@ die Sitzung ihn mit `git commit` ab, läuft der pre-commit-Hook mit allem
 gestagt, was hereinkommt. Deshalb prüfen bei liegendem `MERGE_HEAD` das
 Mandats-Gate, der Überblick-Wächter, die Zuordnungs-Messung, die
 Form-Prüfung der Ablauf-Prüfdateien, die Budget-Prüfung, die Lauf-Spur, der
-Landkarten-Wächter, die Gate-Auswahl und die Kalendertag-Warnung des
-PM-Linters nur die Dateien, die sich zugleich vom ersten Elter (gestagt)
+Landkarten-Wächter, die Register-Prüfung der Prüfdateien, der
+Metadaten-Wächter, die Gate-Auswahl und die
+Kalendertag-Warnung des PM-Linters nur die Dateien, die sich zugleich vom ersten Elter (gestagt)
 und vom hereingeholten Stand unterscheiden, also die eigenen und die
 konflikt-aufgelösten; den Datei-Satz liefert ihnen ein gemeinsamer Leser
 (`scripts/gestagte-dateien.js`). Die Schnittmenge verhindert, dass ein
@@ -2389,7 +2429,7 @@ steuern: Ein mechanischer Vorgang kann Ä7 auslösen (Umbenennung in einem
 
 | Klasse | Datei-Muster | Ausschnitt der Unit-Suite | E2E |
 |---|---|---|---|
-| **Ä1 Dokumentation** | `Projektmanagement/**`, `docs/**`, `*.md` in der Wurzel außer `CHANGELOG.md`, `test/README.md`, `web/roadmap-zuordnung.json`, `.github/**` (Issue-Vorlagen und Steuer-Dateien der Plattform, seit dem 2026-10-10), `.claude/agents/**` (Agenten-Definitionen des Review-Schritts und der Abnahme-Sitzung, seit dem 2026-10-31; die übrige Arbeitsumgebung unter `.claude/` fährt weiter die vollen Gates) | PM-Wächter (`pm-dokumente`, `ueberblick-aggregate`, `roadmap-zuordnung`, `dashboard-sicht`) plus `quellcode-export` und `doku-pfade`; kein Format, kein Lint | keine |
+| **Ä1 Dokumentation** | `Projektmanagement/**`, `docs/**`, `*.md` in der Wurzel außer `CHANGELOG.md`, `test/README.md`, `web/roadmap-zuordnung.json`, `.github/**` (Issue-Vorlagen und Steuer-Dateien der Plattform, seit dem 2026-10-10), `.claude/agents/**` (Agenten-Definitionen des Review-Schritts und der Abnahme-Sitzung, seit dem 2026-10-31; die übrige Arbeitsumgebung unter `.claude/` fährt weiter die vollen Gates), `Area_Settings.mdda` in der Wurzel (Bereichsdatei mit den Eigenschafts-Profilen der Vorgangs-Dokumente, seit dem 2026-12-06) | PM-Wächter (`pm-dokumente`, `ueberblick-aggregate`, `roadmap-zuordnung`, `dashboard-sicht`) plus `quellcode-export` und `doku-pfade`; kein Format, kein Lint | keine |
 | **Ä2 Auslieferungs-Texte** | `CHANGELOG.md`, `docs/öffentlich/**`, `web/inhalte/versionen/**` | Ä1 plus `web-inhalte` | keine |
 | **Ä3 Sprachdateien und Katalog** | `src/i18n/**`, `test/abdeckungs-matrix.json` | Katalog-Gruppe: `i18n`, `abdeckungs-matrix`, `manual-pages`, `manual-generated`, `hilfetext-stil`, `rueckverweis-webseite`, `bildmarke`, `panel-access`, `command-placement`, `commands`, `menu-accelerator`, `register-paare`, `color-schemes`, `web-handbuch`, `web-handbuch-funktionen`, `web-mermaid`, dazu die drei Renderer-Wächter `frontmatter-query-view`, `graph-view`, `perspective-script-view`, dazu `doku-pfade`; Format wegen JSON | Smoke plus `regression/4t-0185.spec.js`; bei `src/i18n/help/**` zusätzlich `funktionen/handbuch.spec.js` |
 | **Ä4 Renderer-Modul** | `src/renderer/**` ohne `index.html` | Import-Graph-Ausschnitt des geänderten Moduls plus `test/unit/renderer/**`, `spellcheck`, `save-guard-aufrufer`, `panel-access`, `script-sandbox-runtime`, `color-schemes`, `doku-pfade`, `datei-groessen`, `plattform-erosion`; Format und Lint | Smoke plus die Funktions-Specs des berührten Bereichs; dazu die Regressions-Specs, die die Karte nennt (Canvas-Karten, Statusleisten-Knopf der Karten-Liste, Datei-Zeile des Bildschirmfoto-Werkzeugs) |
@@ -2964,7 +3004,7 @@ Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners di
 | Ablauf-Suite oder einzelne Ablauf-Prüfdatei unter Linux | `node scripts/test-linux-docker.js e2e`, mit `--nur <muster>` für einen Fall | besteht |
 | Ausschnitt eines Vorhabens unter Linux (Abschluss-Test am Epic-Tor) | `node scripts/test-linux-docker.js ausschnitt`; den Ablauf-Nachweis prüft der Container nicht | besteht |
 | Ablauf-Anteil des Ausschnitts unter Windows mit Nachweis (Abschluss-Test eines Vorhabens) | Teil-Ablauf in der Prüfmaschine (`node scripts/test-windows-vm.js ausschnitt`, mit `--basis <ref>` wie am Gate), der nur die Ablauf-Prüfdateien des Ausschnitts fährt, danach `node scripts/gate-lauf.js ausschnitt` am Rechner mit derselben Basis, das den Nachweis aus der Lauf-Spur liest; die Prüfmaschine hat den Bericht dieses Laufs dort schon nach dem Rückweg aufgenommen, ein weiterer Ablauf-Lauf dazwischen verdrängt ihn deshalb nicht mehr, solange er andere Prüfdateien fährt. Fährt er eine Prüfdatei des Ausschnitts erneut, gilt für sie sein Eintrag, auf einem anderen Zweig oder nach einer Bewegung von HEAD also ein fremder oder fehlender Stand; der Produkt-Stand darf sich zwischen beiden nicht ändern | besteht, belegt am 2026-11-25 auf SC-027 mit einem Teil-Ablauf aus einer Prüfdatei (Wanduhr 1:46 vom Punkt «pakete» aus, 3:48 mit `npm ci`); bewegt sich HEAD während des Laufs, nimmt das Werkzeug den Nachweis nicht auf und warnt. Erkennt das Gate den Lauf nicht an, ist der Schritt angehalten und wird gemeldet |
-| Prüfung gegen die gebaute Windows-Programmdatei und Start-Test nach dem Bau | `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur test/e2e/smoke` für den Start-Test oder mit einem anderen Muster für eine Bestätigungs-Messung; ohne `--nur` die ganze Ablauf-Suite gegen den Bau | besteht unter Windows, im Betrieb belegt am 2026-11-25 mit dem Start-Test (9 von 9 Fällen gegen die gebaute `EM4me.exe`, Lauf rund acht Minuten); das Werkzeug verweigert den Lauf bei geändertem Programm-Code oder einem Bau, der älter ist als der Quellstand. Unter Linux und für die Portable-Hülle gibt es keinen Weg; dort ist der Schritt angehalten, und ob ein Release ohne ihn in die Abnahme geht, entscheidet der Steuerungs-Bereich je Release. Die Abnahme an der gebauten Programmdatei selbst ist nicht berührt |
+| Prüfung gegen die gebaute Windows-Programmdatei und Start-Test nach dem Bau | `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur test/e2e/smoke` für den Start-Test oder mit einem anderen Muster für eine Bestätigungs-Messung; ohne `--nur` die ganze Ablauf-Suite gegen den Bau | besteht unter Windows, im Betrieb belegt am 2026-11-25 mit dem Start-Test (9 von 9 Fällen gegen die gebaute `EM4me.exe`, Lauf rund acht Minuten); das Werkzeug verweigert den Lauf bei geändertem Programm-Code oder einem Bau, der älter ist als der Quellstand. Zugelassen sind allein die drei Versions-Dateien, die die Release-Vorbereitung bis zum Release-Commit offen lässt (`package.json`, `package-lock.json`, `src/shared/build-info.json`), und nur als Änderung, die gegenüber `HEAD` allein Version und Build-Nummer berührt (in `package-lock.json` die Version des Kopfs und des eigenen Pakets); eine weitere Änderung in diesen Dateien, etwa eine neue Abhängigkeit, weist das Werkzeug ab. Die Passungs-Zeile vermerkt die zugelassenen Dateien dann statt «Produkt-Code sauber». Unter Linux und für die Portable-Hülle gibt es keinen Weg; dort ist der Schritt angehalten, und ob ein Release ohne ihn in die Abnahme geht, entscheidet der Steuerungs-Bereich je Release. Die Abnahme an der gebauten Programmdatei selbst ist nicht berührt |
 | Abnahme der Linux-Pakete (AppImage und Installationspaket) wie ein Anwender | Container `em4me-nachweis` der Linux-Prüfumgebung über `node scripts/abnahme-linux.js` (Kommandos und Schritt-Sprache wie `scripts/abnahme-maschine.js`); das Werkzeug arbeitet nur über `docker exec` mit Bildschirm-Abzug und Tasten-Eingabe im Container, startet keinen Browser und bricht den Beginn ab, wenn der Container einen Port an eine andere Adresse als `127.0.0.1` bindet | besteht, belegt am 2026-11-28 auf SC-028 mit 1.162.1: AppImage gestartet, Dokument gespeichert, Installationspaket mit `sudo apt install` installiert, Start über Anwendungsmenü und Terminal, Speichern, Export nach HTML und PDF; `beginnen` entfernt das Paket wieder. Den Bericht-Kopf «im Container der Linux-Prüfumgebung» und die Sperren hält `test/unit/abnahme-linux.test.js` fest |
 | Bildschirmfotos der Webseite | keiner | angehalten; die Auslieferung fährt bis dahin mit `--ohne-fotos`, ein Release mit Bedarf an neuen Bildschirmfotos wird dem Steuerungs-Bereich vorab gemeldet |
 | Hilfe für einen blockierten Anzeige-Prozess | `node scripts/test-windows-vm.js blockade` gegen den Entwicklungs-Stand, mit `--programmdatei` gegen die vorher mit `npm run build` gebaute Programmdatei; zurück kommt der Beleg `test-berichte/blockade-probe-<zeitstempel>.json` | besteht unter Windows, belegt am 2026-11-25 auf SC-027 gegen den Entwicklungs-Stand (Hinweis-Dialog nach 22,3 s, Fenster geschlossen, Wanduhr 3:01 vom Punkt «pakete» aus); gegen die gebaute Programmdatei am selben Tag (Hinweis-Dialog nach 20,6 s, Fenster geschlossen, Wanduhr 2:29). Geprüft wird die `EM4me.exe` aus `dist/win-unpacked`; für die Portable-Hülle gibt es keinen Weg. Unter Linux gibt es die Hilfe nicht |
@@ -3372,8 +3412,8 @@ Body-Kapitel, Hierarchie und Bidirektionalität, Überblick-Konsistenz, Notation
 der Eltern-Listen, Verweis-Disziplin). Die Überblick-Konsistenz der erzeugten
 Abschnitte prüft er seit dem 2026-10-10 nur im Lauf der Merge-Queue
 (`EM4ME_QUEUE_LAUF=1`) oder mit `--sichten`, weil allein die Queue den
-Überblick erzeugt; die Roadmap in `Projektmanagement/Aufgaben/0 Roadmap.md`
-prüft er in jedem Lauf. Eingebunden über
+Überblick erzeugt; das Register der Abarbeitungs-Liste
+`Projektmanagement/abarbeitungs-liste.json` prüft er in jedem Lauf. Eingebunden über
 `test/unit/pm-dokumente.test.js`, läuft er in `npm test` und damit im
 Testsuite-Gate der Merge-Queue; zusätzlich fährt ihn der pre-commit-Hook
 direkt gegen den Git-Index. Die Parse-Logik teilt er sich mit
@@ -3390,13 +3430,24 @@ seit 4T-001104 in `test/unit/pm-hierarchie.test.js`, weil die Sammel-Datei am
 Die Regelgruppe N (seit 4T-002965) prüft in jedem Lauf das Register der
 Abarbeitungs-Liste `Projektmanagement/abarbeitungs-liste.json`, Logik in
 `scripts/lint-pm-abarbeitung.js`. Sperrend sind N1 (Form des Registers samt
-Festlegung je Eintrag, keine Termine oder Dauern als Feld), N2 (jedes offene
+Festlegung je Eintrag, keine Termine oder Dauern als Feld, kein Schlüssel zweimal
+im selben Objekt, gemeldet mit dem betroffenen Eintrag), N2 (jedes offene
 Vorhaben genau einmal erfasst, direkt oder über sein Zug-Vorhaben;
 Pflege-Gefäße ausgenommen), N3 (nur bekannte, nicht abgeschlossene Vorhaben)
 und N4 (ein Eintrag auf «bereit» erfüllt die Bereit-Kriterien: offene
-Einzel-Anforderung, offene Aufgabe, eine Aufgabe ohne offene Punkte). Der
+Einzel-Anforderung, offene Aufgabe, eine Aufgabe ohne offene Punkte; die
+Meldung nennt je Vorhaben das fehlende Kriterium). Der
 N5-Hinweis sperrt nicht und meldet einen der obersten fünf Ränge, der weder
-läuft noch bereit ist. Ohne Register im geprüften Stand schweigt die Gruppe.
+läuft noch bereit ist. Der N6-Hinweis (seit 4T-002976) sperrt ebenfalls nicht und
+meldet jede nicht abgeschlossene Einzel-Anforderung ohne Platz: Kein Vorhaben in
+der Rang-Folge, unter «nebenher» oder unter «nicht eingeplant», kein offenes
+Dauer-Gefäß und keine ihrer Aufgaben nennt sie, direkt oder bei einem offenen
+Objekt über ihr Feature; diese Nennungs-Regel teilt der Wächter mit dem
+Rechen-Modul. Über zwanzig Treffern steht eine Zeile mit der Zahl je Feature,
+die Einzelliste gibt `node scripts/lint-pm-abarbeitung.js --ohne-platz` aus.
+Eine Sperre wäre falsch, weil nach der Regel «Anforderung zuerst» jede
+Anforderung vor ihrem Vorhaben entsteht. Ohne Register im geprüften Stand
+schweigt die Gruppe.
 Laufende Vorhaben ohne eigenen Rang stehen in der Liste `nebenher` ohne
 Zustand (seit 4T-002979); sie zählen für N2 und N3 wie ein Rang. Das Register
 liest allein `leseRegister` des Moduls, auch für das Rechen-Modul

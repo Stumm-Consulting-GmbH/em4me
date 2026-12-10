@@ -107,8 +107,9 @@ export function buildLivePreviewDecorationsImpl(view) {
   const mathBlockRanges = computeMathBlockRanges(state);
   // 4T-000479 (Epic 3E-000089): %%-Kommentar-Bereiche einmal pro Build aus dem
   // geteilten Scanner (Voll-Doc, pro Doc-Version gecacht) — der Pass unten
-  // blendet sie auf inaktiven Zeilen aus.
-  const commentRanges = isExtensionActive('comments') ? computeCommentRanges(state.doc) : [];
+  // blendet sie auf inaktiven Zeilen aus. 4T-003046 (Story 4S-000127, AK10): auch bei
+  // abgeschalteter Erweiterung «Kommentare».
+  const commentRanges = computeCommentRanges(state.doc);
   // 4T-000471 (Epic 3E-000087): Nummern-Map der Ueberschriften (volle Liste, damit
   // die Zaehlung viewport-unabhaengig stimmt).
   const headingNumberByLine = computeLiveHeadingNumbers(state, frontmatterEndLine);

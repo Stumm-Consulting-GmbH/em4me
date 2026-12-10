@@ -722,6 +722,8 @@ module.exports = {
   dbDeleteTargets,
   deleteTargets,
   deletesAreaRoot,
+  // 4T-003020: Die Rückfrage vor dem Löschen erkennt die Wurzel an derselben Regel.
+  isRootSpelling,
   runWorkflow,
   scriptResultText,
   scriptResultTrue,

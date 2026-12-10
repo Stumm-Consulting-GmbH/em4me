@@ -77,6 +77,7 @@ Willkommen im Handbuch von EM4me. Diese Überblicksseite ist der Einstieg; jeder
 - [Erweiterungen](extensions.md) — Funktionen einzeln ein- und ausschalten: Kategorien, Arbeitsmodi samt eigenen Modi, Abhängigkeiten, Wirkung des Aus-Zustands.
 - [Einstellungen exportieren und importieren](setup-exchange.md) — die eigene Einrichtung mitnehmen: Auswahl der Datenarten samt einzelner Kalender-Blöcke, Aufbau der Austausch-Datei, Vorschau vor der Übernahme, Zusammenführung mit vorhandenen Werten, Fassungs-Verträglichkeit.
 - [Eigene Oberflächen-Sprache](custom-locale.md) — die Oberfläche selbst übersetzen: Vorlage herunterladen, im eigenen Editor übersetzen, einspielen und prüfen, auswählen, Rückfall auf Englisch, Aktualisieren und Entfernen, Ablage der Sprachdatei.
+- [Installierte Fassung](installed-version.md) — EM4me mit dem Installations-Assistenten: die Seiten des Assistenten, die Datei-Zuordnung als Wahl vor der Installation, Installation über eine frühere Fassung, die Zuordnung später in Windows ändern, Entfernen.
 - [Portable Fassung](portable-version.md) — EM4me ohne Installation: Starten der Programmdatei, der Daten-Ordner neben ihr und das Mitnehmen, Ort der Daten unter „Hilfe → Über…“, erster Start und Mitnehmen der eigenen Einrichtung, Verhalten am nicht beschreibbaren Ort, was auf dem Rechner bleibt, Unterschiede zur installierten Fassung.
 - [Erweiterungen erstellen](extensions-dev.md) — eigene externe Erweiterungen entwickeln: Manifest, Erweiterungs-API, Referenz-Beispiel, Sicherheits-Hinweise.
 

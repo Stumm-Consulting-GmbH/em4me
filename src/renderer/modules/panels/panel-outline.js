@@ -4,7 +4,9 @@
 // Persistente Inhaltsverzeichnis-Sicht pro Pane. Quelle ist das foldStructure-
 // Field aus 4T-000013 (gleicher syntaxTree wie das Code-Folding). Klick auf den
 // Heading-Text springt im Editor zur Zeile oder scrollt im Render-Pane zum
-// Anker; Klick auf den Falt-Indikator toggelt nur die Editor-Region. Aktive
+// Anker; Klick auf das Dreieck klappt die Unterkapitel in der Liste zu und auf
+// und faltet in den Bearbeitungs-Ansichten zugleich die Editor-Region
+// (4T-002959). Aktive
 // Sektion folgt der Cursor-Zeile (Edit/Geteilt) bzw. der Scroll-Position
 // (Render).
 'use strict';
@@ -152,6 +154,10 @@ export function renderOutline(paneIdx) {
       if (nums[i] && nums[i].number) numberByLine.set(h.fromLine, nums[i].number);
     });
   }
+  // 4T-002959: In der Lese-Ansicht faltet das Dreieck keinen Quelltext; dort
+  // steht es nur an Einträgen mit Unterkapiteln, sonst hätte es keine Wirkung.
+  const leseAnsicht = istLeseAnsicht(paneIdx);
+  const vorkommen = new Map();
   for (let i = 0; i < headings.length; i++) {
     const h = headings[i];
     const li = document.createElement('li');
@@ -159,18 +165,24 @@ export function renderOutline(paneIdx) {
     li.style.paddingLeft = (h.level - 1) * OUTLINE_INDENT_PX + 'px';
     li.dataset.line = String(h.fromLine);
     li.dataset.level = String(h.level);
+    const text = doc ? extractHeadingText(doc, h.fromLine) : `Heading ${h.fromLine}`;
+    li.dataset.schluessel = gliederungsSchluessel(vorkommen, h.level, text);
 
+    // Ein Platzhalter gleicher Breite hält die Spalte, wo kein Dreieck steht,
+    // damit der Einzug der Einträge in jeder Ansicht derselbe bleibt.
+    const hatUnter = i + 1 < headings.length && headings[i + 1].level > h.level;
     const fold = document.createElement('span');
     fold.className = 'outline-fold';
-    fold.dataset.action = 'fold';
-    const folded = view ? isHeadingRegionFolded(view, h.fromLine) : false;
-    fold.textContent = folded ? '›' : '⌄';
+    if (hatUnter || !leseAnsicht) {
+      fold.dataset.action = 'fold';
+    } else {
+      fold.classList.add('outline-fold-leer');
+    }
     li.appendChild(fold);
 
     const label = document.createElement('span');
     label.className = 'outline-label';
     label.dataset.action = 'jump';
-    const text = doc ? extractHeadingText(doc, h.fromLine) : `Heading ${h.fromLine}`;
     const num = numberByLine ? numberByLine.get(h.fromLine) : null;
     if (num) {
       const numSpan = document.createElement('span');
@@ -187,7 +199,66 @@ export function renderOutline(paneIdx) {
 
     els.outlineTree.appendChild(li);
   }
+  wendeZuklappenAn(paneIdx);
   applyOutlineActiveHighlight(paneIdx);
+}
+
+// --- 4T-002959: Zuklapp-Zustand der Liste -------------------------------------
+// Die Liste hat einen eigenen Zustand, getrennt vom Falten im Quelltext: Falten
+// über die Spur am Rand des Editors ändert die Liste nicht. Er gilt je
+// geöffnetem Dokument bis zum Schließen und wird nicht gespeichert; deshalb
+// hängt er am Reiter-Objekt (schwach, damit ein geschlossener Reiter ihn
+// mitnimmt). Der Schlüssel eines Eintrags ist Ebene, Text und das wievielte
+// Vorkommen von beidem, nicht die Zeile: So übersteht er Bearbeitungen oberhalb
+// und den Reiter-Wechsel, bei dem der Editor den Text neu aufbaut.
+const zugeklappt = new WeakMap(); // Reiter -> Set der Schlüssel
+
+function aktiverReiter(paneIdx) {
+  const pane = state.panes[paneIdx];
+  return pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] || null : null;
+}
+
+function istLeseAnsicht(paneIdx) {
+  const tab = aktiverReiter(paneIdx);
+  return !!tab && tab.viewMode === 'rendered';
+}
+
+function gliederungsSchluessel(vorkommen, level, text) {
+  const basis = `${level}\u0000${text}`;
+  const n = vorkommen.get(basis) || 0;
+  vorkommen.set(basis, n + 1);
+  return `${basis}\u0000${n}`;
+}
+
+function zuklappSet(paneIdx, anlegen) {
+  const tab = aktiverReiter(paneIdx);
+  if (!tab) return null;
+  let set = zugeklappt.get(tab);
+  if (!set && anlegen) {
+    set = new Set();
+    zugeklappt.set(tab, set);
+  }
+  return set || null;
+}
+
+// Blendet die Einträge unter zugeklappten Kapiteln aus und stellt die Dreiecke
+// auf den Zustand der Liste. Ein zugeklapptes Unterkapitel bleibt zu, wenn sein
+// übergeordnetes Kapitel wieder aufgeht, weil jeder Eintrag seinen Zustand
+// selbst trägt.
+function wendeZuklappenAn(paneIdx) {
+  const els = getPaneEls(paneIdx);
+  if (!els || !els.outlineTree) return;
+  const set = zuklappSet(paneIdx, false);
+  let zuEbene = Infinity; // Ebene des nächsten zugeklappten Vorfahren
+  els.outlineTree.querySelectorAll('.outline-entry').forEach((li) => {
+    const level = parseInt(li.dataset.level, 10);
+    if (level <= zuEbene) zuEbene = Infinity;
+    const zu = !!set && set.has(li.dataset.schluessel);
+    li.hidden = zuEbene !== Infinity;
+    if (!li.hidden && zu) zuEbene = level;
+    const fold = li.querySelector('.outline-fold[data-action="fold"]');
+    if (fold) fold.textContent = zu ? '›' : '⌄';
+  });
 }
 
 // 4T-002558 (Epic 3E-000390): Die Text-Ermittlung einer Überschrift liegt im
@@ -336,18 +407,10 @@ export function computeActiveLineFromRender(paneIdx, headings) {
 // Aufrufer; Einzel-Indikator-Updates laufen seit jeher ueber den
 // Voll-Refresh (refreshAllOutlineFoldIndicators bzw. renderOutline).
 
+// 4T-002959: Die Dreiecke zeigen den Zustand der Liste, nicht mehr die Faltung
+// im Editor; ein Falten über die Spur lässt sie deshalb stehen.
 export function refreshAllOutlineFoldIndicators(paneIdx) {
-  const els = getPaneEls(paneIdx);
-  if (!els || !els.outlineTree) return;
-  const view = paneEditors[paneIdx];
-  if (!view) return;
-  els.outlineTree.querySelectorAll('.outline-entry').forEach((entry) => {
-    const ln = parseInt(entry.dataset.line, 10);
-    const fold = entry.querySelector('.outline-fold');
-    if (fold && Number.isFinite(ln)) {
-      fold.textContent = isHeadingRegionFolded(view, ln) ? '›' : '⌄';
-    }
-  });
+  wendeZuklappenAn(paneIdx);
 }
 
 // Sprung-Klick: setzt Cursor auf Heading-Zeile, entfaltet Region falls noetig,
@@ -403,14 +466,29 @@ export function jumpToHeading(paneIdx, lineNumber) {
   }
 }
 
+// 4T-002959: Der Klick klappt die Unterkapitel in der Liste zu oder auf. In
+// «Bearbeiten», «Geteilt» und «Live» faltet er die Region im Editor passend
+// dazu; in der Lese-Ansicht faltet er den verborgenen Quelltext nicht, sonst
+// fände der Anwender nach dem Wechsel Text gefaltet, den er dort nie gefaltet hat.
 export function toggleHeadingFoldFromOutline(paneIdx, lineNumber) {
+  const els = getPaneEls(paneIdx);
+  const entry =
+    els && els.outlineTree
+      ? els.outlineTree.querySelector(`.outline-entry[data-line="${lineNumber}"]`)
+      : null;
+  const set = zuklappSet(paneIdx, true);
+  if (!entry || !set) return;
+  const schluessel = entry.dataset.schluessel;
+  const zu = !set.has(schluessel);
+  if (zu) set.add(schluessel);
+  else set.delete(schluessel);
   const view = paneEditors[paneIdx];
-  if (!view) return;
-  if (isHeadingRegionFolded(view, lineNumber)) {
-    unfoldHeadingRegion(view, lineNumber);
-  } else {
-    foldHeadingRegion(view, lineNumber);
+  if (view && !istLeseAnsicht(paneIdx)) {
+    const gefaltet = isHeadingRegionFolded(view, lineNumber);
+    if (zu && !gefaltet) foldHeadingRegion(view, lineNumber);
+    else if (!zu && gefaltet) unfoldHeadingRegion(view, lineNumber);
   }
+  wendeZuklappenAn(paneIdx);
 }
 
 export function bindOutlineEvents(paneIdx) {

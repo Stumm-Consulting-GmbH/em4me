@@ -37,7 +37,6 @@ import { state } from '../app/app-state.js';
 import { paneEditors } from '../editor/editor.js';
 import { cancelPendingPreviewUpdate } from '../editor/editor-preview.js';
 import { getDocText } from '../app/api.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-002838: Code-Frage der Kommentar-Regel für die Zellen des Blocks.
 import '../app/kommentar-code-frage.js';
 import { ereignisRumpf } from '../../../shared/markdown/plugins/comments-block.js';
@@ -147,7 +146,8 @@ export function normalizeBody(s) {
 // die Bereinigung ist zeilentreu, die Zeilen-Nummern der Einträge stimmen.
 export function anzeigeRumpf(s) {
   const body = normalizeBody(s);
-  return isExtensionActive('comments') ? ereignisRumpf(body) : body;
+  // 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus ohne Kommentare.
+  return ereignisRumpf(body);
 }
 
 export function locateFence(ctx) {

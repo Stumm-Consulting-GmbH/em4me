@@ -127,7 +127,7 @@
   "menu.view.canvasStack": "Ordine di sovrapposizione della tela",
   "menu.view.chart": "Grafico",
   "menu.file.exportJsonCanvas": "Tela come JSON Canvas…",
-  "menu.file.import": "Importare",
+  "menu.file.import": "Importa",
   "menu.file.importJsonCanvas": "File JSON Canvas…",
   "menu.view.presentationMenu": "Presentazione",
   "menu.view.presentationStart": "Avvia proiezione",

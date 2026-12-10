@@ -567,7 +567,9 @@ describe('Portabler Export des aktiven Reiters (save-export.js)', () => {
     expect(gespeichert[0].inhalt).not.toContain('geheim');
   });
 
-  it('bei ausgeschalteten Kommentaren bleibt der Rumpf, wie die Ansicht ihn zeigt', async () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei ausgeschalteten Kommentaren
+  // zeichnet das Bild den Rumpf ohne Kommentar, wie im An-Zustand.
+  it('bei ausgeschalteten Kommentaren zeichnet das Bild den Rumpf ohne Kommentar (4T-003046, AK10)', async () => {
     // Die Umwandlung läuft im Haupt-Prozess mit dessen Zustand und lässt den
     // Text dann stehen; hier zählt allein der Weg zum Bild.
     await applyExtensionsState(['comments'], { persist: false });
@@ -578,8 +580,8 @@ describe('Portabler Export des aktiven Reiters (save-export.js)', () => {
       dokument(TABELLE, block(BALKEN + MASKE), `${Z}mermaid\ngraph TD\n${MASKE}A --> B\n${Z}`),
     );
     await exportCurrentTabAsPortable();
-    expect(aufrufe[0].body).toBe(BALKEN + MASKE);
-    expect(mermaidQuellen).toEqual([`graph TD\n${MASKE}A --> B\n`]);
+    expect(aufrufe[0].body).toBe(BALKEN + '%% Maske\n\n');
+    expect(mermaidQuellen).toEqual(['graph TD\n%% Maske\n\nA --> B\n']);
   });
 });
 

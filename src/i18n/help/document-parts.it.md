@@ -44,6 +44,8 @@ Diario di viaggio•part-00003.md
 
 Il separatore è il **punto elenco** `•`. È volutamente diverso da quello delle [sottopagine](subpages.md), che usano la barra di divisione `∕`: una parte non è una sottopagina, e le due devono distinguersi a colpo d'occhio.
 
+Se nella cartella c'è già un file il cui nome corrisponde a una parte ma che non appartiene a questo documento, la **prima divisione** non lo sostituisce mai. Il documento resta allora indiviso nel suo file, e la barra di stato ne indica una volta il motivo. Anche un workflow in questo caso scrive il documento indiviso, senza avviso. Una volta rinominato o spostato l'altro file, il salvataggio successivo divide come di consueto.
+
 Ogni file di parte è un normale file Markdown, leggibile per sé. Nella sua intestazione si trova una riga tecnica che annota la sua appartenenza e la sua posizione:
 
 ```yaml

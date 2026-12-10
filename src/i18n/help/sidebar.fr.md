@@ -68,3 +68,11 @@ Les panneaux isolés se comportent de la même façon dans les deux cas. Les hau
 ## Titres en symbole
 
 Les titres des panneaux peuvent passer du texte au symbole du panneau concerné (Réglages → Barre latérale). Le changement vaut aussi bien pour les en-têtes de section que pour les onglets des panneaux groupés ; le nom du panneau reste disponible en infobulle et pour les lecteurs d'écran. Comme la disposition, le commutateur prend effet avec Appliquer ou OK.
+
+## Table des matières
+
+Le panneau « Table des matières » affiche les titres du document de la colonne sous forme de liste, en retrait selon leur niveau. Un clic sur un titre saute à son emplacement dans le document.
+
+Le triangle placé devant un titre réduit ses sous-sections dans la liste et les développe à nouveau ; un long document ne montre ainsi que la partie de sa structure dont on a besoin. Une sous-section réduite le reste lorsque la section au-dessus est de nouveau développée. Ce qui est réduit vaut pour chaque document ouvert jusqu'à sa fermeture et n'est pas enregistré dans le fichier.
+
+Dans la vue de lecture, le triangle n'apparaît que devant les titres qui ont des sous-sections, et le document lui-même reste inchangé. Dans les vues Source, Divise et Direct, il apparaît devant chaque titre, et le même clic replie en même temps le texte sous le titre dans l'éditeur, sans déplacer le curseur. Replier dans l'éditeur par la marge de gauche ne modifie en revanche pas la liste.

@@ -24,7 +24,7 @@
   "extension.tasks.name": "Tasks",
   "extension.tasks.description": "Task markers for dates, priority and recurrence, automatic dates on status change and a global filter.",
   "settings.extensions.title": "Extensions",
-  "settings.extensions.intro": "Enable or disable built-in extensions. Disabled syntax renders as plain text; related panels, menu entries and shortcuts are hidden. Settings and data are preserved.",
+  "settings.extensions.intro": "Enable or disable built-in extensions. Disabled syntax renders as plain text, except for private comments between %% markers, which always stay hidden; related panels, menu entries and shortcuts are hidden. Settings and data are preserved.",
   "settings.extensions.category.render": "Rendering",
   "settings.extensions.category.linking": "Linking",
   "settings.extensions.category.tools": "Tools",

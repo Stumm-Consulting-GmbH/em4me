@@ -59,7 +59,6 @@ import {
 import { slotVariablen, themeAufloesen } from '../../../shared/presentation/presentation-themes.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state, tabDisplayName, withDialog } from '../app/app-state.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import {
   ARTIKEL_KLASSE,
   HUELLE_KLASSE,
@@ -192,17 +191,14 @@ function escapeAttr(wert) {
 
 /**
  * Liest das Dokument als Praesentation ueber die Bruecke zum Format-Kern;
- * die Kommentar-Erweiterung entscheidet, ob `%%`-Spannen Notizen sind.
+ * `%%`-Spannen sind in jedem Arbeitsmodus Notizen (4T-003046 (Story 4S-000127, AK10)).
  *
  * @param {object} tab
  * @returns {object|null} das Modell oder null, wenn es keine Praesentation ist.
  */
 export function leseFoliensatz(tab) {
   if (!tab || typeof api.lesePraesentation !== 'function') return null;
-  const modell = api.lesePraesentation(tab.content, {
-    kommentareAktiv: isExtensionActive('comments'),
-    eigeneThemes: eigeneThemes(),
-  });
+  const modell = api.lesePraesentation(tab.content, { eigeneThemes: eigeneThemes() });
   if (!modell || !modell.istPraesentation || !Array.isArray(modell.folien)) return null;
   return modell;
 }

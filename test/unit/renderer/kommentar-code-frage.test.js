@@ -155,6 +155,32 @@ describe('Dokument mit Portable-Kennzeichnung im Fenster-Teil', () => {
     expect(aufrufe.every((p) => p === true)).toBe(true);
   });
 
+  // 4T-003047 (Epic 3E-000463): dieselbe Erkennung wie die Anzeige, also beide
+  // Schreibweisen der Kennzeichnung, in Zeile 1 und hinter dem Frontmatter.
+  // Am Stand vor der Behebung sind die Faelle mit em4me-portable und die
+  // Faelle hinter dem Frontmatter rot.
+  it.each([
+    ['perspective-portable in Zeile 1', PORTABEL],
+    ['em4me-portable in Zeile 1', '<!-- em4me-portable -->\n\n'],
+    [
+      'perspective-portable hinter dem Frontmatter',
+      '---\na: 1\n---\n<!-- perspective-portable -->\n\n',
+    ],
+    ['em4me-portable hinter dem Frontmatter', '---\na: 1\n---\n<!-- em4me-portable -->\n\n'],
+  ])('fragt die Bruecke mit portabel === true bei %s', (_name, kopf) => {
+    const aufrufe = mitschreibendeBruecke();
+    findPercentCommentRanges(kopf + CODE_STUECK);
+    expect(aufrufe.length).toBeGreaterThan(0);
+    expect(aufrufe.every((p) => p === true)).toBe(true);
+  });
+
+  it('fragt mit portabel === false, wenn die Kennzeichnung tiefer im Rumpf steht', () => {
+    const aufrufe = mitschreibendeBruecke();
+    findPercentCommentRanges('# Kopf\n\n<!-- em4me-portable -->\n\n' + CODE_STUECK);
+    expect(aufrufe.length).toBeGreaterThan(0);
+    expect(aufrufe.every((p) => p === false)).toBe(true);
+  });
+
   it('fragt sonst mit portabel === false', () => {
     const aufrufe = mitschreibendeBruecke();
     findPercentCommentRanges(CODE_STUECK);
@@ -188,13 +214,13 @@ describe('Dokument mit Portable-Kennzeichnung im Fenster-Teil', () => {
   });
 
   it('der Quelltext-Export entfernt den Kommentar im gemeldeten Fall 2', () => {
-    const aus = quelltextFuerExport(PORTABEL + FALL_2, true);
+    const aus = quelltextFuerExport(PORTABEL + FALL_2);
     expect(aus).not.toContain(GEHEIM);
     expect(aus.split('\n')).toHaveLength((PORTABEL + FALL_2).split('\n').length);
   });
 
   it('Gegenprobe mit dem echten Kern: ein echtes Code-Stueck bleibt auch im portablen Dokument stehen', () => {
-    expect(quelltextFuerExport(PORTABEL + CODE_STUECK, true)).toContain(GEHEIM);
+    expect(quelltextFuerExport(PORTABEL + CODE_STUECK)).toContain(GEHEIM);
   });
 });
 
@@ -211,6 +237,8 @@ describe('Anmeldung der Code-Frage in jedem Verwender des Fenster-Teils (3E-0004
   const WURZEL = path.resolve(__dirname, '..', '..', '..', 'src', 'renderer', 'modules');
   const BRAUCHT_ANMELDUNG = [
     /from '[^']*shared\/markdown\/plugins\/comments\.js'/,
+    // 4T-003046: Der geleerte Text nutzt denselben Scanner.
+    /from '[^']*shared\/markdown\/plugins\/comments-geleert\.js'/,
     /from '[^']*shared\/kanban\/kanban-core\.js'/,
     /import \{[^}]*\b(findPercentCommentRanges|stripPercentComments)\b[^}]*\} from '[^']*shared\/markdown\/plugins\.js'/,
   ];

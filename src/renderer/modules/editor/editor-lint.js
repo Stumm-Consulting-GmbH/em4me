@@ -439,7 +439,9 @@ export async function runLint(view) {
   // (nur die zwei Marker-Zeichen). Bereiche kommen aus dem geteilten,
   // code- und frontmatter-bewussten Scanner (computeCommentRanges, pro
   // Doc-Version gecacht); eigene Kontext-Checks entfallen deshalb. Nur bei
-  // aktiver comments-Erweiterung — ohne sie ist %% Literal.
+  // aktiver comments-Erweiterung: Der Hinweis ist eine Bedienhilfe; die
+  // Kommentare selbst bleiben in jedem Arbeitsmodus verborgen (4T-003046,
+  // Story 4S-000127, AK8).
   if (isExtensionActive('comments')) {
     for (const r of computeCommentRanges(stateAtStart.doc)) {
       if (r.closed) continue;

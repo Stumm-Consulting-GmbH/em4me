@@ -156,7 +156,14 @@ async function loeseZielDreistufig(p) {
     const liste = p.mehrdeutigMelden && idx.konflikt ? idx.konflikt : idx.candidates;
     const enthalten = liste.filter((c) => isInsideArea(wurzel, c));
     if (p.mehrdeutigMelden && enthalten.length > 1) {
-      return { ok: false, error: 'ambiguous', kandidaten: enthalten };
+      // 4T-003021: `viaAlias` sagt dem Auswahl-Fenster, ob die Treffer einen
+      // Zweitnamen teilen oder einen Dateinamen; `null`, wenn es der Name ist.
+      return {
+        ok: false,
+        error: 'ambiguous',
+        kandidaten: enthalten,
+        viaAlias: idx.viaAlias || null,
+      };
     }
     const contained = enthalten[0];
     if (contained && p.trefferNurMarkdown) {
@@ -219,7 +226,7 @@ async function loeseZielDreistufig(p) {
  * @param {Function} p.zielImIndex Namens-Suche mit Zweitname (resolve.js).
  * @param {Function} [p.vorNamensSuche] Anstoß vor der Namens-Suche.
  * @returns {Promise<{ok: true, path: string, markdown: boolean}
- *   |{ok: false, error: string, kandidaten?: string[]}>}
+ *   |{ok: false, error: string, kandidaten?: string[], viaAlias?: string|null}>}
  */
 async function sucheVerweisZiel(p) {
   const { basePath, ziel, areaRoot } = p;
@@ -248,7 +255,9 @@ async function sucheVerweisZiel(p) {
     mehrdeutigMelden: true,
   });
   if (r.ok) return gefunden(r.abs);
-  if (r.error === 'ambiguous') return { ok: false, error: r.error, kandidaten: r.kandidaten };
+  if (r.error === 'ambiguous') {
+    return { ok: false, error: r.error, kandidaten: r.kandidaten, viaAlias: r.viaAlias };
+  }
   return { ok: false, error: grund(r.error) };
 }
 

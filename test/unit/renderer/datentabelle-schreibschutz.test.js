@@ -62,15 +62,17 @@ function zustand(nurLesen, quelle = QUELLE) {
   });
 }
 
-function reiter(viewMode) {
-  state.panes[0].tabs = [{ path: 'C:/Bereich/Kosten.md', viewMode }];
+function reiter(viewMode, manualPage = false) {
+  state.panes[0].tabs = [{ path: 'C:/Bereich/Kosten.md', viewMode, manualPage }];
   state.panes[0].activeIndex = 0;
 }
 
 // Geteilte Ansicht: die Anzeige-Fläche mit dem Markup der Pipeline, der Editor
 // als Doppel mit echtem Zustand; `dispatch` hält jede Schreib-Absicht fest.
-function geteilteAnsicht({ nurLesen, quelle = QUELLE }) {
-  reiter('split');
+// `ansicht` und `handbuch` stellen dieselbe Fläche als Lese-Ansicht oder als
+// Handbuch-Seite dar (4T-003025).
+function geteilteAnsicht({ nurLesen, quelle = QUELLE, ansicht = 'split', handbuch = false }) {
+  reiter(ansicht, handbuch);
   const editor = { state: zustand(nurLesen, quelle), dispatch: vi.fn() };
   paneEditors[0] = editor;
   wurzel = document.createElement('div');
@@ -255,14 +257,78 @@ describe('Privater Kommentar im Rumpf (4T-002797)', () => {
   });
 });
 
+// 4T-003025 (Bündel 3E-000462, Story 4S-001259): Auch der Klick in eine Zelle
+// und der Tastatur-Weg eines gesperrten Rasters nennen den Grund; vorher blieben
+// beide still, und nur «Zeile hinzufügen» und «Zeile löschen» meldeten ihn.
+// Gegenprobe: Ein nur lesbares Raster (Bearbeiten ausgeschaltet) bleibt stumm.
+// Antwort 4 der Steuerung vom 2026-12-02: Auch ein gesperrtes Raster bleibt bei
+// Zell-Klick und Taste stumm, wo es ohne die Sperre nicht bearbeitbar wäre
+// (Lese-Ansicht, ausgeschaltetes Bearbeiten, Handbuch-Seite); die Knöpfe für
+// Zeilen melden dort wie vor der Aufgabe.
+describe('Gesperrtes Raster nennt den Grund auch in der Zelle (4T-003025)', () => {
+  const MIT_KOMMENTAR_ZEILE = QUELLE.replace(
+    '| Strom | 60 |  |',
+    '%% Quelle: Umfrage %%\n| Strom | 60 |  |',
+  );
+
+  it('Klick in eine Zelle nennt den privaten Kommentar und öffnet nichts', () => {
+    const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle: MIT_KOMMENTAR_ZEILE });
+    hinweise.length = 0;
+    klick(zelle(root, 0, 1));
+    expect(eingabe(root)).toBeNull();
+    expect(editor.dispatch).not.toHaveBeenCalled();
+    expect(hinweise).toEqual(['datatable.hint.blockedComment']);
+  });
+
+  it('Eingabetaste und F2 auf einer Zelle nennen den Grund ebenso', () => {
+    const { root } = geteilteAnsicht({ nurLesen: false, quelle: MIT_KOMMENTAR_ZEILE });
+    hinweise.length = 0;
+    taste(zelle(root, 0, 1), 'Enter');
+    taste(zelle(root, 1, 0), 'F2');
+    expect(eingabe(root)).toBeNull();
+    expect(hinweise).toEqual(['datatable.hint.blockedComment', 'datatable.hint.blockedComment']);
+  });
+
+  it('ein nur lesbares Raster bleibt bei Klick und Taste stumm', () => {
+    const { root } = geteilteAnsicht({ nurLesen: true });
+    hinweise.length = 0;
+    klick(zelle(root, 0, 1));
+    taste(zelle(root, 0, 1), 'Enter');
+    expect(hinweise).toEqual([]);
+  });
+
+  it.each([
+    ['in der Lese-Ansicht', { ansicht: 'rendered' }],
+    ['bei ausgeschaltetem Bearbeiten', { nurLesen: true }],
+    ['auf einer Handbuch-Seite', { handbuch: true }],
+  ])('gesperrt und nur lesbar bleibt stumm %s', (_, art) => {
+    const { root, editor } = geteilteAnsicht({
+      nurLesen: false,
+      ...art,
+      quelle: MIT_KOMMENTAR_ZEILE,
+    });
+    hinweise.length = 0;
+    klick(zelle(root, 0, 1));
+    taste(zelle(root, 0, 1), 'Enter');
+    taste(zelle(root, 1, 0), 'F2');
+    expect(eingabe(root)).toBeNull();
+    expect(hinweise).toEqual([]);
+    klick(root.querySelector('.pdt-add-btn'));
+    expect(editor.dispatch).not.toHaveBeenCalled();
+    expect(hinweise).toEqual(['datatable.hint.blockedComment']);
+  });
+});
+
 // 4T-002797, Zweitblick Runde 2 (Z5, Z6): Eine Zelle mit privatem Kommentar in
 // einer Spalte mit Typ ist roh eine Fehler-Zelle; die Anzeige zeigt ihren Wert
 // ohne Kommentar und ohne Fehler. Das Umschalten eines Wahrheitswerts kippt den
 // sichtbaren Wert und behält den Kommentar (vorher löschte es ihn still und
 // setzte den Haken). Eine Zahl mit Kommentar lässt sich übernehmen (vorher
 // meldete sie einen ungültigen Betrag); geprüft wird der sichtbare Wert,
-// geschrieben der Rohtext samt Kommentar. Gegenprobe: Bei ausgeschalteter
-// Erweiterung ist die Zelle auch in der Anzeige ein Fehler und schaltet nicht.
+// geschrieben der Rohtext samt Kommentar.
+// 4T-003046 (Story 4S-000127, AK10): Die frühere Gegenprobe (ausgeschaltete
+// Erweiterung, Zelle als Fehler) entfällt; der Kommentar bleibt in jedem
+// Arbeitsmodus verborgen, die Zelle gilt und schaltet auch dann um.
 describe('Bearbeiten einer Zelle mit privatem Kommentar (4T-002797, Z5 und Z6)', () => {
   const geschrieben = (editor) => editor.dispatch.mock.calls[0][0].changes.insert;
 
@@ -309,22 +375,23 @@ describe('Bearbeiten einer Zelle mit privatem Kommentar (4T-002797, Z5 und Z6)',
     expect(geschrieben(editor)).toMatch(/\| Miete\s*\|\s*900 %%netto%%\s*\|\s*x\s*\|/);
   });
 
-  it('bei ausgeschalteter Erweiterung schaltet die Zelle nicht und bleibt ein Fehler', async () => {
+  it('auch bei ausgeschalteter Erweiterung gilt die Zelle und schaltet um (4T-003046, AK10)', async () => {
     configureExtensions(['comments']);
     await applyExtensionsState(['comments'], { persist: false });
     const quelle = QUELLE.replace('| Miete | 800 | x |', '| Miete | 800 | x %%Notiz%% |');
     const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle });
-    expect(zelle(root, 0, 2).classList.contains('pdt-cell-error')).toBe(true);
+    expect(zelle(root, 0, 2).classList.contains('pdt-cell-error')).toBe(false);
     klick(zelle(root, 0, 2));
-    taste(zelle(root, 0, 2), ' ');
-    expect(editor.dispatch).not.toHaveBeenCalled();
+    expect(editor.dispatch).toHaveBeenCalledTimes(1);
+    expect(geschrieben(editor)).toMatch(/\| Miete\s*\|\s*800\s*\|\s*%%Notiz%%\s*\|/);
   });
 
-  // Prüfrunde 3, Befund 5 des Zweitblicks: Zeigt die Anzeige die Zelle noch
-  // als gültig (gezeichnet bei eingeschalteter Erweiterung), trägt sie in der
-  // Quelle nach dem Ausschalten aber einen Fehler, schaltet sie nicht um und
-  // die Statusleiste nennt den Grund, statt still nichts zu tun.
-  it('eine in der Quelle fehlerhafte Zelle schaltet nicht und meldet den Grund', async () => {
+  // Prüfrunde 3, Befund 5 des Zweitblicks: Früher trug die Zelle nach dem
+  // Ausschalten der Erweiterung in der Quelle einen Fehler, schaltete nicht und
+  // meldete den Grund. 4T-003046 (Story 4S-000127, AK10): Seither bleibt sie
+  // auch nach dem Ausschalten gültig; sie schaltet um, und kein Hinweis
+  // erscheint.
+  it('nach dem Ausschalten der Erweiterung schaltet die Zelle weiter um (4T-003046, AK10)', async () => {
     const quelle = QUELLE.replace('| Miete | 800 | x |', '| Miete | 800 | x %%Notiz%% |');
     const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle });
     expect(zelle(root, 0, 2).classList.contains('pdt-cell-error')).toBe(false);
@@ -332,11 +399,8 @@ describe('Bearbeiten einer Zelle mit privatem Kommentar (4T-002797, Z5 und Z6)',
     await applyExtensionsState(['comments'], { persist: false });
     hinweise.length = 0;
     klick(zelle(root, 0, 2));
-    taste(zelle(root, 0, 2), ' ');
-    expect(editor.dispatch).not.toHaveBeenCalled();
-    expect(hinweise).toEqual([
-      'datatable.cellError.invalidBoolean',
-      'datatable.cellError.invalidBoolean',
-    ]);
+    expect(editor.dispatch).toHaveBeenCalledTimes(1);
+    expect(geschrieben(editor)).toMatch(/\| Miete\s*\|\s*800\s*\|\s*%%Notiz%%\s*\|/);
+    expect(hinweise).toEqual([]);
   });
 });

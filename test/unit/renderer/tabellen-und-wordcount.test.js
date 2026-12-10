@@ -84,6 +84,66 @@ describe('Word-Count-Statistik (render-mermaid.js)', () => {
     expect(s.readingMinutes).toBe(0);
     expect(s.sentences).toBe(0);
   });
+
+  // 4T-003101: Die Satzzählung rechnete in Text ohne Satzzeichen quadratisch.
+  // Die lineare Form muss dieselbe Satzzahl liefern wie die frühere.
+  it('Satzzahl gleicht der früheren Zählung (4T-003101)', () => {
+    // Beide Zählungen arbeiten am selben bereinigten Text wie das Programm.
+    const frueher = (t) => {
+      const c = rm.cleanForWordCount(t).trim();
+      const m = c.length > 0 ? c.match(/[^.!?]+[.!?]+/g) : null;
+      return m ? m.length : (c.match(/\S+/g) || []).length > 0 ? 1 : 0;
+    };
+    const faelle = [
+      'Ein Satz.',
+      'Ohne Satzzeichen am Ende',
+      '...Punkte vorn. Dann Text!',
+      'Frage?! Ausruf!!! Ende...',
+      'a.b.c',
+      '. . .',
+      '?',
+      'Zeile eins\nZeile zwei.\n\nAbsatz? Ja!',
+      'Abk. z. B. usw. und so fort',
+      '1.5 und 2.75 sind Zahlen.',
+    ];
+    // Zusätzlich gemischte Zufalls-Texte mit festem Startwert.
+    let s = 4103101;
+    const zufall = () => {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      return s / 2147483648;
+    };
+    const zeichen = ['a', 'b', ' ', '\n', '.', '!', '?', 'ü', '#', '-', '`', '$'];
+    for (let i = 0; i < 300; i++) {
+      let t = '';
+      const laenge = Math.floor(zufall() * 60);
+      for (let j = 0; j < laenge; j++) t += zeichen[Math.floor(zufall() * zeichen.length)];
+      faelle.push(t);
+    }
+    for (const t of faelle) {
+      expect(rm.computeWordCountStats(t).sentences, JSON.stringify(t)).toBe(frueher(t));
+    }
+  });
+
+  it('Text ohne Satzzeichen von 120 KB rechnet in kurzer Zeit (4T-003101)', () => {
+    const zeile = '| Spalte eins | Spalte zwei | Spalte drei ohne Satzzeichen |\n';
+    const text = zeile.repeat(Math.ceil(120000 / zeile.length));
+    const start = performance.now();
+    const s = rm.computeWordCountStats(text);
+    const dauer = performance.now() - start;
+    expect(s.sentences).toBe(1);
+    expect(dauer).toBeLessThan(250);
+  });
+
+  it('Dokument ohne Satzzeichen von 1,3 MB rechnet in kurzer Zeit (4T-003101)', () => {
+    const zeile = '- Eintrag mit mehreren Wörtern und ohne jedes Satzzeichen\n';
+    const text = zeile.repeat(Math.ceil(1300000 / zeile.length));
+    const start = performance.now();
+    const s = rm.computeWordCountStats(text);
+    const dauer = performance.now() - start;
+    expect(s.sentences).toBe(1);
+    expect(s.words).toBeGreaterThan(200000);
+    expect(dauer).toBeLessThan(2000);
+  });
 });
 
 describe('Mermaid-Cache (render-mermaid.js)', () => {

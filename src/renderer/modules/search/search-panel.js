@@ -66,6 +66,13 @@ let ersetzenModus = false;
 
 let sprungHandler = null;
 
+// 4T-003051: Der Raum, dessen Suchlauf gerade aussteht (null: keiner). Der
+// Bereich liest beim ersten Lauf nach dem Öffnen seinen Vorrat ein, über ein
+// Netzlaufwerk bis zu Minuten; solange stand hier «Keine Treffer», und das sah
+// wie ein Fehlschlag der Suche aus. Gesetzt vom Suchlauf (search-run.js),
+// zurückgesetzt von jedem Ergebnis und jedem Leeren.
+let laufAusstehend = null;
+
 // 4T-001531 (Epic 3E-000175): Die laufende Tag-Umbenennung, solange ihre
 // Vorschau steht. Sie hängt an der Anfrage des Bestands: Ein Suchlauf mit einem
 // anderen Muster zeigt andere Fundstellen, und ein Balken darüber verspräche
@@ -198,6 +205,7 @@ export function zeigeTreffer({
   // auf BODY, und der nächste Pfeil-Druck erreichte den Handler nicht mehr —
   // die gehaltene Auswahl wäre für die Tastatur wertlos.
   const fokusZurueck = fokusAufTrefferZeile();
+  laufAusstehend = null;
   bestand = {
     treffer: neueTreffer,
     gruppen: Array.isArray(gruppen) ? gruppen : [],
@@ -220,6 +228,7 @@ export function leereTreffer(raum = null) {
   // 4T-001531: Ohne Treffer gibt es nichts umzubenennen; der Balken ginge
   // sonst als Zusage über eine leere Liste weiter.
   umbenennung = null;
+  laufAusstehend = null;
   bestand = {
     treffer: [],
     gruppen: [],
@@ -389,8 +398,21 @@ export function zaehlSchluessel(raum, anzahl, gruppen) {
   return zaehlForm(anzahl, gruppen, formen);
 }
 
+// 4T-003051: Meldet den Beginn eines Suchlaufs. Sichtbar wird das nur ohne
+// Treffer im Bereich; mit Treffern bleibt die Liste stehen, bis das Ergebnis
+// kommt, und neu gezeichnet wird dann auch nichts.
+export function setzeLaufAusstehend(raum) {
+  laufAusstehend = raum || null;
+  if (laufAusstehend === 'area' && bestand.treffer.length === 0) zeichneAllePanes();
+}
+
 function statusText() {
   if (bestand.raum === 'document') return t('searchResults.documentScope');
+  // 4T-003051: vor «keine Eingabe» und «keine Treffer», denn beides träfe
+  // während des Einlesens nicht zu.
+  if (laufAusstehend === 'area' && bestand.treffer.length === 0) {
+    return t('searchResults.areaPending');
+  }
   if (bestand.raum === null) return t('searchResults.noQuery');
   if (bestand.treffer.length === 0) return t('searchResults.empty');
   const anzahl = bestand.treffer.length;

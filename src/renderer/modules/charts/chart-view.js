@@ -75,7 +75,6 @@ import {
   resolveSchemeColors,
 } from '../../../shared/color-schemes.js';
 import { getColorSchemeState } from '../color-schemes.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { stripBlockComments } from '../../../shared/markdown/plugins/comments-block.js';
 import { chartDescriptionTexts } from '../../../shared/charts/chart-call-options.js';
 import { baueAuslassZeile, baueHinweis, baueHinweisNichtRechtzeitig } from './chart-hint.js';
@@ -200,8 +199,9 @@ export function zeichenAngabenDerAnsicht(element, idPrefix, hellDunkel = null) {
     fontFamily: wirksameSchrift(stil),
     idPrefix,
     descriptionTexts: chartDescriptionTexts(t),
-    // 4T-002797 (Epic 3E-000449): Beschriftungen ohne privaten Kommentar.
-    ohneKommentare: isExtensionActive('comments'),
+    // 4T-002797 (Epic 3E-000449): Beschriftungen ohne privaten Kommentar,
+    // seit 4T-003046 (Story 4S-000127, AK10) in jedem Arbeitsmodus.
+    ohneKommentare: true,
   };
 }
 
@@ -246,7 +246,7 @@ function zeichne(block, lauf) {
   // 4T-002838 (Epic 3E-000447): Das Attribut bleibt roh, weil die Bedienung es
   // mit dem Dokument abgleicht; gezeichnet wird der Rumpf ohne private Kommentare.
   const roh = block.dataset.chartSource || '';
-  const body = isExtensionActive('comments') ? stripBlockComments(roh) : roh;
+  const body = stripBlockComments(roh);
   const nummer = (NUMMERN.get(block) || 0) + 1;
   NUMMERN.set(block, nummer);
   const erg = frageBruecke(block, lauf, body);

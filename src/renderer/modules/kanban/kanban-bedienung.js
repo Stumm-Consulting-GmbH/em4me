@@ -72,7 +72,9 @@ const BEFUND_SCHLUESSEL = {
  *
  * Die Zeilen-Nummern sind 1-basiert wie im Editor. `bisZeile < vonZeile` heißt
  * «nichts zu ersetzen, nur einfügen» — derselbe Vertrag wie beim Schreibweg der
- * räumlichen Arbeitsfläche.
+ * räumlichen Arbeitsfläche. Der Ersatz-Text umfasst immer mindestens eine Zeile,
+ * auch wenn Zeilen nur entfallen: Dann gehört eine unveränderte Nachbarzeile zu
+ * Bereich und Text (4T-003055).
  *
  * @param {string} alt Bisheriger Dokument-Text.
  * @param {string} neu Neuer Dokument-Text.
@@ -94,6 +96,15 @@ export function zeilenAenderung(alt, neu) {
     az[az.length - 1 - hinten] === bz[bz.length - 1 - hinten]
   ) {
     hinten++;
+  }
+  // 4T-003055 (Epic 3E-000463): Ein reines Entfernen hinterliesse einen
+  // Ersatz-Text ohne Zeile, und der Schreibweg des Editors ersetzt einen
+  // Bereich immer durch mindestens eine Zeile: Aus «Spalte löschen» oder «Karte löschen»
+  // wurde so eine zusätzliche Leerzeile. Der Bereich nimmt deshalb eine
+  // unveränderte Nachbarzeile mit auf, bevorzugt die davor, sonst die danach.
+  if (bz.length - hinten - vorn === 0) {
+    if (vorn > 0) vorn--;
+    else hinten--;
   }
   return {
     vonZeile: vorn + 1,

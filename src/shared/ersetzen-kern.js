@@ -102,19 +102,47 @@ function wendeErsetzungenAn(text, offsets, opts, ersetzungen) {
   const jeOffset = ersetzungen === undefined ? null : textJeOffset(offsets, ersetzungen);
   if (jeOffset === false) return { ok: false, grund: 'offsetUngueltig' };
 
+  // 4T-003046 (Zweitblick und Sicherheits-Review, Runde 1): Mit `suchText`
+  // (gleich lang wie `text`, Kommentare geleert) und `gesperrt` (je Stelle 1,
+  // wo ein privater Kommentar steht) gilt der Fund des Such-Texts, also genau
+  // der Treffer, den die Bereichssuche gezeigt hat. Gesperrte Zeichen in seinem
+  // Bereich bleiben stehen, siehe mitGesperrten.
+  const gesperrt = opts.gesperrt || null;
   const sortiert = [...new Set(offsets)].sort((a, b) => a - b);
-  const gefunden = fundstellen(text, regex);
+  const gefunden = fundstellen(gesperrt ? opts.suchText : text, regex);
   let neu = '';
   let gelesenBis = 0;
   for (const offset of sortiert) {
     const fund = gefunden.get(offset);
     if (fund === undefined || offset < gelesenBis) return { ok: false, grund: 'offsetUngueltig' };
     neu += text.slice(gelesenBis, offset);
-    neu += jeOffset ? jeOffset.get(offset) : ersetzungFuer(fund, opts);
-    gelesenBis = offset + fund.length;
+    const ersatz = jeOffset ? jeOffset.get(offset) : ersetzungFuer(fund, opts);
+    const ende = offset + fund.length;
+    neu += gesperrt ? mitGesperrten(text, offset, ende, ersatz, gesperrt) : ersatz;
+    gelesenBis = ende;
   }
   neu += text.slice(gelesenBis);
   return { ok: true, text: neu, anzahl: sortiert.length };
+}
+
+// Der Ersatz für den Bereich [von, bis), in dem gesperrte Zeichen (privater
+// Kommentar) stehen bleiben: Was vor dem ersten freien Zeichen steht, bleibt
+// vor dem Ersatz, alles übrige Gesperrte folgt ihm. Ein Treffer, der über einen
+// Kommentar hinwegreicht, ersetzt so nur den Text, den die Suche gezeigt hat;
+// der Kommentar bleibt Zeichen für Zeichen erhalten und rückt an den Ersatz.
+// Ein Treffer ganz im Kommentar ändert nichts. Treffer ohne Länge kommen nicht
+// vor, `fundstellen` übergeht sie.
+function mitGesperrten(text, von, bis, ersatz, gesperrt) {
+  let vor = '';
+  let nach = '';
+  let freiGesehen = false;
+  for (let i = von; i < bis; i++) {
+    if (!gesperrt[i]) freiGesehen = true;
+    else if (freiGesehen) nach += text[i];
+    else vor += text[i];
+  }
+  if (!freiGesehen) return vor;
+  return vor + ersatz + nach;
 }
 
 // Die Zuordnung Offset -> Ersetzungs-Text, oder false bei einem Auftrag, der
@@ -135,4 +163,33 @@ function textJeOffset(offsets, ersetzungen) {
   return jeOffset;
 }
 
-module.exports = { baueSuchAusdruck, fundstellen, ersetzungFuer, wendeErsetzungenAn };
+/**
+ * Such-Text und Sperr-Stellen für `wendeErsetzungenAn` (4T-003046): gesperrt ist
+ * jede Stelle, die das Leeren der privaten Kommentare betrifft. Gemeinsam für
+ * Platte (area-replace.js) und Puffer (search-ersetzen.js), damit beide Wege
+ * dieselben Stellen schützen.
+ *
+ * @param {string} roh Der Text, in dem ersetzt wird.
+ * @param {string} leer Derselbe Text mit geleerten Kommentaren, Füllzeichen
+ *   `\u0000` (comments-geleert.js).
+ * @returns {{suchText?: string, gesperrt?: Uint8Array}} Ohne Kommentar leer.
+ *   Weicht die Länge ab, was der Kern ausschließt, ist alles gesperrt.
+ */
+function kommentarSchutzAus(roh, leer) {
+  if (typeof roh !== 'string' || leer === roh) return {};
+  const gesperrt = new Uint8Array(roh.length);
+  if (typeof leer !== 'string' || leer.length !== roh.length) {
+    gesperrt.fill(1);
+    return { suchText: roh, gesperrt };
+  }
+  for (let i = 0; i < roh.length; i++) if (leer.charCodeAt(i) === 0) gesperrt[i] = 1;
+  return { suchText: leer.split('\u0000').join(' '), gesperrt };
+}
+
+module.exports = {
+  baueSuchAusdruck,
+  fundstellen,
+  ersetzungFuer,
+  kommentarSchutzAus,
+  wendeErsetzungenAn,
+};

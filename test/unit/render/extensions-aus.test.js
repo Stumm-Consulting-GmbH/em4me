@@ -190,15 +190,21 @@ describe('Render-Erweiterungen: Aus-Zustand (4T-000293)', () => {
     expect(off).toContain('{= 2+3 =}');
   });
 
-  it('comments: %%…%% verschwindet an, bleibt Literal aus (4T-000479)', () => {
+  it('comments: %%…%% verschwindet an und aus (4T-000479, 4T-003046 AK10)', () => {
     const src = 'Sichtbar %%geheim%% Text';
     // An-Zustand: der Kommentar-Inhalt verschwindet aus HTML und Export.
     expect(renderMarkdown(src, 'de')).not.toContain('geheim');
     expect(convertMarkdownPortable(src)).not.toContain('geheim');
-    // Aus-Zustand: %% bleibt Literal-Text, der Export strippt nicht mehr.
+    // 4T-003046 (Story 4S-000127, AK10): Auch im Aus-Zustand, also im Modus
+    // «Einsteiger», fehlt der Text samt Markern in Anzeige und Export; der
+    // Schalter wirkt nur noch auf die Bedien-Hilfen (AK8).
     const off = renderOff('comments', src);
-    expect(off).toContain('%%geheim%%');
-    expect(convertMarkdownPortable(src)).toContain('%%geheim%%');
+    expect(off).not.toContain('geheim');
+    expect(off).not.toContain('%%');
+    expect(off).toContain('Sichtbar');
+    const ausgabe = convertMarkdownPortable(src);
+    expect(ausgabe).not.toContain('geheim');
+    expect(ausgabe).toContain('Text');
   });
 
   it('task-states: [/] bleibt Klartext, Basis-Checkboxen bleiben Kern', () => {

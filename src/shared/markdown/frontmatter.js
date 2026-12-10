@@ -14,6 +14,7 @@ const yaml = require('js-yaml');
 // dessen set/delete-Operationen Stil und Kommentare der nicht angefassten
 // Felder erhalten. Nur geaenderte Felder werden im Output neu serialisiert.
 const yamlDoc = require('yaml');
+const { frontmatterGrenze } = require('./frontmatter-grenze.js');
 
 // 4T-000049 (Epic 3E-000010): YAML-Frontmatter erkennen und vom Render-Pfad
 // ausklammern. Akzeptiert wird nur ein Block, der mit '---' in Zeile 1
@@ -27,33 +28,17 @@ const yamlDoc = require('yaml');
 // ihn als Klartext-YAML an.
 function extractFrontmatter(text) {
   const source = String(text || '');
-  if (!source.startsWith('---')) {
+  // 4T-003047 (Epic 3E-000463): Die Grenze des Blocks liefert die reine
+  // Struktur-Erkennung frontmatterGrenze; ohne Grenze (kein '---' in Zeile 1,
+  // nur '---' ohne Zeilenende, oeffnender Block ohne Schluss) gibt es keine
+  // Frontmatter, und ein versehentliches '---' am Datei-Anfang wird nicht als
+  // halbgeschluckter Block interpretiert.
+  const grenze = frontmatterGrenze(source);
+  if (!grenze) {
     return { raw: null, data: null, body: source, parseError: null, endOffset: 0, yamlText: null };
   }
-  // Erste Zeile muss genau '---' (gefolgt von \n oder \r\n oder EOF) sein.
-  const firstLineEnd = source.indexOf('\n');
-  const firstLine = firstLineEnd >= 0 ? source.slice(0, firstLineEnd).trimEnd() : source.trimEnd();
-  if (firstLine !== '---') {
-    return { raw: null, data: null, body: source, parseError: null, endOffset: 0, yamlText: null };
-  }
-  if (firstLineEnd < 0) {
-    // Datei besteht nur aus '---' ohne Newline danach: keine Frontmatter.
-    return { raw: null, data: null, body: source, parseError: null, endOffset: 0, yamlText: null };
-  }
-  // Suche die naechste Schliess-Zeile ('---' oder '...') exakt an Zeilenanfang.
-  const closeRegex = /\r?\n(---|\.\.\.)[ \t]*(\r?\n|$)/;
-  const rest = source.slice(firstLineEnd);
-  const match = rest.match(closeRegex);
-  if (!match) {
-    // Oeffnender '---'-Block ohne Schluss: keine Frontmatter, regulaeres
-    // Dokument. Damit wird ein versehentliches '---' am Datei-Anfang nicht
-    // als halbgeschluckter Block interpretiert.
-    return { raw: null, data: null, body: source, parseError: null, endOffset: 0, yamlText: null };
-  }
-  const blockBodyStart = firstLineEnd + 1; // Position nach erstem \n
-  const blockBodyEnd = firstLineEnd + match.index; // vor dem schliessenden \n
-  const yamlText = source.slice(blockBodyStart, blockBodyEnd);
-  const endOffset = firstLineEnd + match.index + match[0].length;
+  const yamlText = source.slice(grenze.inhaltVon, grenze.inhaltBis);
+  const endOffset = grenze.ende;
   const raw = source.slice(0, endOffset);
   const body = source.slice(endOffset);
   let data = null;

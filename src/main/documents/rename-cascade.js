@@ -157,6 +157,11 @@ function createRenameCascade(deps) {
       if (opts.ensureDirs) await fs.mkdir(path.dirname(pair.to), { recursive: true });
       const res = await renameSingleFile(pair.from, pair.to);
       if (!res.ok) {
+        // 4T-003024: Ist das Ziel des ersten Paars erst nach der Prüfung oben
+        // entstanden, hat sich nichts bewegt; die Antwort ist dieselbe.
+        if (res.code === 'exists' && renamedCount === 0) {
+          return { ok: false, error: 'exists', code: 'exists', conflictPath: res.conflictPath };
+        }
         // Teilfehler: Kaskade stoppt; bereits umbenannte Dateien sind per
         // Broadcast konsistent nachgezogen, der Renderer meldet den Stand.
         await sendBookStateForDirs(bookDirs);

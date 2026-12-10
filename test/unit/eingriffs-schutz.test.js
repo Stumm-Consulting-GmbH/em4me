@@ -86,11 +86,17 @@ vi.mock('../../src/renderer/modules/app/app-state.js', () => ({
   withDialog: (fn) => fn(),
 }));
 vi.mock('../../src/renderer/modules/tabs/tabs.js', () => ({
+  bestaetigeAufgabeDesInhalts: async () => true,
   closeTab: async (p, i) => {
     ablauf.push('schliessen');
     zustand.panes[p].tabs.splice(i, 1);
     return true;
   },
+}));
+// 4T-003018: file-trash.js bindet seither das Lösen eines Reiters von der
+// gelöschten Karteikarte ein; Gegenstand ist es hier nicht.
+vi.mock('../../src/renderer/modules/tabs/tab-ersetzen.js', () => ({
+  loeseReiterVonGeloeschterDatei: () => false,
 }));
 const { trashFileAtPath } = await import('../../src/renderer/modules/views/file-trash.js');
 

@@ -132,9 +132,16 @@ describe('S1: Quelltext für Druck, PDF und HTML-Export aus der Quelltext-Ansich
     expect(aus.split('\n').length).toBe(DOKUMENT.split('\n').length);
   });
 
-  it('ist die Erweiterung «Kommentare» aus, bleibt der Text unverändert', () => {
+  // 4T-003046 (Story 4S-000127, AK10): Private Kommentare bleiben in jedem
+  // Arbeitsmodus verborgen; auch bei abgeschalteter Erweiterung «Kommentare»
+  // entfernt der Kern sie wie im An-Zustand.
+  it('ist die Erweiterung «Kommentare» aus, entfällt der Kommentar wie im An-Zustand (4T-003046, AK10)', () => {
+    const an = quelltextOhneKommentare(DOKUMENT);
     configureExtensions(['comments']);
-    expect(quelltextOhneKommentare(DOKUMENT)).toBe(DOKUMENT);
+    const aus = quelltextOhneKommentare(DOKUMENT);
+    expect(aus.split(GEHEIM).length - 1).toBe(1);
+    expect(aus).toContain('| Anna | 3 |');
+    expect(aus).toBe(an);
   });
 
   it('ist die Erweiterung des Blocks aus, bleibt sein Rumpf wie in der Anzeige stehen', () => {
@@ -147,7 +154,7 @@ describe('S1: Quelltext für Druck, PDF und HTML-Export aus der Quelltext-Ansich
   it('der Anzeige-Prozess nimmt die Entfernung über die Brücke, das Frontmatter bleibt', () => {
     globalThis.window = { api: { quelltextOhneKommentare } };
     const mitKopf = `---\ntitel: "a %% b"\n---\n${DOKUMENT}`;
-    const aus = quelltextFuerExport(mitKopf, true);
+    const aus = quelltextFuerExport(mitKopf);
     expect(aus.startsWith('---\ntitel: "a %% b"\n---\n')).toBe(true);
     expect(aus.split(GEHEIM).length - 1).toBe(1);
     expect(aus).toContain('| Anna | 3 |');
@@ -155,7 +162,7 @@ describe('S1: Quelltext für Druck, PDF und HTML-Export aus der Quelltext-Ansich
 
   it('eine Antwort der Brücke, die keine Zeichenkette ist, fällt auf die Regel des Fließtexts zurück', () => {
     globalThis.window = { api: { quelltextOhneKommentare: () => null } };
-    const aus = quelltextFuerExport(`Text ${K} da`, true);
+    const aus = quelltextFuerExport(`Text ${K} da`);
     expect(aus).toBe('Text  da');
   });
 });
@@ -262,10 +269,13 @@ describe('Prüfrunde 3: Fläche mit Schluss-Zaun auf oberster Ebene im portablen
     expect(aus).toContain('Nachher');
   });
 
-  it('bei ausgeschalteter Erweiterung «Kommentare» bleibt die Beschriftung roh', () => {
+  // 4T-003046 (Story 4S-000127, AK10): auch bei ausgeschalteter Erweiterung
+  // trägt keine Beschriftung ihren Kommentar in den Export.
+  it('bei ausgeschalteter Erweiterung «Kommentare» behält keine Beschriftung ihren Kommentar (4T-003046, AK10)', () => {
     configureExtensions(['comments']);
     const aus = convertMarkdownPortable(DOKUMENT);
-    expect(aus).toContain(GEHEIM);
+    expect(aus).not.toContain(GEHEIM);
+    expect(aus).toContain('Nachher');
   });
 });
 

@@ -122,8 +122,9 @@ function bildBlock(erg) {
 // Zeichnen sie als Maske liest (portable-fences.js); im Bild steht sie wie in
 // der Ansicht als `%%`. Ein Karten-Diagramm kommt aus dem Text vor der
 // Umwandlung und verliert hier zugleich seine Kommentare, wie in der Canvas.
+// 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus.
 function zeichenRumpf(body) {
-  return isExtensionActive('comments') ? stripBlockComments(body) : body;
+  return stripBlockComments(body);
 }
 
 // Ein Block-Inhalt: zeichnen, bei einer Tabelle in einem anderen Dokument erst
@@ -219,7 +220,7 @@ export async function replaceChartFencesForExport(text, kontext = {}) {
         idPrefix: `${KENNUNGS_PRAEFIX}-${i}`,
         descriptionTexts: texte,
         // 4T-002797 (Epic 3E-000449): Beschriftungen ohne privaten Kommentar.
-        ohneKommentare: isExtensionActive('comments'),
+        ohneKommentare: true,
       };
       try {
         auftrag.ersatz = await ersatzFuer(

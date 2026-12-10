@@ -24,7 +24,6 @@ import { intlLocale, t } from '../../i18n.js';
 
 import { api } from '../app/api.js';
 import { getPaneEls, state, tabDisplayName, withDialog } from '../app/app-state.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 
 import { baueHtmlDatei } from './html-export-datei.js';
 import { buildPdfSourcePrintElement } from './pdf-source-print.js';
@@ -548,10 +547,9 @@ export async function exportActiveTabAsHtml() {
       // wird hier gebaut statt uebernommen, weil die Klammer ihren Block nur
       // in die Spalte haengt und dem Endpunkt nicht uebergibt.
       const quelle = ziel.quelltext
-        ? buildPdfSourcePrintElement(
-            quelltextFuerExport(ziel.tab.content, isExtensionActive('comments')),
-            { showLineNumbers: !!ziel.tab.showLineNumbers },
-          )
+        ? buildPdfSourcePrintElement(quelltextFuerExport(ziel.tab.content), {
+            showLineNumbers: !!ziel.tab.showLineNumbers,
+          })
         : els.renderedHtml;
       if (!quelle) return { ok: false, error: 'kein gerenderter Inhalt' };
       const erfasst = await erfasseHtmlExport({

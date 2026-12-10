@@ -68,3 +68,11 @@ I pannelli singoli si comportano allo stesso modo in entrambi i casi. Le altezze
 ## Intestazioni come simbolo
 
 Le intestazioni dei pannelli possono passare dal testo al simbolo del rispettivo pannello (Impostazioni → Barra laterale). Il cambio vale allo stesso modo per le intestazioni di sezione e per le schede dei pannelli raggruppati; il nome del pannello resta disponibile come suggerimento e per gli screen reader. Come la disposizione, l'interruttore ha effetto con Applica o OK.
+
+## Sommario
+
+Il pannello «Sommario» mostra i titoli del documento della colonna come elenco, rientrati secondo il loro livello. Un clic su un titolo salta alla sua posizione nel documento.
+
+Il triangolo davanti a un titolo comprime le sue sottosezioni nell'elenco e le espande di nuovo; così un documento lungo mostra solo la parte della struttura che serve. Una sottosezione compressa resta compressa quando la sezione superiore viene espansa di nuovo. Ciò che è compresso vale per ogni documento aperto fino alla sua chiusura e non viene salvato nel file.
+
+Nella vista di lettura il triangolo compare solo sui titoli con sottosezioni, e il documento stesso resta invariato. Nelle viste Sorgente, Diviso e Live compare su ogni titolo, e lo stesso clic piega contemporaneamente il testo sotto il titolo nell'editor, senza spostare il cursore. Piegare nell'editor dal margine sinistro, invece, non modifica l'elenco.

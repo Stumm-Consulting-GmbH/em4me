@@ -200,6 +200,11 @@ const MANUAL_PAGES = [
   // und danach nennen den Ablage-Ort der Anwendung und verweisen fuer die
   // portable Fassung hierher, und das Mitnehmen der Einrichtung laeuft ueber
   // die Seite zum Ex- und Import.
+  // 4T-003028 (Epic 3E-000462): die installierte Fassung (Seitenfolge des
+  // Installations-Assistenten, Datei-Zuordnung als Wahl vor der Installation,
+  // Installation ueber eine fruehere Fassung, spaetere Aenderung in Windows,
+  // Entfernen). Steht direkt vor der portablen Fassung, auf die sie verweist.
+  { id: 'installed-version', titleKey: 'manual.page.installedVersion.title', source: 'bundled' },
   { id: 'portable-version', titleKey: 'manual.page.portableVersion.title', source: 'bundled' },
   // 4T-000301 (Epic 3E-000053): Entwickler-Seite — eigene externe
   // Erweiterungen erstellen (Manifest-Referenz, Erweiterungs-API v1,

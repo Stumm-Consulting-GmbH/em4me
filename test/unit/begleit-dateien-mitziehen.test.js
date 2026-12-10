@@ -65,17 +65,30 @@ function inhalt(p) {
   return fsSync.readFileSync(p, 'utf8');
 }
 
-// Lässt fs.rename für genau einen Pfad (als Quelle ODER als Ziel) mit dem
-// angegebenen Code scheitern und reicht alles Übrige an das echte Umbenennen
-// durch.
-function haltePfad(pfad, code = 'EPERM') {
+// Lässt jede Bewegung für genau einen Pfad (als Quelle ODER als Ziel) mit dem
+// angegebenen Code scheitern und reicht alles Übrige an das echte Dateisystem
+// durch. 4T-003024: Hauptdatei und Beleg-Datei bewegen sich seither über einen
+// festen Verweis (fs.link) und nur im Rückfall über fs.rename; ein gehaltener
+// Pfad hält deshalb beide Wege.
+function halteBewegung(soll) {
   const echtesRename = fs.rename.bind(fs);
-  const fehler = new Error(`Pfad gehalten: ${pfad}`);
-  fehler.code = code;
+  const echterVerweis = fs.link.bind(fs);
+  vi.spyOn(fs, 'link').mockImplementation(async (von, nach) => {
+    const fehler = soll(von, nach);
+    if (fehler) throw fehler;
+    return echterVerweis(von, nach);
+  });
   return vi.spyOn(fs, 'rename').mockImplementation(async (von, nach) => {
-    if (von === pfad || nach === pfad) throw fehler;
+    const fehler = soll(von, nach);
+    if (fehler) throw fehler;
     return echtesRename(von, nach);
   });
+}
+
+function haltePfad(pfad, code = 'EPERM') {
+  const fehler = new Error(`Pfad gehalten: ${pfad}`);
+  fehler.code = code;
+  return halteBewegung((von, nach) => (von === pfad || nach === pfad ? fehler : null));
 }
 
 // renameSingleFile mit den Bezügen, die es wirklich braucht. Die Beobachtung
@@ -218,10 +231,9 @@ describe('Begleit-Datei-Arten als Liste (AK5)', () => {
     schreibe(root, 'Kunden.mddl', 'beleg\n');
     const nach = path.join(root, 'Kundschaft.md');
     const folge = [];
-    const echtesRename = fs.rename.bind(fs);
-    vi.spyOn(fs, 'rename').mockImplementation(async (a, b) => {
+    halteBewegung((a) => {
       folge.push(path.extname(a));
-      return echtesRename(a, b);
+      return null;
     });
 
     await bewegeMitBegleitDateien(von, nach, { abstaende: KURZ });
@@ -344,14 +356,9 @@ describe('Rücknahme nach einem gescheiterten Mitziehen (AK8a)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     // Beides gehalten: das Mitziehen der Beleg-Datei UND die Rücknahme der
     // Hauptdatei, die auf ihren alten Pfad zurück müsste.
-    const echtesRename = fs.rename.bind(fs);
     const fehler = new Error('gehalten');
     fehler.code = 'EPERM';
-    vi.spyOn(fs, 'rename').mockImplementation(async (a, b) => {
-      if (a === path.join(root, 'Kunden.mddl')) throw fehler;
-      if (b === von) throw fehler;
-      return echtesRename(a, b);
-    });
+    halteBewegung((a, b) => (a === path.join(root, 'Kunden.mddl') || b === von ? fehler : null));
 
     const ergebnis = await renameSingleFile(von, nach, { abstaende: KURZ });
 

@@ -102,15 +102,16 @@ describe('Kommentar über die Grenze eines geteilten Dokuments', () => {
     expect(aufgaben(parsed)).toEqual(['- [ ] Offen im Kopf']);
   });
 
-  it('im Aus-Zustand liest jeder Teil alles, wie die Anzeige es dann zeigt', async () => {
+  // 4T-003046 (Story 4S-000127, AK10): Private Kommentare bleiben in jedem
+  // Arbeitsmodus verborgen; auch im Aus-Zustand trägt der Folgeteil nichts aus
+  // dem Kommentar, der im Kopf beginnt.
+  it('im Aus-Zustand liest jeder Teil ohne Kommentare wie im An-Zustand (4T-003046, AK10)', async () => {
     setzeKommentarRegel(['comments']);
     const { folge } = dokument();
     const parsed = await parseFileAsync(folge);
-    expect(aufgaben(parsed)).toEqual([
-      '- [ ] Geheime Aufgabe #geheim [[Versteckt]]',
-      '- [ ] Sichtbare Aufgabe #offen',
-    ]);
-    expect(parsed).not.toHaveProperty('teilStand');
+    expect(aufgaben(parsed)).toEqual(['- [ ] Sichtbare Aufgabe #offen']);
+    expect(parsed.tags).not.toContain('geheim');
+    expect(parsed.hits.map((h) => h.zielBasename)).not.toContain('Versteckt');
   });
 
   it('ein ungeteiltes Dokument liest wie bisher, ohne Stand der Teile', async () => {

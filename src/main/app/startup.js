@@ -49,6 +49,41 @@ function gibWartendeZweitstartDateien() {
 }
 
 /**
+ * Zeigt eine Meldung als Dialog des Fensters, vor ihm und zu ihm gehoerig.
+ *
+ * 4T-003023 (Story 4S-000022, AK5): Ohne Eltern-Fenster lag die Sammel-Meldung
+ * der fehlenden Bereiche nach dem Start hinter dem Hauptfenster, weil dieses
+ * erst danach sichtbar wird (window-manager.js zeigt es bei ready-to-show).
+ * Die Meldung wartet deshalb, bis das Fenster sichtbar ist; Vorbild sind die
+ * Dialoge in wiring.js, die ihr Fenster mitgeben. Schliesst sich das Fenster
+ * vorher, oder gibt es keines, erscheint sie ohne Eltern-Fenster und geht so
+ * nicht verloren.
+ *
+ * @param {object|null} win Eltern-Fenster (BrowserWindow) oder null.
+ * @param {object} optionen Optionen fuer dialog.showMessageBox.
+ */
+function meldungUeberFenster(win, optionen) {
+  if (!win || win.isDestroyed()) {
+    void dialog.showMessageBox(optionen);
+    return;
+  }
+  if (win.isVisible()) {
+    void dialog.showMessageBox(win, optionen);
+    return;
+  }
+  const beiAnzeige = () => {
+    win.removeListener('closed', beiSchliessen);
+    void dialog.showMessageBox(win, optionen);
+  };
+  const beiSchliessen = () => {
+    win.removeListener('show', beiAnzeige);
+    void dialog.showMessageBox(optionen);
+  };
+  win.once('show', beiAnzeige);
+  win.once('closed', beiSchliessen);
+}
+
+/**
  * Baut den Start-Ablauf auf.
  *
  * @param {object} deps Bezuege aus main.js und aus der Verdrahtung.
@@ -378,6 +413,9 @@ function createStartup(deps) {
 
     // Fenster erzeugen; das jeweils erste Fenster einer App bekommt ihre
     // Entwuerfe als initialDrafts (ueber window:initialState wiederhergestellt).
+    // 4T-003023: Das erste Fenster des Starts traegt die Sammel-Meldung der
+    // fehlenden Bereiche (siehe unten).
+    let erstesFenster = null;
     for (let ai = 0; ai < targetApps.length; ai++) {
       const t = targetApps[ai];
       const appId = appRegistry.createApp(t.area || null, t.appKey || null);
@@ -416,7 +454,7 @@ function createStartup(deps) {
       for (let wi = 0; wi < t.windows.length; wi++) {
         const entry = t.windows[wi];
         const gespeichertePanes = Array.isArray(entry?.panes) ? entry.panes : [];
-        createWindow({
+        const win = createWindow({
           bounds: entry?.bounds || null,
           maximized: !!entry?.maximized,
           // Die Start-Seite bekommt nur das ERSTE Fenster der App: Sie ist der
@@ -425,16 +463,17 @@ function createStartup(deps) {
           initialDrafts: wi === 0 ? draftPayload : [],
           appId,
         });
+        if (!erstesFenster) erstesFenster = win;
       }
     }
-    if (windows.size === 0) createWindow();
+    if (windows.size === 0) erstesFenster = createWindow();
     // 4T-000537: normalisierten Arbeitsbereichs-Stand samt aktualisierter
     // lastOpenedAt-Werte zurueckschreiben (Bounds/Panes folgen laufend ueber
     // persistAllWindows).
     store.set('workspaces', workspacesState);
     if (missingAreas.length > 0) {
       const locale = store.get('language') || (app.getLocale() || 'en').split('-')[0];
-      dialog.showMessageBox({
+      meldungUeberFenster(erstesFenster, {
         type: 'warning',
         title: tForLocale(locale, 'area.missingTitle'),
         message: tForLocale(locale, 'area.missingMessage'),

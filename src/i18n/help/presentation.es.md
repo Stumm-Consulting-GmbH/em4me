@@ -251,7 +251,7 @@ Los comentarios de una diapositiva son sus **notas del orador**. Valen las dos f
 
 Son una excepción los comentarios con instrucciones para herramientas de formato, como `<!-- prettier-ignore -->` o `<!-- markdownlint-disable -->`: igual que los comentarios con indicaciones por diapositiva, no son notas del orador y no aparecen ni en la diapositiva, ni en la vista del moderador, ni en ninguna exportación.
 
-Las notas no aparecen en la diapositiva ni en la proyección. La **vista del moderador** se las muestra al orador, con el formato de un texto en una diapositiva, es decir, con negrita, cursiva, listas y enlaces; el HTML de una nota aparece allí como texto. En el PDF y en las páginas HTML solo aparecen si están activadas (véase «Incluir las notas del orador»). En el editor siguen visibles. Si la extensión «Comentarios» está desactivada, `%%` es texto corriente y aparece en la diapositiva; los comentarios HTML siguen siendo notas también entonces. Los comentarios privados con `%%` se describen en la página [Construcciones en línea](inline.md).
+Las notas no aparecen en la diapositiva ni en la proyección. La **vista del moderador** se las muestra al orador, con el formato de un texto en una diapositiva, es decir, con negrita, cursiva, listas y enlaces; el HTML de una nota aparece allí como texto. En el PDF y en las páginas HTML solo aparecen si están activadas (véase «Incluir las notas del orador»). En el editor siguen visibles. También con la extensión «Comentarios» desactivada, los comentarios `%%` siguen siendo notas, igual que los comentarios HTML. Los comentarios privados con `%%` se describen en la página [Construcciones en línea](inline.md).
 
 ## La vista «Diapositivas»
 

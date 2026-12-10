@@ -483,6 +483,7 @@ append "Authors/Umberto Eco.md" from-section "Note"
 | `rename` of a card in the folder of its table, the new name has a Markdown extension | renames the file as by hand; key and identifier stay | — |
 | `move` and `rename` of a whole folder below the root with a card index table | as by hand: table and cards move together | — |
 | `move`, `rename` and `delete` of a table file or of the fact sheet, `delete` of a folder that contains one of them | as by hand, only with the permission `define`: on the table, for the fact sheet on all tables of the database; without it the run stops before anything changes, and a folder stays whole | — |
+| `create` and `copy` that create a table file or a fact sheet | only with the permission `define`, as when a definition is first saved: on the new table, for the fact sheet on all tables of the database; if it is missing or cannot be determined, the run stops, and neither a file nor a folder is created. If `copy` copies the fact sheet into the same database, the database then has two fact sheets, and all writing paths reject it until one of them is removed | — |
 | the other file commands on table files and on the fact sheet | as by hand | — |
 
 `delete` and `copy` of a card write with your permissions, like the database commands. `delete` remains "Manual only" here too, with the one confirmation before the first step. Result files of `db-query … into` without `under` follow `create`.

@@ -2561,6 +2561,42 @@
       "status": "beobachtet",
       "vermerk": "Wiederholung der vier Prüfdateien im Verbund 13:13 bis 13:25 grün, erneut im Verbund 13:29 bis 13:34 grün.",
       "vorgang": "4T-002474"
+    },
+    {
+      "spec": "test/e2e/funktionen/lese-position-ablage.spec.js",
+      "fall": "LP-06: Inhalt oberhalb der Stelle entsteht nach dem Öffnen › (i) Bilder ohne feste Maße oberhalb: die gemerkte Zeile steht oben",
+      "datum": "2026-12-02",
+      "fehlerbild": "Erste Beobachtung dieses Falls. Rechner SC-027, Arbeitsbereich B, Epic-Abschluss-Test des Bündels 3E-000462 (Zug 3E-000461), Windows-Ablauf-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) am Arbeitsbaum des Zweigs epic/3E-000462-Buendel-Anwendungs-Fehler-Dezember, 2026-12-02 von 11:52 bis 13:24 Ortszeit (Gate ab 11:54, npm ci in der Maschine 87 s): 1539 grün, 2 rot. An Spec-Zeile 236 «expect(received).toEqual(expected)»: erwartet eine leere Liste der Messungen, die nicht nahe 200 liegen, erhalten eine Messung; Dauer des Falls 8,3 s. Beleg: test-berichte/rot/2026-12-02T12-24-42Z-epic-3E-000462-Buendel-Anwendungs-Fehler-Dezember-e2e.log samt .json und -artefakte im Clone von SC-027 B. Isolierte Wiederholung in derselben Maschine (node scripts/test-windows-vm.js e2e --nur mit dieser Prüfdatei und der zweiten roten, 2026-12-02 von 13:29 bis 13:33 Ortszeit): dieser Fall grün.",
+      "vermutung": "Lastabhängig: Die Bilder oberhalb der gemerkten Zeile laden unter der Last des Voll-Laufs später nach, als die Messung des Falls es abwartet. Kein Zusammenhang mit dem Änderungs-Umfang des Bündels: Es ändert weder die Lese-Position noch das Laden von Bildern.",
+      "status": "beobachtet",
+      "vermerk": "Eingestuft nach der Test-Strategie, Kapitel «Einstufung roter Fälle», Punkt 3: lastabhängig und isoliert grün. Kein Abnahme-Blocker, kein weiterer Voll-Lauf. Erstes Auftreten, daher keine Lese-Runde. Eingetragen von SC-027 B im Abschluss-Anteil 4T-003029 des Bündels 3E-000462."
+    },
+    {
+      "spec": "test/e2e/funktionen/bereich-mehrfach.spec.js",
+      "fall": "BM-02: zwei Applikationen desselben Ordners nach dem Neustart (4T-001743) — kehren als zwei zurück und verschmelzen nicht",
+      "datum": "2026-12-09",
+      "fehlerbild": "Erneute Beobachtung dieses Falls; der Vorgänger steht unter dem 2026-10-30 im gemeinsamen Eintrag der drei Fälle der Prüfdatei. Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Windows-Voll-Lauf der Release-Strecke 1.165.0 (Zug 3E-000461, Schritt 6) in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) am Stand f7a48e00d des Zug-Zweigs zug/3E-000461-Anwendungs-Fehler-Dezember, 2026-12-09 von 12:25 bis 14:51 Ortszeit (Wanduhr 2:25:33; Gate 2:21:43), parallel zu den Linux-Läufen derselben Strecke im Container (Einzel-Prüfungen rund 12:28 bis 12:55, Ablauf-Prüfungen 12:56 bis 14:29): 1545 grün, 3 rot, 0 übersprungen. Beleg: test-berichte/rot/2026-12-09T13-50-57Z-zug-3E-000461-Anwendungs-Fehler-Dezember-e2e.log samt .json und -artefakte. Prüfdatei seit v1.164.0 unverändert. Lauf-Position 104, Beginn 12:45:38, nach 56 s: «TimeoutError: page.waitForLoadState: Timeout 30000ms exceeded», das Warten auf den Ladezustand nach dem Neustart lief ins Leere. Isolierte Wiederholung beider betroffenen Prüfdateien in derselben Maschine (--nur bereich-mehrfach.spec.js, --nur bereichs-statistik.spec.js), 14:52 bis 14:56: 19 von 19 grün, Gate 2:56.",
+      "vermutung": "Der Neustart der Anwendung mit zwei Fenstern braucht unter der Last der parallelen Linux-Läufe länger als die Wartezeit von 30 s.",
+      "status": "beobachtet",
+      "vermerk": "Eingestuft nach der Wiederhol-Regel der Test-Strategie: lastabhängig und isoliert grün, kein Befund und kein weiterer Voll-Lauf. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003016."
+    },
+    {
+      "spec": "test/e2e/funktionen/bereich-mehrfach.spec.js",
+      "fall": "BM-03: Regression ohne Arbeitsbereich und nicht laufender Bereich (4T-001743) — Sprung ohne Nachfrage; nicht laufender Bereich bindet die leere Applikation",
+      "datum": "2026-12-09",
+      "fehlerbild": "Erneute Beobachtung dieses Falls; der Vorgänger steht unter dem 2026-10-30 im gemeinsamen Eintrag der drei Fälle der Prüfdatei. Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Windows-Voll-Lauf der Release-Strecke 1.165.0 (Zug 3E-000461, Schritt 6) in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) am Stand f7a48e00d des Zug-Zweigs zug/3E-000461-Anwendungs-Fehler-Dezember, 2026-12-09 von 12:25 bis 14:51 Ortszeit (Wanduhr 2:25:33; Gate 2:21:43), parallel zu den Linux-Läufen derselben Strecke im Container (Einzel-Prüfungen rund 12:28 bis 12:55, Ablauf-Prüfungen 12:56 bis 14:29): 1545 grün, 3 rot, 0 übersprungen. Beleg: test-berichte/rot/2026-12-09T13-50-57Z-zug-3E-000461-Anwendungs-Fehler-Dezember-e2e.log samt .json und -artefakte. Prüfdatei seit v1.164.0 unverändert. Lauf-Position 105, Beginn 12:47:53, unmittelbar nach dem roten Fall BM-02 derselben Prüfdatei: «Test timeout of 60000ms exceeded». Isolierte Wiederholung beider betroffenen Prüfdateien in derselben Maschine (--nur bereich-mehrfach.spec.js, --nur bereichs-statistik.spec.js), 14:52 bis 14:56: 19 von 19 grün, Gate 2:56.",
+      "vermutung": "Folge derselben Last-Lage wie beim Fall BM-02 unmittelbar davor; der Fall erreicht unter Last seine Zeitgrenze von 60 s.",
+      "status": "beobachtet",
+      "vermerk": "Eingestuft nach der Wiederhol-Regel der Test-Strategie: lastabhängig und isoliert grün, kein Befund und kein weiterer Voll-Lauf. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003016."
+    },
+    {
+      "spec": "test/e2e/funktionen/bereichs-statistik.spec.js",
+      "fall": "BS-07: Stand-Ausweis bei ungespeicherten Änderungen (S-118) — nennt den gespeicherten Stand und zählt die offenen Dokumente",
+      "datum": "2026-12-09",
+      "fehlerbild": "Erneute Beobachtung dieses Falls, Vorgänger unter früheren Daten (zuletzt 2026-11-25, dort an derselben Lauf-Position). Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Windows-Voll-Lauf der Release-Strecke 1.165.0 (Zug 3E-000461, Schritt 6) in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e) am Stand f7a48e00d des Zug-Zweigs zug/3E-000461-Anwendungs-Fehler-Dezember, 2026-12-09 von 12:25 bis 14:51 Ortszeit (Wanduhr 2:25:33; Gate 2:21:43), parallel zu den Linux-Läufen derselben Strecke im Container (Einzel-Prüfungen rund 12:28 bis 12:55, Ablauf-Prüfungen 12:56 bis 14:29): 1545 grün, 3 rot, 0 übersprungen. Beleg: test-berichte/rot/2026-12-09T13-50-57Z-zug-3E-000461-Anwendungs-Fehler-Dezember-e2e.log samt .json und -artefakte. Prüfdatei seit v1.164.0 unverändert. Lauf-Position 143, Beginn 12:58:10, nach 18,4 s: Der Stand-Ausweis nannte nach 10 s noch «Ein offenes Dokument hat ungespeicherte Änderungen», erwartet war der Text ohne diesen Satz. Isolierte Wiederholung beider betroffenen Prüfdateien in derselben Maschine (--nur bereich-mehrfach.spec.js, --nur bereichs-statistik.spec.js), 14:52 bis 14:56: 19 von 19 grün, Gate 2:56.",
+      "vermutung": "Bekanntes Bild des Falls: Die Meldung über den gespeicherten Stand erreicht die Statistik-Seite unter Last später als die Wartezeit der Erwartung.",
+      "status": "beobachtet",
+      "vermerk": "Gehört zur bekannten Kette dieses Falls; keine neue Ursache erkennbar. Eingestuft nach der Wiederhol-Regel der Test-Strategie: lastabhängig und isoliert grün, kein Befund und kein weiterer Voll-Lauf. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003016."
     }
   ]
 }

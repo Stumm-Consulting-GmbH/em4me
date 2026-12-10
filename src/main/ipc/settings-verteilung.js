@@ -260,10 +260,12 @@ function createSettingsVerteilung(deps) {
       // den Neuaufbau aus; er liest die Dateien erneut und schreibt nichts an
       // ihnen (AK6).
       // 4T-002863 (Epic 3E-000449): Die Kommentar-Regel des Index folgt dem
-      // wirksamen Stand; ändert sich «Private Kommentare», wird jeder Index nach
-      // der neuen Regel gebaut (ein Neuaufbau für beide Schalter).
-      const kommentarRegelNeu = setzeKommentarRegel(effectiveDisabledSet(value));
-      if (setzeDatensatzErfassung(isExtensionEnabled('database', value)) || kommentarRegelNeu) {
+      // wirksamen Stand der Erweiterungen (Regeln der Sonder-Blöcke).
+      // 4T-003046 (Story 4S-000127, AK10): Kommentare entfallen im Index in
+      // jedem Arbeitsmodus; das Umlegen von «Private Kommentare» löst deshalb
+      // keinen Neuaufbau mehr aus.
+      setzeKommentarRegel(effectiveDisabledSet(value));
+      if (setzeDatensatzErfassung(isExtensionEnabled('database', value))) {
         alleIndizesNeuAufbauen();
       }
     }

@@ -10,6 +10,7 @@ const {
   MAX_LAENGE,
   MAX_ERGAENZTE_ZELLEN,
 } = require('./comments-codefrage.js');
+const { istPortablerExport } = require('../portabel-vermerk.js');
 
 // ---------------------------------------------------------------------------
 // 4T-000479 (Epic 3E-000089): %%-Kommentare. Text zwischen %%-Markern (im
@@ -113,8 +114,6 @@ const MAX_MARKER = 2048 * 4096;
 // Dokument nicht vorkommt. Kommt keines frei vor, gilt die sichere Seite.
 const LEIT_VON = 0xe000;
 const LEIT_BIS = 0xe100;
-
-const PORTABEL_KENNZEICHNUNG_RE = /^\s*<!--\s*perspective-portable\s*-->/;
 
 let angemeldeteCodeFrage = null;
 let angemeldeteCodeFragePortabel = null;
@@ -270,7 +269,10 @@ function findPercentCommentRanges(text, optionen) {
   const sichereSeite = (ranges, ab) =>
     ranges.filter((b) => b.to <= ab).concat([{ from: ab, to: len, closed: false }]);
 
-  const portabel = PORTABEL_KENNZEICHNUNG_RE.test(src);
+  // 4T-003047 (Epic 3E-000463): dieselbe Erkennung wie die Anzeige, also
+  // beide Schreibweisen der Kennzeichnung, in Zeile 1 oder hinter dem
+  // Frontmatter.
+  const portabel = istPortablerExport(src);
   const frageRoh =
     optionen && typeof optionen.imCode === 'function' ? optionen.imCode : codeFrageFuer(portabel);
   if (!frageRoh || len > MAX_LAENGE || marker.length > MAX_MARKER)

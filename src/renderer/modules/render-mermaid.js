@@ -314,7 +314,13 @@ export function computeWordCountStats(text) {
     trimmed.length > 0
       ? trimmed.split(/\r?\n\s*\r?\n/).filter((p) => p.trim().length > 0).length
       : 0;
-  const sentenceMatches = trimmed.length > 0 ? trimmed.match(/[^.!?]+[.!?]+/g) : null;
+  // Ein Satz endet an jeder Folge von `.`, `!` oder `?`, vor der mindestens
+  // ein anderes Zeichen steht. Das Muster prüft je Startstelle nur ein Zeichen
+  // und die Satzzeichen-Folge und bleibt damit linear; die frühere Form
+  // `/[^.!?]+[.!?]+/g` lieferte dieselbe Zahl, rechnete aber in Text ohne
+  // Satzzeichen quadratisch und legte beim Öffnen großer Dokumente die
+  // Anzeige lahm (4T-003101).
+  const sentenceMatches = trimmed.length > 0 ? trimmed.match(/[^.!?][.!?]+/g) : null;
   const sentences = sentenceMatches ? sentenceMatches.length : words > 0 ? 1 : 0;
   const headings = { h1: 0, h2: 0, h3: 0, h4: 0, h5: 0, h6: 0, total: 0 };
   const headingRegex = /^(#{1,6})\s/gm;

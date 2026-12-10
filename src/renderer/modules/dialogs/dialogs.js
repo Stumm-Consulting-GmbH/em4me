@@ -84,7 +84,11 @@ export async function oeffneDatenOrdner() {
 // eingehalten ist.
 export let pendingAliasResolver = null;
 
-export function showAliasDialog(alias, candidates) {
+// 4T-003021: `art` sagt, was die Kandidaten teilen: einen Zweitnamen
+// (`'alias'`, Vorgabe) oder einen Dateinamen (`'name'`). Seit der gemeinsamen
+// Ziel-Suche (4T-002935) legt das Fenster auch gleichnamige Dateien vor; dort
+// sprach es bis dahin von einem Alias, den es nicht gibt.
+export function showAliasDialog(alias, candidates, art = 'alias') {
   return new Promise((resolve) => {
     // Falls ein vorheriger Dialog noch offen war: alten Promise mit null
     // abschliessen, damit Aufrufer nicht haengen.
@@ -98,8 +102,11 @@ export function showAliasDialog(alias, candidates) {
     const desc = aliasModal.querySelector('#alias-description');
     const list = aliasModal.querySelector('#alias-candidates');
     // Beschreibung lokalisieren: 'Mehrere Dateien fuehren den Alias "<alias>".'
-    const tmpl = t('alias.dialogDescription');
-    desc.textContent = tmpl.replace('{alias}', alias);
+    // oder, bei gleichnamigen Dateien, 'Mehrere Dateien tragen den Namen ...'.
+    desc.textContent =
+      art === 'name'
+        ? t('alias.dialogDescriptionName').replace('{name}', alias)
+        : t('alias.dialogDescription').replace('{alias}', alias);
 
     // Kandidaten-Liste aufbauen. Buttons enthalten den Datei-Namen (fett)
     // und das Verzeichnis darunter (klein, gedaempft).
@@ -314,7 +321,11 @@ function renderLinkUpdateSections(container, sections) {
     for (const row of section.rows) {
       const li = document.createElement('li');
       const main = document.createElement('span');
-      main.className = 'link-update-row-main';
+      // 4T-003020: `satz` markiert eine Zeile mit Fließtext statt Pfad; sie
+      // bricht zwischen Wörtern um, ein Pfad an jeder Stelle.
+      main.className = row.satz
+        ? 'link-update-row-main link-update-row-satz'
+        : 'link-update-row-main';
       main.textContent = row.text;
       li.appendChild(main);
       if (row.detail) {

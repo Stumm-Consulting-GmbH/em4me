@@ -179,19 +179,22 @@ describe('Präsentations-Fläche: Folie und Zähler (4S-001049, AK1/AK2/AK9)', (
     expect(blaettere(0, 'weiter')).toBe(0);
   });
 
-  it('fragt den Kern mit dem Schalt-Zustand der Kommentare', () => {
+  // 4T-003046 (Story 4S-000127, AK10): Der Aufruf trägt den Schalt-Zustand
+  // der Kommentare nicht mehr; der Kern blendet sie in jedem Arbeitsmodus aus
+  // (Vorgabe `kommentareAktiv` true), auch bei abgeschalteter Erweiterung.
+  it('fragt den Kern ohne Schalt-Zustand der Kommentare (4T-003046, AK10)', () => {
     renderPresentation(0);
     // 4T-002281: Der Aufruf trägt zusätzlich den Katalog eigener Themes (`eigeneThemes`).
     expect(window.api.lesePraesentation).toHaveBeenLastCalledWith(
       DREI,
-      expect.objectContaining({ kommentareAktiv: true }),
+      expect.not.objectContaining({ kommentareAktiv: expect.anything() }),
     );
     aktiv.set('comments', false);
     dokumente[0] = { ...dokumente[0], content: `${DREI}\n` };
     renderPresentation(0);
     expect(window.api.lesePraesentation).toHaveBeenLastCalledWith(
       `${DREI}\n`,
-      expect.objectContaining({ kommentareAktiv: false }),
+      expect.not.objectContaining({ kommentareAktiv: expect.anything() }),
     );
   });
 

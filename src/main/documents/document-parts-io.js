@@ -34,7 +34,9 @@ const {
 } = require('../../shared/document-assembly.js');
 // 4T-001291: die Schreib-Reihenfolge liegt im prozessneutralen Kern, weil sie
 // eine Regel ist und kein Datei-Zugriff.
-const { schreibReihenfolge } = require('../../shared/document-split.js');
+const { schreibReihenfolge, planeZerlegung } = require('../../shared/document-split.js');
+// 4T-003048: Vorgaben der Teilung je Text, für `planeTeilung`.
+const { teilungsOptionen } = require('./teilungs-optionen');
 const { normalizeForCompare } = require('./save-guard');
 // 4T-001292: Lesen und Schreiben der Zuordnungs-Zeile für die Umbenennen-Kaskade.
 const {
@@ -250,7 +252,7 @@ async function readAssembledDocument(absolute, content, opts = {}) {
         index: part.index,
         basename: part.basename,
         pfad,
-        content: raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'),
+        content: raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'),
       });
     } catch (err) {
       return {
@@ -381,6 +383,15 @@ async function writeDocumentParts(headPath, teile, opts = {}) {
       return { ok: false, error: 'outside-folder', geschrieben };
     }
   }
+  // 4T-003048 (Epic 3E-000463, AK5): letzte Linie. Ein Teil ersetzt nie eine
+  // Datei, die weder die Kopf-Datei noch ein bekannter Teil des Dokuments ist.
+  // Der Vergleich vor dem Schreiben fängt eine solche Datei nur, wenn sie
+  // Inhalt hat; eine leere gälte als der erwartete leere Stand eines neuen
+  // Teils. Die Aufrufer prüfen das erste Teilen vorher (`fremdeTeilDatei`);
+  // fehlt dort ein Fall, scheitert das Schreiben hier, statt zu überschreiben.
+  const fremd = await fremdeTeilDatei(headPath, teile, opts.vergleich);
+  if (fremd)
+    return { ok: false, error: 'fremde-datei', code: 'fremde-datei', pfad: fremd, geschrieben };
   if (Array.isArray(opts.vergleich)) {
     const ergebnis = await schreibeTeileVerglichen(teile, pfadVon, opts);
     if (!ergebnis.ok) return ergebnis;
@@ -412,6 +423,91 @@ async function writeDocumentParts(headPath, teile, opts = {}) {
     opts.markSelfWriting,
   );
   return { ok: true, geschrieben };
+}
+
+/**
+ * 4T-003048 (Epic 3E-000463): Findet unter den zu schreibenden Teilen eines
+ * Dokuments den ersten, dessen Datei schon besteht, ohne zum Dokument zu
+ * gehören. Zum Dokument gehören die Kopf-Datei und die bekannten Teile: mit
+ * `bekannte` (die gelesenen Teile des Bestands, `teile` aus `readStateForSave`)
+ * genau deren Pfade, ohne sie jeder Teil, den die Zerlegung als vorhanden
+ * plant, außer dem ersten, wenn er nicht die Kopf-Datei ist.
+ *
+ * Anlass: Eine Datei, deren Name schon die Form eines Folgeteils hat, oder ein
+ * Ordner, in dem eine fremde Datei wie ein Folgeteil heißt, ließ die erste
+ * Teilung diese Datei überschreiben (Messung vom 2026-12-04 in der Aufgabe).
+ *
+ * Eine Datei, deren Bestehen sich nicht prüfen lässt, zählt als bestehend:
+ * Dann wird nicht geteilt, statt blind zu schreiben.
+ *
+ * @param {string} headPath Pfad der Kopf-Datei, in die gespeichert wird.
+ * @param {Array<{index: number, basename: string, pfad?: string, neu?: boolean, geaendert?: boolean}>} teile
+ * @param {Array<{pfad: string}>} [bekannte]
+ * @returns {Promise<string|null>} Pfad der fremden Datei oder `null`.
+ */
+async function fremdeTeilDatei(headPath, teile, bekannte) {
+  const dir = path.dirname(headPath);
+  const ext = path.extname(headPath) || '.md';
+  const kopf = pathCompareKey(path.resolve(headPath));
+  const bestand = Array.isArray(bekannte)
+    ? new Set(
+        bekannte
+          .filter((t) => t && typeof t.pfad === 'string')
+          .map((t) => pathCompareKey(path.resolve(t.pfad))),
+      )
+    : null;
+  for (const teil of Array.isArray(teile) ? teile : []) {
+    if (!teil || teil.geaendert === false) continue;
+    const pfad = path.resolve(teil.pfad || path.join(dir, `${teil.basename}${ext}`));
+    const schluessel = pathCompareKey(pfad);
+    if (schluessel === kopf) continue;
+    const bekannt = bestand
+      ? bestand.has(schluessel)
+      : !teil.neu && teil.index !== FIRST_PART_INDEX;
+    if (bekannt) continue;
+    try {
+      await fs.lstat(pfad);
+      return pfad;
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') return pfad;
+    }
+  }
+  return null;
+}
+
+/**
+ * 4T-003048 (Epic 3E-000463, Story 4S-000846, AK11): Die Planung der Teilung
+ * eines Gesamt-Stands, wie Speichern von Hand (`file:save`) und der
+ * Platten-Weg der Workflows sie fahren: Vorgaben aus dem Text
+ * (`teilungsOptionen`), Zerlegung gegen den Bestand (`planeZerlegung`) und
+ * bei einer ersten Teilung die Prüfung, ob ein Teil eine vorhandene Datei
+ * träfe, die nicht zum Dokument gehört (`fremdeTeilDatei`). Trifft er eine,
+ * unterbleibt die Teilung: Das Ergebnis ist `{ ok: true, geteilt: false,
+ * grund: 'fremde-datei' }`, und der Aufrufer speichert ungeteilt. Bei einer
+ * ersten Teilung gibt es keine bekannten Teile außer der Kopf-Datei; der
+ * Bestand ist dann leer, und jede vorhandene Datei unter einem Teil-Namen ist
+ * fremd.
+ *
+ * @param {string} headPath Pfad der Kopf-Datei, in die gespeichert wird.
+ * @param {string} text neuer Gesamt-Stand.
+ * @param {{base: string, bestand: Array<object>}} angaben Grundname und
+ *   gelesene Teile eines bereits geteilten Dokuments (sonst leer).
+ * @returns {Promise<object>} Plan von `planeZerlegung` samt `teilung` (die
+ *   Vorgaben aus `teilungsOptionen`).
+ */
+async function planeTeilung(headPath, text, { base, bestand }) {
+  const teilung = teilungsOptionen(text);
+  const plan = planeZerlegung({
+    text,
+    base,
+    schwelle: teilung.schwelle,
+    bestand,
+    segmentFelder: teilung.segmentFelder,
+  });
+  if (plan.geteilt && plan.neuGeteilt && (await fremdeTeilDatei(headPath, plan.teile, bestand))) {
+    return { ok: true, geteilt: false, grund: 'fremde-datei', teilung };
+  }
+  return { ...plan, teilung };
 }
 
 // 4T-002873: die geänderten Teile in der Reihenfolge von `schreibReihenfolge`,
@@ -723,6 +819,8 @@ module.exports = {
   readAssembledDocument,
   readStateForSave,
   writeDocumentParts,
+  fremdeTeilDatei,
+  planeTeilung,
   readCatalog,
   writeCatalog,
   scanPartFiles,

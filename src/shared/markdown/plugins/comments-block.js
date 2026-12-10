@@ -229,8 +229,8 @@ const REGELN = {
 
 // Der Rumpf eines Blocks der Sprache `sprache` ohne private Kommentare, oder
 // unverändert, wenn die Sprache keine Regel hat oder ihre Erweiterung aus ist.
-// `aktiv(id)` sagt, ob eine Erweiterung an ist; die Erweiterung «comments»
-// prüft der Aufrufer. `optionen.maskeBehalten` reicht an die Block-Regel durch
+// `aktiv(id)` sagt, ob die Erweiterung des Blocks an ist; die Erweiterung
+// «comments» spielt seit 4T-003046 keine Rolle. `optionen.maskeBehalten` reicht an die Block-Regel durch
 // (portabler Export); Zellen behalten die Maskierung ohnehin.
 function sonderRumpfOhneKommentare(sprache, rumpf, aktiv, optionen) {
   const r = REGELN[sprache];
@@ -241,8 +241,8 @@ function sonderRumpfOhneKommentare(sprache, rumpf, aktiv, optionen) {
 }
 
 // Legt eine Hülle um die Zaun-Ausgabe der Instanz `mdInstanz`: Der Zeichner
-// bekommt den Rumpf eines Sonder-Blocks ohne private Kommentare, solange die
-// Erweiterung «comments» an ist. In der Anzeige (`exportInstanz` falsch)
+// bekommt den Rumpf eines Sonder-Blocks ohne private Kommentare, seit
+// 4T-003046 (Story 4S-000127, AK10) in jedem Arbeitsmodus. In der Anzeige (`exportInstanz` falsch)
 // ausgenommen sind Ereignis-Block und Diagramm, deren roher Rumpf als Attribut
 // für den Abgleich mit dem Dokument mitreist (Ereignis-Editor,
 // Diagramm-Bedienung); den Ereignis-Block bereinigt die Pipeline am Zeichner
@@ -266,7 +266,7 @@ function kommentarFreieRuempfe(mdInstanz, enabled, exportInstanz) {
     const lang = (token.info || '').trim().split(/\s+/g)[0];
     const roh = token.content;
     const neu =
-      enabled('comments') && (exportInstanz || !ROH_ALS_ATTRIBUT.has(lang))
+      exportInstanz || !ROH_ALS_ATTRIBUT.has(lang)
         ? sonderRumpfOhneKommentare(lang, roh, enabled)
         : roh;
     if (neu === roh) return zeichner.call(this, tokens, idx, options, env, self);

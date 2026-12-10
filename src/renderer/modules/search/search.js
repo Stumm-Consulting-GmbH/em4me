@@ -22,6 +22,7 @@ import {
   leereRaumBestand,
   naechsterRaumTreffer,
   raumIndex,
+  raumLaufAusstehend,
   raumTrefferAnzahl,
   sprungVormerken,
   starteRaumLauf,
@@ -458,18 +459,18 @@ export function updateSearchCounter() {
   const raum = isRaumScope(search.scope);
   const total = karte ? karte.anzahl : raum ? raumTrefferAnzahl() : search.matches.length;
   const current = karte ? karte.aktuell : raum ? raumIndex() : search.currentIndex;
-  if (!search.query) {
-    els.count.textContent = '';
-    els.count.classList.remove('empty');
-    return;
-  }
-  if (total === 0) {
-    els.count.textContent = t('search.noResults');
-    els.count.classList.add('empty');
-    return;
-  }
-  els.count.classList.remove('empty');
-  els.count.textContent = `${current + 1} / ${total}`;
+  // 4T-003051: Solange der Bereich für den Lauf gelesen wird, ist «Keine
+  // Treffer» noch keine Aussage. Kein roter Zustand, denn es ist kein Befund.
+  // Die Fälle als eine Kette, damit die Datei unter ihrer Ratsche bleibt.
+  const liest = total === 0 && search.scope === 'area' && raumLaufAusstehend('area');
+  els.count.textContent = !search.query
+    ? ''
+    : liest
+      ? t('search.areaPending')
+      : total === 0
+        ? t('search.noResults')
+        : `${current + 1} / ${total}`;
+  els.count.classList.toggle('empty', Boolean(search.query) && total === 0 && !liest);
 }
 
 const SCOPE_LABEL_KEYS = {
@@ -579,6 +580,9 @@ export function performSearch(opts = {}) {
   // 4T-002129: Start und Vormerkung der Sprünge in search-run.js (starteRaumLauf).
   if (isRaumScope(search.scope)) {
     void starteRaumLauf(search, regex, keepCurrent, neuErmittlung, nachRaumLauf);
+    // 4T-003051: Der Lauf steht jetzt aus; der Zähler sagt das, statt bis zum
+    // Ergebnis einen älteren Stand zu zeigen.
+    updateSearchCounter();
     return;
   }
 

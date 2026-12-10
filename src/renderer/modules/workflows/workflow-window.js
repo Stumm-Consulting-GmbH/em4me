@@ -70,6 +70,7 @@ import { closeTab, openInPane } from '../tabs/tabs.js';
 import { findOpenTab, toggleTaskFromQuery, uebernimmInPuffer } from '../task-query-actions.js';
 import { reloadFile } from '../views/pane-render.js';
 import { applyContentEdit } from '../../../shared/workflows/workflow-edit.js';
+import { isRootSpelling } from '../../../shared/workflows/workflow-runner.js';
 import { oeffneMaskeImLauf } from '../database/masken-seite.js';
 import { WARTEN_GEOEFFNET, WARTEN_ZURUECK } from '../database/masken-warten.js';
 import { einsetzen } from './workflow-lauf-texte.js';
@@ -280,21 +281,40 @@ function datensatzZeile(d) {
 export function bestaetigeLoeschZiele(name, ziele, datensaetze = [], optionen = {}) {
   const mitDatensaetzen = datensaetze.length > 0;
   const bereich = optionen && typeof optionen.bereich === 'string' ? optionen.bereich : null;
+  // 4T-003020: Den Bereich nennt der Satz; die Wurzel steht nicht noch einmal
+  // als Pfad-Zeile «.» da und zählt nicht mit.
+  const pfade = bereich ? ziele.filter((ziel) => !isRootSpelling(ziel)) : ziele;
   const zeilen = [
-    ...(bereich ? [{ text: einsetzen(t('workflow.loeschen.wurzel'), { area: bereich }) }] : []),
-    ...ziele.map((ziel) => ({ text: ziel })),
+    ...pfade.map((ziel) => ({ text: ziel })),
     ...datensaetze.map((d) => ({ text: datensatzZeile(d) })),
   ];
+  const bereichsSatz = bereich ? einsetzen(t('workflow.loeschen.wurzel'), { area: bereich }) : null;
   const titel = mitDatensaetzen
     ? 'workflow.loeschen.titelMitDatensaetzen'
     : 'workflow.loeschen.titel';
+  const knoepfe = {
+    continueLabel: t('workflow.dialog.ja'),
+    cancelLabel: t('workflow.dialog.nein'),
+  };
+  // 4T-003020: Geht allein der Bereich, ist sein Satz die ganze Auskunft:
+  // keine Liste, keine Zählung, kein «samt Begleitdateien».
+  if (bereichsSatz && zeilen.length === 0) {
+    return showLinkPreviewDialog({
+      title: einsetzen(t(titel), { name }),
+      summary: bereichsSatz,
+      sections: [],
+      ...knoepfe,
+    });
+  }
   const satz = mitDatensaetzen ? 'workflow.loeschen.textMitDatensaetzen' : 'workflow.loeschen.text';
+  // Der Satz zum Bereich bricht als Fließtext zwischen Wörtern um (`satz`),
+  // die Pfade weiter an jeder Stelle; gezählt werden nur die Pfade und Datensätze.
+  const rows = bereichsSatz ? [{ text: bereichsSatz, satz: true }, ...zeilen] : zeilen;
   return showLinkPreviewDialog({
     title: einsetzen(t(titel), { name }),
     summary: einsetzen(t(satz), { n: zeilen.length }),
-    sections: [{ rows: zeilen }],
-    continueLabel: t('workflow.dialog.ja'),
-    cancelLabel: t('workflow.dialog.nein'),
+    sections: [{ rows }],
+    ...knoepfe,
   });
 }
 

@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { renderMarkdown } from '../../../src/shared/markdown/markdown.js';
 import { KARTE_KLASSE } from '../../../src/renderer/modules/kanban/kanban-tafel.js';
 import { zeilenAenderung } from '../../../src/renderer/modules/kanban/kanban-bedienung.js';
+import { loescheKarte } from '../../../src/shared/kanban/kanban-operationen.js';
 import {
   DATUM_VERWEIS_KLASSE,
   markiereDatumsVerweise,
@@ -192,8 +193,9 @@ describe('zeilenAenderung: der kleinste geschriebene Bereich (4T-001849, AK5)', 
     expect(aenderung.text).toBe('b');
   });
 
-  it('eine entfernte Zeile ergibt einen leeren Ersatz-Text', () => {
-    expect(zeilenAenderung('a\nb\nc', 'a\nc')).toEqual({ vonZeile: 2, bisZeile: 2, text: '' });
+  it('eine entfernte Zeile nimmt eine unveraenderte Nachbarzeile mit (4T-003055)', () => {
+    // Faelle im Einzelnen und der Weg durch den Editor: kanban-schreibweg.test.js.
+    expect(zeilenAenderung('a\nb\nc', 'a\nc')).toEqual({ vonZeile: 1, bisZeile: 2, text: 'a' });
   });
 
   it('das Zeilenenden-Artefakt einer CRLF-Datei bleibt an seiner Zeile', () => {
@@ -201,6 +203,36 @@ describe('zeilenAenderung: der kleinste geschriebene Bereich (4T-001849, AK5)', 
     // mit ihr (Regel des Format-Kerns).
     const aenderung = zeilenAenderung('a\r\nb\r\nc', 'a\r\nB\r\nc');
     expect(aenderung).toEqual({ vonZeile: 2, bisZeile: 2, text: 'B\r' });
+  });
+});
+
+// --- Entf auf der Tafel ohne zusaetzliche Leerzeile (4T-003055) ---------------
+// Der Weg durch den Editor-Schreibweg steht in kanban-schreibweg.test.js; hier
+// der Weg ueber die Tafel-Bedienung.
+
+const LOESCH_TAFEL = [
+  KOPF,
+  '## Offen',
+  '',
+  '- [ ] Eins',
+  '- [ ] Zwei',
+  '',
+  '%%',
+  'Notiz zur Spalte Offen',
+  '%%',
+  '',
+  '## Fertig',
+  '',
+  '- [ ] Vier',
+  '',
+].join('\n');
+
+describe('Loeschen ohne zusaetzliche Leerzeile (4T-003055)', () => {
+  it('Entf auf der Tafel hinterlaesst den Text des Kerns, ohne Leerzeile', () => {
+    const { container, tab } = baueSpalte(LOESCH_TAFEL);
+    karten(container)[1].dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
+    taste(karten(container)[1], 'Delete');
+    expect(tab.content).toBe(loescheKarte(LOESCH_TAFEL, { spalte: 0, karte: 1 }).text);
   });
 });
 

@@ -714,6 +714,11 @@ function createMainWiring(deps) {
     // lesenden Datensatz-Kanal; EINE Funktion, damit kein Kanal es nachbaut.
     datenbankAktiv,
     eingriffsSchutz,
+    // 4T-003054 (Epic 3E-000463): Die Workflow-Schritte `create` und `copy`
+    // prüfen eine neue Definition mit diesem Schutz; sie bekommen ihn über
+    // die Abhängigkeiten der Workflow-Kanäle (`...wiring` in main.js). Die
+    // Bereichs-Wurzel geben die Schritte selbst mit.
+    definitionsSchutz,
     speicherPruefung,
     karteiWeichen,
     ...areaConfig,

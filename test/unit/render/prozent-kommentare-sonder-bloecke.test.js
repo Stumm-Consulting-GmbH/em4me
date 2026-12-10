@@ -240,9 +240,13 @@ describe('4T-002838: Anzeige und Export je Sonder-Block', () => {
       expect(text).toMatch(b.steuer);
     });
 
-    it(`${name}: mit ausgeschalteter Erweiterung «comments» bleibt der Kommentar`, () => {
+    // 4T-003046 (Story 4S-000127, AK10): Auch bei ausgeschalteter
+    // Erweiterung trägt der Export keinen Kommentar.
+    it(`${name}: mit ausgeschalteter Erweiterung «comments» trägt der Export keinen Kommentar (4T-003046, AK10)`, () => {
       configureExtensions(['comments']);
-      expect(exportText(b.mit)).toMatch(/GEHEIM/);
+      const text = exportText(b.mit);
+      expect(text).not.toMatch(/GEHEIM/);
+      expect(text).toMatch(b.steuer);
     });
   }
 
@@ -519,10 +523,12 @@ describe('4T-002838: Sonder-Blöcke unterhalb der obersten Ebene', () => {
     );
   });
 
-  it('mit ausgeschalteter Erweiterung «comments» bleibt der Block im Zitat unverändert', () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei ausgeschalteter Erweiterung
+  // ist der Block im Zitat bereinigt.
+  it('mit ausgeschalteter Erweiterung «comments» ist der Block im Zitat bereinigt (4T-003046, AK10)', () => {
     configureExtensions(['comments']);
     const [mit] = FAELLE['Abfrage im Zitat'];
-    expect(exportText(mit)).toMatch(/GEHEIM-1/);
+    expect(exportText(mit)).not.toMatch(/GEHEIM-1/);
   });
 
   it('Anzeige eines portabel gekennzeichneten Dokuments ist bereinigt', () => {

@@ -126,8 +126,9 @@ export function buildBlockWidgetValue(state) {
   // 4T-000479 (Epic 3E-000089): Bloecke, die einen %%-Kommentar schneiden,
   // werden NICHT durch Widgets ersetzt (eine kommentierte Tabelle darf im
   // Live-Modus nicht gerendert erscheinen; der Quelltext bleibt stehen und
-  // der Kommentar-Pass blendet ihn auf inaktiven Zeilen aus).
-  const commentRanges = isExtensionActive('comments') ? computeCommentRanges(state.doc) : [];
+  // der Kommentar-Pass blendet ihn auf inaktiven Zeilen aus). 4T-003046 (Story 4S-000127, AK10):
+  // auch bei abgeschalteter Erweiterung «Kommentare».
+  const commentRanges = computeCommentRanges(state.doc);
   const intersectsComment = (fromPos, toPos) =>
     commentRanges.some((r) => r.from < toPos && r.to > fromPos);
   // KaTeX-Block (4T-000084); 4T-000293: deaktiviert bleibt `$$…$$` Roh-Text.
@@ -303,10 +304,9 @@ export function buildBlockWidgetValue(state) {
             codeTextChild = codeTextChild.nextSibling;
           }
           // 4T-002838 (Epic 3E-000447): ohne private Kommentare, mit den
-          // eigenen %%-Zeilen des Diagramms.
-          if (isExtensionActive('comments')) {
-            mermaidSource = stripBlockComments(mermaidSource, { mermaid: true });
-          }
+          // eigenen %%-Zeilen des Diagramms; seit 4T-003046 (Story 4S-000127, AK10) in jedem
+          // Arbeitsmodus.
+          mermaidSource = stripBlockComments(mermaidSource, { mermaid: true });
           if (!mermaidSource) return;
           const theme = currentMermaidTheme();
           ranges.push(

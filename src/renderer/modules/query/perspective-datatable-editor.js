@@ -43,7 +43,6 @@ import { showStatusbarHint } from '../views/views.js';
 import { activeTabOfPane, renderedPaneIndex } from '../views/pane-lookup.js';
 // 4T-002797 (Epic 3E-000449): Filter und Sortierung sehen den Zelltext ohne
 // privaten Kommentar; das Bearbeiten einer Zelle bleibt roh.
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-000986: die Datatable-Familie ist geschnitten; die Namen kommen direkt
 // aus dem jeweiligen Modul (Kern, berechnete Spalten, Ansicht).
 import {
@@ -106,6 +105,10 @@ function resolveContext(el) {
   if (!tab || !view) return null;
   const modeOk = live ? tab.viewMode === 'live' : tab.viewMode === 'split';
   const blocked = !!container.querySelector('.pdt-errors') || rohMitFehlern(container);
+  // 4T-003025: Ohne die Sperre wäre das Raster hier bearbeitbar; nur dann
+  // nennen Zell-Klick und Taste den Sperr-Grund. Lese-Ansicht, ausgeschaltetes
+  // Bearbeiten und Handbuch-Seiten bleiben stumm.
+  const ohneSperreBearbeitbar = modeOk && !tab.manualPage && !view.state.readOnly;
   return {
     container,
     paneIdx,
@@ -113,10 +116,11 @@ function resolveContext(el) {
     view,
     live,
     blocked,
+    ohneSperreBearbeitbar,
     // 4T-002053: Bei ausgeschaltetem Bearbeiten ist das Raster nur ansehbar.
     // Kriterium ist der Schreibschutz des Editors wie in `editorKontext`
     // (live-table-zelle.js); er folgt dem Schalter und trägt Handbuch-Seiten mit.
-    editable: modeOk && !tab.manualPage && !blocked && !view.state.readOnly,
+    editable: ohneSperreBearbeitbar && !blocked,
     dtIndex: parseInt(container.dataset.dtIndex, 10),
   };
 }
@@ -304,8 +308,9 @@ function commitActiveEdit(move) {
   cellSuggestions.close();
   const edit = activeEdit;
   const raw = String(edit.input.value || '').trim();
-  // 4T-002797 (Z6): Mit privatem Kommentar zählt der sichtbare Wert.
-  const zelle = eingegebeneZelle(edit.colType, raw, isExtensionActive('comments'));
+  // 4T-002797 (Z6): Mit privatem Kommentar zählt der sichtbare Wert; seit
+  // 4T-003046 (Story 4S-000127, AK10) in jedem Arbeitsmodus.
+  const zelle = eingegebeneZelle(edit.colType, raw, true);
   if (zelle.error) {
     showStatusbarHint(`datatable.cellError.${zelle.error}`, { error: true, duration: 2500 });
     edit.input.classList.add('pdt-input-invalid');
@@ -415,7 +420,7 @@ function toggleBooleanCell(ctx, td) {
   // einer Eingabe (Zweitblick Runde 3, Befund Z14).
   const zeile = model.rows[rowIdx];
   const zelle = zeile[di];
-  zeile[di] = umgeschalteteWahrheitsZelle(zelle, isExtensionActive('comments')) || zelle;
+  zeile[di] = umgeschalteteWahrheitsZelle(zelle, true) || zelle;
   if (zeile[di] !== zelle) return writeBody(ctx, fence, model);
   showStatusbarHint(`datatable.cellError.${zelle.error}`, { error: true, duration: 2500 });
 }
@@ -555,7 +560,7 @@ function ensureViewUi(ctx) {
   if (existing) return;
 
   const model = parsePerspectiveDatatable(normalizeBody(ctx.container.dataset.dtSource), {
-    ohneKommentare: isExtensionActive('comments'),
+    ohneKommentare: true,
   });
   const row = document.createElement('tr');
   row.className = 'pdt-filter-row';
@@ -626,7 +631,7 @@ function applyViewState(ctx) {
   if (!table || !tbody) return;
   const st = viewStateFor(ctx, false);
   const model = parsePerspectiveDatatable(normalizeBody(ctx.container.dataset.dtSource), {
-    ohneKommentare: isExtensionActive('comments'),
+    ohneKommentare: true,
   });
   // 4T-000421: berechnete Werte fließen in Sortierung, Filter und Aggregate ein.
   const computed = computeComputedCells(model);
@@ -722,6 +727,17 @@ function onRootMousedown(e) {
   if (e.target.closest('.pdt-del-btn, .pdt-add-btn')) e.preventDefault();
 }
 
+// Nennt in der Statusleiste, warum ein gesperrtes Raster nicht bearbeitbar ist.
+// 4T-002797, Zweitblick Runde 2 (Z7): Zeigt die Anzeige keinen Fehler, sperrt
+// allein ein privater Kommentar außerhalb einer Zelle das Gitter. Der
+// Tastatur-Weg gibt sein Ereignis mit, damit die Taste nichts weiter auslöst.
+function meldeSperrGrund(ctx, tastenEreignis) {
+  tastenEreignis?.preventDefault();
+  const kommentar = !ctx.container.querySelector('.pdt-errors');
+  const grund = kommentar ? 'datatable.hint.blockedComment' : 'datatable.hint.blocked';
+  showStatusbarHint(grund, { error: true, duration: 2500 });
+}
+
 function onRootClick(e) {
   if (!(e.target instanceof Element)) return;
   // 4T-002014 (Epic 3E-000332, Entscheidung F2 a des Product Owners vom
@@ -751,15 +767,13 @@ function onRootClick(e) {
   }
   if (!ctx.editable) {
     // Read-only-Kontexte (Reading, Handbuch) bleiben stumm; blockierte
-    // Tabellen melden den Grund auf expliziten Aktions-Klick.
-    if (ctx.blocked && (delBtn || addBtn)) {
-      // 4T-002797, Zweitblick Runde 2 (Z7): Zeigt die Anzeige keinen Fehler,
-      // sperrt allein ein privater Kommentar außerhalb einer Zelle das Gitter.
-      const grund = ctx.container.querySelector('.pdt-errors')
-        ? 'datatable.hint.blocked'
-        : 'datatable.hint.blockedComment';
-      showStatusbarHint(grund, { error: true, duration: 2500 });
-    }
+    // Tabellen melden den Grund auf expliziten Aktions-Klick. 4T-003025: Der
+    // Klick in eine Zelle ist ein solcher Aktions-Klick, aber nur dort, wo das
+    // Raster ohne die Sperre bearbeitbar wäre; eine berechnete Zelle öffnet
+    // auch im freien Raster nichts und bleibt stumm. Die Knöpfe für Zeilen
+    // melden wie vor 4T-003025.
+    const zellKlick = td && ctx.ohneSperreBearbeitbar && !td.classList.contains('pdt-computed');
+    if (ctx.blocked && (delBtn || addBtn || zellKlick)) meldeSperrGrund(ctx);
     return;
   }
   if (delBtn || addBtn) {
@@ -788,15 +802,12 @@ function onRootKeydown(e) {
   if (e.key === 'Enter' && e.target.closest('a[href]')) return;
   const td = e.target.closest('td.pdt-cell[tabindex]');
   if (!td || td.classList.contains('pdt-computed')) return;
-  if (
-    e.key !== 'Enter' &&
-    e.key !== 'F2' &&
-    !(e.key === ' ' && td.classList.contains('pdt-type-boolean'))
-  ) {
-    return;
-  }
+  const taste = e.key === 'Enter' || e.key === 'F2';
+  if (!taste && !(e.key === ' ' && td.classList.contains('pdt-type-boolean'))) return;
   const ctx = resolveContext(td);
-  if (!ctx || !ctx.editable) return;
+  // 4T-003025: Der Tastatur-Weg meldet die Sperre wie der Klick in eine Zelle.
+  if (ctx?.blocked && ctx.ohneSperreBearbeitbar) return meldeSperrGrund(ctx, e);
+  if (!ctx?.editable) return;
   e.preventDefault();
   if (td.classList.contains('pdt-type-boolean') && !td.classList.contains('pdt-cell-error')) {
     toggleBooleanCell(ctx, td);

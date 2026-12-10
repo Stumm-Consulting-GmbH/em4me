@@ -20,14 +20,15 @@
 
 import { api } from '../app/api.js';
 import { state } from '../app/app-state.js';
-import { clearIndexOverlayFor } from '../editor/editor.js';
+import { clearIndexOverlayFor, updateWindowTitle } from '../editor/editor.js';
 import {
   activatePane,
   activateTab,
   bestaetigeAufgabeDesInhalts,
   findTabAcrossPanes,
 } from './tabs.js';
-import { showStatusbarHint } from '../views/views.js';
+import { applyAllLayouts } from '../views/pane-render.js';
+import { persistState, showStatusbarHint } from '../views/views.js';
 import { leseOffeneStelle, loeseReiterVonDatei } from '../views/lese-position.js';
 import {
   merkeErsetzenNachher,
@@ -129,6 +130,48 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
     activateTab(stelle.paneIdx, stelle.tabIdx);
   });
   merkeErsetzenNachher();
+  return true;
+}
+
+/**
+ * 4T-003018 (Bündel 3E-000462): Macht einen Reiter, dessen Datei eben gelöscht
+ * wurde, zu einem unbenannten, ungespeicherten Dokument mit seinem Inhalt.
+ *
+ * Gebraucht beim Löschen einer Karteikarte: Wer nach der Rückfrage noch
+ * eingegeben hat, verliert das nicht mit dem Schließen. Der Reiter verliert
+ * dabei bewusst seinen Pfad, denn ein Speichern unter dem alten Pfad legte die
+ * eben gelöschte Karteikarte an der Datenbank vorbei als gewöhnliche Datei neu
+ * an; ohne Pfad fragt das Speichern nach einem neuen Namen.
+ *
+ * Wie beim Ersetzen behält das Reiter-Objekt seine Identität, also Ansicht,
+ * Modus und Stelle im Streifen. Nummer und Ungespeichert-Stand folgen dem
+ * Muster des unbenannten Reiters beim Übernehmen aus einem anderen Fenster:
+ * `originalContent` bleibt leer, sonst glätte der nächste Editor-Abgleich den
+ * Stand auf «gespeichert», und der Schutz der Schließen-Rückfrage entfiele.
+ *
+ * Liefert true, wenn der Reiter danach unbenannt offen ist.
+ */
+export function loeseReiterVonGeloeschterDatei(tab) {
+  const stelle = stelleDesReiters(tab);
+  if (!stelle || !tab.path) return false;
+  loeseReiterVonDatei(stelle.paneIdx, tab);
+  const alterPfad = tab.path;
+  tab.path = null;
+  tab.untitledIndex = state.untitledCounter++;
+  tab.originalContent = '';
+  tab.dirty = true;
+  tab.missing = false;
+  // Dieselbe Regel wie beim Schließen: Beobachtung und Puffer-Overlay der
+  // gelöschten Datei fallen weg, sobald kein Reiter sie mehr zeigt.
+  if (!findTabAcrossPanes(alterPfad)) {
+    void api.unwatchFile(alterPfad);
+    void clearIndexOverlayFor(alterPfad);
+  }
+  // Neu gezeichnet wird ohne Aktivierung: Der Reiter soll nicht nach vorn
+  // springen, und die arbeitende Spalte bleibt, wo sie ist.
+  applyAllLayouts();
+  updateWindowTitle();
+  persistState();
   return true;
 }
 

@@ -37,6 +37,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
+const { isWindowsPlatform } = require('../../shared/platform');
 const saveGuard = require('./save-guard');
 // 4T-001923: Abschluss-Meldung an den Eigen-Schreib-Merker (siehe unten).
 const selbstSchreib = require('./self-write');
@@ -499,6 +500,195 @@ async function benenneUmMitWiederholung(von, nach, opts = {}) {
   }
 }
 
+// 4T-003024: Fehler des festen Verweises, nach denen allein der heutige Weg
+// bleibt. Nur «Name belegt» (EEXIST) ist ein Urteil über das Ziel; alles andere
+// sagt, dass ein fester Verweis hier nicht geht oder gerade nicht gelingt.
+function belegtFehler(von, nach) {
+  const fehler = new Error(`EEXIST: Ziel vorhanden, rename '${von}' -> '${nach}'`);
+  fehler.code = 'EEXIST';
+  fehler.path = nach;
+  return fehler;
+}
+
+async function zielBelegt(pfad) {
+  try {
+    await fs.lstat(pfad);
+    return true;
+  } catch (err) {
+    // ENOENT heißt frei; ein anderer Fehler heißt «unbekannt», und dann urteilt
+    // das Umbenennen selbst wie bisher.
+    void err;
+    return false;
+  }
+}
+
+// Sind beide Pfade derselbe Eintrag? Bei einer reinen Änderung der
+// Groß-Klein-Schreibung auf einem Dateisystem ohne Unterscheidung der
+// Schreibung liegt am «Ziel» die Quelle selbst.
+//
+// Review vom 2026-11-30, Runde 2: Verglichen wird der Eintrag selbst
+// (`lstat`), nicht das Ziel einer symbolischen Verknüpfung; zwei Verknüpfungen
+// auf dieselbe Datei sind zwei Einträge, und das Ziel bleibt. Eine Datei-Kennung
+// 0 liefern Dateisysteme, die keine kennen; dann ist «gleiche Kennung» kein
+// Beleg, und es entscheidet der Pfad (`derselbeEintragNachPfad`).
+async function dieselbeDatei(a, b) {
+  try {
+    const [x, y] = await Promise.all([
+      fs.lstat(a, { bigint: true }),
+      fs.lstat(b, { bigint: true }),
+    ]);
+    if (x.ino === 0n || y.ino === 0n) {
+      return await derselbeEintragNachPfad(path.resolve(a), path.resolve(b));
+    }
+    return x.ino === y.ino && x.dev === y.dev;
+  } catch (err) {
+    void err;
+    return false;
+  }
+}
+
+// Ohne Datei-Kennung: Sind zwei aufgelöste Pfade derselbe Eintrag? Gleich ist
+// nur, was sich allein in der Schreibung unterscheidet und auf jeder Stufe, an
+// der sich die Schreibung unterscheidet, im Ordner als ein Eintrag steht
+// (Review Runde 3 und 4): Ein Dateisystem ohne Unterscheidung der Schreibung
+// führt einen Eintrag, eines mit Unterscheidung führt beide, und dort ist das
+// Ziel eine fremde Datei. Verglichen wird Stufe für Stufe von der Wurzel her,
+// damit auch ein Ordner, der sich nur in der Schreibung unterscheidet, richtig
+// zählt: unter einer Wurzel `C:\Foo` und `C:\foo` derselbe Ordner, wenn er nur
+// einmal dasteht, zwei Ordner, wenn beide dastehen. So bleibt die reine
+// Änderung der Schreibung möglich, und jedes fremde Ziel gilt als fremd. Ein
+// Fehler beim Lesen eines Ordners geht an den Aufrufer und heißt dort «fremd».
+async function derselbeEintragNachPfad(a, b) {
+  if (a === b) return true;
+  if (a.toLowerCase() !== b.toLowerCase()) return false;
+  const [elternA, elternB] = [path.dirname(a), path.dirname(b)];
+  // Wurzel (Laufwerk oder Freigabe): unterscheidet sich nur in der Schreibung.
+  if (elternA === a || elternB === b) return true;
+  if (!(await derselbeEintragNachPfad(elternA, elternB))) return false;
+  const [nameA, nameB] = [path.basename(a), path.basename(b)];
+  if (nameA === nameB) return true;
+  const klein = nameB.toLowerCase();
+  const namen = await fs.readdir(elternB);
+  // Genau ein Eintrag (Nachlese vom 2026-12-03, Hinweis 1): Kein passender
+  // Eintrag bei vorhandenem Ziel heißt, dass die Schreibungs-Regel des
+  // Dateisystems von `toLowerCase` abweicht (etwa bei der Unicode-Normalform);
+  // das ist unbekannt und gilt deshalb als fremd.
+  return namen.filter((n) => n.toLowerCase() === klein).length === 1;
+}
+
+// Review vom 2026-11-30: Quellen, die den festen Verweis nicht gehen dürfen.
+// Eine symbolische Verknüpfung löst der feste Verweis unter Windows und macOS
+// auf; aus ihr würde ein fester Verweis auf eine Datei, die außerhalb des
+// Bereichs liegen kann, und die Prüfungen über den echten Ort sähen das nicht
+// mehr. Eine schreibgeschützte Datei verlöre unter Windows ihren Schreibschutz,
+// weil das Entfernen des alten Eintrags ihn aufhebt und er zur Datei selbst
+// gehört. Beide gehen den Rückfall, der den Eintrag wie bisher umbenennt.
+async function quelleOhneVerweis(von) {
+  try {
+    const st = await fs.lstat(von);
+    if (st.isSymbolicLink()) return true;
+    return isWindowsPlatform() && (st.mode & 0o200) === 0;
+  } catch (err) {
+    // Unbekannt: Der feste Verweis urteilt selbst, wie ohne diese Prüfung.
+    void err;
+    return false;
+  }
+}
+
+async function entferneMitWiederholung(pfad, abstaende) {
+  for (let versuch = 0; ; versuch += 1) {
+    try {
+      await fs.unlink(pfad);
+      return;
+    } catch (err) {
+      const code = err && err.code;
+      if (!WIEDERHOLBAR.has(code) || versuch >= abstaende.length) throw err;
+      await new Promise((r) => setTimeout(r, abstaende[versuch]));
+    }
+  }
+}
+
+/**
+ * Benennt eine Datei um, ohne ein vorhandenes Ziel je zu ersetzen.
+ *
+ * 4T-003024 (Bündel 3E-000462, Story 4S-000267 AK4): `fs.rename` ersetzt
+ * unter Windows wie unter POSIX ein vorhandenes Ziel ohne Rückfrage. Die
+ * Vorab-Prüfungen der Aufrufer melden ein belegtes Ziel früh, schließen aber
+ * das Fenster zwischen Prüfung und Umbenennen nicht: Legt dort ein anderes
+ * Programm (etwa ein Synchronisierungs-Dienst) eine Datei unter dem Ziel-Namen
+ * ab, war sie bisher still verloren.
+ *
+ * Der Weg (Entscheidung der Steuerung vom 2026-11-30, Antwort 5, Option A):
+ * Die Datei bekommt unter dem Ziel-Namen einen festen Verweis, einen zweiten
+ * Verzeichnis-Eintrag auf denselben Inhalt. Das Betriebssystem legt ihn nur an,
+ * wenn der Name frei ist, und weist sonst in einem Schritt ab (EEXIST). Danach
+ * wird der alte Eintrag entfernt. Das ist das Muster der Maildir-Zustellung.
+ *
+ * Fehlerarten, getrennt (Bedingung 2 der Antwort 5):
+ *   - EEXIST: Der Name ist belegt. Geworfen wird ein Fehler mit `code` EEXIST,
+ *     der Aufrufer meldet «Ziel vorhanden»; nichts hat sich bewegt.
+ *   - Jeder andere Fehler des festen Verweises: Er geht hier nicht oder gerade
+ *     nicht. Gemessen oder belegt sind ein Verzeichnis (EPERM auf allen drei
+ *     Plattformen), ein Datenträger ohne feste Verweise (FAT32, exFAT: unter
+ *     Windows EISDIR oder ENOTSUP, unter POSIX EPERM oder EOPNOTSUPP) und ein
+ *     anderer Datenträger beim Verschieben (EXDEV). Dann gilt der heutige Weg
+ *     als Rückfall: Ziel unmittelbar davor prüfen, dann umbenennen mit der
+ *     Wiederhol-Schleife. Auf diesem Weg bleibt das enge Fenster bestehen;
+ *     es ist im Vorgang 4T-003024 benannt.
+ *   - Von vornherein im Rückfall, ohne festen Verweis (Review vom 2026-11-30):
+ *     eine symbolische Verknüpfung als Quelle und unter Windows eine
+ *     schreibgeschützte Datei (`quelleOhneVerweis`). Für sie gilt dasselbe
+ *     enge Fenster.
+ *
+ * Reine Änderungen der Groß-Klein-Schreibung laufen wie bisher: Liegt am
+ * «Ziel» die Quelle selbst (Dateisystem ohne Unterscheidung der Schreibung),
+ * weist der feste Verweis ab, und der Vergleich der Datei-Kennung führt in den
+ * Rückfall; ohne Datei-Kennung entscheiden der Pfad und der Inhalt der Ordner,
+ * an denen sich die Schreibung unterscheidet (`derselbeEintragNachPfad`).
+ * Unterscheidet das Dateisystem die Schreibung, ist der andere Name eine andere
+ * Datei und genauso geschützt.
+ *
+ * Scheitert das Entfernen des alten Eintrags endgültig, wird der neue wieder
+ * entfernt; die Datei liegt dann allein unter ihrem alten Namen, und der Fehler
+ * geht an den Aufrufer. Endet das Programm genau zwischen beiden Schritten,
+ * liegt dieselbe Datei unter beiden Namen: kein Verlust, aber ein Doppel, das
+ * der Anwender sieht.
+ *
+ * Für die Beobachtung der Bereichs-Ordner sind beide Wege gleich: Umbenennen
+ * erscheint dort ohnehin als Neu plus Entfernen (bereichs-beobachtung.js).
+ *
+ * @param {string} von Bisheriger Pfad.
+ * @param {string} nach Neuer Pfad.
+ * @param {object} [opts]
+ * @param {number[]} [opts.abstaende] Wiederhol-Fenster wie bei
+ *   `benenneUmMitWiederholung`, für Rückfall und Entfernen.
+ * @returns {Promise<{versuche: number, weg: 'verweis'|'rueckfall'}>}
+ */
+async function benenneUmOhneErsetzen(von, nach, opts = {}) {
+  const abstaende = opts.abstaende === undefined ? WIEDERHOL_ABSTAENDE_MS : opts.abstaende;
+  const rueckfall = async (belegt) => {
+    if (belegt && !(await dieselbeDatei(von, nach))) throw belegtFehler(von, nach);
+    return { ...(await benenneUmMitWiederholung(von, nach, { abstaende })), weg: 'rueckfall' };
+  };
+  if (await quelleOhneVerweis(von)) return rueckfall(await zielBelegt(nach));
+  try {
+    await fs.link(von, nach);
+  } catch (err) {
+    return rueckfall(err && err.code === 'EEXIST' ? true : await zielBelegt(nach));
+  }
+  try {
+    await entferneMitWiederholung(von, abstaende);
+  } catch (err) {
+    try {
+      await fs.unlink(nach);
+    } catch (rueckErr) {
+      console.error('[umbenennen] Doppel nach gescheitertem Entfernen:', von, nach, rueckErr);
+    }
+    throw err;
+  }
+  return { versuche: 1, weg: 'verweis' };
+}
+
 /**
  * Ersetzt eine Datei ganz oder gar nicht.
  *
@@ -670,6 +860,8 @@ module.exports = {
   RESTE_DROSSEL_MS,
   istSchattenkopie,
   benenneUmMitWiederholung,
+  // 4T-003024: Umbenennen, das ein vorhandenes Ziel nie ersetzt.
+  benenneUmOhneErsetzen,
   // 4T-001823 (Epic 3E-000254, B1, B2): der schritt-getrennte Zugang für die
   // Klammer des Absichts-Protokolls.
   durchschreibeDatei,

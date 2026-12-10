@@ -368,7 +368,7 @@ La voce è selezionabile solo finché la vista tela mostra una superficie; altri
 
 **Leggere un file** — in quattro passi:
 
-1. Scegliere **File → Altre funzioni file → Importare → File JSON Canvas…**. Non servono né una superficie aperta né un documento aperto.
+1. Scegliere **File → Altre funzioni file → Importa → File JSON Canvas…**. Non servono né una superficie aperta né un documento aperto.
 2. Nella finestra di apertura scegliere uno o più file con l’estensione `.canvas`; con un’area aperta devono trovarsi al suo interno.
 3. Per ogni file scelto nasce **accanto ad esso** un nuovo documento con il suo nome e l’estensione `.md`. Se quel nome è già occupato, viene aggiunto un numero: `Plan.canvas` diventa allora `Plan-2.md`. Ogni nuovo documento viene aperto e mostra la vista tela.
 4. Poi **un solo** messaggio copre tutti i file scelti, con una sezione per ciascuno.

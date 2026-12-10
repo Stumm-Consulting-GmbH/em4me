@@ -223,7 +223,9 @@ export function computeCommentRanges(doc) {
 export const commentMarkerDecoration = Decoration.mark({ class: 'cm-comment-marker' });
 
 export function buildCommentMarkerDecorations(doc) {
-  // Bei deaktivierter Kommentar-Erweiterung bleibt %% roh (kein Styling).
+  // Bei deaktivierter Kommentar-Erweiterung entfällt die Einfärbung, eine
+  // Bedienhilfe; verborgen bleiben die Kommentare trotzdem (4T-003046,
+  // Story 4S-000127, AK8).
   if (!isExtensionActive('comments')) return Decoration.none;
   const ranges = [];
   for (const r of computeCommentRanges(doc)) {

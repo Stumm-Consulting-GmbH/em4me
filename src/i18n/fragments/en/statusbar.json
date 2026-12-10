@@ -4,6 +4,7 @@
   "statusbar.rejoinPartsMissing": "A part is missing. Rejoining would lose the missing content for good.",
   "statusbar.rejoinFailed": "The parts could not be merged.",
   "statusbar.splitNoHeading": "The document is very large but has no heading of the top two levels to split at. It stays undivided.",
+  "statusbar.splitForeignFile": "The document is very large, but splitting it would have replaced another file in this folder whose name matches a part. It stays undivided.",
   "statusbar.splitReadOnly": "This tab is set to read only because splitting was declined. Reopen the file to save it.",
   "statusbar.splitPending": "This document has grown so large that it must be split when saving. Please save it manually once.",
   "statusbar.partsMissing": "This document consists of several parts, and part {teile} is missing. It is therefore read only. Put the missing file back, or delete the companion file if you want to continue without it.",

@@ -483,6 +483,7 @@ append "Authors/Umberto Eco.md" from-section "Nota"
 | `rename` di una scheda nella cartella della sua tabella, il nuovo nome ha un'estensione Markdown | rinomina il file come a mano; chiave e identificatore restano | — |
 | `move` e `rename` di un'intera cartella sotto la radice con una tabella a schedario | come a mano: tabella e schede si spostano insieme | — |
 | `move`, `rename` e `delete` di un file di tabella o della scheda della banca dati, `delete` di una cartella che ne contiene uno | come a mano, solo con il permesso `define`: sulla tabella, per la scheda della banca dati su tutte le tabelle; senza di esso l'esecuzione si ferma prima di ogni modifica, e una cartella resta intera | — |
+| `create` e `copy` che creano un file di tabella o una scheda della banca dati | solo con il permesso `define`, come al primo salvataggio di una definizione: sulla nuova tabella, per la scheda della banca dati su tutte le tabelle; se manca o non è determinabile, l'esecuzione si ferma e non viene creato né un file né una cartella. Se `copy` copia la scheda nella stessa banca dati, questa ha poi due schede, e tutte le vie di scrittura la respingono finché una delle due non viene rimossa | — |
 | gli altri comandi per i file su file di tabella e sulla scheda della banca dati | come a mano | — |
 
 `delete` e `copy` di una scheda scrivono con i vostri permessi, come i comandi della banca dati. `delete` resta anche qui «Solo manuale», con l'unica conferma prima del primo passo. I file di risultato di `db-query … into` senza `under` seguono `create`.

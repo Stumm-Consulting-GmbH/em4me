@@ -44,6 +44,8 @@ Travel report•part-00003.md
 
 The separator is the **bullet** `•`. It is deliberately different from the one used by [subpages](subpages.md), which use the division slash `∕`: a part is not a subpage, and the two should be distinguishable at a glance.
 
+If the folder already holds a file whose name matches a part but which does not belong to this document, the **first split** never replaces it. The document then stays undivided in its file, and the status bar tells you once why. A workflow likewise writes the document undivided in this case, without a notice. Once you rename or move the other file, the next save splits as usual.
+
 Every part file is an ordinary Markdown file and readable on its own. Its head carries a technical line recording where it belongs and which position it holds:
 
 ```yaml

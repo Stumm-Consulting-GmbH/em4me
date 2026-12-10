@@ -227,7 +227,15 @@ body {
   color: var(--accent-fg);
   border-color: var(--accent);
 }
-.btn-primary:hover {
+/* 4T-003022: Unter dem Mauszeiger behält der hervorgehobene Knopf seine
+   Farben und hellt nur auf. Die allgemeine Regel .btn:hover:not(:disabled)
+   (Spezifität 0,3,0) schlug das frühere .btn-primary:hover (0,2,0) und legte
+   den Hintergrund des gewöhnlichen Knopfs unter die helle Schrift. Dieser
+   Selektor ist gleich spezifisch und steht danach; Prüffall:
+   test/unit/renderer/hervorgehobene-knoepfe-stil.test.js. */
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-fg);
   filter: brightness(1.05);
 }
 

@@ -47,7 +47,7 @@ window.api = {
   }),
 };
 
-const { initPresentationPane, renderPresentation } =
+const { blaettere, initPresentationPane, renderPresentation } =
   await import('../../../src/renderer/modules/presentation/presentation-pane.js');
 const { beendeVorfuehrung, pruefeVorfuehrung, starteVorfuehrung } =
   await import('../../../src/renderer/modules/presentation/presentation-vorfuehrung.js');
@@ -460,5 +460,73 @@ describe('Ende und Rückkehr (AK6)', () => {
     expect(starteReferentenAnsicht(0)).toBe(true);
     expect(seite()).not.toBeNull();
     expect(referentenStand().verstrichenMs).toBeLessThan(1000);
+  });
+});
+
+describe('Esc nach Klick auf einen Knopf, der dabei gesperrt wird (4T-003053)', () => {
+  // Gemessen im Linux-Container am 2026-12-04: Der Browser gibt den Fokus an
+  // das Dokument ab, wenn der fokussierte Knopf gesperrt wird; Esc erreichte
+  // die Fläche dann nicht. jsdom gibt den Fokus nicht ab, die Prüfung hält
+  // deshalb fest, dass er vorher an die Fläche geht.
+  const knopf = (klasse) => container.querySelector(`.${klasse}`);
+  const klicke = (klasse) => {
+    knopf(klasse).focus();
+    knopf(klasse).click();
+  };
+
+  it('«Weiter» bis zur letzten Folie: Fokus an der Fläche, Esc beendet', () => {
+    starteReferentenAnsicht(0);
+    klicke('praesentation-weiter');
+    klicke('praesentation-weiter');
+    expect(zaehler()).toBe('3 / 3');
+    expect(knopf('praesentation-weiter').disabled).toBe(true);
+    expect(document.activeElement).toBe(flaeche());
+    const ereignis = taste('Escape', document.activeElement);
+    expect(ereignis.defaultPrevented).toBe(true);
+    expect(istReferentenAnsichtAktiv()).toBe(false);
+    expect(window.api.closePresentationWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Zurück» bis zur ersten Folie: Fokus an der Fläche, Esc beendet', () => {
+    starteReferentenAnsicht(0);
+    klicke('praesentation-weiter');
+    klicke('praesentation-zurueck');
+    expect(zaehler()).toBe('1 / 3');
+    expect(knopf('praesentation-zurueck').disabled).toBe(true);
+    expect(document.activeElement).toBe(flaeche());
+    taste('Escape', document.activeElement);
+    expect(istReferentenAnsichtAktiv()).toBe(false);
+  });
+
+  it('mitten im Vortrag bleibt der Fokus am Knopf, Esc beendet', () => {
+    starteReferentenAnsicht(0);
+    klicke('praesentation-weiter');
+    expect(zaehler()).toBe('2 / 3');
+    expect(document.activeElement).toBe(knopf('praesentation-weiter'));
+    taste('Escape', document.activeElement);
+    expect(istReferentenAnsichtAktiv()).toBe(false);
+  });
+
+  it('Esc außerhalb der Fläche bleibt ohne Wirkung, auch nach der letzten Folie (AK2)', () => {
+    starteReferentenAnsicht(0);
+    klicke('praesentation-weiter');
+    klicke('praesentation-weiter');
+    const fremd = document.createElement('textarea');
+    document.querySelectorAll('.pane-group')[1].append(fremd);
+    fremd.focus();
+    const ereignis = taste('Escape', fremd);
+    expect(ereignis.defaultPrevented).toBe(false);
+    expect(istReferentenAnsichtAktiv()).toBe(true);
+  });
+
+  it('ohne Fokus am Knopf zieht das Blättern den Fokus nicht an sich', () => {
+    starteReferentenAnsicht(0);
+    const fremd = document.createElement('textarea');
+    document.querySelectorAll('.pane-group')[1].append(fremd);
+    fremd.focus();
+    blaettere(0, 'weiter');
+    blaettere(0, 'weiter');
+    expect(zaehler()).toBe('3 / 3');
+    expect(document.activeElement).toBe(fremd);
   });
 });

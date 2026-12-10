@@ -24,7 +24,7 @@
   "extension.tasks.name": "Tâches",
   "extension.tasks.description": "Marqueurs de tâche pour échéances, priorité et récurrence, dates automatiques au changement de statut et filtre global.",
   "settings.extensions.title": "Extensions",
-  "settings.extensions.intro": "Activer ou désactiver les extensions intégrées. La syntaxe désactivée s'affiche en texte brut ; les panneaux, entrées de menu et raccourcis associés sont masqués. Les réglages et les données sont conservés.",
+  "settings.extensions.intro": "Activer ou désactiver les extensions intégrées. La syntaxe désactivée s'affiche en texte brut, sauf les commentaires privés entre marqueurs %%, qui restent toujours masqués ; les panneaux, entrées de menu et raccourcis associés sont masqués. Les réglages et les données sont conservés.",
   "settings.extensions.category.render": "Rendu",
   "settings.extensions.category.linking": "Connexions",
   "settings.extensions.category.tools": "Outils",

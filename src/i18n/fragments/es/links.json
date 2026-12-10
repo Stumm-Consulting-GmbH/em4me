@@ -23,6 +23,7 @@
   "backlinks.viaCanvas": "en un lienzo",
   "alias.dialogTitle": "¿Qué archivo quieres?",
   "alias.dialogDescription": "Varios archivos llevan el alias «{alias}».",
+  "alias.dialogDescriptionName": "Varios archivos tienen el nombre «{name}».",
   "alias.cancel": "Cancelar",
   "subpage.create.title": "Crear subpágina",
   "subpage.create.description": "Nueva subpágina de «{page}».",

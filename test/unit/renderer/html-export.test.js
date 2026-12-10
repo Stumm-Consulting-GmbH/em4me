@@ -690,7 +690,7 @@ describe('Private Kommentare im Quelltext-Export', () => {
   ].join('\n');
 
   it('entfernt die Kommentare zeilentreu und lässt Code-Spannen und \\%% stehen', () => {
-    const aus = quelltextFuerExport(TEXT, true);
+    const aus = quelltextFuerExport(TEXT);
     expect(aus).not.toContain('privat eins');
     expect(aus).not.toContain('geheim zwei');
     expect(aus.split('\n')).toEqual([
@@ -706,11 +706,16 @@ describe('Private Kommentare im Quelltext-Export', () => {
 
   it('lässt das Frontmatter unberührt, wie die Render-Pipeline', () => {
     const mitKopf = '---\ntitel: "a %% b"\n---\nText %% weg %% da';
-    expect(quelltextFuerExport(mitKopf, true)).toBe('---\ntitel: "a %% b"\n---\nText  da');
+    expect(quelltextFuerExport(mitKopf)).toBe('---\ntitel: "a %% b"\n---\nText  da');
   });
 
-  it('bei abgeschalteter Erweiterung bleibt der Text unverändert', () => {
-    expect(quelltextFuerExport(TEXT, false)).toBe(TEXT);
+  // 4T-003046 (Story 4S-000127, AK10): Der Helfer kennt den Schalter der
+  // Erweiterung nicht mehr; ohne zweites Argument entfernt er die Kommentare.
+  it('entfernt die Kommentare ohne Angabe zum Schalter der Erweiterung (4T-003046, AK10)', () => {
+    const aus = quelltextFuerExport(TEXT);
+    expect(aus).not.toContain('privat eins');
+    expect(aus).not.toContain('geheim zwei');
+    expect(aus.split('\n')).toHaveLength(TEXT.split('\n').length);
   });
 
   it('die erzeugte Datei aus der Quelltext-Ansicht enthält den Kommentar-Text nicht', async () => {
@@ -733,13 +738,16 @@ describe('Private Kommentare im Quelltext-Export', () => {
     expect(zeilen[5].textContent).toContain('%%bleibt%%');
   });
 
-  it('Gegenprobe: bei abgeschalteter Erweiterung bleibt der Text in der Datei', async () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei abgeschalteter Erweiterung
+  // enthält die erzeugte Datei den Kommentar-Text nicht.
+  it('auch bei abgeschalteter Erweiterung fehlt der Kommentar-Text in der Datei (4T-003046, AK10)', async () => {
     kommentareAn = false;
     tabDerKlammer = { path: 'C:\\A\\B.md', viewMode: 'source', content: TEXT };
     paneEls.content = document.createElement('div');
     expect(await exportActiveTabAsHtml()).toBe(true);
-    expect(geschrieben[0].text).toContain('privat eins');
-    expect(geschrieben[0].text).toContain('geheim zwei');
+    expect(geschrieben[0].text).not.toContain('privat eins');
+    expect(geschrieben[0].text).not.toContain('geheim zwei');
+    expect(geschrieben[0].text).toContain('Schluss');
   });
 
   // 4T-002793 (Epic 3E-000434): die gemeldeten Faelle 2 und 3 der Klaerung
@@ -752,7 +760,7 @@ describe('Private Kommentare im Quelltext-Export', () => {
     ['Fall 2', FALL_2],
     ['Fall 3', FALL_3],
   ])('gemeldeter %s: Backticks in zwei anderen Absätzen, der Kommentar fehlt (AK2)', (_n, text) => {
-    const aus = quelltextFuerExport(text, true);
+    const aus = quelltextFuerExport(text);
     expect(aus).not.toContain(GEHEIM);
     expect(aus).toBe(text.replace(`%%${GEHEIM}%%`, ''));
   });
@@ -770,7 +778,7 @@ describe('Private Kommentare im Quelltext-Export', () => {
 
   it('Gegenprobe: ein echtes Code-Stück im selben Absatz bleibt stehen', () => {
     const text = `Taste \` gedrückt, %%${GEHEIM}%% dann Taste \` losgelassen.\n`;
-    expect(quelltextFuerExport(text, true)).toBe(text);
+    expect(quelltextFuerExport(text)).toBe(text);
   });
 });
 

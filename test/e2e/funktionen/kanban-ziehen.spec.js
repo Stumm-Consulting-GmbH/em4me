@@ -216,3 +216,108 @@ test.describe('KB-07: Folge-Instanz einer wiederholenden Karte (F-314)', () => {
     }
   });
 });
+
+// 4T-003055 (Epic 3E-000463): Ein mehrzeiliger privater Kommentar zwischen zwei
+// Spalten gehört zur Spalte davor und wandert mit ihr als Ganzes; eine
+// Überschrift- und eine Aufgaben-Zeile darin bilden weder Spalte noch Karte.
+// Der Kern ist dafür in test/unit/kanban-kommentare.test.js geprüft; dieser
+// Fall trägt den Zug am Spalten-Kopf einer echt gezeichneten Tafel, den die
+// Prüfmaschine der Abnahme nicht ziehen kann. Die Soll-Texte sind am Kern
+// vorgerechnet; der Rückweg stellt den Ausgang byte-gleich wieder her.
+const KOMMENTAR = ['%%', 'Notiz zur Spalte Offen', '## Keine Spalte', '- [ ] Keine Karte', '%%'];
+const KOMMENTAR_TAFEL = [
+  '---',
+  'kanban-plugin: board',
+  '---',
+  '',
+  '## Offen',
+  '',
+  '- [ ] Eins',
+  '',
+  ...KOMMENTAR,
+  '',
+  '## Fertig',
+  '',
+  '- [ ] Zwei',
+  '',
+  '',
+].join('\n');
+const KOMMENTAR_TAFEL_GETAUSCHT = [
+  '---',
+  'kanban-plugin: board',
+  '---',
+  '',
+  '## Fertig',
+  '',
+  '- [ ] Zwei',
+  '',
+  '## Offen',
+  '',
+  '- [ ] Eins',
+  '',
+  ...KOMMENTAR,
+  '',
+  '',
+].join('\n');
+
+/**
+ * Zieht eine Spalte an ihrem Kopf hinter die letzte Spalte.
+ *
+ * Abgelegt wird rechts der Mitte der letzten Spalte: Dort rechnet die
+ * Zieh-Geometrie die Einfüge-Position hinter ihr. Die Bewegung läuft in
+ * Schritten wie beim Karten-Zug, damit die Schwelle sicher überschritten ist.
+ */
+async function ziehSpalteAnsEnde(page, spalteNr) {
+  const kopf = await page
+    .locator(`${SPALTEN}[data-spalte="${spalteNr}"] .kanban-spalte-kopf`)
+    .boundingBox();
+  const letzte = await page.locator(SPALTEN).last().boundingBox();
+  expect(kopf, 'Spalten-Kopf hat kein Rechteck').not.toBeNull();
+  expect(letzte, 'letzte Spalte hat kein Rechteck').not.toBeNull();
+  const vonX = kopf.x + kopf.width / 2;
+  const vonY = kopf.y + kopf.height / 2;
+  await page.mouse.move(vonX, vonY);
+  await page.mouse.down();
+  await page.mouse.move(vonX + 12, vonY + 4, { steps: 4 });
+  await page.mouse.move(letzte.x + letzte.width * 0.85, vonY, { steps: 12 });
+  await page.mouse.up();
+}
+
+async function spaltenTitel(page) {
+  return page.locator(`${SPALTEN} .kanban-spalte-titel`).allInnerTexts();
+}
+
+test.describe('KB-25: Spalte mit privatem Kommentar ziehen (F-314)', () => {
+  test('der Kommentar wandert als Ganzes mit seiner Spalte und bildet keine Spalte', async () => {
+    const dir = machVerzeichnis();
+    const datei = path.join(dir, 'Kommentar.md');
+    fs.writeFileSync(datei, KOMMENTAR_TAFEL, 'utf8');
+    const { app, page, userData } = await launchApp({ args: [datei] });
+    try {
+      await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      await oeffneTafel(app, page);
+      await macheAenderbar(page);
+      // Überschrift- und Aufgaben-Zeile im Kommentar sind weder Spalte noch Karte.
+      await expect(page.locator(SPALTEN)).toHaveCount(2);
+      await expect(page.locator(KARTEN)).toHaveCount(2);
+      expect(await spaltenTitel(page)).toEqual(['Offen', 'Fertig']);
+
+      // --- Die Spalte vor dem Kommentar hinter die andere ziehen -------------
+      await ziehSpalteAnsEnde(page, 0);
+      await expect.poll(() => spaltenTitel(page)).toEqual(['Fertig', 'Offen']);
+      await expect(page.locator(SPALTEN)).toHaveCount(2);
+      let text = await speichere(app, datei, (t) => t.indexOf('## Fertig') < t.indexOf('## Offen'));
+      expect(text.replace(/\r\n/g, '\n')).toBe(KOMMENTAR_TAFEL_GETAUSCHT);
+
+      // --- Zurück: die Spalte hinter dem Kommentar wieder ans Ende ----------
+      await ziehSpalteAnsEnde(page, 0);
+      await expect.poll(() => spaltenTitel(page)).toEqual(['Offen', 'Fertig']);
+      await expect(page.locator(KARTEN)).toHaveCount(2);
+      text = await speichere(app, datei, (t) => t.indexOf('## Offen') < t.indexOf('## Fertig'));
+      expect(text.replace(/\r\n/g, '\n')).toBe(KOMMENTAR_TAFEL);
+    } finally {
+      await closeApp(app, userData, { force: true });
+      raeumeAuf(dir);
+    }
+  });
+});

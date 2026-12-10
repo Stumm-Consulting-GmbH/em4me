@@ -14,6 +14,375 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.165.0.7612] - 2026-12-10 — Private Kommentare in jedem Arbeitsmodus verborgen, Datei-Zuordnung vor der Installation, Rückfrage beim Löschen einer Karteikarte, dazu zwanzig weitere Fehlerbehebungen
+
+Zug
+3E-000461,
+der Zug der Anwendungs-Fehler von Anfang Dezember 2026, mit dem ersten Mitglied
+3E-000462,
+dem Bündel der Anwendungs-Fehler von Anfang Dezember 2026. Es behebt zehn
+Fehler, von der Datei-Zuordnung im Installations-Assistenten über das Löschen
+einer geänderten Karteikarte bis zur Herkunft einer Aufgabe aus einem geteilten
+Dokument, und beschreibt die Installation im Handbuch auf einer eigenen Seite
+(Abschluss-Anteil in
+4T-003029).
+Das zweite Mitglied
+3E-000463,
+das zweite Bündel der Anwendungs-Fehler von Anfang Dezember 2026, behebt dreizehn
+weitere Fehler, von privaten Kommentaren im Modus «Einsteiger» über die Rechte
+der Workflow-Befehle `create` und `copy` an Datenbank-Dateien bis zur Flucht der
+Kästchen eines erweiterten Aufgaben-Status, und zieht das Handbuch an sieben
+Seiten nach (Abschluss-Anteil in
+4T-003059).
+
+**Was der Zug als Ganzes zeigt:** Die Wahl der Datei-Zuordnung bei der
+Installation wirkte seit der ersten Windows-Fassung nicht, weil der Assistent
+sie erst nach der Installation erfragte; jetzt fragt er vorher, und eine Abwahl
+nimmt eine frühere Zuordnung zurück. Private Kommentare bleiben in jedem
+Arbeitsmodus verborgen, in der Ansicht, in den Exporten und in der Suche über
+den Bereich. Beim Löschen einer Karteikarte geht keine Eingabe mehr verloren,
+die erste Teilung eines großen Dokuments ersetzt keine fremde Datei mehr, ein
+großes Dokument ohne Satzzeichen öffnet ohne Ausfall der Anzeige, und eine Datei, die beim Umbenennen oder Verschieben im letzten Augenblick am Ziel
+entsteht, wird nicht mehr still ersetzt. Die Workflow-Befehle `create` und
+`copy` legen eine Tabellen-Datei oder einen Steckbrief nur noch mit dem Recht
+«Definition ändern» an. Dazu klappt das Dreieck im Inhaltsverzeichnis
+Unterkapitel zu, und das Umbenennen eines Bildes zieht seine Verweise nach.
+Neun Behebungen ändern sichtbares Verhalten und sind unter «Behoben» als
+**Verhaltensänderung** gekennzeichnet. Neue Funktionen bringt der Zug nicht.
+
+### Behoben
+
+- **Installations-Assistent fragt die Datei-Zuordnung vor der Installation**
+  (`4T-003017`). Vorher erschien die Seite «Datei-Assoziation» erst nach der
+  Installation, und ihre Wahl blieb ohne Wirkung, weil die Zuordnung zu diesem
+  Zeitpunkt schon geschrieben war; so seit Version 0.2.0. Ursache: Die Seite
+  stand in einem Abschnitt des Bau-Skripts, den die Bau-Vorlage hinter die
+  Installations-Seite setzt. Jetzt steht sie zwischen der Wahl des Zielordners
+  und der Installation, mit vorbelegtem Schalter «EM4me für .md-Dateien
+  registrieren»; abgewählt entsteht keine Zuordnung. **Verhaltensänderung:**
+  Wer bei einer Installation über eine frühere Fassung den Schalter abwählt,
+  verliert die bisherige Zuordnung von EM4me. Entfernt werden dabei nur die
+  eigenen Einträge, nach denselben Regeln wie bei der Deinstallation; die
+  Einträge anderer Programme bleiben.
+- **Löschen einer Karteikarte fragt nach ungespeicherten Änderungen**
+  (`4T-003018`). Vorher speicherte das Programm beim Löschen einer Karteikarte
+  ungespeicherte Änderungen ohne Rückfrage und schloss danach ihr geöffnetes
+  Dokument ohne Prüfung; was dazwischen eingegeben wurde, ging verloren.
+  Ursache: Das Schließen nach dem Löschen übersprang die Prüfung, damit ein
+  späteres Speichern die gelöschte Karteikarte nicht an der Datenbank vorbei neu
+  anlegt. **Verhaltensänderung:** Jetzt stellt das Programm für jedes geänderte
+  geöffnete Dokument der Karteikarte vorher die Rückfrage des Schließens mit
+  «Speichern», «Verwerfen» und «Abbrechen»; «Abbrechen» löscht nichts. Was nach
+  der Rückfrage noch eingegeben wurde, bleibt als unbenanntes Dokument offen,
+  beim Speichern wird nach einem neuen Namen gefragt, und die Statusleiste sagt
+  das.
+- **Inhaltsverzeichnis: Das Dreieck klappt Unterkapitel zu** (`4T-002959`).
+  Vorher blieben die Einträge nach dem Klick auf das Dreieck vor einem Kapitel
+  stehen, und auch Einträge ohne Unterkapitel trugen ein Dreieck. Ursache: Seit
+  der Einführung des Inhaltsverzeichnisses in 0.8.0 faltete das Dreieck allein
+  den Text im Editor; die Liste selbst ließ sich nie zuklappen, und in der
+  Lese-Ansicht blieb der Klick ohne sichtbare Wirkung. **Verhaltensänderung:** Jetzt tragen nur Einträge mit Unterkapiteln
+  ein Dreieck, und ein Klick klappt die Unterkapitel in der Liste zu und wieder
+  auf, in der Lese-Ansicht allein in der Liste, in den Ansichten Quellcode,
+  Geteilt und Live zugleich im Editor. Der Zustand gilt je geöffnetem Dokument,
+  bis es geschlossen wird, und übersteht Bearbeitungen oberhalb und den Wechsel
+  zwischen Dokumenten. Falten im Editor über den Rand lässt die Liste stehen.
+- **Rückfrage zum Workflow-Löschen des Bereichs ohne Punkt-Zeile und
+  Fehlzählung** (`4T-003020`). Vorher zeigte die Rückfrage «Workflow ‹Wurzel›:
+  in den Papierkorb legen?» unter dem Satz zum Bereich eine Zeile mit nur einem
+  Punkt, zählte «samt Begleitdateien (2)» für einen einzigen Bereich und brach
+  den Satz mitten im Wort um, etwa «Ä/nderungen». Ursache: Der Bereich stand
+  zusätzlich als Pfad-Zeile «.» in der Liste, und der Satz trug die
+  Formatierung der Pfade, die an jeder Stelle umbricht. Jetzt steht der Satz
+  allein als Auskunft unter dem Titel, ohne Liste und ohne Zählung; gehen
+  weitere Ziele mit, zählt die Zusammenfassung nur diese, und der Satz bricht
+  zwischen Wörtern um.
+- **Auswahl-Fenster nennt gleichnamige Dateien nicht «Alias»** (`4T-003021`).
+  Vorher sprach das Fenster «Welche Datei meinst du?» stets von einem Alias,
+  auch wenn mehrere Dateien den Namen trugen, den der Verweis nennt. Ursache:
+  Die gemeinsame Ziel-Suche meldete einen mehrdeutigen Namen ohne die Angabe,
+  ob Dateiname oder Zweitname geteilt wird. Jetzt sagt das Fenster in diesem
+  Fall «Mehrere Dateien tragen den Namen '…'.», beim Klick auf einen Verweis
+  wie bei der Auswahl einer Datei über ihren Namen.
+- **Hervorgehobener Knopf bleibt unter dem Mauszeiger lesbar** (`4T-003022`).
+  Vorher war die Beschriftung des hervorgehobenen Bestätigungs-Knopfs eines
+  Dialogs nicht lesbar, solange der Mauszeiger auf ihm stand, etwa im Dialog
+  «Einstellungen importiert», im hellen wie im dunklen Stil. Ursache: Die
+  allgemeine Stil-Regel für Knöpfe unter dem Mauszeiger überstimmte die Farben
+  des hervorgehobenen Knopfs. Jetzt behält er unter dem Mauszeiger Hintergrund
+  und Schrift seiner Art; ebenso der Warn-Knopf, etwa «Entfernen» in der
+  Rückfrage zu einem Lesezeichen.
+- **Dialog «Bereich nicht gefunden» liegt vor dem Hauptfenster** (`4T-003023`).
+  Vorher lag der Hinweis auf einen fehlenden Bereichs-Ordner nach dem Start
+  hinter dem Hauptfenster. Ursache: Er wurde ohne zugehöriges Fenster geöffnet.
+  **Verhaltensänderung:** Jetzt erscheint er, sobald das Hauptfenster sichtbar
+  ist, als dessen Dialog davor; wie bei den übrigen Meldungen nimmt das
+  Hauptfenster erst nach «OK» wieder Eingaben an. Schließt sich das Fenster
+  vorher, erscheint der Hinweis allein, damit er nicht verloren geht.
+- **Umbenennen und Verschieben ersetzen keine Ziel-Datei still**
+  (`4T-003024`). Vorher konnte eine Datei, die genau zwischen der Prüfung «Ziel
+  vorhanden» und dem Umbenennen von außen am Ziel entstand, ohne Meldung ersetzt
+  werden. Ursache: Das Umbenennen des Betriebssystems ersetzt ein vorhandenes
+  Ziel. Jetzt legt das Programm den neuen Namen so an, dass das Betriebssystem
+  einen belegten Namen in einem Schritt abweist, und meldet dann wie bisher
+  «Ziel vorhanden»; das gilt für den Dialog «Umbenennen», die Workflow-Befehle
+  `rename` und `move` und das Verschieben einer Kapitel-Datei im Buch. Auf
+  Datenträgern ohne diese Möglichkeit, etwa USB-Sticks mit FAT32 oder exFAT,
+  prüft das Programm das Ziel unmittelbar davor, wie bisher. Die reine Änderung
+  der Groß- und Kleinschreibung eines Namens gelingt weiter.
+- **Klick in eine gesperrte Datentabelle nennt den Grund** (`4T-003025`).
+  Vorher blieb ein Klick in eine Zelle einer Datentabelle still, die ein
+  privater Kommentar außerhalb einer Zelle sperrt; nur «Zeile hinzufügen» und
+  «Zeile löschen» nannten den Grund. **Verhaltensänderung:** Jetzt nennen auch der Klick in eine Zelle,
+  die Eingabetaste und F2 den Grund in der Statusleiste. Ist eine Datentabelle wegen
+  eines Struktur-Fehlers gesperrt, nennt der Klick in eine Zelle den Grund. Schreibgeschützte
+  Ansichten wie die Lese-Ansicht und das Handbuch bleiben stumm.
+- **Aufgaben-Abfrage nennt das Dokument statt der Teil-Datei** (`4T-003026`).
+  Vorher stand als Herkunft einer Aufgabe aus einem hinteren Teil eines
+  geteilten Dokuments der Name der Teil-Datei, etwa «Einkauf•part-00002». Jetzt
+  steht dort der Name des Dokuments, etwa «Einkauf». Pfad und Zeile der
+  Herkunft bleiben die der Teil-Datei.
+- **Private Kommentare bleiben in jedem Arbeitsmodus verborgen** (`4T-003046`).
+  Vorher erschien bei ausgeschalteter Erweiterung «Kommentare», also auch im
+  Modus «Einsteiger», der Text zwischen `%%`-Markern samt Markern in der
+  Ansicht, in «Als PDF exportieren…», «Als HTML exportieren…» und «Portables
+  Markdown…» und als Treffer der Suche über den Bereich. Die Bereichssuche fand
+  Kommentar-Text auch im Modus «Fortgeschritten». Ursache: Jede Stelle, die
+  Kommentare verbirgt, fragte den Schalter der Erweiterung ab, und die
+  Bereichssuche las die Dateien unbereinigt. **Verhaltensänderung:** Jetzt
+  bleibt ein privater Kommentar in jedem Arbeitsmodus verborgen, in Ansicht,
+  Exporten und Sprecher-Notizen eingeschlossen. Die Suche über den Bereich
+  übergeht Kommentar-Text in jedem Modus, und «Ersetzen im Bereich» lässt ihn
+  unverändert, auch im Puffer einer geöffneten, geänderten Datei. Die
+  Erweiterung schaltet nur noch die Einfärbung der Marker im Editor und den
+  Hinweis des Linters auf einen unpaarigen Marker. Wer im Modus «Einsteiger»
+  zwei `%%`-Paare schreibt, sieht den Text dazwischen nicht mehr; ein Marker
+  ohne Partner verbirgt den Rest des Dokuments. Die Suche in der geöffneten
+  Datei findet Kommentar-Text wie bisher.
+- **Portabler Export mit dem Vermerk `<!-- em4me-portable -->`** (`4T-003047`).
+  Vorher erkannte das Programm einen portablen Export nur am Vermerk
+  `<!-- perspective-portable -->`. **Verhaltensänderung:** Jetzt wird eine Datei mit
+  `<!-- em4me-portable -->` am Anfang oder direkt hinter dem Frontmatter ebenso
+  als portabler Export dargestellt; der Export schreibt weiter
+  `<!-- perspective-portable -->`. Nebenbei fragt die Kommentar-Erkennung bei
+  einem portablen Export mit Frontmatter jetzt die portable Fassung, vorher nur
+  bei einem Vermerk am Textanfang.
+- **Erste Teilung eines großen Dokuments ersetzt keine fremde Datei**
+  (`4T-003048`). Vorher konnte die erste Teilung eine fremde Datei im Ordner
+  ersetzen, deren Name zu einem Teil passt, etwa `Notiz•part-00002.md` neben
+  `Notiz.md`. Seit 1.164.0 endete das Speichern stattdessen in einem
+  wiederkehrenden Konflikt-Dialog, eine leere fremde Datei wurde weiter ohne
+  Rückfrage ersetzt. Ursache: Die Teilung schrieb jeden Teil, ohne zu prüfen, ob
+  unter seinem Namen eine Datei liegt, die nicht zum Dokument gehört. **Verhaltensänderung:** Jetzt bleibt das Dokument in
+  diesem Fall ungeteilt in der geöffneten Datei, ohne Teilungs-Frage, und die
+  Statusleiste nennt den Grund einmal je Dokument. Workflows schreiben ebenfalls
+  ungeteilt, ohne Hinweis. Die Teilung einer Tabelle über die Datenbank ist
+  nicht betroffen.
+- **Großes Dokument ohne Satzzeichen öffnet ohne Ausfall der Anzeige**
+  (`4T-003101`). Vorher öffnete ein Markdown-Dokument von rund 1,3 MB, in dem
+  kein Punkt, Ausrufe- oder Fragezeichen steht, nicht: Das Fenster blieb leer,
+  und nach rund 45 Sekunden meldete das Programm «Anzeige des Fensters
+  ausgefallen»; so seit Version 0.19.0. Ursache: Die Wort-Statistik der
+  Statusleiste zählte die Sätze mit einem Suchmuster, dessen Rechenzeit in einem
+  Text ohne Satzzeichen quadratisch mit seiner Länge wuchs, und sie läuft beim
+  Öffnen vor dem Zeichnen. Jetzt wächst die Rechenzeit linear, und das Dokument
+  öffnet mit Reiter, Inhalt und Wort-Statistik. Die Zahlen der Wort-Statistik
+  bleiben dieselben.
+- **Umbenennen eines Bildes zieht die Verweise nach** (`4T-003049`). Vorher
+  blieben die Verweise auf eine umbenannte Bilddatei stehen, etwa
+  `![[bild.png]]`, `![[bild.png|200]]`, `![](bild.png)` und
+  `cover: "[[bild.png]]"`, und die Dokumente zeigten danach den Hinweis auf ein
+  fehlendes Bild. Jetzt ziehen alle diese Formen nach; ein Wiki-Ziel mit
+  Ordner-Anteil zieht nur mit, wenn der Ordner passt. Ein Bild mit `&` im Namen
+  erscheint jetzt auch in `![](a&b.png)` und `cover: "a&b.png"`. Ein
+  `cover:`-Wert ohne Anführungszeichen wie `cover: [[bild.png]]` zieht weiter
+  nicht nach.
+- **Datei mit einzelnem Wagenrücklauf gilt nach dem Öffnen nicht als geändert**
+  (`4T-003050`). Vorher trug eine Datei, deren Zeilen allein mit Wagenrücklauf
+  enden, direkt nach dem Öffnen im Reiter den Punkt für ungespeicherte
+  Änderungen und fragte beim Schließen nach dem Speichern. Jetzt nicht mehr; beim Speichern wird das
+  Zeilenende einheitlich.
+- **Suche über den Bereich zeigt das Einlesen an** (`4T-003051`). Vorher zeigte
+  die erste Suche in einem großen Bereich, etwa auf einem Netzlaufwerk,
+  «Keine Treffer», solange der Bereich noch gelesen wurde. Jetzt zeigt das
+  Panel «Suchergebnisse» «Bereich wird gelesen und durchsucht…» und die
+  Suchleiste «Bereich wird gelesen…», ohne roten Zustand, und die Treffer kommen
+  ohne neue Eingabe.
+- **Verweise auf Überschriften mit Auszeichnung führen zur Überschrift**
+  (`4T-003052`). Vorher fand in den Ansichten «Quellcode», «Live» und «Geteilt»
+  ein Verweis `[…](#anker)` eine Überschrift nicht, die einen Verweis, eine
+  Auszeichnung mit Unterstrichen oder eine eigene Kennung `{#id}` trägt, und
+  dahinter verschob sich die Zählung gleichnamiger Überschriften. Jetzt gelten
+  dort dieselben Anker wie in der Ansicht «Gerendert»; Kopf-Block und private
+  Kommentare zählen nicht als Überschrift.
+- **Esc beendet die Vorführung auch nach dem Blättern bis zum Rand**
+  (`4T-003053`). Vorher beendete Esc im Fenster der Anwendung die Vorführung
+  aus der Referenten-Ansicht nicht mehr, nachdem «Weiter» bis zur letzten oder
+  «Zurück» bis zur ersten Folie geklickt worden war. Ursache: Die gesperrte
+  Schaltfläche verlor den Fokus an das Dokument. Jetzt geht der Fokus an die
+  Fläche der Präsentation; das hilft auch den Pfeiltasten der Folien-Ansicht.
+- **Sicherheit: Workflow-Befehle `create` und `copy` verlangen das Recht
+  «Definition ändern»** (`4T-003054`). Vorher legten sie eine Tabellen-Datei
+  oder einen Steckbrief ohne dieses Recht an, und eine kopierte Tabellen-Datei
+  ergab eine neue Tabelle. Ursache: Die beiden Befehle riefen den Schutz der
+  Definition nicht auf, den das erste Speichern einer Definition nutzt.
+  **Verhaltensänderung:** Jetzt verlangen beide Befehle das Recht wie das erste
+  Speichern einer Definition, an der neuen Tabelle, beim Steckbrief an allen
+  Tabellen. Fehlt es oder lässt es sich nicht feststellen, hält der Lauf an,
+  und es entsteht weder eine Datei noch eine Begleitdatei noch ein Ordner; die
+  Meldung nennt Rolle, Tabelle und Recht. Ohne geltende Rolle ist alles
+  erlaubt, bei ausgeschalteter Erweiterung «Datenbank» entfällt die Prüfung, und
+  gewöhnliche Dateien sind nicht betroffen.
+- **Tafel: Private Kommentare bilden keine Spalten und Karten** (`4T-003055`).
+  Vorher wurde in der Ansicht «Tafel» eine Überschrift- oder Aufgaben-Zeile in
+  einem privaten Kommentar eine sichtbare Spalte oder Karte, und nach dem
+  Verschieben lagen die Teile des Kommentars an zwei Stellen der Datei. Eine
+  Karte, die an das Ende einer Spalte gezogen wurde, konnte im Kommentar landen
+  und unsichtbar werden. Jetzt bildet Text in einem geschlossenen Kommentar
+  keine Spalte und keine Karte; ein Kommentar zwischen Spalten gehört zur
+  Spalte davor, ein Kommentar ab einer Karte bis zu seinem Ende zur Karte. Nebenbei
+  blieb nach «Spalte löschen» und «Karte löschen» an der Stelle eine
+  zusätzliche Leerzeile im Dokument stehen, seit es die Bedienung der Tafel
+  gibt; jetzt nicht mehr.
+- **Italienisches Datei-Menü: «Importa» statt «Importare»** (`4T-003057`). Das
+  Untermenü unter «Altre funzioni file» heißt jetzt «Importa», einheitlich mit
+  «Esporta»; der Weg im Funktions-Katalog und die italienische Handbuch-Seite
+  «Superficie Canvas» sind nachgezogen.
+- **Kästchen eines erweiterten Aufgaben-Status in der Flucht** (`4T-002807`).
+  Vorher stand in der Ansicht «Gerendert» das Kästchen eines erweiterten Status
+  wie `[/]`, `[-]` oder `[>]` bei einer Aufgabe mit Unterpunkten in einer engen
+  Liste rund 15 Pixel rechts der Flucht, ohne Unterpunkte 4 Pixel links. Jetzt
+  steht es in derselben Flucht wie das gewöhnliche Kästchen, auch im
+  Web-Handbuch.
+
+### Dokumentation
+
+- **Neue Handbuch-Seite «Installierte Fassung»** (`4T-003028`). In allen fünf
+  Sprachen, direkt vor «Portable Fassung» und mit einer Zeile in der Übersicht:
+  Seitenfolge des Installations-Assistenten, die Seite «Datei-Assoziation» mit
+  ihren Endungen und dem Schalter, Wirkung gesetzt und abgewählt, Installation
+  über eine frühere Fassung, spätere Änderung in den Windows-Einstellungen und
+  über «Öffnen mit», Entfernen und die Abgrenzung zur portablen Fassung. Die
+  Seite «Datei-Assoziation» erscheint im Assistenten in jeder Sprache deutsch;
+  die vier übrigen Fassungen nennen ihre Texte deshalb deutsch mit der
+  Übersetzung in Klammern.
+- **Ergänzungen an bestehenden Seiten** (`4T-003028`, `4T-003018`,
+  `4T-002959`). In allen fünf Sprachen: Die Seite «Perspective Datatable», Abschnitt
+  «Bearbeiten im Grid», und die Seite «Inline-Konstrukte», Abschnitt
+  «Kommentare», beschreiben die Sperre durch einen privaten Kommentar außerhalb
+  einer Zelle. Die Seite «Datenbank» hat im Abschnitt «Berechtigungen» den neuen
+  Unterabschnitt «Mehrere Steckbriefe» und beschreibt die Rückfrage vor dem
+  Löschen einer geänderten Karteikarte. Die Seite «Sidebar» hat den neuen
+  Abschnitt «Inhaltsverzeichnis», und die Katalog-Zeile zum Inhaltsverzeichnis
+  nennt das Zuklappen in der Liste statt der bisherigen Folding-Synchronisation.
+- **Handbuch zum zweiten Bündel** (`4T-003058`, `4T-003046`, `4T-003051`,
+  `4T-003057`). In allen fünf Sprachen: Die Seite «Teilung großer Dokumente»
+  beschreibt in einem neuen Absatz, dass ein Dokument neben einer fremden Datei
+  mit passendem Namen ungeteilt bleibt. Die Seite «Workflows» hat in der Tafel
+  der Datei-Befehle an Datenbank-Dateien eine neue Zeile zu `create` und `copy`.
+  Die Seite «Perspective Datatable» nennt zur gesperrten Tabelle die Knöpfe
+  für Zeilen nur noch dort, wo es sie gibt. Die Seiten «Inline-Konstrukte», Abschnitt
+  «Kommentare», «Erweiterungen» und «Präsentation» beschreiben, dass private
+  Kommentare in jedem Arbeitsmodus verborgen bleiben; die Seite «Werkzeuge»,
+  Abschnitt «Im Bereich», nennt die Suche über den Bereich ohne Kommentar-Text
+  und den Hinweis während des Einlesens. Die italienische Seite «Superficie
+  Canvas» nennt das Untermenü «Importa». Keine neue Seite; die Struktur von
+  Menüs, Einstellungen und Handbuch-Überblick bleibt unverändert.
+
+### i18n
+
+- Drei neue Schlüssel je Sprache in allen fünf Sprachfassungen, gezählt am
+  Unterschied der Fragmente des Epic-Zweigs gegen `8187bb634`:
+  `areaPanel.deleteKeptUnsaved` im Fragment `area` (`4T-003018`),
+  `alias.dialogDescriptionName` im Fragment `links` (`4T-003021`) und
+  `manual.page.installedVersion.title` im Fragment `manual` (`4T-003028`).
+- Ein geänderter Wert: `help.feature.outline` (`4T-002959`, nennt das
+  Zuklappen in der Liste).
+- Zweites Bündel, gezählt am Unterschied der Fragmente des Epic-Zweigs gegen
+  `125db7356`: sechs neue Schlüssel je Sprache in allen fünf Sprachfassungen,
+  `statusbar.splitForeignFile` im Fragment `statusbar` (`4T-003048`),
+  `search.areaPending` und `searchResults.areaPending` im Fragment `search`
+  (`4T-003051`) sowie `workflow.fehlschlag.dbDefineMissingNew`,
+  `workflow.fehlschlag.dbDefineMissingNewDatabase` und
+  `workflow.fehlschlag.dbRightsUndeterminedNew` im Fragment `workflows`
+  (`4T-003054`).
+- Drei geänderte Werte in allen fünf Sprachen: `settings.extensions.intro`,
+  `help.feature.extensions` und `help.feature.comments` (`4T-003046`, private
+  Kommentare bleiben auch bei ausgeschalteter Erweiterung verborgen). Zwei nur
+  im Italienischen: `menu.file.import` heißt «Importa» statt «Importare», und
+  `help.featureAccess.canvasImportJson` nennt den Weg entsprechend
+  (`4T-003057`).
+
+### Intern
+
+- **Umbenennen ohne Ersetzen** (`4T-003024`). `benenneUmOhneErsetzen` in
+  `src/main/documents/atomic-write.js` legt unter dem Ziel-Namen einen festen
+  Verweis an und entfernt danach den alten Eintrag; jeder andere Fehler als
+  «Name belegt» führt in den Rückfall mit Prüfung unmittelbar vor dem
+  Umbenennen. Symbolische Verknüpfungen und unter Windows schreibgeschützte
+  Dateien gehen von vornherein den Rückfall. Ohne Datei-Kennung vergleicht die
+  Prüfung «dieselbe Datei» die Pfade Stufe für Stufe von der Wurzel her.
+  Genutzt von der Bewegung samt Begleitdateien, der Kaskade, den
+  Workflow-Befehlen und dem Buch; die Architektur ist fortgeschrieben.
+- **Datei-Zuordnung im Installer** (`4T-003017`). Die Seite steht in
+  `build/installer.nsh` im Makro `customPageAfterChangeDir`; das neue Makro
+  `EM4meZuordnungEntfernen` dient der Abwahl über eine frühere Fassung und der
+  Deinstallation. Nachgewiesen am echten Installer in der Windows-Prüfmaschine:
+  über eine frühere Fassung mit gesetztem und mit abgewähltem Schalter, frisch
+  mit abgewähltem Schalter. Die Architektur ist fortgeschrieben.
+- **Kleinere Bausteine.** `meldungUeberFenster` in `src/main/app/startup.js`
+  (`4T-003023`), `loeseReiterVonGeloeschterDatei` in
+  `src/renderer/modules/tabs/tab-ersetzen.js` (`4T-003018`), `meldeSperrGrund`
+  im Editor der Datentabelle (`4T-003025`), `dokumentName` in
+  `src/main/index/query-result-set.js` (`4T-003026`); `isRootSpelling` aus
+  `src/shared/workflows/workflow-runner.js` ist für die Rückfrage ausgeführt
+  (`4T-003020`). Der Zuklapp-Zustand des Inhaltsverzeichnisses hängt je
+  geöffnetem Dokument in `panel-outline.js` und wird nicht gespeichert
+  (`4T-002959`).
+- **Zwei Befunde ohne Programm-Änderung geklärt.** Ein neuer Workflow erscheint
+  im Menü in unter einer Sekunde, gemessen am Rechner und in der
+  Windows-Prüfmaschine; die gemeldeten sechs Sekunden entstehen nicht in der
+  Kette vom Dateivorgang bis zum Menü (`4T-003019`). Die Datei-Eigenschaften
+  der Release-Programmdateien tragen die Bau-Nummer in der Dateiversion; die
+  Produktversion nennt bewusst die dreiteilige Release-Nummer (`4T-003027`).
+- **Private Kommentare ohne Schalter verborgen** (`4T-003046`). Alle Stellen,
+  die Kommentare verbergen, fragen den Schalter der Erweiterung nicht mehr ab;
+  er wirkt nur noch auf die Einfärbung in
+  `src/renderer/modules/live/live-marker-fields.js` und den Hinweis in
+  `src/renderer/modules/editor/editor-lint.js`. Die Suche über den Bereich und
+  «Ersetzen im Bereich» ersetzen jeden Kommentar vor dem Suchen durch
+  Leerzeichen gleicher Länge, über den gemeinsamen Kern
+  `src/shared/markdown/plugins/comments-geleert.js`; Treffer-Stellen und
+  Schreibstellen bleiben damit gültig. Ein Such-Index, der ohne Verbergen gebaut
+  wurde, wird beim Laden verworfen und neu gebaut. Das Bedrohungsmodell der
+  Architektur ist fortgeschrieben.
+- **Kleinere Bausteine des zweiten Bündels.** `istPortablerExport` in
+  `src/shared/markdown/portabel-vermerk.js` und `frontmatterGrenze` in
+  `src/shared/markdown/frontmatter-grenze.js` (`4T-003047`); `fremdeTeilDatei`
+  und `planeTeilung` in `src/main/documents/document-parts-io.js`, dazu als
+  letzte Linie der Ausgang `fremde-datei` von `writeDocumentParts`, der keine
+  Datei berührt (`4T-003048`); `createBildLinkRegex` in
+  `src/shared/link-rewrite.js` (`4T-003049`); einheitliches Zeilenende beim
+  Lesen und Speichern in `src/main/ipc/files.js` und `save-guard.js`
+  (`4T-003050`); `ueberschriftenAnker` in
+  `src/shared/markdown/plugins/toc.js` für alle Ansichten (`4T-003052`);
+  `kommentarLage` in `src/shared/kanban/kanban-core.js` (`4T-003055`); der
+  Aufruf des Definitions-Schutzes in
+  `src/main/workflows/workflow-file-steps.js` (`4T-003054`). Nebenbefund zu
+  `4T-003054`: Das Kopieren im Bereichs-Panel prüft das Recht «Definition
+  ändern» nicht; er ist zur weiteren Bearbeitung erfasst.
+- **Mitgelieferte Stände seit 1.164.0** (Webseite und ihr Bau-Werkzeug berührt, kein Anwendungs-Code,
+  kein Anwender-Text nötig): Mit den Nachzügen des Integrationsstands kam der
+  neue Eintrag «Funktionen beim Schreiben finden» der öffentlichen Roadmap unter
+  «Geplant» in fünf Sprachen, mit einem Eintrag im Bau-Werkzeug der Webseite
+  (`4T-003074`); den Wortlaut hat der Auftraggeber am
+  2026-12-05 entschieden, im Wortlaut «149 A», mit der Option «Der Eintrag
+  erscheint so in fünf Sprachen mit der nächsten Veröffentlichung der
+  Webseite.» Die übrigen fremden Commits ändern allein Prüf-Dokumentation und
+  Prüfdateien (`4T-002500`, `4T-002970`, `4T-002969`, `4T-002976`, `4T-002974`,
+  `4T-002616`, `4T-002613`, `4T-003072`, `4T-002804`, `4T-003042` und
+  `4T-003036`).
+
 ## [1.164.0.7215] - 2026-12-05 — Schreiben in Dateien mit Prüfung des Stands
 
 Zug

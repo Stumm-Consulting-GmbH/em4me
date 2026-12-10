@@ -120,23 +120,43 @@ describe('Dokument ohne Marker (Auflage 1 aus Antwort 16)', () => {
   });
 });
 
-describe('Schalter der Erweiterung «Kommentare»', () => {
-  it('meldet eine Änderung der Regel und nur dann', () => {
+// 4T-003046 (Story 4S-000127, AK10): Private Kommentare bleiben in jedem
+// Arbeitsmodus verborgen, auch bei abgeschalteter Erweiterung «Kommentare»;
+// der Schalter ändert die Regel des Index nicht mehr.
+describe('Schalter der Erweiterung «Kommentare» (4T-003046, AK10)', () => {
+  it('das Abschalten ändert die Regel des Index nicht', () => {
     expect(kommentareAusblenden()).toBe(true);
-    expect(setzeKommentarRegel(['comments'])).toBe(true);
-    expect(setzeKommentarRegel(['comments'])).toBe(false);
-    expect(kommentareAusblenden()).toBe(false);
-    expect(setzeKommentarRegel([])).toBe(true);
+    setzeKommentarRegel(['comments']);
+    expect(kommentareAusblenden()).toBe(true);
+    setzeKommentarRegel([]);
     expect(kommentareAusblenden()).toBe(true);
   });
 
-  it('liest im Aus-Zustand alles, wie die Anzeige es dann zeigt', () => {
+  it('liest im Aus-Zustand ohne Kommentare, wie die Anzeige es dann zeigt', () => {
     setzeKommentarRegel(['comments']);
-    const zeilen = ['Text %% #geheim %%'];
-    expect(zeilenOhneKommentare(zeilen, 0)).toBe(zeilen);
+    expect(zeilenOhneKommentare(['Text %% #geheim %%'], 0)).toEqual(['Text ']);
     const parsed = lies('- [ ] Aufgabe %% #geheim %%');
-    expect(parsed.tags).toContain('geheim');
-    expect(parsed.tasks[0]).not.toHaveProperty('sichtbar');
+    expect(parsed.tags).not.toContain('geheim');
+    expect(parsed.tasks[0].text).toBe('- [ ] Aufgabe %% #geheim %%');
+    expect(parsed.tasks[0].sichtbar).not.toContain('geheim');
+  });
+
+  it('verwirft einen Speicher nach der früheren Regel des Aus-Zustands auch im Aus-Zustand', async () => {
+    setzeKommentarRegel(['comments']);
+    const o = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-index-kommentare-'));
+    try {
+      const datei = path.join(o, 'cache.json');
+      const container = {
+        schemaVersion: MDDA_CACHE_SCHEMA_VERSION,
+        ohneKommentare: false,
+        linkIndex: { files: { 'a.md': { mtimeMs: 1, size: 1, hash: 'h', parsed: { hits: [] } } } },
+      };
+      fs.writeFileSync(datei, JSON.stringify(container));
+      // Die Regel, nach der ein neuer Index gebaut wird (lifecycle.js), ist «ohne».
+      expect((await loadAreaCache(datei, 'C:/bereich', kommentareAusblenden())).size).toBe(0);
+    } finally {
+      fs.rmSync(o, { recursive: true, force: true });
+    }
   });
 });
 

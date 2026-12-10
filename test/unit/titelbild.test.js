@@ -328,18 +328,15 @@ describe('Nachweis zu V10: Umbenennen und die Wiki-Form im Kopf (AK5, Schritt 2)
     expect(res.newContent).toBe('---\nmit: "[[Neu]]"\nohne: [[Alt]]\n---\n[[Neu]]\n');
   });
 
-  it('IST-STAND zum Befund vom 2026-11-12 (Befund-Eingang 3E-000161): bei einem Bild als Ziel zieht keine Form nach', () => {
-    // **Kein Soll, sondern der gemessene Mangel.** Dieser Fall hält den Ist-Stand
-    // der Befund-Zeile vom 2026-11-12 im Befund-Eingang von 3E-000161 fest: Der
-    // Rename-Kern sucht Wiki-Ziele über den Basisnamen ohne Endung und schneidet
-    // dabei nur Markdown-Endungen ab; `[[alt.png]]` trifft das Paar mit dem
-    // Basisnamen `alt` deshalb nie. Bei der Behebung dieses Befunds ist der Fall
-    // UMZUKEHREN: Er erwartet dann `[[neu.png]]` im Kopf (beide Schreibweisen,
-    // soweit die Behebung sie abdeckt) und `![[neu.png]]` im Text.
+  it('Bild als Ziel: die Form mit Anführungszeichen und die Einbettung im Text ziehen nach (Befund vom 2026-11-12, behoben in 4T-003049)', () => {
+    // Umgekehrt aus dem Ist-Stand der Befund-Zeile vom 2026-11-12 im
+    // Befund-Eingang von 3E-000161: Der Rename-Kern sucht ein Ziel mit anderer
+    // als Markdown-Endung seit 4T-003049 über den vollen Dateinamen. Die Form
+    // ohne Anführungszeichen ist im Kopf kein Text, sondern eine verschachtelte
+    // Liste, und zieht wie beim Dokument-Ziel nicht nach.
     const vorher = '---\ncover: "[[alt.png]]"\n---\n![[alt.png]]\n';
     const res = umbenennen(vorher, paar('/root/alt.png', '/root/neu.png'));
-    expect(res.changed).toBe(false);
-    expect(res.newContent).toBe(vorher);
+    expect(res.newContent).toBe('---\ncover: "[[neu.png]]"\n---\n![[neu.png]]\n');
     const ohne = '---\ncover: [[alt.png]]\n---\n';
     expect(umbenennen(ohne, paar('/root/alt.png', '/root/neu.png')).changed).toBe(false);
   });

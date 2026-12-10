@@ -14,8 +14,8 @@ import '../app/kommentar-code-frage.js';
  * Der Quelltext fuer den Export aus der Quelltext-Ansicht: die privaten
  * %%-Kommentare zeilentreu entfernt, mit demselben Scanner und im selben
  * Umfang wie beim Rendern (nur der Rumpf nach dem Frontmatter; Code-Spannen
- * und \%% bleiben). Ist die Erweiterung «comments» aus, sind %% gewoehnlicher
- * Text und bleiben stehen — wie in der Render-Pipeline.
+ * und \%% bleiben). 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus, auch
+ * bei abgeschalteter Erweiterung «Kommentare», wie in der Render-Pipeline.
  *
  * 4T-002797 (Epic 3E-000449): Die Entfernung laeuft ueber die Bruecke
  * `quelltextOhneKommentare`, weil nur der Zerleger der Anzeige im Preload die
@@ -25,12 +25,10 @@ import '../app/kommentar-code-frage.js';
  * Fenster) gilt die Regel des Fliesstexts wie bisher.
  *
  * @param {string} text Der Dokument-Text.
- * @param {boolean} kommentareAktiv Zustand der Erweiterung «comments».
  * @returns {string}
  */
-export function quelltextFuerExport(text, kommentareAktiv) {
+export function quelltextFuerExport(text) {
   const quelle = String(text == null ? '' : text);
-  if (!kommentareAktiv) return quelle;
   const fm = extractFrontmatter(quelle);
   return (fm.raw || '') + rumpfOhneKommentare(fm.body);
 }

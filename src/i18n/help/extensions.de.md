@@ -47,6 +47,7 @@ Eigene Modi gelten in allen Bereichen und wandern mit der eigenen Einrichtung �
 ## Wirkung des Aus-Zustands
 
 - **Render-Erweiterungen:** die Syntax erscheint als normaler Text bzw. Standard-Markdown. `==markiert==` bleibt zum Beispiel sichtbarer Klartext, ein Mermaid-Block wird zum gewöhnlichen Code-Block.
+- **Private Kommentare** sind davon ausgenommen: Text zwischen `%%`-Markern bleibt auch bei ausgeschalteter Erweiterung «Kommentare» in der Ansicht, in Exporten und in der Suche verborgen, auch in der «Suche im Bereich», und «Ersetzen im Bereich» lässt ihn stehen; ausgeschaltet entfallen nur die Einfärbung im Editor und der Hinweis des Linters auf einen unpaarigen Marker. Mehr dazu auf der Seite [Inline-Konstrukte](inline.md), Abschnitt «Kommentare».
 - **Formel-Bibliothek:** Ein Aufruf einer Formel wie `humidity.dewpoint(20, 50)` bleibt im Quelltext stehen und zeigt an der Stelle des Ergebnisses den Hinweis «Formel-Bibliothek ausgeschaltet», in der Form, in der der Rechen-Ort Meldungen zeigt; die mathematischen Grundfunktionen und Konstanten wie `round` und `pi()` gehören zum Kern und rechnen weiter. Einzelheiten je Rechen-Ort auf der Seite [Formel-Bibliothek](formula-library.md).
 - **Panels und Zugänge:** zugehörige Sidebar-Panels, Statusbar-Buttons, Menü-Einträge und Tastenkürzel verschwinden; es bleiben keine toten Bedienelemente zurück.
 - **Einstellungs-Bereiche:** bringt eine Erweiterung einen eigenen Einstellungs-Bereich mit (zum Beispiel Task-Status), erscheint dieser nur bei aktiver Erweiterung in der Bereichsnavigation.

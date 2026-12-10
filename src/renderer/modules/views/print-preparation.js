@@ -54,7 +54,6 @@ import { buildPdfSourcePrintElement } from './pdf-source-print.js';
 // 4T-002188 (Epic 3E-000347): private Kommentare fallen aus dem Print-Block,
 // nach derselben Regel wie beim HTML-Export.
 import { quelltextFuerExport } from './quelltext-export.js';
-import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-000465 (Epic 3E-000086): Farb-Overrides aus dem aktiven Hell-Schema.
 import { pdfColorOverrides } from '../color-schemes.js';
 import { syncToolbarToActiveTab } from '../tabs/tabs.js';
@@ -173,10 +172,9 @@ export async function withPrintPreparation(steps) {
     //    Render-Pane frisch, falls der Inhalt seit dem letzten Render
     //    geaendert wurde); der Modus wird im finally wiederhergestellt.
     if (sourceMode) {
-      sourcePrintEl = buildPdfSourcePrintElement(
-        quelltextFuerExport(tab.content, isExtensionActive('comments')),
-        { showLineNumbers: !!tab.showLineNumbers },
-      );
+      sourcePrintEl = buildPdfSourcePrintElement(quelltextFuerExport(tab.content), {
+        showLineNumbers: !!tab.showLineNumbers,
+      });
       els.content.appendChild(sourcePrintEl);
       document.body.classList.add('printing-source');
     } else if (tab.viewMode !== 'rendered') {

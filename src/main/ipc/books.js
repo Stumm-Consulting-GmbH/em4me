@@ -213,6 +213,8 @@ function registerBooksIpc(handle, deps) {
     }
     const moved = await renameSingleFile(plan.sourcePath, plan.targetPath);
     if (!moved.ok) {
+      // 4T-003024: Ziel nach der Prüfung des Plans entstanden, nichts bewegt.
+      if (moved.code === 'exists') return { ok: false, error: 'exists' };
       // 4T-001789 (Epic 3E-000255): Der Code des Mitziehens wird als `error`
       // durchgereicht, damit das Buch-Panel denselben Text zeigt wie der
       // Umbenennen-Dialog; alles Uebrige bleibt beim allgemeinen 'failed'.

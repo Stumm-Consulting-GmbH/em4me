@@ -205,10 +205,9 @@ function mitGrenze(versprechen, ms) {
 
 async function exportiereBlock(block, source, basePath, nr) {
   // 4T-002838: Der Export läuft vor der Bereinigung des Textes; der Rumpf
-  // verliert seine privaten Kommentare deshalb hier, vor Titeln und Abfragen.
-  const rumpf = isExtensionActive('comments')
-    ? sonderRumpfOhneKommentare('perspective-dashboard', block.body, isExtensionActive)
-    : block.body;
+  // verliert seine privaten Kommentare deshalb hier, vor Titeln und Abfragen;
+  // seit 4T-003046 (Story 4S-000127, AK10) in jedem Arbeitsmodus.
+  const rumpf = sonderRumpfOhneKommentare('perspective-dashboard', block.body, isExtensionActive);
   const sicht = dashboardSicht(parseDashboardFence(rumpf));
   const werte = vorbelegungsWerte(sicht);
   const ergebnisse = new Map();

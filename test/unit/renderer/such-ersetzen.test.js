@@ -11,8 +11,9 @@
 // Bericht-Dialog haben mit dieser Frage nichts zu tun und brächten nur ihr
 // eigenes DOM mit. Der Ersetzungs-Kern läuft dagegen echt — er IST die Regel,
 // um die es geht.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import './api-stub.js';
+import { quelltextOhneKommentare } from '../../../src/shared/markdown/markdown.js';
 import de from '../../../src/i18n/de.json';
 
 // Der Bericht ist Text für den Anwender; ohne geladene Sprachdatei prüfte man
@@ -466,5 +467,88 @@ describe('4T-002113: Bericht je Aufrufer', () => {
     expect(de['save.writeBusy']).toBeTruthy();
     expect(grundText('belegt')).toBe(de['save.writeBusy']);
     expect(grundText('belegt', 'tagRename.reason.')).toBe(de['save.writeBusy']);
+  });
+});
+
+// 4T-003046, Runde 2 der Reviews (Sicherheits-Review, Befund 1): Der Puffer
+// einer geänderten Datei bekommt denselben Kommentarschutz wie die Platte.
+describe('Private Kommentare beim Ersetzen im Puffer (4T-003046)', () => {
+  const P = '%'.repeat(2);
+
+  // Die bereinigte Fassung kommt im Programm über die Brücke aus dem Zerleger
+  // der Anzeige (preload.js); hier steht derselbe Zerleger dahinter.
+  beforeEach(() => {
+    window.api.quelltextOhneKommentare = quelltextOhneKommentare;
+  });
+  afterEach(() => {
+    delete window.api.quelltextOhneKommentare;
+  });
+
+  it('lässt einen Kommentar stehen, über den ein Ausdruck hinwegreicht', async () => {
+    setzeReiter([reiter(DATEI_A, `Preis 10 ${P}intern${P}\nNächste\n`, true)]);
+    auswahl = [{ pfad: DATEI_A, offsets: [0] }];
+
+    const erg = await ersetzeAuswahlImBereich({
+      muster: 'Preis.*',
+      flags: 'gm',
+      ersetzung: 'X',
+      regexModus: true,
+    });
+
+    expect(erg.veraendert).toEqual([]);
+    expect(state.panes[0].tabs[0].content).toBe(`X${P}intern${P}\nNächste\n`);
+  });
+
+  it('lässt Kalender-Werte im Kommentar wie bisher mitschreiben', async () => {
+    const puffer = `@{K: 1} ${P}@{K: 2}${P}\n`;
+    setzeReiter([reiter(DATEI_A, puffer, true)]);
+    const opts = { muster: '(?<!@)@\\{[^{}\\n]*\\}', flags: 'g', ersetzung: '', regexModus: false };
+
+    const erg = await ersetzeZieleImBereich(
+      [{ pfad: DATEI_A, offsets: [0, 10], ersetzungen: ['@{K: eins}', '@{K: zwei}'] }],
+      opts,
+    );
+
+    expect(erg.veraendert).toEqual([]);
+    expect(state.panes[0].tabs[0].content).toBe(`@{K: eins} ${P}@{K: zwei}${P}\n`);
+  });
+
+  // Zweitblick, Runde 3, Hinweis 1: Die Tag-Umbenennung im Puffer bleibt wie auf
+  // der Platte ohne Schutz und schreibt auch im Kommentar.
+  it('benennt ein Tag im Puffer auch im Kommentar um, ohne die Datei abzuweisen', async () => {
+    const puffer = `Stand #projekt ${P}früher #projekt${P}\n`;
+    setzeReiter([reiter(DATEI_A, puffer, true)]);
+    const offsets = [puffer.indexOf('projekt'), puffer.lastIndexOf('projekt')];
+    const opts = {
+      muster: 'projekt((?:/[a-z]+)?)',
+      flags: 'gui',
+      ersetzung: 'arbeit$1',
+      regexModus: true,
+      tag: { alt: 'projekt', neu: 'arbeit' },
+    };
+
+    const erg = await ersetzeZieleImBereich([{ pfad: DATEI_A, offsets }], opts);
+
+    expect(erg.veraendert).toEqual([]);
+    expect(state.panes[0].tabs[0].content).toBe(`Stand #arbeit ${P}früher #arbeit${P}\n`);
+  });
+
+  // Sicherheits-Review, Runde 3, Hinweis 1: Ohne Brücke gilt die sichere Seite.
+  // Der ganze Rumpf gilt als privat, und die Datei wird gemeldet statt geändert.
+  it('schreibt ohne Brücke nicht in einen Puffer mit Kommentar', async () => {
+    delete window.api.quelltextOhneKommentare;
+    const puffer = `Preis 10 ${P}intern${P}\nNächste\n`;
+    setzeReiter([reiter(DATEI_A, puffer, true)]);
+    auswahl = [{ pfad: DATEI_A, offsets: [0] }];
+
+    const erg = await ersetzeAuswahlImBereich({
+      muster: 'Preis',
+      flags: 'gm',
+      ersetzung: 'X',
+      regexModus: false,
+    });
+
+    expect(erg.veraendert).toEqual([DATEI_A]);
+    expect(state.panes[0].tabs[0].content).toBe(puffer);
   });
 });

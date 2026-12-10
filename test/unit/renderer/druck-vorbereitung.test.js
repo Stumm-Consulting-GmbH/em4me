@@ -647,10 +647,16 @@ describe('withPrintPreparation — private Kommentare im Quelltext-Block', () =>
     expect(blockTexte).toEqual([text]);
   });
 
-  it('bei abgeschalteter Erweiterung bleibt der Kommentar-Text als gewöhnlicher Text', async () => {
+  // 4T-003046 (Story 4S-000127, AK10): Auch bei abgeschalteter Erweiterung
+  // enthält der Block den Kommentar-Text nicht.
+  it('auch bei abgeschalteter Erweiterung enthält der Block den Kommentar-Text nicht (4T-003046, AK10)', async () => {
     kommentareAn = false;
     setzeTab({ viewMode: 'source', content: TEXT });
-    expect(await blockImLauf()).toBe(TEXT);
+    const text = await blockImLauf();
+    expect(text).not.toContain('privat eins');
+    expect(text).not.toContain('geheim zwei');
+    expect(text).toContain('Vorher  nachher');
+    expect(text.split('\n')).toHaveLength(TEXT.split('\n').length);
   });
 });
 

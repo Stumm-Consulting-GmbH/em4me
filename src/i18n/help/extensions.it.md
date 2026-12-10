@@ -47,6 +47,7 @@ Le modalità personalizzate valgono in tutte le aree e viaggiano con la propria 
 ## Effetto dello stato disattivato
 
 - **Estensioni di rendering:** la sintassi appare come testo semplice o Markdown standard. `==evidenziato==` resta ad esempio testo visibile, e un blocco Mermaid diventa un normale blocco di codice.
+- **I commenti privati** fanno eccezione: il testo tra marcatori `%%` resta nascosto nella vista, nelle esportazioni e nella ricerca, compresa la «Ricerca nell'area», e «Sostituisci nell'area» lo lascia intatto, anche con l'estensione «Commenti» disattivata; disattivandola scompaiono solo la colorazione nell'editor e l'avviso del linter su un marcatore spaiato. Maggiori dettagli nella pagina [Costrutti in linea](inline.md), sezione «Commenti».
 - **Libreria di formule:** la chiamata di una formula come `humidity.dewpoint(20, 50)` resta nel sorgente e mostra al posto del risultato l'avviso «Libreria di formule disattivata», nella forma in cui il luogo di calcolo mostra i messaggi; le funzioni matematiche di base e le costanti come `round` e `pi()` fanno parte del nucleo e continuano a calcolare. Dettagli per ogni luogo nella pagina [Libreria di formule](formula-library.md).
 - **Pannelli e accessi:** i pannelli laterali, i pulsanti della barra di stato, le voci di menu e le scorciatoie associati scompaiono; non restano controlli morti.
 - **Sezioni delle impostazioni:** se un'estensione porta una propria sezione di impostazioni (ad esempio gli stati delle attività), questa appare nella navigazione solo quando l'estensione è attiva.

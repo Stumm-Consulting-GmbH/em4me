@@ -12,7 +12,7 @@
 // **Dieselben Bausteine in derselben Reihenfolge wie `file:save`**
 // (`src/main/ipc/files.js`), ohne jenes Modul anzufassen (technische Festlegung
 // vom 2026-11-14): Stand mit den Teilen (`readStateForSave`), Sperre bei
-// fehlenden Teilen, Teilungs-Planung (`planeZerlegung` mit `teilungsOptionen`),
+// fehlenden Teilen, Teilungs-Planung (`planeTeilung`, seit 4T-003048 gemeinsam),
 // Sicherung des alten Gesamt-Stands, wenn mehr als eine Datei geschrieben wird,
 // Schreiben (`writeDocumentParts` oder die ganze Datei), Historie
 // (`recordMddOnSave`). Dass beide Wege ein geteiltes Dokument gleich lesen und
@@ -77,6 +77,7 @@ const {
   readAssembledDocument,
   readStateForSave,
   writeDocumentParts,
+  planeTeilung,
 } = require('../documents/document-parts-io');
 const {
   readPartLine,
@@ -88,8 +89,6 @@ const {
 const path = require('node:path');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { resolveAreaPath } = require('./workflow-area-path.js');
-const { teilungsOptionen } = require('../documents/teilungs-optionen');
-const { planeZerlegung } = require('../../shared/document-split');
 const { assembleParts } = require('../../shared/document-assembly');
 const { applyContentEdit } = require('../../shared/workflows/workflow-edit.js');
 
@@ -414,17 +413,16 @@ function bausteinFehler(ausgang) {
 async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, wege) {
   const { recordMddOnSave, markSelfWriting } = wege;
   const owner = ctx.owner;
-  const teilung = teilungsOptionen(neu);
-  const plan = planeZerlegung({
-    text: neu,
+  // 4T-003048 (Story 4S-000846, AK11): Träfe die erste Teilung eine vorhandene
+  // Datei, die nicht zum Dokument gehört, plant `planeTeilung` ungeteilt, wie
+  // für `file:save`; ein Hinweis entfällt hier wie bei «kein Schnittpunkt».
+  const plan = await planeTeilung(zielPfad, neu, {
     base: stand.basisName,
-    schwelle: teilung.schwelle,
     bestand: stand.geteilt ? stand.teile : [],
-    segmentFelder: teilung.segmentFelder,
   });
   if (plan.ok === false) throw new Error(plan.error);
   // Erstes Teilen eines gewöhnlichen Dokuments: ungeteilt weiter (siehe Kopf).
-  const teilen = plan.geteilt && !(plan.neuGeteilt && !teilung.istTabelle);
+  const teilen = plan.geteilt && !(plan.neuGeteilt && !plan.teilung.istTabelle);
   if (!teilen) {
     const ergebnis = await ersetzeVerglichen(zielPfad, neu, {
       erwartet: gelesenerInhalt(stand, zielPfad),

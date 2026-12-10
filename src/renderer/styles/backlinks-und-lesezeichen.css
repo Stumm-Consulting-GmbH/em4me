@@ -320,7 +320,11 @@
   color: var(--bg);
   border: 1px solid var(--linter-warn);
 }
-.btn-danger:hover {
+/* 4T-003022: wie .btn-primary in styles.css; ohne eigene Farben unter dem
+   Mauszeiger schlug .btn:hover:not(:disabled) den Hintergrund. */
+.btn-danger:hover:not(:disabled) {
+  background: var(--linter-warn);
+  color: var(--bg);
   filter: brightness(1.08);
 }
 
@@ -728,6 +732,12 @@
 .link-update-row-main {
   color: var(--fg);
   word-break: break-all;
+}
+/* 4T-003020: Fließtext in einer Zeile (Satz zum Bereich) bricht zwischen
+   Wörtern um; nur ein überlanges Wort darf geteilt werden. */
+.link-update-row-satz {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 .link-update-row-detail {
   color: var(--fg-muted);

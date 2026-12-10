@@ -77,6 +77,7 @@ Welcome to the EM4me manual. This overview page is the entry point; each section
 - [Extensions](extensions.md) — enable or disable features individually: categories, working modes including custom ones, dependencies, effect of the disabled state.
 - [Exporting and importing settings](setup-exchange.md) — take your own setup with you: choice of data kinds down to individual calendar blocks, structure of the exchange file, preview before applying, merging with existing values, version compatibility.
 - [Your own interface language](custom-locale.md) — translate the interface yourself: download the template, translate it in your own editor, load and check it, select it, fallback to English, updating and removing, storage of the language file.
+- [Installed version](installed-version.md) — EM4me with the setup wizard: the pages of the wizard, the file association as a choice before installation, installing over an earlier version, changing the association later in Windows, removing.
 - [Portable version](portable-version.md) — EM4me without installation: starting the program file, the data folder next to it and taking it along, location of the data under "Help → About…", first start and taking your own setup along, behaviour at a location without write access, what remains on the computer, differences from the installed version.
 - [Creating extensions](extensions-dev.md) — develop your own external extensions: manifest, extension API, reference example, security notes.
 

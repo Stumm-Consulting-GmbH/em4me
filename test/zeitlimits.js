@@ -42,6 +42,20 @@ export const PROZESS_ZEITLIMIT = 90000;
 // rissen zwei Voll-Läufe in Folge die 30 s. Obergrenze, kein Laufzeit-Ziel.
 export const BESTAND_ZEITLIMIT = 90000;
 
+// Aufbau des Suchindex über eine Kopie des vollen Projektmanagement-Bestands
+// (Aufgaben, Anforderungen, Eigenschafts-Profile), belegt an
+// `project-dashboard-queries` (4T-003016): Der Fall kopiert den Bestand, lässt
+// den Index darüber aufbauen und rechnet danach die Kennzahlen nach. Gemessen
+// am 2026-12-09 bei 3606 Aufgaben- und 1208 Anforderungs-Dateien unter der
+// Last eines Voll-Laufs: Kopie 8,8 s, Index 33,5 s, Fall gesamt 52 s. Bis
+// dahin wartete die Prüfdatei in einer festen Schleife von nominell 30 s auf
+// den Index und trug `BESTAND_ZEITLIMIT`; am selben Tag kippte der Fall auf
+// einem zweiten Rechner an genau dieser Schleife. Der Bestand wächst mit jedem
+// Vorgang. Die Prüfdatei wartet auf den Index höchstens die Hälfte dieses
+// Werts, der Rest bleibt für Kopie und Auswertung. Obergrenze, kein
+// Laufzeit-Ziel.
+export const BESTAND_INDEX_ZEITLIMIT = 240000;
+
 // Vollständiger Bau eines Erzeugnisses (Webseite, Handbuch) innerhalb eines
 // Falls. Belegt am 2026-07-25, als ein Bau-Test unter Last das
 // Testsuite-Gate der Merge-Queue blockierte.

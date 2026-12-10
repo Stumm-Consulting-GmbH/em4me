@@ -17,6 +17,7 @@ const { extractFrontmatter, writeFrontmatter } = require('../shared/markdown/fro
 // module.exports.md beim Schalten einer Erweiterung NEU zuweist.
 const { mindmapAusDokument } = require('../shared/mindmap-core.js');
 const markdownModul = require('../shared/markdown/markdown.js');
+const { ueberschriftenAnker } = require('../shared/markdown/plugins/toc.js');
 // 4T-002160 (Epic 3E-000149): Format-Kern der Praesentation (4T-002159); die
 // Bruecke darunter reicht seine Zerlegung unveraendert an den Renderer.
 const { lesePraesentation } = require('../shared/presentation/presentation-core.js');
@@ -412,6 +413,10 @@ contextBridge.exposeInMainWorld('api', {
   // Zerleger der Anzeige, der hier lebt. Rein lesend: Zeichenkette hinein,
   // Zeichenkette heraus, alles andere bleibt ohne Antwort (prüft der Kern).
   quelltextOhneKommentare: markdownModul.quelltextOhneKommentare,
+  // 4T-003052 (Bündel 3E-000463): die Anker der Überschriften, wie die
+  // gerenderte Ansicht sie setzt; der Editor sucht damit die Zeile zu einem
+  // Verweis `[…](#anker)`. Rein lesend: Zeichenkette hinein, Liste heraus.
+  ueberschriftenAnker: (text) => ueberschriftenAnker(markdownModul.md, text),
   // 4T-001045 (Epic 3E-000151): Knoten-Baum fuer die Mindmap-Ansicht, derselbe
   // Weg wie renderMarkdown. Die Anordnung rechnet bewusst der Renderer, weil
   // sie eine echte Textmessung braucht. 4T-002068: Bilder der Notizen über die

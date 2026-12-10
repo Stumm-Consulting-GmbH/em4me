@@ -26,6 +26,9 @@ import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-000990 (Epic 3E-000196): panels.js ist in den Feature-Ordner panels/ geteilt.
 import { extractHeadingText } from '../panels/panel-outline.js';
 
+// 4T-003052: Überschriften und ihr Quelltext wie für den Inhaltsverzeichnis-Block.
+import { tocUeberschriftenMitQuelle } from '../live/live-toc.js';
+
 import { findRenderElementForLine } from './scroll-sync.js';
 // 4T-002641 (Epic 3E-000397, Story AK2): Ein Sprung an ein Ziel geht der
 // gemerkten Lese-Stelle vor; jede Sprung-Funktion verwirft sie für die Spalte.
@@ -147,8 +150,22 @@ export function scrollEditorToLine(paneIdx, lineNumber) {
 // Quelle ist der Lezer-Baum (immer aktive markdown()-Extension), NICHT
 // das foldStructureField — das existiert nur bei eingeschaltetem
 // Fold-Gutter.
+// 4T-003052 (Bündel 3E-000463): Die Anker kommen aus der Pipeline über die
+// Brücke, damit eine Überschrift mit Verweis, mit Auszeichnung durch
+// Unterstriche oder mit eigener Kennung `{#id}` denselben Anker hat wie in der
+// gerenderten Ansicht; Kopf-Block und Kommentare zählen wie dort nicht. Ohne
+// Brücke oder bei abweichender Zahl bleibt die Suche nach dem Zeilentext.
 export function findHeadingLineForSlug(view, slug) {
   if (!view || !slug) return 0;
+  const bruecke = typeof window !== 'undefined' && window ? window.api : null;
+  if (bruecke && typeof bruecke.ueberschriftenAnker === 'function') {
+    const { liste, quelle } = tocUeberschriftenMitQuelle(view.state);
+    const anker = bruecke.ueberschriftenAnker(quelle);
+    if (Array.isArray(anker) && anker.length === liste.length) {
+      const i = anker.indexOf(slug);
+      return i >= 0 ? liste[i].zeile : 0;
+    }
+  }
   const doc = view.state.doc;
   const seen = new Map();
   let found = 0;

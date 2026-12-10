@@ -392,6 +392,13 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       tab.splitHinweisGezeigt = true;
       showStatusbarHint('statusbar.splitNoHeading', { duration: 8000 });
     }
+    // 4T-003048 (Epic 3E-000463): Die erste Teilung hätte eine andere Datei
+    // dieses Ordners ersetzt, deren Name zur Teilung passt; das Dokument blieb
+    // ganz in der geöffneten Datei. Derselbe Weg wie der Hinweis darüber.
+    if (res.hinweis === 'fremde-datei' && !tab.splitHinweisGezeigt) {
+      tab.splitHinweisGezeigt = true;
+      showStatusbarHint('statusbar.splitForeignFile', { duration: 8000 });
+    }
     // Der Hinweis auf die Sicherung gilt fuer beide Wege zur Entscheidung:
     // den Dialog eben und den im Nachlade-Dialog vorentschiedenen Fall. Er
     // haengt am Ergebnis des Schreibens, nicht an der Absicht, damit er nicht
@@ -645,11 +652,8 @@ async function replaceMermaidFencesForExport(text) {
   // Ansicht zeichnet, also nach der Block-Regel des Mermaid-Diagramms. Der
   // Export-Text trägt die Maske `\%%` weiter, damit ein stehen gebliebener
   // Block beim Wieder-Öffnen sie als Maske liest (portable-fences.js); im Bild
-  // steht sie wie in der Ansicht als `%%`.
-  const zeichenRumpf = (body) =>
-    isExtensionActive('comments')
-      ? sonderRumpfOhneKommentare('mermaid', body, isExtensionActive)
-      : body;
+  // steht sie wie in der Ansicht als `%%`. 4T-003046 (Story 4S-000127, AK10): in jedem Arbeitsmodus.
+  const zeichenRumpf = (body) => sonderRumpfOhneKommentare('mermaid', body, isExtensionActive);
   const bilder = await renderMermaidSvgsForExport(collectMermaidSources(source).map(zeichenRumpf));
   if (bilder.size === 0) return source;
   // Die Ersetzung laeuft ueber eine Callback-Funktion, nie ueber einen

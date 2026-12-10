@@ -467,6 +467,11 @@
   cursor: default;
   border-left: 3px solid transparent;
 }
+/* 4T-002959: Einträge unter einem zugeklappten Kapitel. Die Regel ist nötig,
+   weil display: flex oben die [hidden]-Regel des Browsers überstimmt. */
+.outline-entry[hidden] {
+  display: none;
+}
 .outline-entry:hover {
   background: var(--hover);
 }
@@ -489,6 +494,10 @@
 }
 .outline-fold:hover {
   color: var(--fg);
+}
+/* 4T-002959: Platzhalter ohne Dreieck in der Lese-Ansicht, hält den Einzug. */
+.outline-fold.outline-fold-leer {
+  cursor: default;
 }
 .outline-label {
   flex: 1;

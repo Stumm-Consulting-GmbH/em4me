@@ -251,7 +251,7 @@ I commenti di una diapositiva sono le sue **note del relatore**. Valgono entramb
 
 Fanno eccezione i commenti con istruzioni per strumenti di formattazione, come `<!-- prettier-ignore -->` o `<!-- markdownlint-disable -->`: come i commenti con indicazioni per singola diapositiva, non sono note del relatore e non compaiono né sulla diapositiva, né nella visualizzazione relatore, né in alcuna esportazione.
 
-Le note non compaiono sulla diapositiva né nella proiezione. La **visualizzazione relatore** le mostra a chi parla, formattate come il testo su una diapositiva, cioè con grassetto, corsivo, elenchi e collegamenti; l'HTML in una nota vi compare come testo. Nel PDF e nelle pagine HTML compaiono solo se sono attivate (vedi «Includere le note del relatore»). Nell'editor restano visibili. Se l'estensione «Commenti» è disattivata, `%%` è testo normale e compare sulla diapositiva; i commenti HTML restano note anche in quel caso. I commenti privati con `%%` sono descritti nella pagina [Costrutti in linea](inline.md).
+Le note non compaiono sulla diapositiva né nella proiezione. La **visualizzazione relatore** le mostra a chi parla, formattate come il testo su una diapositiva, cioè con grassetto, corsivo, elenchi e collegamenti; l'HTML in una nota vi compare come testo. Nel PDF e nelle pagine HTML compaiono solo se sono attivate (vedi «Includere le note del relatore»). Nell'editor restano visibili. Anche con l'estensione «Commenti» disattivata, i commenti `%%` restano note, come i commenti HTML. I commenti privati con `%%` sono descritti nella pagina [Costrutti in linea](inline.md).
 
 ## La vista «Diapositive»
 

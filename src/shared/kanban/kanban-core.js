@@ -190,6 +190,39 @@ function zeileZuOffset(quelle, offset) {
   return zeile;
 }
 
+// 4T-003055 (Bündel 3E-000463): Was in einem privaten Kommentar steht, bildet
+// keine Tafel-Struktur. `innen[i]` ist wahr, wenn Zeile `i` in einem
+// geschlossenen Kommentar beginnt, der auf einer früheren Zeile geöffnet wurde;
+// `ende.get(i)` ist die letzte Zeile eines geschlossenen Kommentars, der auf
+// Zeile `i` beginnt und auf einer späteren endet. Ein unpaariger Kommentar
+// zählt nicht: Ein vergessener Marker darf nie ganze Spalten verschlucken.
+function kommentarLage(zeilen, bereiche) {
+  const innen = new Array(zeilen.length).fill(false);
+  const ende = new Map();
+  const geschlossen = bereiche.filter((b) => b.closed);
+  if (geschlossen.length === 0) return { innen, ende };
+  const anfang = [];
+  let stelle = 0;
+  for (const zeile of zeilen) {
+    anfang.push(stelle);
+    stelle += zeile.length + 1;
+  }
+  let z = 0;
+  for (const b of geschlossen) {
+    while (z + 1 < anfang.length && anfang[z + 1] <= b.from) z++;
+    const vonZeile = z;
+    let bisZeile = vonZeile;
+    while (bisZeile + 1 < anfang.length && anfang[bisZeile + 1] < b.to) {
+      bisZeile++;
+      innen[bisZeile] = true;
+    }
+    if (bisZeile > vonZeile) ende.set(vonZeile, bisZeile);
+  }
+  return { innen, ende };
+}
+
+const KEINE_KOMMENTARE = { innen: [], ende: new Map() };
+
 /**
  * Der Einstellungs-Block am Dateiende als unangetasteter Rest.
  *
@@ -198,10 +231,10 @@ function zeileZuOffset(quelle, offset) {
  * enthaltenen Code-Zaun als **einen** Kommentar, und genau daran hängt der
  * Erhalt des Blocks.
  */
-function findeEinstellungen(quelle, zeilen) {
+function findeEinstellungen(quelle, zeilen, bereiche) {
   if (!quelle.includes(KANBAN_EINSTELLUNGS_MARKE)) return null;
   let treffer = null;
-  for (const bereich of findPercentCommentRanges(quelle)) {
+  for (const bereich of bereiche) {
     const vonZeile = zeileZuOffset(quelle, bereich.from);
     if (!EINSTELLUNGS_KOPF_RE.test(ohneCr(zeilen[vonZeile] || '').trim())) continue;
     treffer = {
@@ -231,9 +264,10 @@ function findeEinstellungen(quelle, zeilen) {
 
 // F2: Das Archiv ist der Überschriften-Abschnitt nach der Trennlinie `***`. Die
 // Trennlinie gehört zum Rest, weil sie seine Grenze **ist**.
-function findeArchiv(zeilen, bis) {
+function findeArchiv(zeilen, bis, kommentare = KEINE_KOMMENTARE) {
   let inZaun = null;
   for (let i = 0; i < bis; i++) {
+    if (kommentare.innen[i]) continue;
     const text = ohneCr(zeilen[i]);
     if (inZaun) {
       if (schliesstZaun(text, inZaun)) inZaun = null;
@@ -334,10 +368,11 @@ function lesSpaltenLimit(titel) {
 // Die Karten einer Spalte samt ihren eingerückten Folgezeilen. Eine Karte ist
 // **genau eine** Aufgaben-Zeile ohne Einrückung; eine eingerückte Aufgaben-Zeile
 // ist Folgezeile und nie eine eigene Karte (Story 4S-000971).
-function lesKarten(zeilen, von, bis) {
+function lesKarten(zeilen, von, bis, kommentare = KEINE_KOMMENTARE) {
   const karten = [];
   let inZaun = null;
   for (let i = von; i < bis; i++) {
+    if (kommentare.innen[i]) continue;
     const text = ohneCr(zeilen[i]);
     if (inZaun) {
       if (schliesstZaun(text, inZaun)) inZaun = null;
@@ -369,6 +404,15 @@ function lesKarten(zeilen, von, bis) {
       karte.folgeZeilen.push(j);
       karte.letzteZeile = j;
     }
+    // 4T-003055: Ein Kommentar, der in der Karte beginnt, gehört bis zu seinem
+    // Ende zu ihr, damit er mit ihr wandert und keine Karte in ihm landet. Die
+    // Zeilen dahinter werden keine Folgezeilen; sie sind nicht Karten-Text.
+    for (let j = i; j <= karte.letzteZeile; j++) {
+      const kommentarEnde = kommentare.ende.get(j);
+      if (kommentarEnde != null && kommentarEnde > karte.letzteZeile) {
+        karte.letzteZeile = Math.min(kommentarEnde, bis - 1);
+      }
+    }
     karten.push(karte);
     i = karte.letzteZeile;
   }
@@ -379,9 +423,9 @@ function lesKarten(zeilen, von, bis) {
 // Überschrift, wenn sie nur aus einer fett gesetzten Wortgruppe besteht. Steht
 // dort etwas anderes, trägt die Spalte kein Kennzeichen — eine spätere fette
 // Zeile ist Karten-Inhalt und keine Einstellung.
-function lesErledigtKennzeichen(zeilen, von, bis) {
+function lesErledigtKennzeichen(zeilen, von, bis, kommentare = KEINE_KOMMENTARE) {
   for (let i = von; i < bis; i++) {
-    if (istLeer(zeilen[i])) continue;
+    if (istLeer(zeilen[i]) || kommentare.innen[i]) continue;
     const text = ohneCr(zeilen[i]);
     if (parseTaskLine(text)) return null;
     const treffer = ERLEDIGT_KENNZEICHEN_RE.exec(text);
@@ -390,10 +434,11 @@ function lesErledigtKennzeichen(zeilen, von, bis) {
   return null;
 }
 
-function lesSpalten(zeilen, von, bis) {
+function lesSpalten(zeilen, von, bis, kommentare = KEINE_KOMMENTARE) {
   const koepfe = [];
   let inZaun = null;
   for (let i = von; i < bis; i++) {
+    if (kommentare.innen[i]) continue;
     const text = ohneCr(zeilen[i]);
     if (inZaun) {
       if (schliesstZaun(text, inZaun)) inZaun = null;
@@ -416,7 +461,7 @@ function lesSpalten(zeilen, von, bis) {
   }
   return koepfe.map((kopf, nr) => {
     const endeZeile = nr + 1 < koepfe.length ? koepfe[nr + 1].zeile : bis;
-    const kennzeichen = lesErledigtKennzeichen(zeilen, kopf.zeile + 1, endeZeile);
+    const kennzeichen = lesErledigtKennzeichen(zeilen, kopf.zeile + 1, endeZeile, kommentare);
     const titel = kopf.titel.trimEnd();
     const limit = lesSpaltenLimit(titel);
     return {
@@ -430,7 +475,12 @@ function lesSpalten(zeilen, von, bis) {
       erledigt: kennzeichen !== null,
       erledigtZeile: kennzeichen ? kennzeichen.zeile : null,
       erledigtWortlaut: kennzeichen ? kennzeichen.wortlaut : null,
-      karten: lesKarten(zeilen, kennzeichen ? kennzeichen.zeile + 1 : kopf.zeile + 1, endeZeile),
+      karten: lesKarten(
+        zeilen,
+        kennzeichen ? kennzeichen.zeile + 1 : kopf.zeile + 1,
+        endeZeile,
+        kommentare,
+      ),
     };
   });
 }
@@ -477,7 +527,11 @@ function leseTafel(text) {
   const wert = kopf.data[KANBAN_KOPF_SCHLUESSEL];
   model.kennzeichen = wert == null ? '' : String(wert);
 
-  model.einstellungen = findeEinstellungen(quelle, zeilen);
+  // 4T-003055: Die Kommentar-Bereiche einmal je Lesen, für den Einstellungs-
+  // Block und für die Struktur-Leser.
+  const bereiche = quelle.includes('%%') ? findPercentCommentRanges(quelle) : [];
+  const kommentare = kommentarLage(zeilen, bereiche);
+  model.einstellungen = findeEinstellungen(quelle, zeilen, bereiche);
   if (model.einstellungen && !model.einstellungen.geschlossen) {
     befunde.push({
       code: 'einstellungsBlockOffen',
@@ -486,16 +540,22 @@ function leseTafel(text) {
     });
   }
   const bisRest = model.einstellungen ? model.einstellungen.vonZeile : zeilen.length;
-  model.archiv = findeArchiv(zeilen, bisRest);
+  model.archiv = findeArchiv(zeilen, bisRest, kommentare);
   // 4T-001902: Die Archiv-Karten nach derselben Regel wie die einer Spalte;
   // Leerzeilen und Prosa im Archiv bleiben stehen und zählen nicht.
   if (model.archiv) {
-    model.archiv.karten = lesKarten(zeilen, model.archiv.ueberschriftZeile + 1, bisRest);
+    model.archiv.karten = lesKarten(
+      zeilen,
+      model.archiv.ueberschriftZeile + 1,
+      bisRest,
+      kommentare,
+    );
   }
   model.spalten = lesSpalten(
     zeilen,
     model.kopfZeilen,
     model.archiv ? model.archiv.trennerZeile : bisRest,
+    kommentare,
   );
   return model;
 }

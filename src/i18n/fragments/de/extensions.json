@@ -24,7 +24,7 @@
   "extension.tasks.name": "Aufgaben",
   "extension.tasks.description": "Task-Marker für Termine, Priorität und Wiederholung, Automatik-Daten beim Statuswechsel und Global Filter.",
   "settings.extensions.title": "Erweiterungen",
-  "settings.extensions.intro": "Interne Erweiterungen ein- und ausschalten. Abgeschaltete Syntax erscheint als Klartext; zugehörige Panels, Menü-Einträge und Tastenkürzel werden ausgeblendet. Einstellungen und Daten bleiben erhalten.",
+  "settings.extensions.intro": "Interne Erweiterungen ein- und ausschalten. Abgeschaltete Syntax erscheint als Klartext, außer bei privaten Kommentaren zwischen %%-Markern, die immer verborgen bleiben; zugehörige Panels, Menü-Einträge und Tastenkürzel werden ausgeblendet. Einstellungen und Daten bleiben erhalten.",
   "settings.extensions.category.render": "Rendering",
   "settings.extensions.category.linking": "Vernetzung",
   "settings.extensions.category.tools": "Werkzeuge",

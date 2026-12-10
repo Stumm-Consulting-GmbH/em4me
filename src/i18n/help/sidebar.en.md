@@ -68,3 +68,11 @@ Panels standing on their own behave the same in both cases. The heights of both 
 ## Headings as icon
 
 The panel headings can be switched from text to the icon of the respective panel (Settings → Sidebar). The switch affects section heads and the tabs of grouped panels alike; the panel name remains available as a tooltip and for screen readers. Like the arrangement, the switch takes effect on Apply or OK.
+
+## Table of Contents
+
+The "Table of Contents" panel lists the headings of the column's document, indented by level. Clicking a heading jumps to its place in the document.
+
+The triangle in front of a heading collapses its subsections in the list and expands them again, so a long document shows only the part of its structure you need. A collapsed subsection stays collapsed when the section above it is expanded again. What is collapsed applies to each open document until it is closed and is not saved in the file.
+
+In the rendered view, the triangle appears only on headings with subsections, and the document itself stays unchanged. In the Source, Split and Live views, it appears on every heading, and the same click also folds the text under the heading in the editor without moving the cursor. Folding in the editor via the left margin, on the other hand, leaves the list as it is.

@@ -24,7 +24,7 @@
   "extension.tasks.name": "Tareas",
   "extension.tasks.description": "Marcadores de tarea para fechas, prioridad y recurrencia, fechas automáticas al cambiar de estado y filtro global.",
   "settings.extensions.title": "Extensiones",
-  "settings.extensions.intro": "Activar o desactivar las extensiones integradas. La sintaxis desactivada se muestra como texto sin formato; los paneles, entradas de menú y atajos asociados se ocultan. La configuración y los datos se conservan.",
+  "settings.extensions.intro": "Activar o desactivar las extensiones integradas. La sintaxis desactivada se muestra como texto sin formato, salvo los comentarios privados entre marcadores %%, que siempre permanecen ocultos; los paneles, entradas de menú y atajos asociados se ocultan. La configuración y los datos se conservan.",
   "settings.extensions.category.render": "Renderizado",
   "settings.extensions.category.linking": "Conexiones",
   "settings.extensions.category.tools": "Herramientas",
