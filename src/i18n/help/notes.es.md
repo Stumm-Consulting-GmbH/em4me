@@ -34,6 +34,8 @@ El campo de edición ofrece las mismas ayudas de formato que el editor principal
 
 La nota se guarda **automáticamente**, sin botón de guardar: poco después de escribir, así como al salir del campo, al cambiar de documento y al cerrar la ventana. La nota no forma parte del contenido del documento; por eso **no** marca la pestaña del documento como modificada, y el guardado del documento es independiente de ella.
 
+Si la nota no se puede guardar, la barra de estado lo indica junto con el motivo. El texto permanece en el campo y se vuelve a guardar la próxima vez que escribes o al salir del campo. Al cambiar de documento también se intenta guardar una vez más; si eso falla igualmente, el texto no guardado se pierde, y la barra de estado también lo indica.
+
 ## Ubicación y distinción del historial
 
 La nota reside en el archivo acompañante `.mdd`, en una sección propia junto al [Historial del documento](history.md). Ambos viajan con el archivo acompañante cuando el documento y el `.mdd` se copian o mueven juntos; el **renombrado dentro de la aplicación** lleva consigo el archivo acompañante, y con él la nota, automáticamente.

@@ -13,6 +13,8 @@
   "blockProps.noAnchorsInFile": "Nessuna ancora in questo file",
   "blockProps.assignTo": "Assegna a un'ancora …",
   "blockProps.orphanDelete": "Elimina",
+  "blockProps.saveFailed": "Proprietà del blocco non salvate.",
+  "blockProps.renameFailed": "Ancora non rinominata; non è stato possibile salvare le proprietà.",
   "blockProps.indicatorLabel": "Mostra i metadati del blocco",
   "properties.title": "Proprietà",
   "properties.toggle": "Proprietà",

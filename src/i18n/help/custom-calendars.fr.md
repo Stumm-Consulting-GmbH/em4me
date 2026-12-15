@@ -196,7 +196,7 @@ Dans la section de paramètres « Systèmes de calendrier », le bouton **« Ajo
 
 - **Calendrier de référence** — un calendrier du même bloc ou le calendrier standard fourni. Un décompte vers une date ne demande donc aucun calendrier propre. Les chronologies à structure variable d'une année à l'autre sont elles aussi proposées, c'est-à-dire les calendriers hébraïque, persan et chinois et le calendrier hégirien selon Umm al-Qura ; la phrase de leur règle d'anniversaire figure alors sous la sélection (section « Règles d'anniversaire »).
 - **Règle d'anniversaire** — uniquement avec une référence hébraïque, juste sous le calendrier de référence : « Anniversaire » (par défaut) ou « Yahrzeit (ashkénaze) ». La règle choisie fait partie de la définition du calendrier dérivé.
-- **Point zéro (jour 1)** — la date dans la notation de la référence, au choix via le sélecteur ; il tombe toujours sur un jour entier.
+- **Point zéro** — la date dans la notation de la référence, au choix via le sélecteur ; il tombe toujours sur un jour entier.
 - **Niveau de détail** — la finesse de la durée, de la plus petite unité seule jusqu’aux années.
 - **Abréviations de direction** — deux mots courts pour le temps avant et après le point zéro.
 
@@ -222,15 +222,19 @@ Hors de la période de validité d'une table (section « Modèles à structure v
 
 ### Valeurs dans le document
 
-La valeur compte dans les deux sens depuis le point zéro : les unités plus grandes comme nombre complet à partir de 0, la plus petite comme numéro d’ordre à partir de 1. Avant le point zéro, la même forme s’applique avec l’abréviation de direction.
+La valeur compte dans les deux sens depuis le point zéro. Chaque position indique le nombre d’unités entièrement écoulées, compté à partir de 0, la plus petite comprise ; le point zéro lui-même est donc `0-0-0`. Avant le point zéro, la même forme s’applique avec l’abréviation de direction.
 
 ```text
-@{Calendrier : 0-0-1}             le point zéro lui-même
-@{Calendrier : 0-1-18}            un mois et dix-sept jours après
+@{Calendrier : 0-0-0}             le point zéro lui-même
+@{Calendrier : 0-1-18}            un mois et dix-huit jours après
+@{Calendrier : 1-5-0}             un an et cinq mois après
 @{Calendrier : 0-0-15 avant GL}   quinze jours avant
+@{Calendrier : 1-0-0 avant GL}    un an avant
 ```
 
-L’affichage en tire la durée au niveau de détail choisi, sans les parties de longueur nulle, par exemple « 1 mois, 2 semaines, 4 jours ». L’infobulle indique en plus la valeur canonique et le moment correspondant du calendrier de référence. Si le calendrier dérivé repose sur le calendrier standard, les unités apparaissent au singulier et au pluriel ; pour les calendriers définis soi-même, c’est le champ « Pluriel » de l’unité qui s’applique, et sans pluriel le singulier figure toujours.
+Depuis cette version, les valeurs postérieures au point zéro comptent aussi à partir de 0 dans la plus petite position ; une valeur saisie auparavant est donc lue un jour plus tard qu’avant.
+
+L’affichage en tire la durée au niveau de détail choisi, sans les parties de longueur nulle ; elle repose sur le même décompte que la valeur. Si le niveau de détail va au moins jusqu’au mois, `0-1-18` s’affiche « 1 mois, 2 semaines, 4 jours » ; au niveau de détail complet sur le calendrier standard, `1-5-0` s’affiche « 1 an, 1 trimestre, 2 mois », sans part de jours. L’infobulle indique en plus la valeur canonique et le moment correspondant du calendrier de référence. Si le calendrier dérivé repose sur le calendrier standard, les unités apparaissent au singulier et au pluriel ; pour les calendriers définis soi-même, c’est le champ « Pluriel » de l’unité qui s’applique, et sans pluriel le singulier figure toujours.
 
 ### Sélecteur
 

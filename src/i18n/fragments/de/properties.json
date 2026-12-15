@@ -13,6 +13,8 @@
   "blockProps.noAnchorsInFile": "Keine Anker in dieser Datei",
   "blockProps.assignTo": "Anker zuordnen …",
   "blockProps.orphanDelete": "Löschen",
+  "blockProps.saveFailed": "Block-Eigenschaften nicht gespeichert.",
+  "blockProps.renameFailed": "Anker nicht umbenannt, die Eigenschaften ließen sich nicht speichern.",
   "blockProps.indicatorLabel": "Block-Metadaten anzeigen",
   "properties.title": "Properties",
   "properties.toggle": "Properties",

@@ -223,6 +223,59 @@ describe('Speichern von Hand bei «belegt» (4T-002875, AK6)', () => {
   });
 });
 
+// 4T-003140 (Zweitblick Runde 1, Befund 1): Das Beenden schickt das Sichern der
+// Entwürfe auch ohne Entwurf, damit der Hauptprozess die Vormerkung eines beim
+// Start gescheiterten Aufräumens austragen kann. Am Stand davor ging bei leerer
+// Liste nichts hinaus. Steht in dieser Prüfdatei, weil sie den Schließ-Haken von
+// app-broadcasts.js schon ohne Oberfläche verdrahtet.
+describe('Beenden schickt das Sichern der Entwürfe auch ohne Entwurf (4T-003140)', () => {
+  let gesendet;
+  let vorher;
+  beforeEach(() => {
+    gesendet = [];
+    vorher = window.api.saveDrafts;
+    window.api.saveDrafts = async (liste) => {
+      gesendet.push(liste);
+    };
+  });
+  afterEach(() => {
+    window.api.saveDrafts = vorher;
+  });
+
+  it('ohne Entwurf geht eine leere Liste hinaus, und das Fenster schließt', async () => {
+    await schliessAnfrage();
+    expect(gesendet).toEqual([[]]);
+    expect(aufrufe.confirmClose).toBe(1);
+  });
+
+  it('mit Entwurf geht er wie bisher hinaus', async () => {
+    const tab = createTab(null, '', { viewMode: 'source' });
+    tab.content = 'Entwurf';
+    tab.dirty = true;
+    state.panes[0].tabs = [tab];
+    state.panes[0].activeIndex = 0;
+    await schliessAnfrage();
+    expect(gesendet).toHaveLength(1);
+    expect(gesendet[0].map((e) => e.content)).toEqual(['Entwurf']);
+    expect(aufrufe.confirmCloseDirty).toHaveLength(0);
+  });
+
+  it('bei abgeschalteter Einstellung geht eine leere Liste hinaus, kein Entwurf', async () => {
+    const einstellung = window.api.getSetting;
+    window.api.getSetting = async (name) => (name === 'keepUnsavedDrafts' ? false : undefined);
+    try {
+      const tab = createTab(null, '', { viewMode: 'source' });
+      tab.content = 'Entwurf';
+      state.panes[0].tabs = [tab];
+      state.panes[0].activeIndex = 0;
+      await schliessAnfrage();
+      expect(gesendet).toEqual([[]]);
+    } finally {
+      window.api.getSetting = einstellung;
+    }
+  });
+});
+
 describe('Gegenprobe: gelungenes Speichern (4T-002875, AK6)', () => {
   it('nach { ok: true } ist der Reiter nicht mehr geändert, und das Beenden schließt ohne Rückfrage', async () => {
     const tab = oeffneGeaendert();

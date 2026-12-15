@@ -32,7 +32,10 @@
 const { textOhneKommentare } = require('../../shared/markdown/portable-fences.js');
 const {
   textMitGeleertenKommentaren: geleertKern,
+  kommentarSperre: sperreKern,
+  zellTextMitGeleertenKommentaren,
 } = require('../../shared/markdown/plugins/comments-geleert.js');
+const { stripPercentComments } = require('../../shared/markdown/plugins/comments.js');
 
 let deaktiviert = new Set();
 let zerlegerModul = null;
@@ -133,8 +136,62 @@ function textMitGeleertenKommentaren(text, fueller = ' ') {
   return geleertKern(text, fueller, (rumpf) => textOhneKommentare(rumpf, deaktiviert, zerleger()));
 }
 
+/**
+ * Der Text mit geleerten Kommentaren (Füllzeichen `\u0000`) und die Stellen
+ * der Zeilenumbrüche, die in einem privaten Kommentar liegen (4T-003138, Story
+ * 4S-000891, AK11). Für den Schutz in «Ersetzen im Bereich» auf der Platte
+ * (area-replace.js); Regel und Grenzen stehen beim Kern in
+ * `shared/markdown/plugins/comments-geleert.js`. Die bereinigte Fassung kommt
+ * wie bei `textMitGeleertenKommentaren` aus dem Zerleger dieses Moduls.
+ *
+ * @param {string} text Inhalt einer Datei.
+ * @returns {{leer: string, umbrueche: number[]}}
+ */
+function kommentarSperre(text) {
+  return sperreKern(text, (rumpf) => textOhneKommentare(rumpf, deaktiviert, zerleger()));
+}
+
+/**
+ * Der Feld-Wert eines Datensatzes in Tabellen-Form, jedes Zeichen eines
+ * privaten Kommentars durch ein Leerzeichen ersetzt; die Länge bleibt
+ * (4T-003136, Story 4S-001095). Für den Such-Vorrat der Datensatz-Treffer
+ * (area/area-search-records.js).
+ *
+ * Es gilt die Regel der Zelle wie in der Anzeige (`zelle()` in
+ * comments-block.js): Fließtext-Regel, der Kommentar reicht nie über den Wert
+ * hinaus. Der Zerleger wird zuerst sichergestellt, weil erst sein Laden die
+ * Code-Frage anmeldet; ohne sie entfiele bei einem Code-Stück im Wert alles ab
+ * dem ersten Marker. Ein Wert ohne Marker lädt ihn nicht.
+ *
+ * @param {string} text Feld-Wert.
+ * @returns {string} Gleich langer Text; ohne Marker derselbe.
+ */
+function feldTextMitGeleertenKommentaren(text) {
+  if (typeof text !== 'string' || !text.includes('%%')) return text;
+  zerleger();
+  return zellTextMitGeleertenKommentaren(text, ' ');
+}
+
+/**
+ * Der Feld-Wert eines Datensatzes in Tabellen-Form ohne seine privaten
+ * Kommentare, wie die Anzeige der Tabelle ihn zeigt (4T-003136). Für die
+ * Anzeige-Form der Treffer-Zeile: ein Etikett, das nicht durchsucht wird und
+ * deshalb keine Stellen halten muss.
+ *
+ * @param {string} text Feld-Wert.
+ * @returns {string}
+ */
+function feldTextOhneKommentare(text) {
+  if (typeof text !== 'string' || !text.includes('%%')) return text;
+  zerleger();
+  return stripPercentComments(text);
+}
+
 module.exports = {
+  feldTextMitGeleertenKommentaren,
+  feldTextOhneKommentare,
   kommentareAusblenden,
+  kommentarSperre,
   regelStand,
   setzeKommentarRegel,
   textMitGeleertenKommentaren,

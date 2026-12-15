@@ -23,7 +23,9 @@
 // **Ordner-Lauf:** `node_modules` und Punkt-Einträge werden übersprungen wie
 // in jedem Ordner-Lauf der Anwendung (unter ihnen der Sperr-Ordner der
 // Datenbank); sie bleiben am alten Ort, und der Quell-Ordner bleibt dann
-// stehen. Leere Quell-Ordner werden nicht-rekursiv entfernt.
+// stehen. Leere Quell-Ordner werden nicht-rekursiv entfernt. Scheitert `move`
+// oder `rename`, gehen die vom Schritt selbst angelegten, leer gebliebenen
+// Ziel-Ordner wieder (4T-003141, Story 4S-001102, AK14).
 //
 // **Lauf-Marke** (4T-002461, Story 4S-001144): Jeder Schreibweg dieses Moduls
 // merkt VOR dem Schreiben, was er schreibt (`documents/self-write.js`, Abschnitt
@@ -86,6 +88,7 @@ const { checkFileName } = require('../../shared/workflows/workflow-paths.js');
 const { isInsideArea, isSamePath } = require('../area/area-path');
 const { BEGLEIT_CODES } = require('../documents/companion-files');
 const { merkeLaufBewegung, merkeLaufStand } = require('../documents/self-write');
+const { ordnerAnlegenGemerkt, leereAngelegteEntfernen } = require('../documents/rename-cascade');
 const { resolveAreaPath } = require('./workflow-area-path.js');
 const { readStepSource } = require('./workflow-content-steps.js');
 const { createWorkflowKarteiWeiche } = require('./workflow-kartei-weiche.js');
@@ -295,8 +298,12 @@ function createWorkflowFileSteps(deps) {
     const mdPaare = [];
     const bookDirs = [];
     let bewegt = 0;
-    await fs.mkdir(nach, { recursive: true });
-    for (const dir of ordner) await fs.mkdir(ziel(dir), { recursive: true });
+    // 4T-003141 (AK14): Die selbst angelegten Ziel-Ordner werden gemerkt und
+    // nach einem Fehlschlag, soweit leer, wieder entfernt; das gilt für `move`
+    // wie für `rename` (von der umsetzenden Sitzung entschieden am 2026-12-11).
+    const angelegt = [];
+    await ordnerAnlegenGemerkt(nach, angelegt);
+    for (const dir of ordner) await ordnerAnlegenGemerkt(ziel(dir), angelegt);
     for (const datei of reihe) {
       // Eine Begleitdatei ist mit ihrem Dokument schon gewandert.
       if (!(await statOderNull(datei))) continue;
@@ -304,6 +311,7 @@ function createWorkflowFileSteps(deps) {
       const res = await renameSingleFile(datei, ziel(datei));
       if (!res.ok) {
         await sendBookStateForDirs(bookDirs);
+        await leereAngelegteEntfernen(angelegt);
         // 4T-003024, Review vom 2026-11-30: Ist das Ziel der ersten Datei erst
         // nach der Prüfung oben entstanden, hat sich nichts bewegt; die Antwort
         // ist dieselbe wie bei der Kaskade, nicht «teilweise verschoben».
@@ -477,9 +485,16 @@ function createWorkflowFileSteps(deps) {
       if (halt) return halt;
     }
     if (await statOderNull(ziel)) return fehlschlag('targetExists', { path: ziel });
-    await fs.mkdir(ordner.abs, { recursive: true });
-    if (stat.isDirectory()) return ordnerBewegen(ctx, quelle.abs, ziel, 'moved');
-    return dateiBewegen(ctx, quelle.abs, ziel, 'moved');
+    // 4T-003141 (AK14): Auch der Eltern-Ordner des Ziels samt angelegter
+    // Vorfahren geht nach einem Fehlschlag wieder, soweit leer; die Ordner
+    // darunter räumen Ordner-Bewegung und Kaskade selbst.
+    const angelegt = [];
+    await ordnerAnlegenGemerkt(ordner.abs, angelegt);
+    const res = stat.isDirectory()
+      ? await ordnerBewegen(ctx, quelle.abs, ziel, 'moved')
+      : await dateiBewegen(ctx, quelle.abs, ziel, 'moved');
+    if (!res.ok) await leereAngelegteEntfernen(angelegt);
+    return res;
   }
 
   async function kopieren(ctx, step) {

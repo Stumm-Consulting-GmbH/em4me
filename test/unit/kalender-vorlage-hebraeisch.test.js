@@ -593,6 +593,6 @@ describe('h) Anlegen wie das Aufklapp-Menü (4T-002005, Story AK2, AK9)', () => 
     expect(config.blocks[0].calendars.map((c) => c.id)).toEqual([ID, 'abl']);
     const abl = config.blocks[0].calendars[1];
     expect(abl.derived.zero).toEqual([5784, 1, 1]);
-    expect(formatTuple(abl, [5784, 1, 1, 0, 0, 0])).toBe('0-0-1');
+    expect(formatTuple(abl, [5784, 1, 1, 0, 0, 0])).toBe('0-0-0');
   });
 });

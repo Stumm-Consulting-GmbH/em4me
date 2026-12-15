@@ -13,6 +13,8 @@
   "blockProps.noAnchorsInFile": "No hay anclas en este archivo",
   "blockProps.assignTo": "Asignar a un ancla …",
   "blockProps.orphanDelete": "Eliminar",
+  "blockProps.saveFailed": "Propiedades de bloque no guardadas.",
+  "blockProps.renameFailed": "Ancla no renombrada; no se pudieron guardar las propiedades.",
   "blockProps.indicatorLabel": "Mostrar los metadatos de bloque",
   "properties.title": "Propiedades",
   "properties.toggle": "Propiedades",

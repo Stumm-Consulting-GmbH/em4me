@@ -68,7 +68,14 @@ function neuesFenster(sichtbar) {
   return win;
 }
 
-async function starte({ fehlenderBereich = true, sichtbar = false } = {}) {
+// 4T-003140: `entwuerfe` und `entferneEntwuerfe` ersetzen das Lesen und das
+// Aufräumen der Entwürfe; ohne Angabe bleibt es beim leeren Zwischenspeicher.
+async function starte({
+  fehlenderBereich = true,
+  sichtbar = false,
+  entwuerfe = [],
+  entferneEntwuerfe = async () => {},
+} = {}) {
   gespeichert = new Map([
     ['restoreSession', true],
     ['language', 'de'],
@@ -101,8 +108,8 @@ async function starte({ fehlenderBereich = true, sichtbar = false } = {}) {
     openShelfApp: () => {},
     restoreShelfForApp: async () => {},
     resolveAreaStartPage: async () => null,
-    readAllDrafts: async () => [],
-    removeDraftsByIds: async () => {},
+    readAllDrafts: async () => entwuerfe,
+    removeDraftsByIds: entferneEntwuerfe,
     draftsToPayload: () => [],
     reminderChecker: { start: () => {} },
     alarmChecker: { start: () => {} },
@@ -152,5 +159,56 @@ describe('Meldung «Bereich nicht gefunden» beim Start (4T-003023)', () => {
     const fenster = await starte({ fehlenderBereich: false });
     fenster[0].zeige();
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+});
+
+// 4T-003140 (Bündel 3E-000488, Story 4S-000024 AK2 und AK8): Scheitert beim
+// Start das Aufräumen der übergebenen Entwürfe, läuft der Start-Ablauf trotzdem
+// zu Ende. Vorher lehnte starteApp ab, die Ablehnung erreichte die Auffang-Ebene
+// in main.js, und die beendete das Programm. Dass das Fenster entsteht, belegt
+// das allein nicht: Es entsteht schon vor dem Aufräumen. Der Nachweis ist die
+// erfüllte Rückgabe von starteApp samt dem Eintrag im Protokoll.
+describe('Start bei gescheitertem Aufräumen der Entwürfe (4T-003140)', () => {
+  const ENTWURF = {
+    id: 'entwurf-1',
+    area: null,
+    workspaceId: null,
+    appKey: null,
+    content: 'nie gespeichert',
+    tabSettings: {},
+    order: 0,
+  };
+
+  it('läuft zu Ende und protokolliert den Fehler', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fehler = new Error('Verzeichnis der Entwürfe nicht geschrieben: busy');
+    const entferne = vi.fn(async () => {
+      throw fehler;
+    });
+    try {
+      const fenster = await starte({
+        fehlenderBereich: false,
+        entwuerfe: [ENTWURF],
+        entferneEntwuerfe: entferne,
+      });
+      expect(fenster).toHaveLength(1);
+      expect(entferne).toHaveBeenCalledWith([ENTWURF.id]);
+      expect(warnung).toHaveBeenCalledTimes(1);
+      expect(warnung.mock.calls[0][1]).toBe(fehler);
+    } finally {
+      warnung.mockRestore();
+    }
+  });
+
+  it('protokolliert nichts, wenn das Aufräumen gelingt', async () => {
+    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const entferne = vi.fn(async () => {});
+    try {
+      await starte({ fehlenderBereich: false, entwuerfe: [ENTWURF], entferneEntwuerfe: entferne });
+      expect(entferne).toHaveBeenCalledWith([ENTWURF.id]);
+      expect(warnung).not.toHaveBeenCalled();
+    } finally {
+      warnung.mockRestore();
+    }
   });
 });

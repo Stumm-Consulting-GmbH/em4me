@@ -264,10 +264,14 @@ export function registerAppBroadcasts(deps) {
       // ohne Dialog als Entwurf sichern; Dialoge nur noch fuer dirty bestehende
       // Dateien. Einzelnes Tab-Schliessen (closeTab) bleibt davon unberuehrt.
       const keepDrafts = (await api.getSetting('keepUnsavedDrafts')) !== false;
-      if (keepDrafts) {
-        const drafts = collectUnsavedDrafts();
-        if (drafts.length > 0) await api.saveDrafts(drafts);
-      }
+      // 4T-003140 (Zweitblick Runde 1, Befund 1): Das Sichern geht auch ohne
+      // Entwurf hinaus. Ist beim Start das Aufräumen der Entwürfe gescheitert,
+      // trägt der Hauptprozess dabei die vorgemerkten Einträge aus, auch wenn der
+      // Anwender den wiederhergestellten Entwurf inzwischen gespeichert oder
+      // geschlossen hat. Ohne Vormerkung kehrt er bei leerer Liste sofort zurück.
+      // Bei abgeschalteter Einstellung geht eine leere Liste hinaus: Sie sichert
+      // keinen Entwurf und trägt allein die Vormerkung aus.
+      await api.saveDrafts(keepDrafts ? collectUnsavedDrafts() : []);
       const dirty = [];
       for (let p = 0; p < state.panes.length; p++) {
         for (let i = 0; i < state.panes[p].tabs.length; i++) {

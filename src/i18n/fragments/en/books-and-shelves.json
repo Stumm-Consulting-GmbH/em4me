@@ -43,6 +43,8 @@
   "shelfView.unassignedTitle": "Not assigned",
   "shelfView.assignAction": "Add to shelf",
   "shelfView.unassignAction": "Remove",
+  "shelfView.assignFailed": "Book not added to the shelf.",
+  "shelfView.unassignFailed": "Book not removed from the shelf.",
   "shelfView.missingHint": "Folder not found",
   "shelfView.chapters": "{count} chapters",
   "shelfView.openBook": "Open book",

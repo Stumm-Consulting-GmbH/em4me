@@ -8,13 +8,13 @@ El asistente de instalación guía por sus páginas en este orden:
 
 1. **Para quién se instala:** solo para usted o para todos los usuarios del ordenador.
 2. **Carpeta de destino:** el asistente propone una carpeta; usted puede elegir otra.
-3. **«Datei-Assoziation»** (esta página aparece en alemán): la elección de si los archivos Markdown se abren con EM4me (sección «Asociación de archivos»).
+3. **Asociación de archivos:** la elección de si los archivos Markdown se abren con EM4me (sección «Asociación de archivos»).
 4. **Instalación:** solo ahora copia el asistente el programa y establece la asociación, si se ha elegido.
 5. **Finalización:** en la última página se puede iniciar EM4me de inmediato.
 
 ## Asociación de archivos
 
-La página **«Datei-Assoziation»** aparece tras la elección de la carpeta de destino y antes del paso de instalación. Nombra las extensiones de archivo `.md`, `.markdown`, `.mdown` y `.mkd` y lleva el interruptor **«EM4me für .md-Dateien registrieren»** (registrar EM4me para archivos .md), que está preseleccionado.
+La página **«Asociación de archivos»** aparece tras la elección de la carpeta de destino y antes del paso de instalación. Nombra las extensiones de archivo `.md`, `.markdown`, `.mdown` y `.mkd` y lleva el interruptor **«Registrar EM4me para los archivos Markdown»**, que está preseleccionado. La página aparece en el idioma del asistente de instalación si este es alemán, inglés, español, francés o italiano, y en inglés en cualquier otro idioma.
 
 - **Interruptor activado:** EM4me se registra como programa para abrir estas cuatro extensiones y aparece además en su lista «Abrir con». Un doble clic en un archivo Markdown en el gestor de archivos lo abre entonces en EM4me. La asociación surte efecto de inmediato, sin volver a iniciar sesión.
 - **Interruptor desactivado:** el asistente no establece ninguna asociación. Los archivos Markdown se siguen abriendo con el programa que se encargaba de ellos hasta ahora; en EM4me los abre mediante «Archivo → Abrir archivo…».
@@ -23,7 +23,7 @@ La asociación solo vale para la cuenta de Windows con la que se ejecuta el asis
 
 ## Instalar sobre una versión anterior
 
-Si instala una versión nueva sobre una ya instalada, el asistente muestra la elección de la carpeta de destino, como en una primera instalación. La página «Datei-Assoziation» también vuelve a aparecer, con el interruptor preseleccionado, y su elección vale para la versión nueva:
+Si instala una versión nueva sobre una ya instalada, el asistente muestra la elección de la carpeta de destino, como en una primera instalación. La página «Asociación de archivos» también vuelve a aparecer, con el interruptor preseleccionado, y su elección vale para la versión nueva:
 
 - Si el interruptor sigue activado, la asociación existe después como antes.
 - Si lo desactiva, después ya no existe ninguna asociación de EM4me. El asistente solo deshace lo que EM4me mismo registró, según las mismas reglas que al eliminarlo (sección «Eliminar EM4me»).

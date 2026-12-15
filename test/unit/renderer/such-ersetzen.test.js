@@ -551,4 +551,36 @@ describe('Private Kommentare beim Ersetzen im Puffer (4T-003046)', () => {
     expect(erg.veraendert).toEqual([DATEI_A]);
     expect(state.panes[0].tabs[0].content).toBe(puffer);
   });
+
+  // 4T-003138: Der Puffer schreibt dasselbe wie die Platte (dieselben Eingaben
+  // wie die Fälle 1 und 7 in bereichssuche-ohne-kommentare.test.js).
+  it('setzt über einen Rückverweis keine Füllzeichen an der Stelle des Kommentars ein', async () => {
+    setzeReiter([reiter(DATEI_A, `Wort${P}geheim${P} Ende\n`, true)]);
+    auswahl = [{ pfad: DATEI_A, offsets: [0] }];
+
+    const erg = await ersetzeAuswahlImBereich({
+      muster: 'Wort.*Ende',
+      flags: 'gm',
+      ersetzung: '[$&]',
+      regexModus: true,
+    });
+
+    expect(erg.veraendert).toEqual([]);
+    expect(state.panes[0].tabs[0].content).toBe(`[Wort Ende]${P}geheim${P}\n`);
+  });
+
+  it('erhält den Zeilenumbruch in einem Kommentar, über den der Treffer reicht', async () => {
+    setzeReiter([reiter(DATEI_A, `X${P}a\nb${P}Y\n`, true)]);
+    auswahl = [{ pfad: DATEI_A, offsets: [0] }];
+
+    const erg = await ersetzeAuswahlImBereich({
+      muster: 'X[^]*?Y',
+      flags: 'gm',
+      ersetzung: 'Z',
+      regexModus: true,
+    });
+
+    expect(erg.veraendert).toEqual([]);
+    expect(state.panes[0].tabs[0].content).toBe(`Z${P}a\nb${P}\n`);
+  });
 });

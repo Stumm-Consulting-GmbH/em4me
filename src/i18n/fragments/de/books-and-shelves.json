@@ -43,6 +43,8 @@
   "shelfView.unassignedTitle": "Nicht zugeordnet",
   "shelfView.assignAction": "Aufnehmen",
   "shelfView.unassignAction": "Lösen",
+  "shelfView.assignFailed": "Buch nicht in das Regal aufgenommen.",
+  "shelfView.unassignFailed": "Buch nicht aus dem Regal gelöst.",
   "shelfView.missingHint": "Ordner nicht gefunden",
   "shelfView.chapters": "{count} Kapitel",
   "shelfView.openBook": "Buch öffnen",

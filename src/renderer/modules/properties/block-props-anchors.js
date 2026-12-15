@@ -30,7 +30,7 @@ import {
   docTextForPane,
   isReadOnlyForPane,
 } from './block-props-context.js';
-import { flushPendingSave } from './block-props-save.js';
+import { flushPendingSave, schreibeBlockDaten } from './block-props-save.js';
 
 // 4T-000979 (Epic 3E-000196): Rückweg in den Panel-Kern. Jede Anker-Aktion stößt
 // den Neuaufbau der Ansicht an; der Kern reicht die beiden Funktionen beim
@@ -226,6 +226,22 @@ async function applyRename(paneIdx, oldId, newId) {
     return;
   }
   flushPendingSave(paneIdx);
+  // 4T-003135 (Epic 3E-000488): Erst die Begleitdatei, dann der Text. In der
+  // früheren Reihenfolge stand der neue Anker schon im Dokument, wenn das
+  // Schreiben scheiterte, und die Eigenschaften hingen verwaist am alten.
+  // Scheitert es jetzt, bleibt der Text unberührt und die Meldung sagt es.
+  if (path) {
+    const ok = await schreibeBlockDaten(
+      paneIdx,
+      path,
+      () => api.renameBlockAnchor(path, oldId, newId),
+      'blockProps.renameFailed',
+    );
+    if (!ok) {
+      viewHooks.syncActive(paneIdx, { reloadFields: true });
+      return;
+    }
+  }
   if (view) {
     // 4T-002101: Ohne Pfad (ungespeichert) zieht nur `[[#^id]]` mit.
     // 4T-002935 (Epic 3E-000454): Welche Ziele das eigene Dokument meinen, sagt
@@ -253,13 +269,6 @@ async function applyRename(paneIdx, oldId, newId) {
       // Undo-Einheit isolieren — sonst verschmilzt sie mit dem vorherigen
       // Historien-Ereignis und ein Undo nimmt zu viel zurück.
       view.dispatch({ changes, annotations: isolateHistory.of('full') });
-    }
-  }
-  if (path) {
-    try {
-      await api.renameBlockAnchor(path, oldId, newId);
-    } catch {
-      /* transienter Fehler */
     }
   }
   const store = state.blockProps.dataByPane[paneIdx];
@@ -330,11 +339,13 @@ async function assignOrphan(paneIdx, orphanId, targetId) {
     store[targetId] = store[orphanId];
     delete store[orphanId];
   }
-  try {
-    await api.renameBlockAnchor(path, orphanId, targetId);
-  } catch {
-    /* transienter Fehler */
-  }
+  // 4T-003135: Fehlschlag wird gemeldet, der Datenstand frisch gelesen.
+  await schreibeBlockDaten(
+    paneIdx,
+    path,
+    () => api.renameBlockAnchor(path, orphanId, targetId),
+    'blockProps.saveFailed',
+  );
   viewHooks.syncActive(paneIdx, { reloadFields: true });
 }
 
@@ -343,10 +354,12 @@ async function deleteOrphan(paneIdx, orphanId) {
   if (!path) return;
   const store = state.blockProps.dataByPane[paneIdx];
   if (store) delete store[orphanId];
-  try {
-    await api.writeBlockData(path, orphanId, {});
-  } catch {
-    /* transienter Fehler */
-  }
+  // 4T-003135: Fehlschlag wird gemeldet, der Datenstand frisch gelesen.
+  await schreibeBlockDaten(
+    paneIdx,
+    path,
+    () => api.writeBlockData(path, orphanId, {}),
+    'blockProps.saveFailed',
+  );
   viewHooks.syncActive(paneIdx, { reloadFields: true });
 }

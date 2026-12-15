@@ -35,6 +35,7 @@ import {
   setSidebarVariantsMenuProvider,
 } from './tabs/tabs.js';
 import { persistSetting } from './views/views.js';
+import { meldeSchreibFehlschlag, schreibenGelungen } from './schreib-meldung.js';
 
 let globalVariants = [];
 
@@ -60,9 +61,20 @@ function fireChanged() {
   reportMenuStateNow();
 }
 
-async function persistGlobalVariants() {
-  await persistSetting('sidebar.layoutVariants', globalVariants.map(cloneVariant));
+// 4T-003135 (Epic 3E-000488): Erst schreiben, dann übernehmen. Früher änderte
+// jede Aktion die Liste des Fensters vorab und schrieb danach, ohne die
+// Antwort zu lesen; nach einem Fehlschlag zeigte das Fenster eine Variante,
+// die nach dem Neustart fehlte. Jetzt gilt die neue Liste erst, wenn der
+// Einstellungs-Speicher sie angenommen hat; sonst nennt die Statusleiste es.
+async function persistGlobalVariants(nextList) {
+  const ok = await persistSetting('sidebar.layoutVariants', nextList.map(cloneVariant));
+  if (!ok) {
+    meldeSchreibFehlschlag('sidebarVariants.saveFailed', null);
+    return false;
+  }
+  globalVariants = nextList;
   fireChanged();
+  return true;
 }
 
 function cloneVariant(variant) {
@@ -125,10 +137,11 @@ async function persistAreaVariants(nextList) {
     res = await api.sidebarVariantsSetAreaConfig(nextList.map(cloneVariant));
   } catch (err) {
     console.warn('Bereichs-Varianten schreiben fehlgeschlagen:', err);
-    return false;
+    res = null;
   }
-  if (!res || res.ok === false) {
-    console.warn('Bereichs-Varianten schreiben abgelehnt:', res && res.error);
+  // 4T-003135: Fehlschlag mit Grund in der Statusleiste statt nur im Protokoll.
+  if (!schreibenGelungen(res)) {
+    meldeSchreibFehlschlag('sidebarVariants.saveFailed', res);
     return false;
   }
   areaVariants = normalizeSidebarVariantList(res.config);
@@ -209,6 +222,23 @@ export function captureCurrentVariantData() {
   return { layout: JSON.parse(JSON.stringify(getSidebarLayout())), visibility };
 }
 
+// 4T-003135 (Epic 3E-000488): Die vier Schreib-Aktionen der globalen Liste
+// laufen nacheinander. Seit die neue Liste erst nach dem Schreiben gilt,
+// bildete eine zweite Aktion, die vor dem Ende der ersten begann, ihre Liste
+// noch aus dem alten Stand und überschrieb die erste Änderung. Jedes
+// Kettenglied bildet seine Liste deshalb erst, wenn es an der Reihe ist, aus
+// dem dann gültigen Stand; ein Fehlschlag oder eine Ausnahme eines Glieds
+// bricht die Kette nicht ab.
+let globaleSchreibKette = Promise.resolve();
+function inGlobalerSchreibKette(glied) {
+  const ergebnis = globaleSchreibKette.then(glied);
+  globaleSchreibKette = ergebnis.then(
+    () => undefined,
+    () => undefined,
+  );
+  return ergebnis;
+}
+
 // Speichern aus der aktuellen Anordnung. Existiert in der Liste bereits
 // eine Variante gleichen Namens, wird sie überschrieben (Speichern unter
 // demselben Namen ist der natürliche Aktualisierungs-Weg); sonst entsteht
@@ -217,45 +247,50 @@ export async function saveGlobalVariant(name) {
   const trimmed = typeof name === 'string' ? name.trim() : '';
   if (trimmed === '') return null;
   const data = captureCurrentVariantData();
-  const existing = globalVariants.find((v) => v.name === trimmed);
-  let saved;
-  if (existing) {
-    existing.layout = data.layout;
-    existing.visibility = data.visibility;
-    saved = existing;
-  } else {
-    saved = { id: nextVariantId(), name: trimmed, ...data };
-    globalVariants.push(saved);
-  }
-  await persistGlobalVariants();
-  return saved;
+  return inGlobalerSchreibKette(async () => {
+    const next = globalVariants.map(cloneVariant);
+    let saved = next.find((v) => v.name === trimmed);
+    if (saved) {
+      saved.layout = data.layout;
+      saved.visibility = data.visibility;
+    } else {
+      saved = { id: nextVariantId(), name: trimmed, ...data };
+      next.push(saved);
+    }
+    return (await persistGlobalVariants(next)) ? saved : null;
+  });
 }
 
 export async function renameGlobalVariant(id, name) {
   const trimmed = typeof name === 'string' ? name.trim() : '';
-  const variant = globalVariants.find((v) => v.id === id);
-  if (!variant || trimmed === '' || variant.name === trimmed) return false;
-  variant.name = trimmed;
-  await persistGlobalVariants();
-  return true;
+  return inGlobalerSchreibKette(() => {
+    const next = globalVariants.map(cloneVariant);
+    const variant = next.find((v) => v.id === id);
+    if (!variant || trimmed === '' || variant.name === trimmed) return false;
+    variant.name = trimmed;
+    return persistGlobalVariants(next);
+  });
 }
 
 export async function overwriteGlobalVariant(id) {
-  const variant = globalVariants.find((v) => v.id === id);
-  if (!variant) return false;
+  // Die Anordnung wird beim Auslösen festgehalten, nicht erst im Kettenglied.
   const data = captureCurrentVariantData();
-  variant.layout = data.layout;
-  variant.visibility = data.visibility;
-  await persistGlobalVariants();
-  return true;
+  return inGlobalerSchreibKette(() => {
+    const next = globalVariants.map(cloneVariant);
+    const variant = next.find((v) => v.id === id);
+    if (!variant) return false;
+    variant.layout = data.layout;
+    variant.visibility = data.visibility;
+    return persistGlobalVariants(next);
+  });
 }
 
 export async function deleteGlobalVariant(id) {
-  const before = globalVariants.length;
-  globalVariants = globalVariants.filter((v) => v.id !== id);
-  if (globalVariants.length === before) return false;
-  await persistGlobalVariants();
-  return true;
+  return inGlobalerSchreibKette(() => {
+    const next = globalVariants.filter((v) => v.id !== id).map(cloneVariant);
+    if (next.length === globalVariants.length) return false;
+    return persistGlobalVariants(next);
+  });
 }
 
 // Anwenden: Layout ersetzen (normalisiert, persistiert, broadcastet) und

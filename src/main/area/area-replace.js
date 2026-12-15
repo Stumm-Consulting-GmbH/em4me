@@ -80,7 +80,7 @@ const {
 const { suchStandFuer, gibBereichsVorratFrei } = require('./area-search.js');
 // 4T-001671: dieselbe Bereinigung, mit der der Bezugs-Stand entstanden ist.
 const { bereinigeSuchtext } = require('./area-search-datensaetze.js');
-const { textMitGeleertenKommentaren } = require('../index/index-kommentare.js');
+const { kommentarSperre } = require('../index/index-kommentare.js');
 // 4T-001531 (Epic 3E-000175): Der Frontmatter-Anteil der Tag-Umbenennung. Die
 // Regel liegt im geteilten Modul, der Schreibweg hier.
 const { benenneTagImFrontmatterUm } = require('../../shared/tag-erkennung.js');
@@ -115,9 +115,13 @@ function relPfad(absPfad, wurzel) {
 // Kalender-Werte ermitteln ihre Fundstellen dagegen im rohen Text; ein Fund in
 // einem Kommentar fände im Such-Text keinen Treffer, und die ganze Datei fiele
 // mit «offsetUngueltig» aus. Sie schreiben wie bisher auch im Kommentar.
+//
+// 4T-003138: Gesperrt sind auch die Zeilenumbrüche, die in einem Kommentar
+// liegen; der geleerte Text allein zeigt sie nicht (`kommentarSperre`).
 function kommentarSchutz(roh, ziel, tag) {
   if (ziel.ersetzungen !== undefined || (tag && tag.alt && tag.neu)) return {};
-  return kommentarSchutzAus(roh, textMitGeleertenKommentaren(roh, '\u0000'));
+  const { leer, umbrueche } = kommentarSperre(roh);
+  return kommentarSchutzAus(roh, leer, umbrueche);
 }
 
 /**

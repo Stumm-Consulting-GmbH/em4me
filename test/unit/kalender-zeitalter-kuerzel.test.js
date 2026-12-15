@@ -207,6 +207,6 @@ describe('Weg des Kennzeichens durch Normalisierung und Ablage (4T-001999, AK4)'
     expect(bezug.alwaysWriteEpoch).toBe(true);
     expect('alwaysWriteEpoch' in ableitung).toBe(false);
     // Die Ableitung zählt vom Nullpunkt weg; das Vorwärts-Kürzel bleibt weg.
-    expect(formatTuple(ableitung, ableitung.epochs[1].start.concat([0]))).toBe('0-0-1');
+    expect(formatTuple(ableitung, ableitung.epochs[1].start.concat([0]))).toBe('0-0-0');
   });
 });

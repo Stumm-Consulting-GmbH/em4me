@@ -127,7 +127,7 @@
   "settings.calendar.derivedBase": "Reference time reckoning",
   "settings.calendar.derivedBaseStandard": "Standard time reckoning",
   "settings.calendar.derivedBaseNone": "— please choose —",
-  "settings.calendar.derivedZero": "Zero point (day 1)",
+  "settings.calendar.derivedZero": "Zero point",
   "settings.calendar.derivedZeroPick": "Choose…",
   "settings.calendar.derivedDepth": "Breakdown depth",
   "settings.calendar.derivedLabelBefore": "Label before",

@@ -234,11 +234,20 @@ function registerBooksIpc(handle, deps) {
     const pairs = [{ from: plan.sourcePath, to: plan.targetPath }];
     let linkUpdate = null;
     try {
-      linkUpdate = await applyLinkUpdatesForRename(owner, pairs, plan.targetPath);
+      // 4T-003143 (Epic 3E-000488): Die Auskunft des Nachzugs (Datei ohne
+      // Markdown-Endung) geht wie beim Umbenennen in die Rundmeldung an die
+      // Fenster und gehört nicht in die Antwort an den Aufrufer.
+      const { auskunft, ...ergebnis } = await applyLinkUpdatesForRename(
+        owner,
+        pairs,
+        plan.targetPath,
+      );
+      linkUpdate = ergebnis;
       broadcast('linkUpdate:applied', {
         renames: renamesFromPairs(pairs),
         updated: linkUpdate.updated,
         failed: linkUpdate.failed,
+        ...auskunft,
       });
     } catch (err) {
       console.error('[link-update] fehlgeschlagen:', err && err.message ? err.message : err);

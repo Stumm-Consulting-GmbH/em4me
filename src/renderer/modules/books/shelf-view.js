@@ -33,6 +33,7 @@ import {
   leseDarstellung,
   schreibeDarstellung,
 } from './shelf-darstellung.js';
+import { meldeSchreibFehlschlag, schreibenGelungen } from '../schreib-meldung.js';
 
 export const SHELF_VIEW_PAGE_ID = 'shelf-view';
 
@@ -141,15 +142,32 @@ function aktionsKnopf(labelKey, onClick) {
   return knopf;
 }
 
+// 4T-003135 (Epic 3E-000488): Die Zuordnung wartet die Antwort ab. Gelingt
+// sie, lädt die Zustands-Meldung des Hauptprozesses die Seite nach (siehe
+// initShelfViewPage). Scheitert sie, kam bisher nichts: Der Knopf wirkte
+// gedrückt, das Regal blieb unverändert. Jetzt nennt die Statusleiste Stelle
+// und Grund, und die Seite liest den Stand frisch.
+async function ordneZu(aufruf, stellenKey) {
+  let antwort;
+  try {
+    antwort = await aufruf();
+  } catch {
+    antwort = null;
+  }
+  if (schreibenGelungen(antwort)) return;
+  meldeSchreibFehlschlag(stellenKey, antwort);
+  void ladeUndZeichne();
+}
+
 function aufnehmenKnopf(entry) {
   return aktionsKnopf('shelfView.assignAction', () => {
-    void api.shelves.assignBook(entry.dirName);
+    void ordneZu(() => api.shelves.assignBook(entry.dirName), 'shelfView.assignFailed');
   });
 }
 
 function loesenKnopf(entry) {
   return aktionsKnopf('shelfView.unassignAction', () => {
-    void api.shelves.unassignBook(entry.dirName);
+    void ordneZu(() => api.shelves.unassignBook(entry.dirName), 'shelfView.unassignFailed');
   });
 }
 

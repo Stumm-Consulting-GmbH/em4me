@@ -9,6 +9,8 @@
   "notes.conflictHint": "Modifiée dans une autre fenêtre.",
   "notes.placeholder": "Note pour ce document…",
   "notes.markdownHint": "Prend en charge le Markdown.",
+  "notes.saveFailed": "Note non enregistrée. Le texte reste dans le champ ; il est perdu au changement de document.",
+  "notes.saveFailedLost": "Note du document ouvert précédemment non enregistrée ; le dernier texte saisi est perdu.",
   "outline.title": "Table des matières",
   "outline.toggle": "Sommaire",
   "outline.empty": "Aucun titre dans ce document",
@@ -56,6 +58,7 @@
   "sidebarVariants.namePlaceholder": "Nom de la variante",
   "sidebarVariants.errorEmptyName": "Veuillez saisir un nom.",
   "sidebarVariants.errorDuplicateName": "Une variante portant ce nom existe déjà.",
+  "sidebarVariants.saveFailed": "Variante de la barre latérale non enregistrée.",
   "sidebarVariants.picker.title": "Appliquer une variante de barre latérale",
   "sidebarVariants.picker.filterPlaceholder": "Rechercher une variante…",
   "sidebarVariants.picker.noMatch": "Aucune variante correspondante."

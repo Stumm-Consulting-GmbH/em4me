@@ -479,3 +479,50 @@ describe('fragmentFuer trennt an der Punkt-Grenze', () => {
     expect(fragmentFuer('anderes', manifest)).toBeNull();
   });
 });
+
+// 4T-003142: Schreibweise der Text-Inhalte. Kein Text-Inhalt trägt ein
+// ASCII-Anführungszeichen außerhalb eines Code-Ausschnitts (deutsch „…“,
+// englisch “…”), und die bekannten Wörter ohne ihren Akzent kommen in der
+// spanischen und französischen Oberfläche nicht mehr vor. Gelesen wird im
+// Modulkopf (Lese-Ort-Regel oben).
+const schreibWerte = [];
+for (const code of LOCALE_CODES) {
+  const ordner = path.join(FRAGMENTE_WURZEL, code);
+  for (const datei of fs.readdirSync(ordner).filter((n) => n.endsWith('.json'))) {
+    const inhalt = JSON.parse(fs.readFileSync(path.join(ordner, datei), 'utf8'));
+    for (const [schluessel, wert] of Object.entries(inhalt)) {
+      if (typeof wert === 'string') schreibWerte.push({ code, datei, schluessel, wert });
+    }
+  }
+}
+const handbuchSeitenleiste = {
+  es: fs.readFileSync(path.join(I18N_DIR, 'help', 'sidebar.es.md'), 'utf8'),
+  fr: fs.readFileSync(path.join(I18N_DIR, 'help', 'sidebar.fr.md'), 'utf8'),
+};
+
+describe('Schreibweise der Text-Inhalte (4T-003142)', () => {
+  it('kein ASCII-Anführungszeichen außerhalb von Code-Ausschnitten', () => {
+    const funde = schreibWerte
+      .filter(({ wert }) => wert.replace(/`[^`]*`/g, '').includes('"'))
+      .map(({ code, datei, schluessel }) => `${code}/${datei}: ${schluessel}`);
+    expect(funde).toEqual([]);
+  });
+
+  it('keine bekannten Wörter ohne Akzent in der spanischen und französischen Oberfläche', () => {
+    const ohneAkzent = {
+      es: [/\bCodigo\b/, /\baqui\b/, /\barrastrelo\b/],
+      fr: [/\b[Dd]eplacer\b/, /\bfenetre\b/, /\b[Dd]eposez\b/, /\ba (droite|gauche)\b/],
+    };
+    const funde = schreibWerte
+      .filter(({ code, wert }) => (ohneAkzent[code] || []).some((re) => re.test(wert)))
+      .map(({ code, datei, schluessel }) => `${code}/${datei}: ${schluessel}`);
+    expect(funde).toEqual([]);
+    const ansicht = schreibWerte.find((w) => w.code === 'fr' && w.schluessel === 'view.split');
+    expect(ansicht.wert).toBe('Divisé');
+  });
+
+  it('die Handbuch-Seite «Seitenleiste» übernimmt die berichtigten Beschriftungen', () => {
+    expect(handbuchSeitenleiste.es).toContain('Código fuente, Dividido y En vivo');
+    expect(handbuchSeitenleiste.fr).toContain('Source, Divisé et Direct');
+  });
+});

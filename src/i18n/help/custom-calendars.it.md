@@ -196,7 +196,7 @@ Nella sezione delle impostazioni «Sistemi di calendario» il pulsante **«Aggiu
 
 - **Cronologia di riferimento** — un calendario dello stesso blocco oppure la cronologia standard inclusa. Per un conto alla rovescia non serve quindi un calendario proprio. Sono disponibili anche le cronologie con una struttura che cambia di anno in anno, cioè i calendari ebraico, persiano e cinese e il calendario Hijri secondo Umm al-Qura; sotto la selezione compare allora la frase della loro regola dell'anniversario (sezione «Regole dell'anniversario»).
 - **Regola dell'anniversario** — solo con un riferimento ebraico, subito sotto la cronologia di riferimento: «Anniversario» (predefinito) o «Yahrzeit (ashkenazita)». La regola scelta fa parte della definizione della cronologia derivata.
-- **Punto zero (giorno 1)** — la data nella notazione del riferimento, a scelta tramite il selettore; cade sempre su un giorno intero.
+- **Punto zero** — la data nella notazione del riferimento, a scelta tramite il selettore; cade sempre su un giorno intero.
 - **Livello di dettaglio** — quanto finemente viene suddivisa la durata, dalla sola unità più piccola fino agli anni.
 - **Sigle di direzione** — due parole brevi per il tempo prima e dopo il punto zero.
 
@@ -222,15 +222,19 @@ Fuori dal periodo di validità di una tabella (sezione «Modelli con una struttu
 
 ### Valori nel documento
 
-Il valore conta in entrambe le direzioni dal punto zero: le unità maggiori come numero completo da 0, la più piccola come numero ordinale da 1. Prima del punto zero vale la stessa forma con la sigla di direzione.
+Il valore conta in entrambe le direzioni dal punto zero. Ogni posizione indica il numero di unità trascorse per intero, contato da 0, compresa la più piccola; il punto zero stesso è quindi `0-0-0`. Prima del punto zero vale la stessa forma con la sigla di direzione.
 
 ```text
-@{Cronologia: 0-0-1}              il punto zero stesso
-@{Cronologia: 0-1-18}             un mese e diciassette giorni dopo
+@{Cronologia: 0-0-0}              il punto zero stesso
+@{Cronologia: 0-1-18}             un mese e diciotto giorni dopo
+@{Cronologia: 1-5-0}              un anno e cinque mesi dopo
 @{Cronologia: 0-0-15 prima GL}    quindici giorni prima
+@{Cronologia: 1-0-0 prima GL}     un anno prima
 ```
 
-Ne viene mostrata la durata nel livello scelto, senza le parti di lunghezza zero, per esempio «1 mese, 2 settimane, 4 giorni». Il suggerimento indica inoltre il valore canonico e il momento corrispondente della cronologia di riferimento. Se la cronologia derivata si basa sulla cronologia standard, le unità appaiono al singolare e al plurale; nei calendari definiti dall’utente vale per questo il campo «Plurale» di ciascuna unità, e senza plurale compare sempre il singolare.
+Da questa versione i valori dopo il punto zero contano da 0 anche nella posizione più piccola; un valore inserito in precedenza viene quindi letto un giorno più tardi di prima.
+
+Ne viene mostrata la durata nel livello scelto, senza le parti di lunghezza zero; si basa sullo stesso conteggio del valore. Se il livello arriva almeno al mese, `0-1-18` appare come «1 mese, 2 settimane, 4 giorni»; con il livello completo sulla cronologia standard, `1-5-0` appare come «1 anno, 1 trimestre, 2 mesi», senza parte di giorni. Il suggerimento indica inoltre il valore canonico e il momento corrispondente della cronologia di riferimento. Se la cronologia derivata si basa sulla cronologia standard, le unità appaiono al singolare e al plurale; nei calendari definiti dall’utente vale per questo il campo «Plurale» di ciascuna unità, e senza plurale compare sempre il singolare.
 
 ### Selettore
 

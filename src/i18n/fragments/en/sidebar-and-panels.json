@@ -9,6 +9,8 @@
   "notes.conflictHint": "Changed in another window.",
   "notes.placeholder": "Note for this document…",
   "notes.markdownHint": "Supports Markdown.",
+  "notes.saveFailed": "Note not saved. The text stays in the field; it is lost when you switch documents.",
+  "notes.saveFailedLost": "Note of the previously opened document not saved; the text entered last is lost.",
   "outline.title": "Table of Contents",
   "outline.toggle": "Contents",
   "outline.empty": "No headings in this document",
@@ -56,6 +58,7 @@
   "sidebarVariants.namePlaceholder": "Variant name",
   "sidebarVariants.errorEmptyName": "Please enter a name.",
   "sidebarVariants.errorDuplicateName": "A variant with this name already exists.",
+  "sidebarVariants.saveFailed": "Sidebar variant not saved.",
   "sidebarVariants.picker.title": "Apply sidebar variant",
   "sidebarVariants.picker.filterPlaceholder": "Search variant…",
   "sidebarVariants.picker.noMatch": "No matching variant."

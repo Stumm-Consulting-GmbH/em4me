@@ -23,7 +23,7 @@
   "settings.attachments.form.dokument": "Ordner mit dem Namen des Dokuments",
   "settings.attachments.form.bereich": "Zentraler Ordner des Bereichs",
   "settings.attachments.folder": "Ordnername",
-  "settings.attachments.folderHint": "Gilt für „Fester Unterordner\" und „Zentraler Ordner des Bereichs\". Ein einzelner Name ohne Pfad-Angaben.",
+  "settings.attachments.folderHint": "Gilt für „Fester Unterordner“ und „Zentraler Ordner des Bereichs“. Ein einzelner Name ohne Pfad-Angaben.",
   "settings.attachments.areaGroup": "Bereich «{name}»",
   "settings.attachments.bookGroup": "Buch «{name}»",
   "settings.attachments.shelfGroup": "Bücherregal «{name}»",

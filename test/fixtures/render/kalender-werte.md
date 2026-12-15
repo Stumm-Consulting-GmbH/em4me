@@ -17,7 +17,7 @@ Keine Werte (Form passt nicht): @{ohne Doppelpunkt} und @{} und @{Dreimond: }.
 ## Abgeleitete Zeitrechnungen
 
 Zaehlung ab dem Nullpunkt: @{Projekt: 0-1-18} und rueckwaerts
-@{Projekt: 0-0-15 vor Start}; der Nullpunkt selbst ist @{Projekt: 0-0-1}.
+@{Projekt: 0-0-15 vor Start}; der Nullpunkt selbst ist @{Projekt: 0-0-0}.
 
 Auf einem Fantasie-Kalender: @{Mondzählung: 0-1-12} und @{Mondzählung: 1-0-3 davor}.
 

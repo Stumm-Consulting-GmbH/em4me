@@ -124,7 +124,15 @@ export async function handleLinkUpdateApplied(payload) {
         // Buffer-Fix: frisch parsen, ganzes Dokument in einem Dispatch (= eine
         // Undo-Einheit). Der Editor-Update-Listener zieht tab.content und den
         // Dirty-Stand nach (Fix ist ungespeichert, Tab bleibt dirty).
-        const res = computeLinkRewrites(tab.content, { renames, contextPath: tab.path });
+        // 4T-003143 (Epic 3E-000488): Die Auskunft des Hauptprozesses über
+        // Bereichs-Wurzel und gleichnamige Dateien geht mit, damit der Puffer
+        // nach derselben Regel nachzieht wie die Dateien auf der Platte.
+        const res = computeLinkRewrites(tab.content, {
+          renames,
+          contextPath: tab.path,
+          bereichsWurzel: payload.bereichsWurzel,
+          gleichnamige: payload.gleichnamige,
+        });
         if (!res.changed) continue;
         const view = paneEditors[p];
         if (isActive && view) {

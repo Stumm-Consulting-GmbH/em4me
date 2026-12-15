@@ -161,7 +161,7 @@ afterEach(() => {
 describe('exportiereFoliensatzAlsBilder — Ablauf nach dem Vorbild des PowerPoint-Exports', () => {
   it('fragt den Ordner mit dem Ordner des Dokuments und übergibt einen Auftrag', async () => {
     expect(await exportiereFoliensatzAlsBilder()).toBe(true);
-    expect(aufrufe.ordner).toEqual([{ suggestedDir: 'C:\\A' }]);
+    expect(aufrufe.ordner).toEqual([{ suggestedDir: 'C:\\A', unterordner: 'Vortrag-Folien' }]);
     expect(aufrufe.export).toHaveLength(1);
     const [auftrag] = aufrufe.export;
     expect(Object.keys(auftrag).sort()).toEqual(['folien', 'unterordner', 'zielOrdner']);
@@ -206,7 +206,7 @@ describe('exportiereFoliensatzAlsBilder — Ablauf nach dem Vorbild des PowerPoi
   it('pfadloses Dokument: Vorgabe ohne Ordner, Unterordner aus dem Anzeigenamen', async () => {
     tabDerKlammer = { path: null, content: DECK, titel: 'Unbenannt 2', viewMode: 'rendered' };
     await exportiereFoliensatzAlsBilder();
-    expect(aufrufe.ordner).toEqual([{ suggestedDir: null }]);
+    expect(aufrufe.ordner).toEqual([{ suggestedDir: null, unterordner: 'Unbenannt 2-Folien' }]);
     expect(aufrufe.export[0].unterordner).toBe('Unbenannt 2-Folien');
   });
 

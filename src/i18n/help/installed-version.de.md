@@ -8,13 +8,13 @@ Der Installations-Assistent führt in dieser Reihenfolge durch seine Seiten:
 
 1. **Für wen installiert wird:** nur für Sie oder für alle Benutzer des Rechners.
 2. **Zielordner:** Der Assistent schlägt einen Ordner vor; Sie können einen anderen wählen.
-3. **Datei-Assoziation:** die Wahl, ob Markdown-Dateien mit EM4me geöffnet werden (Abschnitt «Datei-Zuordnung»).
+3. **Datei-Zuordnung:** die Wahl, ob Markdown-Dateien mit EM4me geöffnet werden (Abschnitt «Datei-Zuordnung»).
 4. **Installieren:** Erst jetzt kopiert der Assistent das Programm und setzt die Zuordnung, sofern sie gewählt ist.
 5. **Abschluss:** Auf der letzten Seite lässt sich EM4me gleich starten.
 
 ## Datei-Zuordnung
 
-Die Seite **«Datei-Assoziation»** erscheint nach der Wahl des Zielordners und vor dem Schritt «Installieren». Sie nennt die Datei-Endungen `.md`, `.markdown`, `.mdown` und `.mkd` und trägt den Schalter **«EM4me für .md-Dateien registrieren»**, der vorbelegt ist.
+Die Seite **«Datei-Zuordnung»** erscheint nach der Wahl des Zielordners und vor dem Schritt «Installieren». Sie nennt die Datei-Endungen `.md`, `.markdown`, `.mdown` und `.mkd` und trägt den Schalter **«EM4me für Markdown-Dateien registrieren»**, der vorbelegt ist. Die Seite erscheint in der Sprache des Installations-Assistenten, wenn diese Deutsch, Englisch, Spanisch, Französisch oder Italienisch ist, und in jeder anderen Sprache englisch.
 
 - **Schalter gesetzt:** EM4me wird für diese vier Endungen als Programm zum Öffnen eingetragen und erscheint zusätzlich in ihrer Liste «Öffnen mit». Ein Doppelklick auf eine Markdown-Datei im Dateimanager öffnet sie dann in EM4me. Die Zuordnung wirkt sofort, ohne neue Anmeldung.
 - **Schalter abgewählt:** Der Assistent setzt keine Zuordnung. Markdown-Dateien öffnen sich weiter mit dem Programm, das bisher zuständig war; in EM4me öffnen Sie sie über «Datei → Datei öffnen…».
@@ -23,7 +23,7 @@ Die Zuordnung gilt nur für das Windows-Konto, unter dem der Installations-Assis
 
 ## Installation über eine frühere Fassung
 
-Installieren Sie eine neue Fassung über eine schon installierte, zeigt der Assistent wie bei der ersten Installation auch die Wahl des Zielordners. Die Seite «Datei-Assoziation» erscheint ebenfalls wieder, mit vorbelegtem Schalter, und ihre Wahl gilt für die neue Fassung:
+Installieren Sie eine neue Fassung über eine schon installierte, zeigt der Assistent wie bei der ersten Installation auch die Wahl des Zielordners. Die Seite «Datei-Zuordnung» erscheint ebenfalls wieder, mit vorbelegtem Schalter, und ihre Wahl gilt für die neue Fassung:
 
 - Bleibt der Schalter gesetzt, besteht die Zuordnung danach wie zuvor.
 - Wählen Sie ihn ab, besteht danach keine Zuordnung von EM4me mehr. Der Assistent nimmt dabei nur zurück, was EM4me selbst eingetragen hat, nach denselben Regeln wie beim Entfernen (Abschnitt «EM4me entfernen»).

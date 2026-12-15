@@ -127,7 +127,7 @@
   "settings.calendar.derivedBase": "Cronología de referencia",
   "settings.calendar.derivedBaseStandard": "Cronología estándar",
   "settings.calendar.derivedBaseNone": "— elegir —",
-  "settings.calendar.derivedZero": "Punto cero (día 1)",
+  "settings.calendar.derivedZero": "Punto cero",
   "settings.calendar.derivedZeroPick": "Elegir…",
   "settings.calendar.derivedDepth": "Nivel de detalle",
   "settings.calendar.derivedLabelBefore": "Abreviatura antes",

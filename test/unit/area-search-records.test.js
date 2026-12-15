@@ -38,6 +38,8 @@ const { readRecordTable, readCount, clearCaches } = require_(
 const datensaetze = require_('../../src/main/area/area-search-records.js');
 const { planeZerlegung } = require_('../../src/shared/document-split.js');
 const { assembleParts } = require_('../../src/shared/document-assembly.js');
+const { vergissAlleKarteiTabellen } = require_('../../src/main/index/karteikarten-erfassung.js');
+const { setzeKommentarRegel } = require_('../../src/main/index/index-kommentare.js');
 
 // --- Fixtures ---------------------------------------------------------------
 
@@ -132,6 +134,8 @@ afterEach(() => {
   gibBereichsVorratFrei();
   datensaetze.gibDatensatzVorratFrei();
   vergissAlleDefinitionen();
+  vergissAlleKarteiTabellen();
+  setzeKommentarRegel([]);
   clearCaches();
   vi.useFakeTimers();
   for (const root of openRoots) releaseRoot(root);
@@ -407,6 +411,228 @@ describe('Aus-Zustand der Datenbank (4T-002331, AK7)', () => {
       });
       setzeDatensatzErfassung(true);
       expect((await suche(wurzel, 'Basel')).treffer.map((t) => t.quelle)).toEqual(['record']);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+});
+
+// --- 4T-003136: private Kommentare in Feld-Werten ------------------------------
+
+// Das Prozentzeichen-Paar, aus einem Zeichen gebaut: Ein nacktes Paar in diesem
+// Quelltext wäre ein Marker für jede Anzeige, die die Datei als Markdown liest.
+const P = '%'.repeat(2);
+// Ein privater Kommentar mit dem Inhalt x samt seinen beiden Markern.
+const K = (x) => P + x + P;
+
+const NOTIZ_FELDER = ['name', 'notiz', 'ort'];
+
+const NOTIZEN = tabelle(
+  NOTIZ_FELDER,
+  [
+    ...datensatz(1, ['Anna', `Offen ${K('Geheimwort')} Ende`, 'Basel']),
+    ...datensatz(2, [`Bernd ${K('Spitzname')}`, `Sichtwort ${K('intern')} Rest`, '']),
+    ...datensatz(3, ['Clara', K('Nurgeheim'), 'Olten']),
+    ...datensatz(4, ['Dora', `eins ${K('zwei')} drei ${K('vier')} fünf ${P} offenrest`, 'Zielort']),
+    ...datensatz(5, ['Emil', `ab${K('x')}cd`, '']),
+    ...datensatz(6, ['Fritz', 'vorn `a ' + P + ' b` Codeziel', '']),
+    ...datensatz(7, [K('nur privat'), 'Hauswort', '']),
+    ...datensatz(8, ['Gerd', 'Schlusswort hier', '']),
+  ],
+  'Notizen je Person.',
+);
+
+// Eine Kartei-Tabelle: Die Feld-Werte stehen im Kopf-Block der Karteikarte
+// (Vorbild: db-kartei-abfrage.test.js).
+const KARTEI = [
+  '---',
+  'db-table:',
+  '  storage: cards',
+  '  fields:',
+  '    - name: Name',
+  '    - name: Notiz',
+  '  display: Name',
+  '---',
+  '',
+  'Je Eintrag eine Karteikarte in diesem Ordner.',
+  '',
+].join('\n');
+
+const KARTE = [
+  '---',
+  'db-record: r-00001',
+  `Name: Karl ${K('Zusatz')}`,
+  `Notiz: vorn ${K('Kartenwort')} hinten`,
+  '---',
+  '',
+  '# Karl',
+  '',
+].join('\n');
+
+// Der Index eines Bereichs mit genannter Wurzel, wie in db-kartei-abfrage.test.js.
+async function indexFuerBereich(datei, wurzel) {
+  let result = backlinksFor(datei, undefined, wurzel);
+  openRoots.add(rootForActiveFile(datei, wurzel));
+  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    result = backlinksFor(datei, undefined, wurzel);
+  }
+  expect(result.status).toBe('ready');
+}
+
+describe('Private Kommentare in Feld-Werten (4T-003136)', () => {
+  async function notizen() {
+    const root = makeRoot();
+    const kopf = write(root, 'Notizen.md', NOTIZEN);
+    const wurzel = await indexFor(kopf);
+    return { kopf, wurzel };
+  }
+
+  it(
+    'a: ein Wort nur im Kommentar eines Feld-Werts ergibt keinen Treffer (AK1)',
+    async () => {
+      const { wurzel } = await notizen();
+      expect((await suche(wurzel, 'Geheimwort')).treffer).toEqual([]);
+      // Gegenprobe: Der sichtbare Text desselben Felds wird gefunden.
+      expect((await suche(wurzel, 'Offen')).treffer.map((t) => t.quelle)).toEqual(['record']);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'b: Ausschnitt und Anzeige-Form der Treffer-Zeile zeigen keinen Kommentar (AK2)',
+    async () => {
+      const { wurzel } = await notizen();
+      const res = await suche(wurzel, 'Sichtwort');
+      expect(res.treffer).toHaveLength(1);
+      const t = res.treffer[0];
+      expect(t.quelle).toBe('record');
+      expect(t.ausschnitt).not.toContain('intern');
+      expect(t.ausschnitt).not.toContain(P);
+      expect(t.ausschnitt.slice(t.von, t.bis)).toBe('Sichtwort');
+      expect(t.ausschnitt).toContain('Rest');
+      expect(t.anzeige).toBe('Bernd');
+      // Das Etikett wird nicht durchsucht, sein Kommentar auch nicht gefunden.
+      expect((await suche(wurzel, 'Spitzname')).treffer).toEqual([]);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'c: ein Feld-Wert, der nur aus einem Kommentar besteht, ergibt weder Treffer noch leere Zeile (AK4)',
+    async () => {
+      const { wurzel } = await notizen();
+      expect((await suche(wurzel, 'Nurgeheim')).treffer).toEqual([]);
+      const leerraum = datensaetze.datensatzTreffer(wurzel, ' +', 'gm');
+      const eigene = leerraum.treffer.filter((t) => t.sprung.kennung === 'r-00003');
+      expect(eigene).toEqual([]);
+      // Gegenprobe: Der Datensatz selbst bleibt über sein sichtbares Feld auffindbar.
+      expect((await suche(wurzel, 'Olten')).treffer.map((t) => t.sprung.kennung)).toEqual([
+        'r-00003',
+      ]);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'd: zwei Kommentare und ein Marker ohne Partner: der Rest der Zelle ist privat, das nächste Feld nicht',
+    async () => {
+      const { wurzel } = await notizen();
+      expect((await suche(wurzel, 'zwei|vier|offenrest')).treffer).toEqual([]);
+      const mitte = await suche(wurzel, 'drei|fünf');
+      expect(mitte.treffer.map((t) => t.ausschnitt.slice(t.von, t.bis))).toEqual(['drei', 'fünf']);
+      const naechstes = await suche(wurzel, 'Zielort');
+      expect(naechstes.treffer).toHaveLength(1);
+      expect(naechstes.treffer[0]).toMatchObject({
+        quelle: 'record',
+        feld: 'ort',
+        anzeige: 'Dora',
+      });
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'e: ein Suchwort über die Naht eines Kommentars trifft nicht, die Fundlage bleibt die des Feld-Werts',
+    async () => {
+      const { wurzel } = await notizen();
+      expect((await suche(wurzel, 'abcd')).treffer).toEqual([]);
+      const hinten = await suche(wurzel, 'cd$');
+      expect(hinten.treffer).toHaveLength(1);
+      // 'ab' und der Kommentar aus fünf Zeichen: Der Fund beginnt an Stelle 7.
+      expect(hinten.treffer[0].sprung.offset).toBe(7);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'f: ein Code-Stück mit Marker im Feld-Wert lässt den Text dahinter auffindbar, wie in der Anzeige',
+    async () => {
+      const { wurzel } = await notizen();
+      const res = await suche(wurzel, 'Codeziel');
+      expect(res.treffer.map((t) => t.sprung.kennung)).toEqual(['r-00006']);
+      expect(res.treffer[0].ausschnitt).toContain(P);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'g: in der Kartei-Form ist das Zeichen-Paar im Kopf-Block Text und wird gefunden und gezeigt (AK3)',
+    async () => {
+      const root = makeRoot();
+      const kopf = write(root, 'Kartei/Kartei.md', KARTEI);
+      write(root, 'Kartei/Karl.md', KARTE);
+      const anker = write(root, 'Start.md', '# Start\n');
+      await indexFuerBereich(anker, root);
+      const res = datensaetze.datensatzTreffer(root, 'Kartenwort', 'gm');
+      const eigene = res.treffer.filter((t) => t.sprung.tabelle === kopf);
+      expect(eigene).toHaveLength(1);
+      expect(eigene[0].feld).toBe('Notiz');
+      expect(eigene[0].ausschnitt).toContain(K('Kartenwort'));
+      expect(eigene[0].anzeige).toBe(`Karl ${K('Zusatz')}`);
+      expect(eigene[0].sprung.kennung).toBe('r-00001');
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'h: besteht das Anzeige-Feld nur aus einem Kommentar, führt die Zeile die Kennung',
+    async () => {
+      const { wurzel } = await notizen();
+      const res = await suche(wurzel, 'Hauswort');
+      expect(res.treffer).toHaveLength(1);
+      expect(res.treffer[0].anzeige).toBe('r-00007');
+      expect((await suche(wurzel, 'nur privat')).treffer).toEqual([]);
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'i: ein Treffer ohne Kommentar erscheint wie bisher, der Sprung nennt Tabelle und Kennung (AK5)',
+    async () => {
+      const { kopf, wurzel } = await notizen();
+      const res = await suche(wurzel, 'Schlusswort');
+      expect(res.treffer).toHaveLength(1);
+      const t = res.treffer[0];
+      expect(t).toMatchObject({ quelle: 'record', anzeige: 'Gerd', feld: 'notiz' });
+      expect(t.sprung).toMatchObject({ kennung: 'r-00008', tabelle: kopf, offset: 0, zeile: 0 });
+      expect(t.ausschnitt).toBe('Schlusswort hier');
+    },
+    PROZESS_ZEITLIMIT,
+  );
+
+  it(
+    'j: nach dem Umlegen der Erweiterungen entsteht der Vorrat neu',
+    async () => {
+      const { kopf, wurzel } = await notizen();
+      const { datensatzTreffer: treffer, _nurFuerTests: probe } = datensaetze;
+      expect(treffer(wurzel, 'Hauswort', 'gm').treffer).toHaveLength(1);
+      const aufbauten = probe.aufbauten();
+      expect(treffer(wurzel, 'Hauswort', 'gm').treffer).toHaveLength(1);
+      expect(probe.aufbauten()).toBe(aufbauten);
+      setzeKommentarRegel([]);
+      expect(treffer(wurzel, 'Hauswort', 'gm').treffer).toHaveLength(1);
+      expect(probe.aufbauten()).toBe(aufbauten + 1);
+      expect(probe.hatVorrat(readRecordTable(wurzel, kopf))).toBe(true);
     },
     PROZESS_ZEITLIMIT,
   );

@@ -26,6 +26,21 @@
 // Liste mit frei. Ihr Umfang zählt gegen den Deckel des Text-Vorrats; oberhalb
 // davon wird gesucht, aber nichts gehalten.
 //
+// **Private Kommentare (4T-003136, Story 4S-001095).** In der Tabellen-Form ist
+// ein Feld-Wert eine Zelle des Datensatz-Blocks und kann private Kommentare
+// tragen; die Anzeige der Tabelle blendet sie aus. Der Vorrat nimmt deshalb
+// jeden Feld-Text mit geleerten Kommentaren auf (Leerzeichen gleicher Länge,
+// wie im Volltext der Bereichs-Suche: Die Fundlage bleibt die des Feld-Werts,
+// und ein Suchwort über die Naht eines Kommentars trifft nicht). Die
+// Anzeige-Form der Treffer-Zeile ist ein Etikett und wird nicht durchsucht;
+// sie verliert ihre Kommentare durch Entfernen, wie die Tabelle sie zeigt, und
+// ist sie danach leer, steht die Kennung. Ein Wert, von dem nur Leerraum
+// bleibt, kann nichts treffen und geht nicht in den Vorrat. In der Kartei-Form
+// steht der Wert im Kopf-Block der Karteikarte, der kein Ort privater
+// Kommentare ist: Er bleibt roh. Weil die Code-Erkennung der Kommentar-Regel an
+// den Erweiterungen hängt, merkt sich die Liste deren Stand (`regelStand`) und
+// entsteht nach einem Umlegen neu.
+//
 // Eigenes Modul aus demselben Grund wie die übrigen Beistell-Module der
 // Bereichs-Suche: Der Suchlauf bleibt in `area-search.js`, die Fachlichkeit
 // steht daneben.
@@ -37,6 +52,12 @@ const { datenbankSicht } = require('../index/datenbank-bestand.js');
 const { readRecordTable } = require('../index/record-table-read.js');
 const { markierteDateien } = require('../database/table-catalog.js');
 const { relPfad } = require('./area-search-vorrat.js');
+const { istKarteiForm } = require('../../shared/database/table-definition.js');
+const {
+  feldTextMitGeleertenKommentaren,
+  feldTextOhneKommentare,
+  regelStand,
+} = require('../index/index-kommentare.js');
 
 // Vorbereitete Listen je Ergebnis-Objekt des Tabellen-Lesers.
 const vorraete = new WeakMap();
@@ -64,25 +85,36 @@ function leeresErgebnis() {
 }
 
 // Die vorbereitete Liste einer Tabelle aus dem Ergebnis des Lesers. Nur Felder
-// mit Text gehen ein, weil ein leerer Wert nichts treffen kann.
+// mit Text gehen ein, weil ein leerer Wert nichts treffen kann. In der
+// Tabellen-Form gilt das nach dem Leeren der privaten Kommentare (Kopf des
+// Moduls).
 function baueListe(tabelle) {
   aufbauten += 1;
   const felder = tabelle.definition.fields;
+  const mitKommentaren = !istKarteiForm(tabelle.definition);
+  // Vor dem Leeren gelesen: Die Liste gilt für den Stand, mit dem sie entstand.
+  const stand = regelStand();
   const datensaetze = [];
   let zeichen = 0;
   for (const record of tabelle.records) {
     const texts = Array.isArray(record.texts) ? record.texts : [];
     const eigene = [];
     for (let j = 0; j < felder.length && j < texts.length; j++) {
-      const text = texts[j];
-      if (typeof text !== 'string' || text === '') continue;
+      const roh = texts[j];
+      if (typeof roh !== 'string' || roh === '') continue;
+      const text = mitKommentaren ? feldTextMitGeleertenKommentaren(roh) : roh;
+      if (text !== roh && text.trim() === '') continue;
       eigene.push({ name: felder[j].name, text });
       zeichen += text.length;
     }
     if (eigene.length === 0) continue;
-    datensaetze.push({ kennung: record.id, anzeige: record.display || record.id, felder: eigene });
+    const etikett =
+      mitKommentaren && record.display
+        ? feldTextOhneKommentare(record.display).trim()
+        : record.display;
+    datensaetze.push({ kennung: record.id, anzeige: etikett || record.id, felder: eigene });
   }
-  return { datensaetze, bytes: zeichen * BYTES_JE_ZEICHEN };
+  return { datensaetze, bytes: zeichen * BYTES_JE_ZEICHEN, stand };
 }
 
 // Die Fundstellen eines Feld-Textes, mit derselben Schleife wie der Suchkern
@@ -199,7 +231,7 @@ function datensatzTreffer(wurzel, muster, flags, optionen = {}) {
     if (tabelle === null) continue;
 
     let liste = vorraete.get(tabelle);
-    if (!liste) liste = baueListe(tabelle);
+    if (!liste || liste.stand !== regelStand()) liste = baueListe(tabelle);
     ergebnis.bytes += liste.bytes;
     // Oberhalb des Deckels wird gesucht, aber nichts gehalten.
     if (vorratBytes + ergebnis.bytes > deckelBytes) vorraete.delete(tabelle);

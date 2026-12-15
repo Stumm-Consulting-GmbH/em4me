@@ -50,21 +50,95 @@ function fundstellen(text, regex) {
 }
 
 /**
- * Die Ersetzung eines einzelnen Fundes.
- *
- * Ohne Regex-Modus ist der Ersetzungs-Text wörtlich zu nehmen, mit Regex-Modus
- * werden Rückverweise ($1, $2 …) ausgewertet (Entscheidung E6). Beides ist
- * dieselbe Auslegung wie `computeReplacement` in der Dokument-Suche; ein
- * Rückverweis auf eine nicht vorhandene Gruppe setzt Leertext ein, weil
- * String.replace das so hält — der Lauf bricht davon nicht ab.
+ * Der Ausdruck des Laufs für die Auswertung an einer Fundstelle (4T-003138):
+ * derselbe Ausdruck mit den Schaltern `y` (Treffer genau an der gesetzten
+ * Stelle) und `d` (Lage jeder Gruppe).
  */
-function ersetzungFuer(fund, { ersetzung, regexModus, muster, flags }) {
-  if (!regexModus) return ersetzung;
-  try {
-    return fund.replace(baueSuchAusdruck(muster, flags), ersetzung);
-  } catch {
-    return ersetzung;
+function ausdruckAmOrt(regex) {
+  let f = regex.flags;
+  if (!f.includes('y')) f += 'y';
+  if (!f.includes('d')) f += 'd';
+  return new RegExp(regex.source, f);
+}
+
+/**
+ * Die Ersetzung eines einzelnen Fundes im Regex-Modus: der Ersetzungs-Text mit
+ * ausgewerteten Rückverweisen (Entscheidung E6 des Epics 3E-000169).
+ *
+ * **4T-003138 (Story 4S-000891, AK11): eigene Auswertung am Treffer des ganzen
+ * Textes.** Vorher wertete `String.replace` den Ersetzungs-Text am
+ * herausgelösten Fund aus. Zwei Fehler folgten daraus. Erstens trug der Fund
+ * an der Stelle eines privaten Kommentars die Füll-Leerzeichen des Such-Texts,
+ * und jeder Rückverweis über diese Stelle schrieb sie in die Datei. Zweitens
+ * passte ein Ausdruck mit Blick nach vorn oder hinten, mit Wortgrenze am Rand
+ * oder mit Zeilenanker am herausgelösten Fund nicht mehr; die Stelle blieb
+ * unverändert und zählte als ersetzt.
+ *
+ * Jetzt kommt der Treffer aus dem Lauf des Ausdrucks am ganzen Such-Text
+ * (`ausdruckAmOrt`), und der Wert des Treffers und jeder Gruppe ist ihr Text
+ * ohne die gesperrten Stellen (`sichtbar`). Die Auswertung folgt der Regel der
+ * Sprache (GetSubstitution): `$$`, `$&`, `$n` und `$nn` mit dem Rückfall der
+ * zweistelligen Nummer auf die einstellige, `$<name>` nur bei benannten
+ * Gruppen; eine Gruppe ohne Anteil am Treffer und ein unbekannter Name setzen
+ * Leertext ein, eine Nummer über der Zahl der Gruppen bleibt wörtlich stehen.
+ * Die Prüffälle in ersetzen-kern.test.js vergleichen jede Form mit
+ * `String.replace` am ganzen Text. Eine Abweichung bleibt (Entscheidung E5):
+ * Die Rückverweise auf den Text vor und hinter dem Treffer setzen Leertext ein,
+ * wie schon bei der Auswertung am herausgelösten Fund; der echte Text wäre der
+ * Rest der Datei.
+ *
+ * @param {RegExpExecArray} treffer Treffer mit `indices` (Schalter `d`).
+ * @param {string} ersetzung Ersetzungs-Text des Auftrags.
+ * @param {(von: number, bis: number) => string} sichtbar Text eines Bereichs
+ *   ohne gesperrte Stellen.
+ * @returns {string}
+ */
+function ersetzungFuer(treffer, ersetzung, sichtbar) {
+  const lage = treffer.indices;
+  const namen = lage.groups;
+  const gruppen = treffer.length - 1;
+  const wert = (bereich) => (bereich ? sichtbar(bereich[0], bereich[1]) : '');
+  const ziffer = (z) => z !== undefined && z >= '0' && z <= '9';
+  let aus = '';
+  let i = 0;
+  while (i < ersetzung.length) {
+    const d = ersetzung[i + 1];
+    if (ersetzung[i] !== '$' || d === undefined) {
+      aus += ersetzung[i];
+      i += 1;
+    } else if (d === '$') {
+      aus += '$';
+      i += 2;
+    } else if (d === '&') {
+      aus += wert(lage[0]);
+      i += 2;
+    } else if (d === '`' || d === "'") {
+      i += 2;
+    } else if (ziffer(d)) {
+      let stellen = ziffer(ersetzung[i + 2]) ? 2 : 1;
+      let nummer = Number(ersetzung.slice(i + 1, i + 1 + stellen));
+      if (stellen === 2 && nummer > gruppen) {
+        stellen = 1;
+        nummer = Number(d);
+      }
+      if (nummer >= 1 && nummer <= gruppen) {
+        aus += wert(lage[nummer]);
+        i += 1 + stellen;
+      } else {
+        // Wörtlich: Die Ziffern folgen als gewöhnliche Zeichen.
+        aus += '$';
+        i += 1;
+      }
+    } else if (d === '<' && namen && ersetzung.indexOf('>', i + 2) >= 0) {
+      const zu = ersetzung.indexOf('>', i + 2);
+      aus += wert(namen[ersetzung.slice(i + 2, zu)]);
+      i = zu + 1;
+    } else {
+      aus += '$';
+      i += 1;
+    }
   }
+  return aus;
 }
 
 /**
@@ -108,15 +182,42 @@ function wendeErsetzungenAn(text, offsets, opts, ersetzungen) {
   // der Treffer, den die Bereichssuche gezeigt hat. Gesperrte Zeichen in seinem
   // Bereich bleiben stehen, siehe mitGesperrten.
   const gesperrt = opts.gesperrt || null;
+  const suchText = gesperrt ? opts.suchText : text;
   const sortiert = [...new Set(offsets)].sort((a, b) => a - b);
-  const gefunden = fundstellen(gesperrt ? opts.suchText : text, regex);
+  const gefunden = fundstellen(suchText, regex);
+  // 4T-003138: Der Text eines Bereichs, wie die Suche ihn gezeigt hat, also
+  // ohne die gesperrten Stellen. Ihn setzt ein Rückverweis ein.
+  const sichtbar = (von, bis) => {
+    if (!gesperrt) return text.slice(von, bis);
+    let aus = '';
+    for (let i = von; i < bis; i++) if (!gesperrt[i]) aus += text[i];
+    return aus;
+  };
+  let amOrt = null;
   let neu = '';
   let gelesenBis = 0;
   for (const offset of sortiert) {
     const fund = gefunden.get(offset);
     if (fund === undefined || offset < gelesenBis) return { ok: false, grund: 'offsetUngueltig' };
     neu += text.slice(gelesenBis, offset);
-    const ersatz = jeOffset ? jeOffset.get(offset) : ersetzungFuer(fund, opts);
+    let ersatz;
+    if (jeOffset) {
+      ersatz = jeOffset.get(offset);
+    } else if (!opts.regexModus) {
+      ersatz = String(opts.ersetzung);
+    } else {
+      // Derselbe Ausdruck noch einmal, genau an der Fundstelle und am ganzen
+      // Such-Text: Das liefert denselben Fund wie der Suchlauf, mit dem Text
+      // davor und dahinter für Blick und Anker, und die Lage jeder Gruppe.
+      // Nur an den ausgewählten Stellen, damit der Suchlauf nicht langsamer wird.
+      amOrt = amOrt || ausdruckAmOrt(regex);
+      amOrt.lastIndex = offset;
+      const treffer = amOrt.exec(suchText);
+      if (!treffer || treffer[0].length !== fund.length) {
+        return { ok: false, grund: 'offsetUngueltig' };
+      }
+      ersatz = ersetzungFuer(treffer, String(opts.ersetzung), sichtbar);
+    }
     const ende = offset + fund.length;
     neu += gesperrt ? mitGesperrten(text, offset, ende, ersatz, gesperrt) : ersatz;
     gelesenBis = ende;
@@ -169,13 +270,20 @@ function textJeOffset(offsets, ersetzungen) {
  * Platte (area-replace.js) und Puffer (search-ersetzen.js), damit beide Wege
  * dieselben Stellen schützen.
  *
+ * 4T-003138: Dazu kommen die Zeilenumbrüche, die in einem Kommentar liegen
+ * (`umbrueche`, aus `kommentarSperre` in comments-geleert.js). Das Leeren lässt
+ * sie stehen, im Such-Text bleiben sie Zeilenumbrüche; ohne die Sperre fiele
+ * ein solcher Umbruch aus einem Kommentar, über den ein Treffer reicht, und ein
+ * Muster für Leerraum schriebe in den Kommentar.
+ *
  * @param {string} roh Der Text, in dem ersetzt wird.
  * @param {string} leer Derselbe Text mit geleerten Kommentaren, Füllzeichen
  *   `\u0000` (comments-geleert.js).
+ * @param {number[]} [umbrueche] Stellen der Zeilenumbrüche in Kommentaren.
  * @returns {{suchText?: string, gesperrt?: Uint8Array}} Ohne Kommentar leer.
  *   Weicht die Länge ab, was der Kern ausschließt, ist alles gesperrt.
  */
-function kommentarSchutzAus(roh, leer) {
+function kommentarSchutzAus(roh, leer, umbrueche) {
   if (typeof roh !== 'string' || leer === roh) return {};
   const gesperrt = new Uint8Array(roh.length);
   if (typeof leer !== 'string' || leer.length !== roh.length) {
@@ -183,6 +291,9 @@ function kommentarSchutzAus(roh, leer) {
     return { suchText: roh, gesperrt };
   }
   for (let i = 0; i < roh.length; i++) if (leer.charCodeAt(i) === 0) gesperrt[i] = 1;
+  if (Array.isArray(umbrueche)) {
+    for (const i of umbrueche) if (Number.isInteger(i) && i >= 0 && i < roh.length) gesperrt[i] = 1;
+  }
   return { suchText: leer.split('\u0000').join(' '), gesperrt };
 }
 

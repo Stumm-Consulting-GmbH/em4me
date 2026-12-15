@@ -889,9 +889,9 @@ describe('spanTiers — gestaffelte Zeitspanne', () => {
     expect(wert.slice(0, 3)).toEqual([2006, 1, 11]);
     const { direction, tiers } = spanTiers(cal, wert);
     expect(direction).toBe('after');
-    expect(zaehl(tiers, 0)).toBe('11 Tag');
-    expect(zaehl(tiers, 1)).toBe('1 Woche, 4 Tag');
-    expect(zaehl(tiers, 2)).toBe('0 Monat, 1 Woche, 4 Tag');
+    expect(zaehl(tiers, 0)).toBe('10 Tag');
+    expect(zaehl(tiers, 1)).toBe('1 Woche, 3 Tag');
+    expect(zaehl(tiers, 2)).toBe('0 Monat, 1 Woche, 3 Tag');
   });
 
   it('zerlegt über Jahre, Halbjahre und Quartale', () => {
@@ -899,10 +899,10 @@ describe('spanTiers — gestaffelte Zeitspanne', () => {
     const wert = convertInBlock(block, 'gregorian', [2026, 9, 15, 0, 0, 0], 'abl').tuple;
     expect(wert.slice(0, 3)).toEqual([2026, 12, 30]);
     const { tiers } = spanTiers(cal, wert);
-    expect(zaehl(tiers, 0)).toBe('7669 Tag');
-    expect(zaehl(tiers, 1)).toBe('1095 Woche, 4 Tag');
-    expect(zaehl(tiers, 2)).toBe('251 Monat, 4 Woche, 2 Tag');
-    expect(zaehl(tiers, 5)).toBe('20 Jahr, 1 Halbjahr, 1 Quartal, 2 Monat, 4 Woche, 2 Tag');
+    expect(zaehl(tiers, 0)).toBe('7668 Tag');
+    expect(zaehl(tiers, 1)).toBe('1095 Woche, 3 Tag');
+    expect(zaehl(tiers, 2)).toBe('251 Monat, 4 Woche, 1 Tag');
+    expect(zaehl(tiers, 5)).toBe('20 Jahr, 1 Halbjahr, 1 Quartal, 2 Monat, 4 Woche, 1 Tag');
   });
 
   it('zählt vor dem Nullpunkt rückwärts ab 1', () => {
@@ -916,10 +916,10 @@ describe('spanTiers — gestaffelte Zeitspanne', () => {
     expect(zaehl(spanTiers(cal, jahrDavor).tiers, 5)).toBe(
       '1 Jahr, 0 Halbjahr, 0 Quartal, 0 Monat, 0 Woche, 1 Tag',
     );
-    // Der Nullpunkt selbst ist Tag 1 in Vorwärts-Richtung.
+    // 4T-002578: Der Nullpunkt selbst zählt in Vorwärts-Richtung null Tage.
     const nullpunkt = convertInBlock(block, 'gregorian', [2028, 7, 1, 0, 0, 0], 'abl').tuple;
     expect(spanTiers(cal, nullpunkt).direction).toBe('after');
-    expect(zaehl(spanTiers(cal, nullpunkt).tiers, 0)).toBe('1 Tag');
+    expect(zaehl(spanTiers(cal, nullpunkt).tiers, 0)).toBe('0 Tag');
   });
 
   it('legt die Ableitung in kurzer Form ab, nicht als Abschrift (4T-000747)', () => {
@@ -952,22 +952,22 @@ describe('spanTiers — gestaffelte Zeitspanne', () => {
     expect(configForPersist(roh, null)).toBeNull();
   });
 
-  it('zählt in der kanonischen Form vom Nullpunkt weg (4T-000747, Variante B)', () => {
-    // Der Nullpunkt ist 0-0-1: gröbere Einheiten als vollständige Anzahl
-    // ab 0, die kleinste Datums-Einheit als Ordnungszahl ab 1. Vor dem
-    // Nullpunkt zählt dieselbe Form spiegelbildlich.
+  it('zählt in der kanonischen Form vom Nullpunkt weg (4T-000747, Variante B; 4T-002578)', () => {
+    // 4T-002578: Der Nullpunkt ist 0-0-0; jede Stelle, auch die kleinste
+    // Datums-Einheit, zählt die vollständig vergangenen Einheiten ab 0. Vor
+    // dem Nullpunkt zählt dieselbe Form spiegelbildlich.
     const { block, cal } = abgeleitet({
       zero: [2023, 2, 28],
       labelBefore: 'vor Haus',
       labelAfter: 'nach Haus',
     });
-    const nullAchse = tupleToAxis(cal, parseCanonical(cal, '0-0-1').tuple);
+    const nullAchse = tupleToAxis(cal, parseCanonical(cal, '0-0-0').tuple);
     const kanonisch = (versatz) =>
       formatTuple(cal, axisToTuple(cal, nullAchse + BigInt(versatz) * 86400n));
-    expect(kanonisch(0)).toBe('0-0-1');
-    expect(kanonisch(14)).toBe('0-0-15');
-    expect(kanonisch(45)).toBe('0-1-18');
-    expect(kanonisch(400)).toBe('1-1-7');
+    expect(kanonisch(0)).toBe('0-0-0');
+    expect(kanonisch(14)).toBe('0-0-14');
+    expect(kanonisch(45)).toBe('0-1-17');
+    expect(kanonisch(400)).toBe('1-1-6');
     expect(kanonisch(-1)).toBe('0-0-1 vor Haus');
     expect(kanonisch(-15)).toBe('0-0-15 vor Haus');
     expect(kanonisch(-45)).toBe('0-1-14 vor Haus');
@@ -984,11 +984,11 @@ describe('spanTiers — gestaffelte Zeitspanne', () => {
         block.calendars[0],
         convertInBlock(block, 'abl', parseCanonical(cal, wert).tuple, 'gregorian').tuple,
       );
-    expect(bezug('0-0-1')).toBe('2023-02-28');
+    expect(bezug('0-0-0')).toBe('2023-02-28');
     expect(bezug('0-0-15 vor Haus')).toBe('2023-02-13');
     // Eingabe-Toleranz und Fehlerfälle.
     expect(parseCanonical(cal, '0-0-1 nach Haus').ok).toBe(true);
-    expect(parseCanonical(cal, '0-0-0').code).toBe('segmentRange');
+    expect(parseCanonical(cal, '0-0-0').ok).toBe(true);
     expect(parseCanonical(cal, '1-15').code).toBe('malformed');
     expect(formatTuple(cal, parseCanonical(cal, '0-0-15 12:30').tuple)).toBe('0-0-15 12:30:00');
   });
@@ -1038,7 +1038,7 @@ describe('Einzahl und Mehrzahl der Einheiten-Namen (4T-001863)', () => {
     const { block, cal } = abgeleitet({ zero: [2005, 9, 17] });
     const wert = convertInBlock(block, 'gregorian', [2026, 9, 15, 0, 0, 0], 'abl').tuple;
     const { tiers } = spanTiers(cal, wert);
-    expect(formen(tiers, 3)).toBe('83 Quartale, 2 Monate, 4 Wochen, 2 Tage');
-    expect(formen(tiers, 5)).toBe('20 Jahre, 1 Halbjahr, 1 Quartal, 2 Monate, 4 Wochen, 2 Tage');
+    expect(formen(tiers, 3)).toBe('83 Quartale, 2 Monate, 4 Wochen, 1 Tag');
+    expect(formen(tiers, 5)).toBe('20 Jahre, 1 Halbjahr, 1 Quartal, 2 Monate, 4 Wochen, 1 Tag');
   });
 });

@@ -34,6 +34,8 @@ Il campo di modifica offre gli stessi aiuti di formattazione dell'editor princip
 
 La nota viene salvata **automaticamente**, senza pulsante di salvataggio: poco dopo la digitazione, così come all'uscita dal campo, al cambio di documento e alla chiusura della finestra. La nota non fa parte del contenuto del documento; perciò **non** contrassegna la scheda del documento come modificata, e il salvataggio del documento ne è indipendente.
 
+Se la nota non può essere salvata, la barra di stato lo segnala insieme al motivo. Il testo resta nel campo e viene salvato di nuovo alla digitazione successiva o all'uscita dal campo. Anche al cambio di documento si tenta ancora una volta il salvataggio; se fallisce anche questo, il testo non salvato va perso, e la barra di stato segnala anche questo.
+
 ## Posizione e distinzione dalla cronologia
 
 La nota si trova nel file di accompagnamento `.mdd`, in una sezione propria accanto alla [Cronologia del documento](history.md). Entrambe viaggiano con il file di accompagnamento quando il documento e il `.mdd` vengono copiati o spostati insieme; la **rinomina all'interno dell'applicazione** porta con sé il file di accompagnamento, e con esso la nota, automaticamente.

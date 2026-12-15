@@ -8,13 +8,13 @@ The setup wizard leads through its pages in this order:
 
 1. **Who it is installed for:** only for you or for all users of the computer.
 2. **Destination folder:** The wizard proposes a folder; you can choose a different one.
-3. **"Datei-Assoziation"** (this page appears in German): the choice whether Markdown files are opened with EM4me (section "File association").
+3. **File association:** the choice whether Markdown files are opened with EM4me (section "File association").
 4. **Installation:** Only now does the wizard copy the program and set the association, if it was chosen.
 5. **Completion:** On the last page you can start EM4me right away.
 
 ## File association
 
-The page **"Datei-Assoziation"** appears after the choice of the destination folder and before the installation step. It names the file extensions `.md`, `.markdown`, `.mdown` and `.mkd` and carries the switch **"EM4me für .md-Dateien registrieren"** (register EM4me for .md files), which is preselected.
+The page **"File association"** appears after the choice of the destination folder and before the installation step. It names the file extensions `.md`, `.markdown`, `.mdown` and `.mkd` and carries the switch **"Register EM4me for Markdown files"**, which is preselected. The page appears in the language of the setup wizard if that is German, English, Spanish, French or Italian, and in English for any other language.
 
 - **Switch set:** EM4me is entered as the program for opening these four extensions and additionally appears in their "Open with" list. A double-click on a Markdown file in the file manager then opens it in EM4me. The association takes effect immediately, without signing in again.
 - **Switch cleared:** The wizard sets no association. Markdown files keep opening with the program that was responsible for them before; in EM4me you open them via "File → Open File…".
@@ -23,7 +23,7 @@ The association applies only to the Windows account the setup wizard runs under,
 
 ## Installing over an earlier version
 
-If you install a new version over one that is already installed, the wizard shows the choice of the destination folder, as it does on a first installation. The page "Datei-Assoziation" also appears again, with the switch preselected, and its choice applies to the new version:
+If you install a new version over one that is already installed, the wizard shows the choice of the destination folder, as it does on a first installation. The page "File association" also appears again, with the switch preselected, and its choice applies to the new version:
 
 - If the switch stays set, the association exists afterwards as before.
 - If you clear it, no association of EM4me exists afterwards. The wizard only takes back what EM4me itself entered, by the same rules as when removing it (section "Removing EM4me").

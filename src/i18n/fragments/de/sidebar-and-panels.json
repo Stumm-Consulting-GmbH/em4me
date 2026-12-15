@@ -9,6 +9,8 @@
   "notes.conflictHint": "In einem anderen Fenster geändert.",
   "notes.placeholder": "Notiz zu diesem Dokument…",
   "notes.markdownHint": "Unterstützt Markdown.",
+  "notes.saveFailed": "Notiz nicht gespeichert. Der Text bleibt im Feld; beim Wechsel des Dokuments geht er verloren.",
+  "notes.saveFailedLost": "Notiz des zuvor geöffneten Dokuments nicht gespeichert, der zuletzt eingegebene Text ist verloren.",
   "outline.title": "Inhaltsverzeichnis",
   "outline.toggle": "Inhalt",
   "outline.empty": "Keine Überschriften in diesem Dokument",
@@ -56,6 +58,7 @@
   "sidebarVariants.namePlaceholder": "Name der Variante",
   "sidebarVariants.errorEmptyName": "Bitte einen Namen eingeben.",
   "sidebarVariants.errorDuplicateName": "Eine Variante mit diesem Namen existiert bereits.",
+  "sidebarVariants.saveFailed": "Sidebar-Variante nicht gespeichert.",
   "sidebarVariants.picker.title": "Sidebar-Variante anwenden",
   "sidebarVariants.picker.filterPlaceholder": "Variante suchen …",
   "sidebarVariants.picker.noMatch": "Keine passende Variante."

@@ -9,6 +9,8 @@
   "notes.conflictHint": "Modificata in un'altra finestra.",
   "notes.placeholder": "Nota per questo documento…",
   "notes.markdownHint": "Supporta Markdown.",
+  "notes.saveFailed": "Nota non salvata. Il testo resta nel campo; va perso al cambio di documento.",
+  "notes.saveFailedLost": "Nota del documento aperto in precedenza non salvata; l'ultimo testo inserito è andato perso.",
   "outline.title": "Sommario",
   "outline.toggle": "Sommario",
   "outline.empty": "Nessun titolo in questo documento",
@@ -56,6 +58,7 @@
   "sidebarVariants.namePlaceholder": "Nome della variante",
   "sidebarVariants.errorEmptyName": "Inserire un nome.",
   "sidebarVariants.errorDuplicateName": "Esiste già una variante con questo nome.",
+  "sidebarVariants.saveFailed": "Variante della barra laterale non salvata.",
   "sidebarVariants.picker.title": "Applica variante della barra laterale",
   "sidebarVariants.picker.filterPlaceholder": "Cerca variante…",
   "sidebarVariants.picker.noMatch": "Nessuna variante corrispondente."

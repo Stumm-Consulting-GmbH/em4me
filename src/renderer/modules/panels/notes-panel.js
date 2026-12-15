@@ -16,8 +16,15 @@
 // PO-Entscheidungen: umschaltbare gerenderte Vorschau (standardmaessig aktiv,
 // Setting notes.previewByDefault) und ein einfacher Konflikt-Hinweis bei
 // Mehrfenster-Bearbeitung. Die Konflikt-Erkennung nutzt eine Baseline (zuletzt
-// geladener bzw. geschriebener Stand); das eigene note:changed-Echo gleicht der
-// (vor dem Schreiben gesetzten) Baseline und loest daher keinen Konflikt aus.
+// geladener bzw. erfolgreich geschriebener Stand); das eigene note:changed-Echo
+// wird am laufenden Schreib-Auftrag erkannt und loest daher keinen Konflikt aus.
+//
+// 4T-003135 (Epic 3E-000488): Ein gescheitertes Schreiben wird in der
+// Statusleiste gemeldet. Der Text bleibt im Feld, die Spalte merkt sich den
+// offenen Stand und schreibt beim nächsten Anlass erneut (Eingabe, Verlassen
+// des Felds, Dokumentwechsel, Schließen des Fensters); einen Dialog gibt es
+// nicht. Scheitert auch der Versuch beim Dokumentwechsel, nennt die Meldung
+// den Verlust.
 'use strict';
 
 import { t } from '../../i18n.js';
@@ -38,6 +45,15 @@ import {
 } from '../editor/editor.js';
 import { showEditorContextMenu } from '../editor/editor-context-menu.js';
 import { pathCompareKey } from '../../../shared/platform.js';
+import { meldeSchreibFehlschlag, schreibenGelungen } from '../schreib-meldung.js';
+
+// 4T-003135: Schreib-Lage je Spalte. `laufend` sind die Aufträge, deren Antwort
+// noch aussteht (Laufnummer, Pfad, Text); an ihnen erkennt der Abgleich das
+// eigene Echo. `bestaetigt` ist die höchste Laufnummer, deren Erfolg die
+// Baseline gesetzt hat; eine verspätete Antwort eines älteren Auftrags zieht
+// sie nicht zurück. `offen` merkt den Reiter, dessen Text nach einem
+// Fehlschlag ungespeichert im Feld steht.
+const schreibLage = [0, 1].map(() => ({ laufend: [], seq: 0, bestaetigt: 0, offen: null }));
 
 // Vorschau-Default (Setting notes.previewByDefault, Default an). Beim Panel-
 // Oeffnen ist die Vorschau aktiv, sofern der Nutzer den Default nicht in den
@@ -151,10 +167,26 @@ export function activeNotesEditorView() {
 export async function renderNotes(paneIdx) {
   const els = getPaneEls(paneIdx);
   if (!els || !els.notesSection) return;
+  // 4T-003135: Steht nach einem Fehlschlag ungespeicherter Text im Feld, stößt
+  // der Aufruf darunter den erneuten Versuch an. Gilt der Neuaufbau demselben
+  // Dokument (Umbau der Seitenleiste, Sichtbarkeit), bleibt das Feld stehen;
+  // das Neuladen von der Platte ersetzte den Text sonst durch den alten Stand.
+  const lage = schreibLage[paneIdx];
+  const offenerReiter = lage.offen;
   flushPendingNotesSave(paneIdx);
+  const path = activePathForPane(paneIdx);
+  if (
+    offenerReiter &&
+    offenerReiter === activeTabForPane(paneIdx) &&
+    state.notes.currentFileByPane[paneIdx] === path
+  ) {
+    return;
+  }
+  // Dokumentwechsel: Die Merke galt dem verlassenen Dokument. Der Versuch
+  // läuft; scheitert er, meldet er den Verlust und setzt keine neue Merke.
+  lage.offen = null;
   const token = ++state.notes.loadTokens[paneIdx];
   hideNotesHints(els);
-  const path = activePathForPane(paneIdx);
   if (!path) {
     // Unbenannte Datei: keine Notiz moeglich (die .mdd braucht einen Pfad).
     state.notes.currentFileByPane[paneIdx] = null;
@@ -249,30 +281,60 @@ export function scheduleSaveNotes(paneIdx) {
 
 export function flushPendingNotesSave(paneIdx) {
   const timers = state.notes.saveTimers;
-  if (!timers[paneIdx]) return;
-  clearTimeout(timers[paneIdx]);
-  timers[paneIdx] = null;
-  saveNotesFromPane(paneIdx, state.notes.saveTabs[paneIdx]);
+  if (timers[paneIdx]) {
+    clearTimeout(timers[paneIdx]);
+    timers[paneIdx] = null;
+    saveNotesFromPane(paneIdx, state.notes.saveTabs[paneIdx]);
+    return;
+  }
+  // 4T-003135: Ohne laufende Wartezeit schreibt der Anlass trotzdem, wenn nach
+  // einem Fehlschlag noch ungespeicherter Text im Feld steht.
+  const offen = schreibLage[paneIdx].offen;
+  if (offen) saveNotesFromPane(paneIdx, offen);
 }
 
+// Schreibt den Text des Felds in die Notiz des Ziel-Reiters. Der Text wird
+// synchron gelesen, vor dem ersten Warten; ein Dokumentwechsel danach ändert
+// ihn nicht mehr.
 async function saveNotesFromPane(paneIdx, targetTab) {
   const view = notesEditors[paneIdx];
   if (!view) return;
   const path = targetTab && targetTab.path ? targetTab.path : null;
   if (!path) return;
   const text = getDocText(view.state.doc);
-  // Baseline optimistisch VOR dem Schreiben setzen (nur wenn der Ziel-Tab der
-  // aktive der Pane ist). Der Main sendet den note:changed-Broadcast VOR der
-  // invoke-Antwort; das eigene Echo traefe sonst auf eine veraltete Baseline und
-  // erschiene faelschlich als Konflikt, auch bei nur einem Fenster.
-  const pane = state.panes[paneIdx];
-  if (pane && pane.activeIndex >= 0 && pane.tabs[pane.activeIndex] === targetTab) {
-    state.notes.baselineByPane[paneIdx] = text;
-  }
+  // 4T-003135: Die Baseline folgt erst dem gelungenen Schreiben. Der Main
+  // sendet den note:changed-Broadcast VOR der invoke-Antwort; damit das eigene
+  // Echo nicht als Konflikt erscheint, steht der Auftrag bis zur Antwort in
+  // `laufend`, und handleNoteChanged reicht dessen Text an die Entscheidung.
+  const lage = schreibLage[paneIdx];
+  const auftrag = { nr: ++lage.seq, path, text };
+  lage.laufend.push(auftrag);
+  let antwort;
   try {
-    await api.writeNote(path, text);
+    antwort = await api.writeNote(path, text);
   } catch {
-    /* transienter Fehler: die Notiz bleibt im Editor, der naechste Save wiederholt */
+    antwort = null;
+  }
+  lage.laufend = lage.laufend.filter((a) => a !== auftrag);
+  // Zeigt die Spalte noch das Dokument, dem der Auftrag galt?
+  const zielAktiv = activeTabForPane(paneIdx) === targetTab;
+  if (schreibenGelungen(antwort)) {
+    if (zielAktiv && auftrag.nr > lage.bestaetigt) {
+      lage.bestaetigt = auftrag.nr;
+      state.notes.baselineByPane[paneIdx] = text;
+    }
+    // Die Merke fällt nur, wenn das Feld seither nicht weitergeschrieben wurde;
+    // sonst trägt es wieder Ungespeichertes, das der nächste Anlass schreibt.
+    if (lage.offen === targetTab && getDocText(view.state.doc) === text) lage.offen = null;
+    return;
+  }
+  if (zielAktiv) {
+    lage.offen = targetTab;
+    meldeSchreibFehlschlag('notes.saveFailed', antwort);
+  } else {
+    // Das Dokument wurde inzwischen gewechselt, das Feld trägt eine andere
+    // Notiz: Der zuletzt eingegebene Text ist verloren.
+    meldeSchreibFehlschlag('notes.saveFailedLost', antwort);
   }
 }
 
@@ -290,10 +352,15 @@ export function handleNoteChanged(payload) {
     if (!els || !els.notesSection || !state.notes.visibleByPane[p]) continue;
     const view = notesEditors[p];
     if (!view) continue;
+    // 4T-003135: Texte der laufenden eigenen Aufträge für dieses Dokument.
+    const eigene = schreibLage[p].laufend
+      .filter((a) => pathCompareKey(a.path) === incomingPath)
+      .map((a) => a.text);
     const decision = decideNoteSync(
       incoming,
       state.notes.baselineByPane[p],
       getDocText(view.state.doc),
+      eigene,
     );
     if (decision === 'ignore') continue;
     if (decision === 'adopt') {

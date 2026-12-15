@@ -196,7 +196,7 @@ Im Einstellungs-Bereich «Kalender-Systeme» legt der Knopf **«Abgeleitete Zeit
 
 - **Bezugs-Zeitrechnung** — ein Kalender desselben Blocks oder die mitgelieferte Standard-Zeitrechnung. Wer nur einen Termin herunterzählen will, braucht damit keinen eigenen Kalender. Auch die Zeitrechnungen mit jährlich wechselndem Aufbau stehen zur Wahl, also der hebräische, der persische und der chinesische Kalender und der Hidschri-Kalender nach Umm al-Qura; unter der Auswahl steht dann der Satz ihrer Jahrestags-Regel (Abschnitt «Jahrestags-Regeln»).
 - **Jahrestags-Regel** — nur bei einem hebräischen Bezug, unmittelbar unter der Bezugs-Zeitrechnung: «Jahrestag» (Vorgabe) oder «Jahrzeit (aschkenasisch)». Die gewählte Regel ist Teil der Definition der Ableitung.
-- **Nullpunkt (Tag 1)** — das Datum in der Notation des Bezugs, wahlweise über den Picker gewählt; es liegt immer auf einem vollen Tag.
+- **Nullpunkt** — das Datum in der Notation des Bezugs, wahlweise über den Picker gewählt; es liegt immer auf einem vollen Tag.
 - **Gliederungs-Tiefe** — wie fein die Zeitspanne gegliedert wird, von der kleinsten Einheit allein bis hinauf zu den Jahren.
 - **Richtungs-Kürzel** — zwei kurze Wörter für die Zeit vor und nach dem Nullpunkt.
 
@@ -222,15 +222,19 @@ Außerhalb des Geltungs-Zeitraums einer Tabelle (Abschnitt «Vorlagen mit jährl
 
 ### Werte im Dokument
 
-Der Wert zählt in beide Richtungen vom Nullpunkt weg: gröbere Einheiten als vollständige Anzahl ab 0, die kleinste als Ordnungszahl ab 1. Vor dem Nullpunkt gilt dieselbe Form mit dem Richtungs-Kürzel.
+Der Wert zählt in beide Richtungen vom Nullpunkt weg. Jede Stelle nennt die Anzahl der vollständig vergangenen Einheiten ab 0, auch die kleinste; der Nullpunkt selbst ist damit `0-0-0`. Vor dem Nullpunkt gilt dieselbe Form mit dem Richtungs-Kürzel.
 
 ```text
-@{Zeitrechnung: 0-0-1}            der Nullpunkt selbst
-@{Zeitrechnung: 0-1-18}           ein Monat und siebzehn Tage danach
+@{Zeitrechnung: 0-0-0}            der Nullpunkt selbst
+@{Zeitrechnung: 0-1-18}           ein Monat und achtzehn Tage danach
+@{Zeitrechnung: 1-5-0}            ein Jahr und fünf Monate danach
 @{Zeitrechnung: 0-0-15 vor GL}    fünfzehn Tage davor
+@{Zeitrechnung: 1-0-0 vor GL}     ein Jahr davor
 ```
 
-Angezeigt wird daraus die Zeitspanne in der gewählten Tiefe, ohne Bestandteile der Länge null, etwa «1 Monat, 2 Wochen, 4 Tage». Der Kurzhinweis nennt zusätzlich den kanonischen Wert und den entsprechenden Zeitpunkt der Bezugs-Zeitrechnung. Steht die Ableitung auf der Standard-Zeitrechnung, erscheinen die Einheiten in Ein- und Mehrzahl; bei selbst definierten Kalendern gilt dafür das Feld «Mehrzahl» der jeweiligen Einheit, ohne Mehrzahl steht immer die Einzahl.
+Werte nach dem Nullpunkt zählen seit dieser Fassung auch in der kleinsten Stelle ab 0; ein früher eingetragener Wert wird deshalb einen Tag später gelesen als zuvor.
+
+Angezeigt wird daraus die Zeitspanne in der gewählten Tiefe, ohne Bestandteile der Länge null; sie beruht auf derselben Zählung wie der Wert. Reicht die Gliederungs-Tiefe mindestens bis zum Monat, erscheint `0-1-18` als «1 Monat, 2 Wochen, 4 Tage»; `1-5-0` erscheint bei voller Tiefe auf der Standard-Zeitrechnung als «1 Jahr, 1 Quartal, 2 Monate», ohne Tages-Anteil. Der Kurzhinweis nennt zusätzlich den kanonischen Wert und den entsprechenden Zeitpunkt der Bezugs-Zeitrechnung. Steht die Ableitung auf der Standard-Zeitrechnung, erscheinen die Einheiten in Ein- und Mehrzahl; bei selbst definierten Kalendern gilt dafür das Feld «Mehrzahl» der jeweiligen Einheit, ohne Mehrzahl steht immer die Einzahl.
 
 ### Picker
 

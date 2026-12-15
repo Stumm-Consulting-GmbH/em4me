@@ -12,7 +12,7 @@
   "journal.nachtragen.failed": "Die Einträge konnten nicht nachgetragen werden.",
   "journal.nachtragen.fertig": "Nachgetragen: {geaendert} geändert, {unveraendert} bereits vollständig, {fehler} übersprungen.",
   "journal.nachtragen.confirm.title": "Journal-Eigenschaften nachtragen",
-  "journal.nachtragen.confirm.message": "Im Journal „{journal}\" werden {geprueft} vorhandene Einträge geprüft und bis zu {zuAendern} davon ergänzt. Vorhandene Werte bleiben unverändert; das Nachtragen lässt sich nicht rückgängig machen.",
+  "journal.nachtragen.confirm.message": "Im Journal „{journal}“ werden {geprueft} vorhandene Einträge geprüft und bis zu {zuAendern} davon ergänzt. Vorhandene Werte bleiben unverändert; das Nachtragen lässt sich nicht rückgängig machen.",
   "journal.nachtragen.confirm.ok": "Nachtragen",
   "journal.nachtragen.confirm.cancel": "Abbrechen",
   "journal.carryOver.done": "Offene Aufgaben übertragen: {count}, aus «{entry}»",

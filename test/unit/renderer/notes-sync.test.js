@@ -22,4 +22,19 @@ describe('decideNoteSync (4T-000359)', () => {
     // incoming != baseline UND currentValue != baseline -> conflict.
     expect(decideNoteSync('fremd', 'alt', 'lokal')).toBe('conflict');
   });
+
+  // 4T-003135: Das eigene Echo wird am laufenden Schreib-Auftrag erkannt, nicht
+  // mehr an einer vorab gesetzten Baseline.
+  it('ignoriert das Echo eines laufenden eigenen Schreib-Auftrags', () => {
+    // Echo vor der Antwort: Baseline noch alt, Feld trägt den geschriebenen Text.
+    expect(decideNoteSync('neu', 'alt', 'neu', ['neu'])).toBe('ignore');
+    // Spätes Echo eines überholten Auftrags: Das Feld ist schon weiter und die
+    // Baseline auch; ohne die Liste wäre das eine stille Übernahme.
+    expect(decideNoteSync('eins', 'eins zwei', 'eins zwei', ['eins'])).toBe('ignore');
+    expect(decideNoteSync('eins', 'eins zwei', 'eins zwei')).toBe('adopt');
+  });
+
+  it('eine fremde Fassung bleibt neben einem laufenden Auftrag ein Konflikt', () => {
+    expect(decideNoteSync('fremd', 'alt', 'neu', ['neu'])).toBe('conflict');
+  });
 });

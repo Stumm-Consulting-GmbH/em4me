@@ -36,7 +36,7 @@ import { showLinkReportDialog } from '../dialogs/dialogs.js';
 import { invalidatePaneRenderCache, renderPaneContent } from '../views/pane-render.js';
 import { renderTabbar } from '../views/tabbar.js';
 import { kommentarSchutzAus, wendeErsetzungenAn } from '../../../shared/ersetzen-kern.js';
-import { textMitGeleertenKommentaren } from '../../../shared/markdown/plugins/comments-geleert.js';
+import { kommentarSperre } from '../../../shared/markdown/plugins/comments-geleert.js';
 // 4T-003046: meldet die Brücke als Code-Frage des Scanners an (comments-geleert.js).
 import '../app/kommentar-code-frage.js';
 // 4T-001531 (Epic 3E-000175): Der Frontmatter-Weg der Tag-Umbenennung, geteilt
@@ -84,9 +84,13 @@ function anzeigeName(pfad) {
 // bereinigte Fassung kommt aus dem Zerleger der Anzeige über die Brücke, wie
 // beim Quelltext-Export. Tag-Umbenennung und Kalender-Werte ermitteln ihre
 // Fundstellen im rohen Text und bleiben ohne Schutz, wie auf der Platte.
+//
+// 4T-003138: Wie auf der Platte sind auch die Zeilenumbrüche gesperrt, die in
+// einem Kommentar liegen (`kommentarSperre`).
 function kommentarSchutz(text, ziel, tag) {
   if (Array.isArray(ziel.ersetzungen) || tag) return {};
-  return kommentarSchutzAus(text, textMitGeleertenKommentaren(text, '\u0000', rumpfUeberBruecke));
+  const { leer, umbrueche } = kommentarSperre(text, rumpfUeberBruecke);
+  return kommentarSchutzAus(text, leer, umbrueche);
 }
 
 // Die bereinigte Fassung des Rumpfs aus dem Zerleger der Anzeige, oder null.

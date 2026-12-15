@@ -23,10 +23,11 @@
 // in Bilder-Ordnern auf Netz-Freigaben `Thumbs.db` und gelegentlich
 // `desktop.ini` an, und ein zweiter Export liefe sonst in einen Unterordner.
 //
-// **Liegengebliebene Bilder:** Hat ein früherer Export in denselben Ordner mehr
-// Folien geschrieben, bleiben dessen höher nummerierte Bilder liegen — wie die
-// Seiten beim HTML-Export (Offener Punkt des Tasks, Frage des Produkt-
-// Verhaltens an den Product Owner, falls sie sich in der Abnahme stellt).
+// **Früherer Export** (4T-003134, AK7 der Story): Trägt das Ziel schon einen
+// Bilder-Export, fragt die Ordner-Wahl vor dem Ersetzen, und der Schreib-Kanal
+// ersetzt nur mit dieser Bestätigung. Danach entfernt er die höher nummerierten
+// Bilder des früheren Exports; alles andere im Ordner bleibt liegen. Regel und
+// Bausteine stehen in presentation-export.js.
 //
 // **Rückgabe:** `{ ok: true, ordner, bilder }` oder
 // `{ ok: false, fehler: { folie, grund } }` — ohne Stacktrace und ohne
@@ -39,7 +40,13 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { ersetzeDateiOderWirf } = require('../documents/atomic-write');
 const { FOLIE_MAX_ZEICHEN } = require('../praesentation-fenster');
-const { sichererOrdnerName } = require('./presentation-export');
+const {
+  sichererOrdnerName,
+  beurteileZiel,
+  erzeugeBestaetigungen,
+  klaereErsetzen,
+  entferneUeberzaehlige,
+} = require('./presentation-export');
 
 /**
  * Gründe eines Fehlschlags; die ersten sechs stammen aus dem Render-Fenster,
@@ -109,16 +116,7 @@ function pruefeAuftrag(auftrag) {
  * @returns {Promise<string>}
  */
 async function zielOrdnerBilder(gewaehlt, unterordner, dateisystem = fs) {
-  let eintraege;
-  try {
-    eintraege = await dateisystem.readdir(gewaehlt);
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return gewaehlt;
-    throw err;
-  }
-  if (eintraege.length === 0) return gewaehlt;
-  if (eintraege.includes(KENN_DATEI)) return gewaehlt;
-  return path.join(gewaehlt, unterordner);
+  return (await beurteileZiel(gewaehlt, unterordner, [KENN_DATEI], dateisystem)).ziel;
 }
 
 /**
@@ -149,10 +147,14 @@ function fehlerAngabe(fehler, rueckfall) {
  */
 function registerPresentationBilderIpc(handle, deps) {
   const { app, dialog, senderWindow, tForWindow, getFolienBilder, logger = console } = deps;
+  const bestaetigungen = erzeugeBestaetigungen();
 
   // Ordner-Wahl wie beim HTML-Export, mit eigenem Titel.
   handle('presentationImages:chooseFolder', async (event, params) => {
     const owner = senderWindow(event);
+    // 4T-003134 (Epic 3E-000488): Jede neue Ordner-Wahl verwirft die alte
+    // Bestätigung des Fensters, auch wenn der Anwender den Dialog abbricht.
+    bestaetigungen.einloesen(owner);
     const vorgabe =
       params && typeof params.suggestedDir === 'string' && params.suggestedDir
         ? params.suggestedDir
@@ -165,10 +167,23 @@ function registerPresentationBilderIpc(handle, deps) {
     if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
       return { ok: false, canceled: true };
     }
-    return { ok: true, path: path.resolve(result.filePaths[0]) };
+    const gewaehlt = path.resolve(result.filePaths[0]);
+    const weiter = await klaereErsetzen({
+      dialog,
+      owner,
+      tForWindow,
+      bestaetigungen,
+      gewaehlt,
+      unterordner: params && params.unterordner,
+      kennDateien: [KENN_DATEI],
+      art: 'Bilder',
+    });
+    return weiter ? { ok: true, path: gewaehlt } : { ok: false, canceled: true };
   });
 
   handle('presentationImages:export', async (event, auftrag) => {
+    // Zuerst geholt, damit die Bestätigung in jedem Ausgang verbraucht ist.
+    const bestaetigt = bestaetigungen.einloesen(senderWindow(event));
     const geprueft = pruefeAuftrag(auftrag);
     if (!geprueft) {
       logger.warn('Bilder-Export: ungültiger Auftrag abgewiesen');
@@ -204,11 +219,20 @@ function registerPresentationBilderIpc(handle, deps) {
         geprueft.unterordner,
         tForWindow(owner, 'presentation.export.ordnerOhneName'),
       );
-      ziel = await zielOrdnerBilder(geprueft.zielOrdner, name);
+      const urteil = await beurteileZiel(geprueft.zielOrdner, name, [KENN_DATEI]);
+      ziel = urteil.ziel;
+      if (urteil.frueher && bestaetigt !== ziel) {
+        // Ein früherer Export wird nur nach der Rückfrage der Ordner-Wahl ersetzt.
+        logger.warn('Bilder-Export: Ersetzen eines früheren Exports ohne Bestätigung abgewiesen');
+        return { ok: false, fehler: { folie: null, grund: 'schreiben' } };
+      }
       await fs.mkdir(ziel, { recursive: true });
       for (let i = 0; i < bilder.length; i += 1) {
         await ersetzeDateiOderWirf(path.join(ziel, bildName(i)), bilder[i]);
       }
+      // Erst nach dem vollständig gelungenen Schreiben: Ein Fehlschlag davor
+      // lässt den früheren Export bis auf die schon ersetzten Bilder stehen.
+      if (urteil.frueher) await entferneUeberzaehlige(ziel, bilder.length, bildName);
     } catch (fehler) {
       logger.error('Bilder-Export: Bilder nicht geschrieben:', ziel, fehler);
       return { ok: false, fehler: fehlerAngabe(fehler, 'schreiben') };

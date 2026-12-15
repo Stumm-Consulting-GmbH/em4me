@@ -9,6 +9,18 @@
 
 const { markerStellen, paareOhneCode } = require('./comments.js');
 
+// Beginnt am Marker k eine Mermaid-Steuer-Anweisung `%%{ … }%%`? Dann der
+// Index ihres schließenden Markers, des nächsten hinter `}`, sonst -1. Eigene
+// Funktion seit 4T-003139: Den Abgleich einer Zeile in der Bereichssuche
+// (comments-geleert.js) trägt dieselbe Erkennung.
+function steuerAnweisungEnde(src, marker, k) {
+  // `{` hinter dem Marker.
+  if (src.charCodeAt(marker[k] + 2) !== 123) return -1;
+  let n = k + 1;
+  while (n < marker.length && src.charCodeAt(marker[n] - 1) !== 125) n++;
+  return n < marker.length ? n : -1;
+}
+
 // Mermaid kennt %% selbst: `%%{ … }%%` ist eine Steuer-Anweisung, und eine
 // Zeile, die mit %% beginnt, ist ein Mermaid-Kommentar. Deren Marker nehmen an
 // der Paarung nicht teil; eine Mermaid-Kommentarzeile trägt keinen weiteren
@@ -17,15 +29,11 @@ function mermaidEigene(src, marker) {
   const aus = new Set();
   for (let k = 0; k < marker.length; k++) {
     const m = marker[k];
-    if (src.charCodeAt(m + 2) === 123) {
-      // `{`: Steuer-Anweisung bis zum nächsten Marker hinter `}`.
-      let n = k + 1;
-      while (n < marker.length && src.charCodeAt(marker[n] - 1) !== 125) n++;
-      if (n < marker.length) {
-        for (let j = k; j <= n; j++) aus.add(j);
-        k = n;
-        continue;
-      }
+    const n = steuerAnweisungEnde(src, marker, k);
+    if (n >= 0) {
+      for (let j = k; j <= n; j++) aus.add(j);
+      k = n;
+      continue;
     }
     const zeilenAnfang = src.lastIndexOf('\n', m - 1) + 1;
     if (!/^[ \t]*$/.test(src.slice(zeilenAnfang, m))) continue;
@@ -74,4 +82,4 @@ function stripBlockComments(text, optionen) {
   return teile.join('');
 }
 
-module.exports = { blockCommentRanges, stripBlockComments };
+module.exports = { blockCommentRanges, stripBlockComments, steuerAnweisungEnde };

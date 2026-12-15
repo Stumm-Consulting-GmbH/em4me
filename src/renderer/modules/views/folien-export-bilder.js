@@ -113,17 +113,21 @@ export async function exportiereFoliensatzAlsBilder() {
           meldeKeinFoliensatz();
           return null;
         }
+        // Der Unterordner-Name geht schon mit der Ordner-Wahl hinüber: Der
+        // Hauptprozess fragt dort, bevor ein früherer Export ersetzt wird, und
+        // der kann auch im Unterordner liegen (4T-003134).
+        const name = basisName(tab) || t('presentation.export.ordnerOhneName');
+        const unterordner = t('presentation.export.unterordner').replace('{name}', name);
         const wahl = await withDialog(() =>
-          api.chooseFolienBilderOrdner({ suggestedDir: tab.path ? ordnerVon(tab.path) : null }),
+          api.chooseFolienBilderOrdner({
+            suggestedDir: tab.path ? ordnerVon(tab.path) : null,
+            unterordner,
+          }),
         );
         if (!wahl || !wahl.ok || !wahl.path) return null;
         meldeLauf();
-        const name = basisName(tab) || t('presentation.export.ordnerOhneName');
         flaeche = haengeDruckFlaecheAn(state.activePaneIndex, tab, modell, false);
-        return {
-          zielOrdner: wahl.path,
-          unterordner: t('presentation.export.unterordner').replace('{name}', name),
-        };
+        return { zielOrdner: wahl.path, unterordner };
       },
       output: async (ziel) => {
         try {

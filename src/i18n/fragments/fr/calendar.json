@@ -127,7 +127,7 @@
   "settings.calendar.derivedBase": "Calendrier de référence",
   "settings.calendar.derivedBaseStandard": "Calendrier standard",
   "settings.calendar.derivedBaseNone": "— veuillez choisir —",
-  "settings.calendar.derivedZero": "Point zéro (jour 1)",
+  "settings.calendar.derivedZero": "Point zéro",
   "settings.calendar.derivedZeroPick": "Choisir…",
   "settings.calendar.derivedDepth": "Niveau de détail",
   "settings.calendar.derivedLabelBefore": "Abréviation avant",

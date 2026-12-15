@@ -8,13 +8,13 @@ L'assistant d'installation guide à travers ses pages dans cet ordre :
 
 1. **Pour qui l'installation a lieu :** uniquement pour vous ou pour tous les utilisateurs de l'ordinateur.
 2. **Dossier de destination :** l'assistant propose un dossier ; vous pouvez en choisir un autre.
-3. **« Datei-Assoziation »** (cette page apparaît en allemand) : le choix d'ouvrir ou non les fichiers Markdown avec EM4me (section « Association de fichiers »).
+3. **Association de fichiers :** le choix d'ouvrir ou non les fichiers Markdown avec EM4me (section « Association de fichiers »).
 4. **Installation :** c'est seulement à ce moment que l'assistant copie le programme et établit l'association, si elle a été choisie.
 5. **Fin :** la dernière page permet de démarrer EM4me aussitôt.
 
 ## Association de fichiers
 
-La page **« Datei-Assoziation »** apparaît après le choix du dossier de destination et avant l'étape d'installation. Elle nomme les extensions de fichier `.md`, `.markdown`, `.mdown` et `.mkd` et porte l'interrupteur **« EM4me für .md-Dateien registrieren »** (enregistrer EM4me pour les fichiers .md), qui est présélectionné.
+La page **« Association de fichiers »** apparaît après le choix du dossier de destination et avant l'étape d'installation. Elle nomme les extensions de fichier `.md`, `.markdown`, `.mdown` et `.mkd` et porte l'interrupteur **« Enregistrer EM4me pour les fichiers Markdown »**, qui est présélectionné. La page apparaît dans la langue de l'assistant d'installation si celle-ci est l'allemand, l'anglais, l'espagnol, le français ou l'italien, et en anglais pour toute autre langue.
 
 - **Interrupteur activé :** EM4me est inscrit comme programme d'ouverture pour ces quatre extensions et apparaît en outre dans leur liste « Ouvrir avec ». Un double-clic sur un fichier Markdown dans le gestionnaire de fichiers l'ouvre alors dans EM4me. L'association prend effet immédiatement, sans nouvelle connexion.
 - **Interrupteur désactivé :** l'assistant n'établit aucune association. Les fichiers Markdown continuent de s'ouvrir avec le programme qui en était chargé jusque-là ; dans EM4me, vous les ouvrez via « Fichier → Ouvrir un fichier… ».
@@ -23,7 +23,7 @@ L'association ne vaut que pour le compte Windows sous lequel s'exécute l'assist
 
 ## Installation par-dessus une version antérieure
 
-Si vous installez une nouvelle version par-dessus une version déjà installée, l'assistant affiche le choix du dossier de destination, comme lors d'une première installation. La page « Datei-Assoziation » apparaît elle aussi de nouveau, avec l'interrupteur présélectionné, et son choix vaut pour la nouvelle version :
+Si vous installez une nouvelle version par-dessus une version déjà installée, l'assistant affiche le choix du dossier de destination, comme lors d'une première installation. La page « Association de fichiers » apparaît elle aussi de nouveau, avec l'interrupteur présélectionné, et son choix vaut pour la nouvelle version :
 
 - Si l'interrupteur reste activé, l'association existe ensuite comme auparavant.
 - Si vous le désactivez, il n'existe ensuite plus aucune association d'EM4me. L'assistant ne retire que ce qu'EM4me a lui-même inscrit, selon les mêmes règles que lors de la suppression (section « Supprimer EM4me »).

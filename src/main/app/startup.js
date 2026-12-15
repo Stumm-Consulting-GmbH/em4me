@@ -486,9 +486,22 @@ function createStartup(deps) {
     // Sitzung ihn beim naechsten App-Ende frisch fuellt. 4T-000539: selektiv —
     // Entwuerfe geschlossener Arbeitsbereiche (unassigned) bleiben liegen und
     // kommen erst mit dem Oeffnen ihres Arbeitsbereichs zurueck.
+    // 4T-003140: Scheitert das Aufräumen (Verzeichnis der Entwürfe nicht
+    // geschrieben), läuft der Start weiter. Die Fenster stehen schon, und ohne
+    // Abfang erreichte die Ablehnung die Auffang-Ebene, die das Programm beendet.
+    // Die Entwürfe bleiben dann bis zum nächsten Start im Zwischenspeicher.
+    // Vorbild ist der Abfang um resolveAreaStartPage weiter oben.
     if (allDrafts.length > unassigned.length) {
       const unassignedIds = new Set(unassigned.map((d) => d.id));
-      await removeDraftsByIds(allDrafts.filter((d) => !unassignedIds.has(d.id)).map((d) => d.id));
+      const uebergebeneIds = allDrafts.filter((d) => !unassignedIds.has(d.id)).map((d) => d.id);
+      try {
+        await removeDraftsByIds(uebergebeneIds);
+      } catch (err) {
+        console.warn(
+          `[main] Übergebene Entwürfe beim Start nicht aus dem Zwischenspeicher entfernt (${uebergebeneIds.length}):`,
+          err,
+        );
+      }
     }
 
     // Beim Start uebergebene Dateien (Datei-Assoziation, "Öffnen mit") in das

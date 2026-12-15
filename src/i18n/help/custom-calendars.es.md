@@ -196,7 +196,7 @@ En la sección de ajustes «Sistemas de calendario», el botón **«Añadir cron
 
 - **Cronología de referencia** — un calendario del mismo bloque o la cronología estándar incluida. Para una cuenta atrás no hace falta, por tanto, un calendario propio. También se ofrecen las cronologías cuya estructura cambia de un año a otro, es decir, los calendarios hebreo, persa y chino y el calendario hijri según Umm al-Qura; debajo de la selección aparece entonces la frase de su regla de aniversario (sección «Reglas de aniversario»).
 - **Regla de aniversario** — solo con una referencia hebrea, justo debajo de la cronología de referencia: «Aniversario» (predeterminado) o «Yahrzeit (asquenazí)». La regla elegida forma parte de la definición de la cronología derivada.
-- **Punto cero (día 1)** — la fecha en la notación de la referencia, opcionalmente mediante el selector; siempre cae en un día completo.
+- **Punto cero** — la fecha en la notación de la referencia, opcionalmente mediante el selector; siempre cae en un día completo.
 - **Nivel de detalle** — cómo de fina es la división de la duración, desde la unidad más pequeña sola hasta los años.
 - **Abreviaturas de dirección** — dos palabras breves para el tiempo antes y después del punto cero.
 
@@ -222,15 +222,19 @@ Fuera del periodo de validez de una tabla (sección «Plantillas cuya estructura
 
 ### Valores en el documento
 
-El valor cuenta en ambos sentidos desde el punto cero: las unidades mayores como número completo desde 0, la más pequeña como número ordinal desde 1. Antes del punto cero rige la misma forma con la abreviatura de dirección.
+El valor cuenta en ambos sentidos desde el punto cero. Cada posición indica el número de unidades transcurridas por completo, contado desde 0, también la más pequeña; el punto cero mismo es, por tanto, `0-0-0`. Antes del punto cero rige la misma forma con la abreviatura de dirección.
 
 ```text
-@{Cronología: 0-0-1}              el punto cero mismo
-@{Cronología: 0-1-18}             un mes y diecisiete días después
+@{Cronología: 0-0-0}              el punto cero mismo
+@{Cronología: 0-1-18}             un mes y dieciocho días después
+@{Cronología: 1-5-0}              un año y cinco meses después
 @{Cronología: 0-0-15 antes GL}    quince días antes
+@{Cronología: 1-0-0 antes GL}     un año antes
 ```
 
-De ahí se muestra la duración en el nivel elegido, sin las partes de longitud cero, por ejemplo «1 mes, 2 semanas, 4 días». La ayuda emergente indica además el valor canónico y el momento correspondiente de la cronología de referencia. Si la cronología derivada se apoya en la cronología estándar, las unidades aparecen en singular y plural; en calendarios propios rige para ello el campo «Plural» de cada unidad, y sin plural figura siempre el singular.
+Desde esta versión, los valores posteriores al punto cero cuentan desde 0 también en la posición más pequeña; por eso un valor introducido antes se lee como un día más tarde que hasta ahora.
+
+De ahí se muestra la duración en el nivel elegido, sin las partes de longitud cero; se basa en el mismo recuento que el valor. Si el nivel llega al menos hasta el mes, `0-1-18` aparece como «1 mes, 2 semanas, 4 días»; con el nivel completo sobre la cronología estándar, `1-5-0` aparece como «1 año, 1 trimestre, 2 meses», sin parte de días. La ayuda emergente indica además el valor canónico y el momento correspondiente de la cronología de referencia. Si la cronología derivada se apoya en la cronología estándar, las unidades aparecen en singular y plural; en calendarios propios rige para ello el campo «Plural» de cada unidad, y sin plural figura siempre el singular.
 
 ### Selector
 

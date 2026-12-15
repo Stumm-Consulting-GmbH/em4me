@@ -13,6 +13,8 @@
   "blockProps.noAnchorsInFile": "Aucune ancre dans ce fichier",
   "blockProps.assignTo": "Assigner à une ancre …",
   "blockProps.orphanDelete": "Supprimer",
+  "blockProps.saveFailed": "Propriétés de bloc non enregistrées.",
+  "blockProps.renameFailed": "Ancre non renommée ; les propriétés n'ont pas pu être enregistrées.",
   "blockProps.indicatorLabel": "Afficher les métadonnées de bloc",
   "properties.title": "Propriétés",
   "properties.toggle": "Propriétés",

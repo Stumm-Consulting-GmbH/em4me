@@ -43,6 +43,8 @@
   "shelfView.unassignedTitle": "Sin asignar",
   "shelfView.assignAction": "Añadir",
   "shelfView.unassignAction": "Quitar",
+  "shelfView.assignFailed": "Libro no añadido a la estantería.",
+  "shelfView.unassignFailed": "Libro no quitado de la estantería.",
   "shelfView.missingHint": "Carpeta no encontrada",
   "shelfView.chapters": "{count} capítulos",
   "shelfView.openBook": "Abrir libro",

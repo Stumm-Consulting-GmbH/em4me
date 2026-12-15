@@ -402,7 +402,7 @@ describe('exportiereFoliensatzAlsHtml — Ordner mit einer Seite je Folie', () =
 
   it('schreibt index.html und folie-001.html bis folie-003.html in den gewaehlten Ordner', async () => {
     const { lauf, datei } = await exportiere();
-    expect(aufrufe.ordnerParams).toEqual({ suggestedDir: 'C:\\A' });
+    expect(aufrufe.ordnerParams).toEqual({ suggestedDir: 'C:\\A', unterordner: 'Vortrag-Folien' });
     expect(lauf.ordner).toBe('C:\\A');
     expect(lauf.unterordner).toBe('Vortrag-Folien');
     expect(lauf.dateien.map((d) => d.name)).toEqual([
@@ -579,7 +579,7 @@ describe('exportiereFoliensatzAlsHtml — Ordner mit einer Seite je Folie', () =
   it('pfadloses Dokument: Ordner-Wahl ohne Vorgabe, Unterordner aus dem Anzeigenamen', async () => {
     tabDerKlammer = { path: null, content: DECK, titel: 'Entwurf', viewMode: 'presentation' };
     await exportiereFoliensatzAlsHtml();
-    expect(aufrufe.ordnerParams).toEqual({ suggestedDir: null });
+    expect(aufrufe.ordnerParams).toEqual({ suggestedDir: null, unterordner: 'Entwurf-Folien' });
     expect(aufrufe.html[0].unterordner).toBe('Entwurf-Folien');
   });
 });

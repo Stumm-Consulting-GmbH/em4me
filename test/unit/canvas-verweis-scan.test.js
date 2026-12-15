@@ -309,8 +309,8 @@ describe('Verweis-Parser: Karten-Verweise (AK1 bis AK3, 4T-001749)', () => {
 describe('Umbenennungs-Nachzug der Karten-Verweise (AK9, 4T-001749)', () => {
   const KONTEXT = '/bereich/Kapitel/Quelle.md';
 
-  function umschreiben(zeilen, renames, contextPath = KONTEXT) {
-    return computeLinkRewrites(flaeche(...zeilen), { renames, contextPath });
+  function umschreiben(zeilen, renames, contextPath = KONTEXT, weitere = {}) {
+    return computeLinkRewrites(flaeche(...zeilen), { renames, contextPath, ...weitere });
   }
 
   const umbenannt = (oldBase, newBase, dir = '/bereich/Kapitel') => ({
@@ -380,18 +380,24 @@ describe('Umbenennungs-Nachzug der Karten-Verweise (AK9, 4T-001749)', () => {
     // Die Namens-Suche des Index löst `bild="Skizze.png"` auch dann auf, wenn
     // das Bild in einem anderen Ordner liegt; der Nachzug kennt keinen Index
     // und vergleicht deshalb über den vollen Dateinamen.
-    const res = umschreiben(
-      ['!karte k1 bild="Skizze.png"'],
-      [
-        {
-          oldBase: 'Skizze',
-          newBase: 'Plan',
-          oldAbs: '/bereich/Anlagen/Skizze.png',
-          newAbs: '/bereich/Anlagen/Plan.png',
-        },
-      ],
-    );
+    // 4T-003143 (Epic 3E-000488): Die Namens-Suche reicht so weit wie die
+    // Grenze der Anzeige, der Bereich; die Anwendung gibt seine Wurzel mit.
+    // Ohne Bereich ist die Grenze der Ordner des Dokuments, und ein Bild in
+    // einem Nachbar-Ordner gilt als nicht gezeigt.
+    const renames = [
+      {
+        oldBase: 'Skizze',
+        newBase: 'Plan',
+        oldAbs: '/bereich/Anlagen/Skizze.png',
+        newAbs: '/bereich/Anlagen/Plan.png',
+      },
+    ];
+    const res = umschreiben(['!karte k1 bild="Skizze.png"'], renames, KONTEXT, {
+      bereichsWurzel: '/bereich',
+    });
     expect(res.newContent).toContain('bild="Plan.png"');
+    const ohneBereich = umschreiben(['!karte k1 bild="Skizze.png"'], renames);
+    expect(ohneBereich.newContent).toContain('bild="Skizze.png"');
   });
 
   it('erhält die Schreibform des Bestands', () => {

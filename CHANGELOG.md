@@ -14,6 +14,244 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.165.1.7900] - 2026-12-15 — Zeitrechnung zählt ab null, Datei-Zuordnung in fünf Sprachen, Programmname unter «Öffnen mit», dazu zehn weitere Fehlerbehebungen
+
+Zug
+3E-000486,
+der Zug der Anwendungs-Fehler von Mitte Dezember 2026, mit dem Mitglied
+3E-000488,
+dem Bündel der Anwendungs-Fehler von Mitte Dezember 2026. Es bringt dreizehn
+Änderungen, von der Zählung der abgeleiteten Zeitrechnungen über die Seite
+«Datei-Zuordnung» des Installations-Assistenten bis zu Schreibfehlern in
+Oberflächen-Texten, und zieht das Handbuch an neun Seiten nach
+(Abschluss-Anteil in
+4T-003145).
+
+**Was der Zug als Ganzes zeigt:** Werte einer abgeleiteten Zeitrechnung zählen
+in jeder Stelle ab null, auch beim Tag: Genau ein Jahr und fünf Monate nach dem
+Nullpunkt ist `1-5-0`. Der Installations-Assistent zeigt die Seite
+«Datei-Zuordnung» vollständig und in der Sprache des Assistenten, und Windows
+nennt das Programm unter «Öffnen mit» und in «Standard-Apps» schlicht «EM4me».
+Ein gescheitertes Aufräumen der Entwürfe beendet den Programmstart nicht mehr,
+ein gescheitertes `move` eines Workflows hinterlässt keine leeren Ordner mehr,
+und die Suche im Bereich findet die Konfigurations-Angabe eines
+Mermaid-Diagramms wieder. Der Präsentations-Export fragt, bevor er einen
+früheren Export ersetzt, ein gescheitertes Speichern im Hintergrund erscheint in
+der Statusleiste, private Kommentare bleiben bei Suche und Ersetzen im Bereich
+unberührt, und das Umbenennen eines Bildes behält den Ordner in Verweisen mit
+Rückstrich. Bei einer neu angelegten abgeleiteten Zeitrechnung erscheint das
+Feld «Gliederungs-Tiefe», sobald der Nullpunkt gültig ist. Zwei Behebungen ändern sichtbares Verhalten und sind unter
+«Behoben» als **Verhaltensänderung** gekennzeichnet. Neue Funktionen
+bringt der Zug nicht.
+
+### Behoben
+
+- **Abgeleitete Zeitrechnung zählt jede Stelle ab null** (`4T-002578`). Vorher
+  zählte die kleinste Stelle eines Werts nach dem Nullpunkt ab eins: Der
+  Nullpunkt selbst war `0-0-1`, eine Zeitspanne ohne Tages-Anteil wie «ein Jahr
+  und fünf Monate» ließ sich nicht schreiben, weil `1-5-0` als ungültig galt,
+  und vor dem Nullpunkt wies die Eingabe die Form `1-0-0 vor` ab, die die
+  Anzeige selbst schrieb. Ursache: Nach dem Nullpunkt zählte die Anzeige den Tag
+  des Nullpunkts als ersten Tag der Zeitspanne mit, vor dem Nullpunkt dagegen
+  die vollständig vergangenen Tage. Jetzt zählt jede Stelle die vollständig
+  vergangenen Einheiten ab null, in beiden Richtungen: Der Nullpunkt ist
+  `0-0-0`, `1-5-0` erscheint ohne Tages-Anteil, und `1-0-0 vor` wird
+  eingelesen. Das Feld in den Einstellungen heißt «Nullpunkt» statt «Nullpunkt
+  (Tag 1)». **Verhaltensänderung:** Werte nach dem Nullpunkt einer abgeleiteten
+  Zeitrechnung zählen seit dieser Fassung ab null, und ein früher eingetragener
+  Wert wird deshalb einen Tag später gelesen als zuvor; bestehende Werte werden
+  nicht umgerechnet, `1-5-9` bedeutet jetzt ein Jahr, fünf Monate und neun Tage
+  nach dem Nullpunkt. Werte vor dem Nullpunkt behalten ihren Tag.
+- **Seite «Datei-Zuordnung» des Installations-Assistenten lesbar und
+  mehrsprachig** (`4T-003137`). Vorher war der zweite Hinweis-Satz der Seite
+  unten abgeschnitten, und die Seite erschien in jeder Sprache deutsch unter dem
+  Titel «Datei-Assoziation». Ursache: Das Text-Feld war zu niedrig, und Titel,
+  Hinweis und Schalter standen als fester deutscher Text im Bau-Skript. Jetzt
+  heißt die Seite «Datei-Zuordnung» und erscheint in Deutsch, Englisch,
+  Spanisch, Französisch und Italienisch in der Sprache des Assistenten, in jeder
+  anderen Sprache englisch; der Schalter heißt «EM4me für Markdown-Dateien
+  registrieren». Auch die beiden Texte, die Windows für den Dateityp
+  («Markdown-Datei») und den Befehl «Öffnen» zeigt, folgen dieser Sprache.
+  Seitenfolge, Vorbelegung und Endungen bleiben, wie sie waren.
+- **Programmstart übersteht ein gescheitertes Aufräumen der Entwürfe**
+  (`4T-003140`). Vorher beendete sich das Programm beim Start, wenn es nach dem
+  Wiederherstellen ungespeicherter Entwürfe deren Zwischenspeicher nicht
+  aufräumen konnte. Ursache: Der Start wartete ohne Abfang auf das Aufräumen,
+  und der Fehler erreichte die Auffang-Ebene, die das Programm beendet. Jetzt
+  läuft der Start weiter, der Fehler steht im Protokoll, und die nicht
+  entfernten Entwürfe trägt das nächste Sichern beim Beenden aus, auch wenn
+  dann kein neuer Entwurf dazukommt.
+- **Workflow-Befehl `move` räumt nach einem Fehlschlag leere Ziel-Ordner auf**
+  (`4T-003141`). Vorher blieben Ziel-Ordner, die `move` für den Schritt angelegt
+  hatte, nach einem Fehlschlag leer stehen, und jede Wiederholung scheiterte
+  daran, weil das Ziel nun bestand. Ursache: Der Schritt legte die Ordner an,
+  merkte sie sich aber nicht. Jetzt entfernt er nach einem Fehlschlag die
+  Ordner, die er selbst angelegt hat und die leer geblieben sind, auch bei
+  `rename`; ein Ordner, der vorher bestand oder Inhalt hat, bleibt stehen. Sind
+  schon Dateien bewegt, bleiben sie liegen, und die Meldung lautet weiter «Nur
+  teilweise ausgeführt».
+- **Suche im Bereich findet die Konfigurations-Angabe eines Mermaid-Diagramms**
+  (`4T-003139`). Vorher fand die Suche über den Bereich eine Konfigurations-Angabe
+  wie `%%{init: …}%%` in einem Mermaid-Diagramm nicht, wenn in derselben Zeile ein
+  privater Kommentar folgte, und sichtbarer Text hinter der Angabe in dieser
+  Zeile fehlte ebenfalls in den Treffern. Ursache: Beim Verbergen der Kommentare
+  wurden die Marker der Konfigurations-Angabe mit geleert. Jetzt bleibt die
+  Angabe samt Markern auffindbar; der Text eines privaten Kommentars bleibt
+  unauffindbar, auch wenn darin selbst eine solche Angabe steht.
+- **Präsentations-Export fragt vor dem Ersetzen eines früheren Exports**
+  (`4T-003134`). Vorher überschrieb der Export eines Foliensatzes als Bilder oder
+  als HTML einen früheren Export im gewählten Ordner ohne Rückfrage, und hatte
+  der frühere Export mehr Folien, blieben deren Dateien liegen und mischten sich
+  mit dem neuen Stand. Jetzt erscheint direkt nach der Ordner-Wahl die Rückfrage
+  «Früheren Export ersetzen?», auch wenn der frühere Export im Unterordner
+  «<Name>-Folien» liegt; «Abbrechen» ist die Vorgabe und verändert nichts. Nach
+  «Ersetzen» bleiben keine überzähligen Folien-Dateien des früheren Exports mehr
+  liegen; andere Dateien im Ordner bleiben unberührt.
+- **Gescheitertes Speichern im Hintergrund wird gemeldet** (`4T-003135`). Vorher
+  blieb unbemerkt, wenn die Notiz eines Dokuments, die Block-Eigenschaften, das
+  Aufnehmen oder Lösen eines Buchs im Regal oder eine Sidebar-Variante nicht
+  gespeichert werden konnte, etwa weil die Datei gerade auf einem anderen Rechner
+  geschrieben wurde; die Änderung ging still verloren. Jetzt meldet die
+  Statusleiste es mit dem Grund. Die Notiz gilt erst nach gelungenem Schreiben
+  als gespeichert und wird beim Verlassen des Felds, beim Wechsel des Dokuments
+  und beim Schließen erneut gespeichert, und beim Umbenennen eines Ankers ändert
+  sich der Text erst, wenn die Eigenschaften gespeichert sind.
+- **Suche im Bereich zeigt private Kommentare in Feld-Werten von Datensätzen
+  nicht mehr** (`4T-003136`). Vorher ergab ein Wort, das nur in einem privaten
+  Kommentar im Feld-Wert eines Datensatzes stand, einen Datensatz-Treffer, und
+  die Treffer-Zeile zeigte den Kommentar. Jetzt ergibt es keinen Treffer, und die
+  Treffer-Zeile zeigt den Kommentar nicht. In den Feldern einer Karteikarte gibt
+  es keine privaten Kommentare; dort bleibt der Text auffindbar.
+- **Ersetzen im Bereich lässt private Kommentare unberührt** (`4T-003138`).
+  Vorher setzte ein Rückverweis im Ersetzungs-Text an der Stelle eines privaten
+  Kommentars Leerzeichen ein, Zeilenumbrüche in einem Kommentar gingen verloren,
+  und Ausdrücke mit Blick nach vorn oder hinten, mit Wortgrenze am Rand oder mit
+  Zeilenanker zählten eine Stelle als ersetzt, ohne sie zu ändern. Jetzt setzt
+  ein Rückverweis nur sichtbaren Text ein, ein Kommentar im Treffer bleibt
+  wörtlich samt Zeilenumbrüchen erhalten, und solche Ausdrücke ersetzen.
+- **Bild umbenennen behält bei Verweisen mit Rückstrich den Ordner**
+  (`4T-003143`). Vorher wurde aus `![[bilder\bild.png]]` beim Umbenennen des
+  Bildes `![[foto.png]]`, der Ordner ging verloren, und der Verweis zeigte danach
+  ins Leere oder auf ein anderes Bild; dasselbe galt für `![](bilder\bild.png)`,
+  für die Bild-Angabe einer Canvas-Karte und für Verweise auf Dokumente wie
+  `[Text](sub\Alt.md)`, und ein Verweis mit Ordner-Sprung wie
+  `![[..\bilder/bild.png]]` zog gar nicht nach. Jetzt wird nur der Dateiname
+  ersetzt, Trenner und übriger Pfad bleiben, wie sie geschrieben waren.
+  **Verhaltensänderung:** Der Nachzug schreibt einen Verweis auf ein Bild nur
+  noch um, wenn die Anwendung ihn vorher als dieses Bild angezeigt hat. Nennt ein
+  Verweis nur den Namen und tragen zwei Bilder im Bereich diesen Namen, liegt
+  neben dem Dokument ein eigenes Bild gleichen Namens oder führt der Pfad aus dem
+  Bereich hinaus, bleibt der Verweis stehen; vorher wurde er umgeschrieben.
+- **Schreibfehler in Oberflächen-Texten** (`4T-003142`). Vorher fehlten in der
+  spanischen und der französischen Oberfläche an mehreren Stellen Akzente, etwa
+  «Codigo fuente» und «Deplacer a droite», und einige deutsche und englische
+  Texte fassten Namen in gerade Anführungszeichen. Jetzt heißen die Stellen
+  «Código fuente», «arrástrelo aquí», «Divisé», «Déplacer à droite» und
+  entsprechend, und die Anführungszeichen sind typografisch. Die
+  Knopf-Beschriftungen auf der spanischen und der französischen Handbuch-Seite
+  «Seitenleiste» sind mitberichtigt.
+- **Feld «Gliederungs-Tiefe» einer neuen abgeleiteten Zeitrechnung erscheint
+  sofort** (`4T-002579`). Vorher erschien das Feld unter Einstellungen →
+  Kalender-Systeme bei einer neu angelegten abgeleiteten Zeitrechnung erst,
+  nachdem die Einstellungen angewendet und erneut geöffnet waren. Ursache: Das
+  Feld entstand nur beim Aufbau des Formulars, und keine Eingabe, die die
+  Ableitung gültig macht, baute das Formular neu. Jetzt erscheint es, sobald der
+  Nullpunkt gültig eingegeben ist; Name und übrige Eingaben bleiben stehen, und
+  die nächste getippte Ziffer landet im selben Feld.
+
+### Geändert
+
+- **Programmname «EM4me» unter «Öffnen mit» und in «Standard-Apps»**
+  (`4T-003116`). Bisher zeigte Windows dort und in den Datei-Eigenschaften der
+  Programmdateien den Satz «Lokaler Markdown-Editor für Windows 11 mit
+  Bereichen, Verweisen und Volltextsuche.». Jetzt lautet die
+  Datei-Beschreibung der installierten Programmdatei, des
+  Installations-Programms und der portablen Programmdatei «EM4me»; auch der
+  Hinweis beim Darüberfahren über die Verknüpfungen im Startmenü und auf dem
+  Desktop lautet so. Die Beschreibung der Linux-Pakete bleibt unverändert.
+
+### Dokumentation
+
+- **Handbuch zum Bündel** (`4T-003144`, `4T-002578`, `4T-003134`, `4T-003135`, `4T-003136`,
+  `4T-003137`, `4T-003138`, `4T-003141`, `4T-003142`). In allen fünf Sprachen:
+  Die Seite «Kalender-Systeme», Abschnitt «Werte im Dokument», beschreibt die Zählung ab null samt Beispielen
+  und nennt, dass ein früher eingetragener Wert nach dem Nullpunkt einen Tag
+  später gelesen wird. Die Seite «Installierte Fassung» nennt die Seite
+  «Datei-Zuordnung» und ihren Schalter in der jeweiligen Sprache; der Hinweis,
+  die Seite erscheine deutsch, entfällt. Die Seite «Workflows» beschreibt das
+  Aufräumen leerer Ziel-Ordner nach einem gescheiterten `move` oder `rename`.
+  Die spanische und die französische Seite «Seitenleiste» nennen die Knöpfe mit
+  der berichtigten Beschriftung. Die Seite «Inline-Konstrukte», Abschnitt
+  «Kommentare», und die Seite «Datenbank» nennen, dass ein `%%` im Frontmatter
+  kein privater Kommentar ist, sondern Text des Werts, sichtbar in der
+  Properties-Sidebar und auffindbar in der Suche im Bereich, auch in den Feldern
+  einer Karteikarte (`4T-003136`). Die Seite «Notiz», Abschnitt «Automatisches
+  Speichern», nennt die Meldung bei gescheitertem Speichern und das erneute
+  Speichern beim nächsten Anlass (`4T-003135`). Die Seite «Präsentation» und die
+  Einträge «Foliensatz als HTML-Seiten» und «Foliensatz als Bilder» im
+  Funktions-Katalog nennen die Rückfrage vor dem Ersetzen eines
+  früheren Exports; «Ersetzen» entfernt danach die übrigen Folien-Dateien des
+  früheren Exports, andere Dateien bleiben (`4T-003134`). Die Seite «Werkzeuge»,
+  Abschnitt «Im Bereich», nennt, dass ein Begriff allein im privaten Kommentar
+  eines Feld-Werts keinen Datensatz-Treffer ergibt (`4T-003136`, `4T-003138`).
+  Keine neue Seite; die Struktur von Menüs,
+  Einstellungen und Handbuch-Überblick bleibt unverändert.
+
+### i18n
+
+- Siebzehn neue Schlüssel in allen fünf Sprachen, gezählt am Unterschied der
+  Fragmente des Epic-Zweigs gegen `db9a225eb`: sieben für die Rückfrage vor dem
+  Ersetzen eines früheren Präsentations-Exports (`presentation.export.ersetzen…`,
+  `4T-003134`) und zehn für die Meldung bei gescheitertem Speichern
+  (`save.writeBusyFile`, `save.writeDefect`, `save.writeOther`,
+  `notes.saveFailed`, `notes.saveFailedLost`, `blockProps.saveFailed`,
+  `blockProps.renameFailed`, `shelfView.assignFailed`,
+  `shelfView.unassignFailed`, `sidebarVariants.saveFailed`, `4T-003135`). Ein
+  geänderter Wert in allen fünf Sprachen:
+  `settings.calendar.derivedZero` ohne den Zusatz «(Tag 1)» (`4T-002578`).
+  Sechzehn berichtigte Werte mit siebzehn Stellen in sieben Fragmenten
+  (`4T-003142`): im Spanischen
+  `view.source`, `empty.hint` und `drop.hint`; im Französischen `view.split`,
+  `empty.hint`, `drop.hint`, `tab.moveRight`, `tab.moveLeft`,
+  `tab.moveToNewWindow` und `tab.copyToNewWindow`; typografische
+  Anführungszeichen im Deutschen in `settings.attachments.folderHint`,
+  `help.feature.areaReplace`, `help.feature.listOutline` und
+  `journal.nachtragen.confirm.message`, im Englischen in
+  `help.feature.listOutline` und `help.feature.profileStructuredFields`.
+- Die Texte der Seite «Datei-Zuordnung» stehen als Sprach-Texte des
+  Installations-Assistenten im Bau-Skript `build/installer.nsh`, nicht in den
+  Sprach-Fragmenten der Anwendung (`4T-003137`).
+
+### Intern
+
+- **Sprach-Texte des Installers** (`4T-003137`). `build/installer.nsh` führt
+  Titel, Untertitel, Hinweis, Schalter, Dateityp und Öffnen-Befehl als
+  `LangString` in fünf Sprachen; das Makro `EM4meEnglischFuerUebrige` setzt den
+  englischen Text für Englisch und die übrigen 21 der 26 Sprachen des
+  Bau-Werkzeugs, weil
+  ein fehlender Sprach-Text den Bau bricht. Das Text-Feld ist von 36 auf 58
+  Einheiten erhöht. `test/unit/installer-identitaet.test.js` hält die
+  Sprach-Liste gegen die des Bau-Werkzeugs und verlangt die Datei-Beschreibung
+  gleich dem Produktnamen (`4T-003116`).
+- **Rechen-Kern der Zeitrechnungen** (`4T-002578`). `formatDerived`,
+  `parseDerived` und `spanParts` in `src/shared/calendar/calendar-core.js`
+  zählen ab null; `0-0-0 vor` wird als der Nullpunkt selbst gelesen. Die
+  bisher ausgelassenen Werte auf Einheiten-Grenzen sind im Rundlauf von
+  `test/unit/kalender-jahrestags-regeln.test.js`, die Erwartungen der übrigen
+  Kalender-Prüfdateien sind umgestellt. Die Architektur ist fortgeschrieben.
+- **Kleinere Bausteine.** `steuerAnweisungEnde` in
+  `src/shared/markdown/plugins/comments-block-regel.js` und `steuerMarker` in
+  `src/shared/markdown/plugins/comments-geleert.js` (`4T-003139`);
+  `ordnerAnlegenGemerkt` und `leereAngelegteEntfernen` in
+  `src/main/documents/rename-cascade.js`, genutzt von der Kaskade und den
+  Workflow-Befehlen (`4T-003141`); die Vormerkung nicht entfernter Entwürfe in
+  `src/main/documents/draft-cache.js` lebt nur im laufenden Programm, und der
+  Schließ-Haken schickt das Sichern auch ohne Entwurf (`4T-003140`). Die
+  Prüfdatei der Bereichs-Statistik ist geteilt, die Gruppe «Verweise ohne Ziel
+  in Folgeteilen» steht in `test/unit/area-stats-verweise-folgeteile.test.js`
+  (`4T-003164`). Die Architektur ist zu Mermaid-Suche, Datei-Zuordnung,
+  Datei-Beschreibung und Workflow-Aufräumen fortgeschrieben.
+
 ## [1.165.0.7612] - 2026-12-10 — Private Kommentare in jedem Arbeitsmodus verborgen, Datei-Zuordnung vor der Installation, Rückfrage beim Löschen einer Karteikarte, dazu zwanzig weitere Fehlerbehebungen
 
 Zug

@@ -112,7 +112,7 @@ describe('4T-002191: Text-Schreibweise eines abgeleiteten Kalenders', () => {
     const { abgeleitet } = kalender();
     const tuple = [1000000000002027, 3, 5, 12, 30, 0];
     const { text, gelesen } = rundlauf(abgeleitet, tuple);
-    expect(text).toBe('1000000000000000-2-5 12:30:00');
+    expect(text).toBe('1000000000000000-2-4 12:30:00');
     expect(gelesen.ok).toBe(true);
     expect(gelesen.tuple).toEqual(tuple);
   });

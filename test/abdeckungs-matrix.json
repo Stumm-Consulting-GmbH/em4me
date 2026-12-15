@@ -4183,6 +4183,7 @@
       "tests": [
         "test/e2e/funktionen/bereichs-statistik.spec.js",
         "test/unit/area-stats.test.js",
+        "test/unit/area-stats-verweise-folgeteile.test.js",
         "test/unit/area-stats-extension.test.js",
         "test/unit/verweise-ohne-ziel.test.js",
         "test/unit/renderer/area-stats-verweise-ohne-ziel.test.js"

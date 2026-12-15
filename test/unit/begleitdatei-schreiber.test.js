@@ -384,6 +384,8 @@ describe('Begleitdatei: gemeinsamer Schreiber (4T-002946, Weg W19)', () => {
     fs.writeFileSync(mdd, '{ kaputt', 'utf8');
     const defekt = await writeBlockDataMutation(null, doc, () => {});
     expect(defekt.ok).toBe(false);
+    // 4T-003135: Der Grund steht als Kennung in der Antwort.
+    expect(defekt.code).toBe('defekt');
     expect(ausgesetzt.size).toBe(1);
     expect(meldungen).toHaveLength(1);
     expect(lies(mdd)).toBe('{ kaputt');
@@ -484,6 +486,8 @@ describe('Notiz über den Kanal note:write (4T-002946, Weg W19)', () => {
     const { schreibe, ausgesetzt, meldungen, rundrufe } = kanal();
     const erste = await schreibe({}, doc, 'neue Notiz');
     expect(erste.ok).toBe(false);
+    // 4T-003135: Der Grund steht als Kennung in der Antwort.
+    expect(erste.code).toBe('defekt');
     expect(ausgesetzt.size).toBe(1);
     expect(meldungen).toHaveLength(1);
     const zweite = await schreibe({}, doc, 'neue Notiz');

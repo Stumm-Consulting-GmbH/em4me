@@ -127,7 +127,7 @@
   "settings.calendar.derivedBase": "Bezugs-Zeitrechnung",
   "settings.calendar.derivedBaseStandard": "Standard-Zeitrechnung",
   "settings.calendar.derivedBaseNone": "— bitte wählen —",
-  "settings.calendar.derivedZero": "Nullpunkt (Tag 1)",
+  "settings.calendar.derivedZero": "Nullpunkt",
   "settings.calendar.derivedZeroPick": "Wählen…",
   "settings.calendar.derivedDepth": "Gliederungs-Tiefe",
   "settings.calendar.derivedLabelBefore": "Kürzel davor",

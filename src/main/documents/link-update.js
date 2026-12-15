@@ -19,6 +19,10 @@ const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('./schreib
 // Mechanik ueber eine Liste und liegt deshalb in einem eigenen Modul.
 const { pruefeBegleitZiele, bewegeMitBegleitDateien } = require('./companion-files');
 const { computeLinkRewrites } = require('../../shared/link-rewrite');
+// 4T-003143 (Epic 3E-000488): Schlüssel-Bildung wie im Rewrite-Kern, für die
+// Auskunft über gleichnamige Dateien.
+const { toPosix } = require('../../shared/link-rewrite-pfad');
+const { normalizeNameKey } = require('../../shared/markdown/link-scan');
 const { isInsideArea } = require('../area/area-path');
 const selbstSchreib = require('./self-write');
 // 4T-002460 (Epic 3E-000367): Sammelstelle des Ereignis-Prüfers der Workflows.
@@ -79,7 +83,15 @@ function createLinkUpdate(deps) {
   // Ignore-Regeln (node_modules, Punkt-Ordner) identisch. Der Index-Vorfilter als
   // Beschleunigung folgt mit dem bereichsweiten Index (4T-000347); hier deckt der
   // Voll-Scan den Suchraum verlaesslich ab.
-  async function collectMarkdownFilesInScope(owner, anchorAbsolute) {
+  //
+  // 4T-003143 (Epic 3E-000488): Der Durchlauf steht seither in
+  // `sammleDateienImSuchraum` und nimmt eine Auswahl-Funktion über den
+  // Dateinamen; derselbe Suchraum trägt die Auskunft über gleichnamige Dateien.
+  function collectMarkdownFilesInScope(owner, anchorAbsolute) {
+    return sammleDateienImSuchraum(owner, anchorAbsolute, isMarkdownPath);
+  }
+
+  async function sammleDateienImSuchraum(owner, anchorAbsolute, nimmt) {
     const area = areaOfWindow(owner);
     let rootDir;
     let maxDepth;
@@ -105,12 +117,38 @@ function createLinkUpdate(deps) {
         if (entry.isDirectory()) {
           if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
           if (depth < maxDepth) queue.push({ dir: full, depth: depth + 1 });
-        } else if (entry.isFile() && isMarkdownPath(entry.name)) {
+        } else if (entry.isFile() && nimmt(entry.name)) {
           out.push(full);
         }
       }
     }
     return out;
+  }
+
+  // 4T-003143 (Epic 3E-000488): Auskunft für den Weg der Bild-Angaben im
+  // Rewrite-Kern. Ein Verweis wie `![[bild.png]]` nennt nur einen Namen; ob er
+  // das umbenannte Bild meint, hängt davon ab, welche Dateien sonst so heißen
+  // und wo der Bereich endet. Beides kennt allein der Hauptprozess: Er sammelt
+  // im Suchraum die Dateien, die den alten Dateinamen eines Paares tragen, ohne
+  // die alten Pfade selbst (in der Vorschau liegen die Dateien noch dort), und
+  // nennt die Bereichs-Wurzel des Fensters. Bei reinen Markdown-Paaren entsteht
+  // keine Auskunft und kein zweiter Durchlauf: Dokumente findet der Kern über
+  // den Namen ohne Endung, der Weg der Bild-Angaben greift dort nicht.
+  async function nachzugAuskunft(owner, anker, pairs) {
+    const schluessel = (p) => normalizeNameKey(toPosix(p));
+    const namen = new Set(
+      pairs.filter((p) => !isMarkdownPath(p.from)).map((p) => schluessel(path.basename(p.from))),
+    );
+    if (namen.size === 0) return null;
+    const alte = new Set(pairs.map((p) => schluessel(p.from)));
+    const funde = await sammleDateienImSuchraum(owner, anker, (name) =>
+      namen.has(schluessel(name)),
+    );
+    const area = owner ? areaOfWindow(owner) : null;
+    return {
+      bereichsWurzel: (area && area.rootPath) || null,
+      gleichnamige: funde.filter((f) => !alte.has(schluessel(f))),
+    };
   }
 
   // 4T-000345 (Epic 3E-000062): Rename-Paare (from/to absolut) in die renames-Form des
@@ -131,7 +169,9 @@ function createLinkUpdate(deps) {
   // und newText LF-normalisiert symmetrisch zu file:read. Ein Fehler pro Datei
   // stoppt den Lauf nicht (Best-Effort, der Linter bleibt das Netz). `anchorNew`
   // ist der neue Pfad der Hauptdatei (Suchraum-Anker). Liefert
-  // { updated:[{path,count}], failed:[{path,error}] }.
+  // { updated:[{path,count}], failed:[{path,error}] }, bei einem Paar ohne
+  // Markdown-Endung dazu `auskunft` (4T-003143) für die Rundmeldung an die
+  // Fenster, deren ungespeicherte Dokumente mit derselben Auskunft nachziehen.
   //
   // 4T-002879 (Weg W8): Lesen, Umschreiben und Schreiben je Datei laufen im
   // Platz der Datei über `mitErneutemVersuch`; weicht der Stand vor dem
@@ -144,6 +184,7 @@ function createLinkUpdate(deps) {
   async function applyLinkUpdatesForRename(owner, pairs, anchorNew) {
     const renames = renamesFromPairs(pairs);
     const candidates = await collectMarkdownFilesInScope(owner, anchorNew);
+    const auskunft = await nachzugAuskunft(owner, anchorNew, pairs);
     const area = owner ? areaOfWindow(owner) : null;
     const bereichsWurzel = (area && area.rootPath) || null;
     const updated = [];
@@ -154,7 +195,7 @@ function createLinkUpdate(deps) {
         ausgang = await inDerReihe(filePath, () =>
           mitErneutemVersuch({
             lesen: () => fs.readFile(filePath, 'utf8'),
-            planen: (raw) => planeVerweise(raw, renames, filePath),
+            planen: (raw) => planeVerweise(raw, renames, filePath, auskunft),
             schreiben: (plan) => schreibeVerweise(owner, filePath, plan, bereichsWurzel),
           }),
         );
@@ -172,13 +213,13 @@ function createLinkUpdate(deps) {
       }
       updated.push({ path: filePath, count: ausgang.count });
     }
-    return { updated, failed };
+    return auskunft ? { updated, failed, auskunft } : { updated, failed };
   }
 
   // Plant das Umschreiben am gelesenen Stand; ohne Änderung bleibt die Datei
   // unberührt.
-  function planeVerweise(raw, renames, filePath) {
-    const result = computeLinkRewrites(raw, { renames, contextPath: filePath });
+  function planeVerweise(raw, renames, filePath, auskunft) {
+    const result = computeLinkRewrites(raw, { renames, contextPath: filePath, ...auskunft });
     if (!result.changed) return { ok: false, unveraendert: true };
     // 4T-000847 (Epic 3E-000147): Ein Rewrite, der denselben Text ergibt, ist
     // keine Änderung. Beim reinen Umbenennen kam der Fall nicht vor (der
@@ -216,11 +257,12 @@ function createLinkUpdate(deps) {
   async function computeLinkUpdatePreview(owner, pairs, anchorAbsolute) {
     const renames = renamesFromPairs(pairs);
     const candidates = await collectMarkdownFilesInScope(owner, anchorAbsolute);
+    const auskunft = await nachzugAuskunft(owner, anchorAbsolute, pairs);
     const items = [];
     for (const filePath of candidates) {
       try {
         const raw = await fs.readFile(filePath, 'utf8');
-        const result = computeLinkRewrites(raw, { renames, contextPath: filePath });
+        const result = computeLinkRewrites(raw, { renames, contextPath: filePath, ...auskunft });
         if (result.changed) items.push({ path: filePath, count: result.hits.length });
       } catch {
         /* Lesefehler ueberspringen; die Vorschau ist Best-Effort */

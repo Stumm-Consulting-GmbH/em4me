@@ -1066,9 +1066,11 @@ function spanUnits(cal) {
 
 // Zerlegung eines Werts gegenüber dem Nullpunkt: Richtung, Anzahl
 // vollständiger Einheiten je Ebene oberhalb der kleinsten Datums-Ebene,
-// Ordnungszahl in dieser Ebene (innerhalb der letzten gezählten Einheit)
-// und die Gesamt-Ordnungszahl ab dem Nullpunkt. Vorwärts ist der Nullpunkt
-// selbst die Nummer 1, rückwärts trägt die Einheit davor die Nummer 1.
+// die Anzahl vollständig vergangener Einheiten der kleinsten Datums-Ebene
+// innerhalb der letzten gezählten Einheit (rest) und ihre Gesamtzahl ab dem
+// Nullpunkt (total). 4T-002578: Auch die kleinste Stelle zählt ab null, in
+// beiden Richtungen; der Nullpunkt selbst ist 0, der Tag danach und der Tag
+// davor sind je 1 (bis dahin zählte sie vorwärts als Ordnungszahl ab 1).
 function spanParts(cal, tuple) {
   const c = compileSafe(cal);
   if (!c || !cal.derived || !Array.isArray(cal.epochs) || cal.epochs.length < 2) return null;
@@ -1114,8 +1116,8 @@ function spanParts(cal, tuple) {
   return {
     direction: forward ? 'after' : 'before',
     counts,
-    ord: Number(rest) + (forward ? 1 : 0),
-    totalOrd: Number(total) + (forward ? 1 : 0),
+    rest: Number(rest),
+    total: Number(total),
     zeroYear: zeroFull[0],
   };
 }
@@ -1152,17 +1154,22 @@ function stepAxisAtLevel(cal, c, axis, levelIdx, n) {
 
 // --- Kanonische Form abgeleiteter Zeitrechnungen (4T-000747, Variante B) -----------------
 //
-// Sie zählt in BEIDE Richtungen vom Nullpunkt weg: gröbere Einheiten als
-// vollständige Anzahl ab 0, die kleinste Datums-Einheit als Ordnungszahl ab
-// 1. Der Nullpunkt selbst ist damit 0-0-1, der Tag davor 0-0-1 mit dem
-// Richtungs-Kürzel. Der Zeit-Anteil hängt unverändert hinten an.
+// Sie zählt in BEIDE Richtungen vom Nullpunkt weg, jede Stelle als Anzahl
+// vollständig vergangener Einheiten ab 0. 4T-002578 (Entscheidung des
+// Product Owners vom 2026-11-12): Das gilt auch für die kleinste Datums-
+// Einheit, die bis dahin als Ordnungszahl ab 1 zählte. Der Nullpunkt selbst
+// ist damit 0-0-0, der Tag danach 0-0-1, der Tag davor 0-0-1 mit dem
+// Richtungs-Kürzel; ein Wert genau auf einer Jahres- oder Monatsgrenze trägt
+// in der kleinsten Stelle die Null (etwa 1-5-0 oder 1-0-0 vor). Bestehende
+// Werte im Dokument werden nicht umgerechnet. Der Zeit-Anteil hängt
+// unverändert hinten an.
 
 function formatDerived(cal, c, tuple) {
   const parts = spanParts(cal, tuple);
   if (!parts) return null;
   const segs = [];
   for (let L = c.top; L > c.timeCount; L--) segs.push(parts.counts.get(L) || 0);
-  segs.push(parts.ord);
+  segs.push(parts.rest);
   let out = segs.join('-');
   if (parts.direction === 'before') out += ` ${epochLabel(cal, 0)}`;
   if (c.timeCount > 0) {
@@ -1218,22 +1225,25 @@ function parseDerived(cal, c, text) {
       if (timeSegs[j] === null) return { ok: false, code: 'malformed' };
     }
   }
-  const ord = nums[nums.length - 1];
-  if (ord < 1) return { ok: false, code: 'segmentRange', levelId: c.levels[c.timeCount].id };
+  // 4T-002578: Auch die kleinste Stelle zählt ab null; die Null nimmt die
+  // Eingabe in beiden Richtungen an (1-5-0, 1-0-0 vor).
+  const smallest = nums[nums.length - 1];
   let axis = tupleToAxisUnchecked(c, cal.epochs[1].start.concat(timeStartSegs(c)));
   for (let k = 0; k < nums.length - 1; k++) {
     const level = c.top - k;
     axis = stepAxisAtLevel(cal, c, axis, level, before ? -nums[k] : nums[k]);
     if (axis === null) return { ok: false, code: yearlyApi.missingDateCode(c, 'segmentRange') };
   }
-  axis += BigInt(before ? -ord : ord - 1) * c.unitLen[c.timeCount];
+  axis += BigInt(before ? -smallest : smallest) * c.unitLen[c.timeCount];
   const dateTuple = axisToTuple(cal, axis);
   // 4T-002445: jenseits der Tafel einer Jahres-Struktur «nicht bekannt».
   if (!dateTuple) return { ok: false, code: yearlyApi.missingDateCode(c, 'segmentRange') };
   const tuple = dateTuple.slice(0, c.dateCount).concat(timeSegs);
   const v = validateTuple(cal, tuple);
   if (!v.ok) return v;
-  return { ok: true, tuple, epochIndex: before ? 0 : 1 };
+  // 4T-002578: «0-0-0 vor» ist der Nullpunkt selbst und zählt wie dieser
+  // nach vorn; die Vergangenheits-Richtung beginnt erst mit einem Wert über null.
+  return { ok: true, tuple, epochIndex: before && nums.some((n) => n > 0) ? 0 : 1 };
 }
 
 // Betrag der Ebene levelIdx in ihren eigenen Einheiten, also die Anzahl
@@ -1264,12 +1274,14 @@ function spanTiers(cal, tuple) {
   for (let i = 0; i < units.length; i++) {
     const used = units.slice(0, i + 1);
     const top = used[used.length - 1];
-    let amount = top.levelIdx === d0 ? parts.totalOrd : totalAtLevel(c, parts, top.levelIdx);
+    // 4T-002578: Die kleinste Einheit trägt dieselbe Zählung wie die kanonische
+    // Form, die vollständig vergangenen Einheiten; der Nullpunkt zählt nicht mit.
+    let amount = top.levelIdx === d0 ? parts.total : totalAtLevel(c, parts, top.levelIdx);
     const items = [];
     for (let j = used.length - 1; j >= 0; j--) {
       const u = used[j];
       if (j < used.length - 1 && u.levelIdx !== used[j + 1].levelIdx) {
-        amount = u.levelIdx === d0 ? parts.ord : parts.counts.get(u.levelIdx) || 0;
+        amount = u.levelIdx === d0 ? parts.rest : parts.counts.get(u.levelIdx) || 0;
       }
       const n = Math.floor(amount / u.mult);
       amount -= n * u.mult;

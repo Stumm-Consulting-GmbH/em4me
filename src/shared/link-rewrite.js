@@ -82,46 +82,17 @@ const {
 
 // --- Pfad-Helfer (reine '/'-String-Operationen, kein node:path) -------------
 
-// Separator auf '/' vereinheitlichen. Die absoluten Pfade kommen vom Aufrufer
-// bereits absolut; hier wird nur der Backslash uebersetzt.
-function toPosix(p) {
-  return String(p || '').replace(/\\/g, '/');
-}
-
-// Letztes Pfad-Segment (Dateiname inkl. Endung).
-function posixBasename(p) {
-  const s = toPosix(p);
-  const idx = s.lastIndexOf('/');
-  return idx < 0 ? s : s.slice(idx + 1);
-}
-
-// Verzeichnis-Teil (alles vor dem letzten '/').
-function posixDirname(p) {
-  const s = toPosix(p);
-  const idx = s.lastIndexOf('/');
-  return idx < 0 ? '' : s.slice(0, idx);
-}
-
-// Loest ein relatives Ziel gegen ein Basis-Verzeichnis auf und liefert einen
-// normalisierten absoluten '/'-Pfad mit aufgeloesten '.'/'..'-Segmenten. Ein
-// fuehrendes '/' (POSIX-Wurzel) bleibt erhalten; Windows-Pfade (C:/...) tragen
-// keines. Beide Seiten des spaeteren Vergleichs laufen durch dieselbe
-// Normalisierung, sodass das absolute Format egal ist, solange es konsistent ist.
-function posixResolve(baseDir, relTarget) {
-  const rel = toPosix(relTarget);
-  const source = rel.startsWith('/') ? rel : toPosix(baseDir) + '/' + rel;
-  const leadingSlash = source.startsWith('/');
-  const segs = [];
-  for (const part of source.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (segs.length > 0) segs.pop();
-      continue;
-    }
-    segs.push(part);
-  }
-  return (leadingSlash ? '/' : '') + segs.join('/');
-}
+// 4T-003143 (Epic 3E-000488): Auflösung eines geschriebenen Ziels zu einem Ort,
+// Beginn des Dateinamens im Ziel und die Regel der Bild-Angaben stehen seither
+// in link-rewrite-pfad.js, aus Budget-Gründen nach Fachlichkeit geschnitten.
+const {
+  toPosix,
+  posixBasename,
+  posixDirname,
+  loeseRelativ,
+  dateinamenStart,
+  neuerNameMitEndung,
+} = require('./link-rewrite-pfad.js');
 
 // 4T-000847 (Epic 3E-000147): Relativer '/'-Pfad von einem Verzeichnis zu einer
 // Datei; beide Eingaben sind absolute Pfade in beliebiger Trenner-Schreibweise.
@@ -249,29 +220,6 @@ function neuerWikiName(core, ctx) {
   return endung ? null : neuerNameMitEndung(core, ctx);
 }
 
-// Neuer Wert eines Ziels, das über den vollen Dateinamen samt Endung gesucht
-// wird (Bild-Angaben), oder null. Ein Verzeichnis-Anteil des Ziels bleibt
-// stehen; nur Umbenennungen mit Endung kommen in Frage. Trägt das Ziel einen
-// Verzeichnis-Anteil, muss der alte Pfad der Umbenennung auf genau diesen
-// Anteil samt Namen enden; sonst zeigt der Verweis auf eine gleichnamige Datei
-// in einem anderen Ordner und bleibt stehen (Zweitblick Runde 4, Nr. 2).
-// Führende `./`, `../` und `/` zählen nicht zum Anteil, und der alte Pfad
-// wird vor dem Vergleich auf `/` vereinheitlicht, weil er unter Windows mit
-// `\` ankommt (Zweitblick Runde 5, Nr. 1 und 2).
-function neuerNameMitEndung(kern, ctx) {
-  const name = normalizeNameKey(posixBasename(kern));
-  if (!/\.[^.]+$/.test(name)) return null;
-  const mitOrdner = kern.includes('/');
-  const endstueck = '/' + normalizeNameKey(kern.replace(/^(?:\.{1,2}\/|\/)+/, ''));
-  for (const r of ctx.renamesAlle) {
-    if (normalizeNameKey(posixBasename(r.oldAbs)) !== name) continue;
-    if (mitOrdner && !normalizeNameKey(toPosix(r.oldAbs)).endsWith(endstueck)) continue;
-    const lastSlash = kern.lastIndexOf('/');
-    return (lastSlash >= 0 ? kern.slice(0, lastSlash + 1) : '') + posixBasename(r.newAbs);
-  }
-  return null;
-}
-
 // 4T-003049 (Epic 3E-000463): Bild-Einbettung `![…](ziel.endung)` mit
 // beliebiger Endung, Gruppen wie bei `createMdLinkRegex` (1 und 2 in der
 // Klammer-Form, 3 und 4 sonst). Der Ausdruck der Links trifft nur
@@ -342,13 +290,15 @@ function collectMdRewrites(line, masked, ctx, bilder = false) {
     if (/^[a-z]+:\/\//i.test(linkTarget) || linkTarget.startsWith('//')) continue;
     // Markdown-Ziele einer Bild-Einbettung trifft schon der Ausdruck der Links.
     if (bilder && MD_EXT_RE.test(linkTarget)) continue;
-    const resolvedAbs = posixResolve(ctx.contextDir, safeDecode(linkTarget));
-    const r = ctx.renameByOldAbs.get(normalizeNameKey(resolvedAbs));
+    // 4T-003143: Ein Ziel, das über die Wurzel steigt, hat keinen Ort.
+    const resolvedAbs = loeseRelativ(ctx.contextDir, safeDecode(linkTarget));
+    const r = resolvedAbs === null ? null : ctx.renameByOldAbs.get(normalizeNameKey(resolvedAbs));
     if (!r) continue;
     // Start des Ziel-Pfades im Match: nach dem Text-Ende '](' bzw. '](<'.
     const targetPos = m.index + m[0].indexOf('](') + 2 + (angle ? 1 : 0);
-    const lastSlash = linkTarget.lastIndexOf('/');
-    const baseOffsetInTarget = lastSlash >= 0 ? lastSlash + 1 : 0;
+    // 4T-003143: Der Dateiname beginnt auch hinter einem Rückstrich, roh oder
+    // kodiert; bis dahin ersetzte ein Ziel `sub\Alt.md` sich ganz.
+    const baseOffsetInTarget = dateinamenStart(linkTarget);
     const encodedOldBasename = linkTarget.slice(baseOffsetInTarget);
     const newBasenameRaw = posixBasename(r.newAbs);
     const fullText = line.slice(m.index, m.index + m[0].length);
@@ -483,13 +433,8 @@ function collectMdRewrites(line, masked, ctx, bilder = false) {
 // voraus; ohne sie ist der Wert ein Name und gehoert in den Namens-Weg.
 function neuerPfadWert(kern, ctx) {
   if (!/\.[A-Za-z0-9]{1,8}$/.test(kern)) return null;
-  let abs;
-  try {
-    abs = posixResolve(ctx.contextDir, safeDecode(kern));
-  } catch {
-    return null;
-  }
-  const r = ctx.renameByOldAbs.get(normalizeNameKey(abs));
+  const abs = loeseRelativ(ctx.contextDir, safeDecode(kern));
+  const r = abs === null ? null : ctx.renameByOldAbs.get(normalizeNameKey(abs));
   if (!r) return null;
   // Wechselt die Ziel-Datei das Verzeichnis, genuegt das Ersetzen des
   // Basenames nicht — der Verzeichnis-Anteil zeigte danach ins Leere (dieselbe
@@ -500,8 +445,7 @@ function neuerPfadWert(kern, ctx) {
     const bewegt = posixRelative(ctx.contextDir, r.newAbs);
     if (bewegt !== null) return bewegt;
   }
-  const lastSlash = kern.lastIndexOf('/');
-  return (lastSlash >= 0 ? kern.slice(0, lastSlash + 1) : '') + posixBasename(r.newAbs);
+  return kern.slice(0, dateinamenStart(kern)) + posixBasename(r.newAbs);
 }
 
 // Neuer Wert der Angabe `doc=`. Zuerst der Pfad-Weg (ein Wert mit Endung, der
@@ -628,6 +572,11 @@ function collectDashboardRewrites(line, fund, ctx) {
 //                Kaskade alle Rename-Paare des Baums.
 //   contextPath: absoluter Pfad der bearbeiteten Datei (nach der Umbenennung,
 //                falls sie selbst Teil der Kaskade war); '/'-normalisiert.
+//   bereichsWurzel, gleichnamige (4T-003143, beide wahlfrei): Wurzel des
+//                Bereichs und die absoluten Pfade der Dateien, die außer den
+//                umbenannten deren alten Dateinamen tragen. Nur der Weg der
+//                Bild-Angaben liest sie (link-rewrite-pfad.js); ohne sie ist
+//                die Grenze der Ordner des Dokuments und die Menge leer.
 // Rueckgabe: { changed, newContent, hits: [{ zeile, alt, neu, typ }] }.
 function computeLinkRewrites(content, options) {
   const opts = options || {};
@@ -663,6 +612,13 @@ function computeLinkRewrites(content, options) {
     // ueber den vollen Dateinamen MIT Endung; dafuer braucht er die
     // Umbenennungen selbst und nicht nur die beiden Abbildungen darueber.
     renamesAlle: renames,
+    // 4T-003143: Auskunft des Hauptprozesses für den Weg der Bild-Angaben.
+    bereichsWurzel: typeof opts.bereichsWurzel === 'string' ? opts.bereichsWurzel : '',
+    gleichnamige: new Set(
+      (Array.isArray(opts.gleichnamige) ? opts.gleichnamige : []).map((g) =>
+        normalizeNameKey(toPosix(g)),
+      ),
+    ),
   };
   for (const r of renames) {
     ctx.renameByOldBase.set(normalizeNameKey(r.oldBase), r);

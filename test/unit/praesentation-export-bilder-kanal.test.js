@@ -25,6 +25,7 @@ const {
   BILD_NAME,
   BILDER_GRUENDE,
 } = require('../../src/main/ipc/presentation-export-bilder.js');
+const { registerPresentationExportIpc } = require('../../src/main/ipc/presentation-export.js');
 const { FOLIE_MAX_ZEICHEN } = require('../../src/main/praesentation-fenster.js');
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -57,7 +58,9 @@ function folie() {
   return { html: '<!doctype html><p>Folie</p>', breite: 1280, hoehe: 720 };
 }
 
-function kanal({ absender = fenster(), bilder, dialogAntwort } = {}) {
+// `rueckfrage` ist der Knopf der Rückfrage vor dem Ersetzen: 0 «Ersetzen»,
+// 1 «Abbrechen» (Vorgabe, wie Escape).
+function kanal({ absender = fenster(), bilder, dialogAntwort, rueckfrage = 1 } = {}) {
   const handler = new Map();
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const erzeuger = {
@@ -65,6 +68,7 @@ function kanal({ absender = fenster(), bilder, dialogAntwort } = {}) {
   };
   const dialog = {
     showOpenDialog: vi.fn(async () => dialogAntwort || { canceled: true, filePaths: [] }),
+    showMessageBox: vi.fn(async () => ({ response: rueckfrage })),
   };
   registerPresentationBilderIpc((name, fn) => handler.set(name, fn), {
     app: { getPath: () => 'C:\\Home' },
@@ -89,6 +93,31 @@ function auftrag(ordner, ueber = {}) {
 }
 
 const dateien = (ordner) => fs.readdirSync(ordner).sort();
+
+/** Wählt `ordner` über den Ordner-Dialog des Kanals, wie es der Anwender tut. */
+async function waehleOrdner(k, ordner, unterordner = 'Vortrag-Folien') {
+  k.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [ordner] });
+  return k.waehle({ suggestedDir: null, unterordner });
+}
+
+/** Legt einen früheren Bilder-Export mit `anzahl` Folien an. */
+function fruehererExport(ordner, anzahl = 4) {
+  fs.mkdirSync(ordner, { recursive: true });
+  for (let i = 0; i < anzahl; i += 1) fs.writeFileSync(path.join(ordner, bildName(i)), png(i + 1));
+}
+
+/** Name und Inhalt jeder Datei unmittelbar im Ordner, für den Vergleich Byte für Byte. */
+function inhalt(ordner) {
+  const out = {};
+  for (const e of fs.readdirSync(ordner, { withFileTypes: true })) {
+    out[e.name] = e.isFile() ? fs.readFileSync(path.join(ordner, e.name)).toString('hex') : 'DIR';
+  }
+  return out;
+}
+
+const neueBilder = async ({ folien }) => folien.map((_f, i) => png(100 + i));
+const ZWEI = { folien: [folie(), folie()] };
+const ABGEWIESEN = { ok: false, fehler: { folie: null, grund: 'schreiben' } };
 
 describe('presentationImages:export — Bilder und Dateien (AK3)', () => {
   it('erzeugt je Folie ein Bild und schreibt folie-001.png bis folie-003.png', async () => {
@@ -213,22 +242,21 @@ describe('presentationImages:export — Zielordner-Regel (AK2)', () => {
     expect((await kanal().exportiere(auftrag(ordner))).ordner).toBe(ordner);
   });
 
-  it('früherer Bilder-Export: direkt hinein, ersetzt, höher nummerierte bleiben liegen', async () => {
+  // 4T-003134 (F4): bis dahin «ersetzt, höher nummerierte bleiben liegen».
+  it('früherer Bilder-Export: nach «Ersetzen» direkt hinein, überzählige Bilder entfernt', async () => {
     const ordner = wegwerf();
     const { exportiere } = kanal();
     await exportiere(auftrag(ordner, { folien: [folie(), folie(), folie(), folie()] }));
     // Windows legt in Bilder-Ordnern gelegentlich Thumbs.db an; das macht den
     // Ordner nicht zu einem fremden.
     fs.writeFileSync(path.join(ordner, 'Thumbs.db'), 'x');
-    const zweiter = kanal({
-      bilder: async ({ folien }) => folien.map((_f, i) => png(100 + i)),
-    });
-    const antwort = await zweiter.exportiere(auftrag(ordner, { folien: [folie(), folie()] }));
+    const zweiter = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    expect(await waehleOrdner(zweiter, ordner)).toEqual({ ok: true, path: ordner });
+    const antwort = await zweiter.exportiere(auftrag(ordner, ZWEI));
     expect(antwort).toEqual({ ok: true, ordner, bilder: 2 });
+    expect(dateien(ordner)).toEqual(['Thumbs.db', 'folie-001.png', 'folie-002.png']);
     expect(fs.readFileSync(path.join(ordner, 'folie-001.png'))).toEqual(png(100));
     expect(fs.readFileSync(path.join(ordner, 'folie-002.png'))).toEqual(png(101));
-    // Verhalten wie der HTML-Export: Überzählige Bilder bleiben liegen.
-    expect(fs.readFileSync(path.join(ordner, 'folie-004.png'))).toEqual(png(4));
   });
 
   it('fremder Inhalt: Unterordner <Name>-Folien, der fremde Inhalt bleibt unberührt', async () => {
@@ -266,6 +294,227 @@ describe('presentationImages:export — Zielordner-Regel (AK2)', () => {
       },
     };
     await expect(zielOrdnerBilder('C:\\X', 'N', dateisystem)).rejects.toThrow('EACCES');
+  });
+});
+
+// 4T-003134: Rückfrage vor dem Ersetzen eines früheren Bilder-Exports
+// (Story 4S-001085, AK7). Die Nummern F1 bis F10 sind die des Plans der Aufgabe.
+describe('Rückfrage vor dem Ersetzen eines früheren Bilder-Exports (4T-003134)', () => {
+  it('F1 Ordner-Wahl bei früherem Export: Rückfrage, «Abbrechen» ist Vorgabe, Detail nennt das Entfernen', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const k = kanal({ rueckfrage: 0 });
+    expect(await waehleOrdner(k, ordner)).toEqual({ ok: true, path: ordner });
+    expect(k.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    const [besitzer, optionen] = k.dialog.showMessageBox.mock.calls[0];
+    expect(besitzer).toBe(k.absender);
+    expect(optionen).toEqual({
+      type: 'question',
+      title: DE['presentation.export.ersetzenTitel'],
+      message: DE['presentation.export.ersetzenBilderMeldung'].replace('{ordner}', ordner),
+      detail: DE['presentation.export.ersetzenBilderDetail'],
+      buttons: ['Ersetzen', 'Abbrechen'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    expect(optionen.message).toContain(ordner);
+    expect(optionen.detail).toContain('entfernt');
+  });
+
+  it('F2 leerer, neuer und fremder Ordner: keine Rückfrage', async () => {
+    const leer = wegwerf();
+    const neu = path.join(wegwerf(), 'Bilder');
+    const fremd = wegwerf();
+    fs.writeFileSync(path.join(fremd, 'Notizen.txt'), 'fremd');
+    const k = kanal();
+    for (const ordner of [leer, neu, fremd]) {
+      expect(await waehleOrdner(k, ordner)).toEqual({ ok: true, path: ordner });
+    }
+    expect(k.dialog.showMessageBox).not.toHaveBeenCalled();
+    // Und geschrieben wird dort wie bisher ohne Bestätigung.
+    expect((await k.exportiere(auftrag(leer))).ordner).toBe(leer);
+    expect((await k.exportiere(auftrag(fremd))).ordner).toBe(path.join(fremd, 'Vortrag-Folien'));
+  });
+
+  it('F3 «Abbrechen»: Abbruch-Antwort, Ordner unverändert, kein Unterordner', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    fs.writeFileSync(path.join(ordner, 'Notizen.txt'), 'fremd');
+    const vorher = inhalt(ordner);
+    const k = kanal({ rueckfrage: 1 });
+    expect(await waehleOrdner(k, ordner)).toEqual({ ok: false, canceled: true });
+    expect(k.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(inhalt(ordner)).toEqual(vorher);
+  });
+
+  it('F5 fremde und ähnlich benannte Dateien bleiben liegen', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    for (const name of ['Notizen.txt', 'folie-alt.png', 'folie-001.png.bak', 'folie-0005.png']) {
+      fs.writeFileSync(path.join(ordner, name), `eigen ${name}`);
+    }
+    // Ein Unterordner mit dem Namen eines Folien-Bildes ist keine Datei des Exports.
+    fs.mkdirSync(path.join(ordner, 'folie-009.png'));
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    expect((await k.exportiere(auftrag(ordner, ZWEI))).ok).toBe(true);
+    expect(dateien(ordner)).toEqual(
+      [
+        'Notizen.txt',
+        'folie-0005.png',
+        'folie-001.png',
+        'folie-001.png.bak',
+        'folie-002.png',
+        'folie-009.png',
+        'folie-alt.png',
+      ].sort(),
+    );
+    expect(fs.readFileSync(path.join(ordner, 'folie-0005.png'), 'utf8')).toBe(
+      'eigen folie-0005.png',
+    );
+    expect(fs.statSync(path.join(ordner, 'folie-009.png')).isDirectory()).toBe(true);
+  });
+
+  it('F7 Schreiben in einen früheren Export ohne Bestätigung: abgewiesen, nichts geschrieben', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const vorher = inhalt(ordner);
+    const k = kanal({ bilder: neueBilder });
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+    expect(inhalt(ordner)).toEqual(vorher);
+    expect(k.logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('F7 die Bestätigung eines anderen Ordners trägt nicht', async () => {
+    const bestaetigt = wegwerf();
+    const anderer = wegwerf();
+    fruehererExport(bestaetigt);
+    fruehererExport(anderer);
+    const vorher = inhalt(anderer);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, bestaetigt);
+    expect(await k.exportiere(auftrag(anderer, ZWEI))).toEqual(ABGEWIESEN);
+    expect(inhalt(anderer)).toEqual(vorher);
+    // Und sie ist damit verbraucht: Auch der bestätigte Ordner wird abgewiesen.
+    expect(await k.exportiere(auftrag(bestaetigt, ZWEI))).toEqual(ABGEWIESEN);
+  });
+
+  it('F7 die Bestätigung des HTML-Wegs trägt im Bilder-Weg nicht', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    fs.writeFileSync(path.join(ordner, 'index.html'), 'alt');
+    fs.writeFileSync(path.join(ordner, 'folie-001.html'), 'alt');
+    const vorher = inhalt(ordner);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    const html = new Map();
+    registerPresentationExportIpc((name, fn) => html.set(name, fn), {
+      app: { getPath: () => 'C:\\Home' },
+      dialog: k.dialog,
+      senderWindow: () => k.absender,
+      tForWindow: (_w, key) => `T:${key}`,
+    });
+    k.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [ordner] });
+    expect(await html.get('presentationHtml:chooseFolder')({}, {})).toEqual({
+      ok: true,
+      path: ordner,
+    });
+    expect(k.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+    expect(inhalt(ordner)).toEqual(vorher);
+  });
+
+  it('F8 Fehlschlag beim Schreiben: nichts entfernt, Fehlschlag gemeldet', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    // Das zweite Bild lässt sich nicht ersetzen: An seinem Platz liegt ein
+    // nicht leerer Ordner.
+    fs.rmSync(path.join(ordner, 'folie-002.png'));
+    fs.mkdirSync(path.join(ordner, 'folie-002.png'));
+    fs.writeFileSync(path.join(ordner, 'folie-002.png', 'x.txt'), 'x');
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+    expect(k.logger.error).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(path.join(ordner, 'folie-003.png'))).toEqual(png(3));
+    expect(fs.readFileSync(path.join(ordner, 'folie-004.png'))).toEqual(png(4));
+  });
+
+  it('F9 früherer Export im Unterordner: Rückfrage nennt den Unterordner, danach ersetzt', async () => {
+    const ordner = wegwerf();
+    const unter = path.join(ordner, 'Vortrag-Folien');
+    fs.writeFileSync(path.join(ordner, 'Notizen.txt'), 'fremd');
+    fruehererExport(unter);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    expect(await waehleOrdner(k, ordner)).toEqual({ ok: true, path: ordner });
+    expect(k.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(k.dialog.showMessageBox.mock.calls[0][1].message).toContain(unter);
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual({
+      ok: true,
+      ordner: unter,
+      bilder: 2,
+    });
+    expect(dateien(unter)).toEqual(['folie-001.png', 'folie-002.png']);
+    expect(dateien(ordner)).toEqual(['Notizen.txt', 'Vortrag-Folien']);
+  });
+
+  it('F9 früherer Export im Unterordner, «Abbrechen»: nichts verändert', async () => {
+    const ordner = wegwerf();
+    const unter = path.join(ordner, 'Vortrag-Folien');
+    fs.writeFileSync(path.join(ordner, 'Notizen.txt'), 'fremd');
+    fruehererExport(unter);
+    const vorher = inhalt(unter);
+    const k = kanal({ rueckfrage: 1 });
+    expect(await waehleOrdner(k, ordner)).toEqual({ ok: false, canceled: true });
+    expect(inhalt(unter)).toEqual(vorher);
+  });
+
+  it('F10 die Bestätigung gilt einmal', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    expect((await k.exportiere(auftrag(ordner, ZWEI))).ok).toBe(true);
+    const danach = inhalt(ordner);
+    expect(await k.exportiere(auftrag(ordner, { folien: [folie()] }))).toEqual(ABGEWIESEN);
+    expect(inhalt(ordner)).toEqual(danach);
+  });
+
+  it('F10 eine neue Ordner-Wahl ohne früheren Export verwirft die alte Bestätigung', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    await waehleOrdner(k, wegwerf());
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+  });
+
+  // 4T-003134 (Epic 3E-000488), Review: auch die abgebrochene Ordner-Wahl.
+  it('F10 ein abgebrochener Ordner-Dialog verwirft die alte Bestätigung', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const vorher = inhalt(ordner);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    // Zweite Ordner-Wahl, im Dialog abgebrochen (Vorgabe der Attrappe).
+    expect(await k.waehle({ suggestedDir: null })).toEqual({ ok: false, canceled: true });
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+    expect(inhalt(ordner)).toEqual(vorher);
+  });
+
+  it('F10 ein an der Eingabe-Prüfung abgewiesener Auftrag verbraucht die Bestätigung', async () => {
+    const ordner = wegwerf();
+    fruehererExport(ordner);
+    const vorher = inhalt(ordner);
+    const k = kanal({ bilder: neueBilder, rueckfrage: 0 });
+    await waehleOrdner(k, ordner);
+    expect(await k.exportiere(auftrag(ordner, { folien: [] }))).toEqual({
+      ok: false,
+      fehler: { folie: null, grund: 'eingabe' },
+    });
+    // Der gültige Auftrag danach ersetzt nicht ohne neue Rückfrage.
+    expect(await k.exportiere(auftrag(ordner, ZWEI))).toEqual(ABGEWIESEN);
+    expect(inhalt(ordner)).toEqual(vorher);
   });
 });
 

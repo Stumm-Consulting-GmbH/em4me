@@ -572,18 +572,27 @@ test.describe('KS-05: Abgeleitete Zeitrechnung anlegen und schützen', () => {
       await page
         .locator('#settings-calsys-derived-base-1')
         .selectOption({ label: 'Gregorianischer Kalender' });
-      await page.locator('#settings-calsys-derived-zero-1-0').fill('2028');
+      // 4T-002579 (Epic 3E-000488): Monat und Tag zuerst, das Jahr zuletzt
+      // Ziffer für Ziffer getippt. Schon die erste Ziffer macht den Nullpunkt
+      // gültig; das Formular baut dann neu, das Feld «Gliederungs-Tiefe»
+      // erscheint sofort, und die übrigen Ziffern landen im selben Feld.
+      await expect(page.locator('#settings-calsys-derived-depth-1')).toHaveCount(0);
       await page.locator('#settings-calsys-derived-zero-1-1').fill('7');
       await page.locator('#settings-calsys-derived-zero-1-2').fill('1');
+      await page.locator('#settings-calsys-derived-zero-1-0').click();
+      await page.keyboard.type('2028');
+      await expect(page.locator('#settings-calsys-derived-zero-1-0')).toHaveValue('2028');
+      await expect(page.locator('#settings-calsys-derived-depth-1')).toBeVisible();
+      await expect(page.locator('#settings-calsys-cal-name-1')).toHaveValue('Go-Live');
       await page.locator('#settings-calsys-derived-before-1').fill('vor GL');
 
-      // Vorschau: Der Nullpunkt ist 0-0-1 (Zählung vom Nullpunkt weg), die
-      // Rückschau nennt das Bezugs-Datum. Der Beispiel-Wert steht nach der
-      // Bezugs-Wahl bereits auf dem Nullpunkt.
+      // Vorschau: Der Nullpunkt ist 0-0-0 (Zählung vom Nullpunkt weg, ab null
+      // in jeder Stelle, 4T-002578), die Rückschau nennt das Bezugs-Datum. Der
+      // Beispiel-Wert steht nach der Bezugs-Wahl bereits auf dem Nullpunkt.
       const preview = page.locator('#settings-calsys-preview-1');
-      await expect(page.locator('#settings-calsys-preview-input-1')).toHaveValue('0-0-1');
-      await expect(preview).toContainText('Kanonisch: 0-0-1');
-      await expect(preview).toContainText('Spanne: 1 Tag');
+      await expect(page.locator('#settings-calsys-preview-input-1')).toHaveValue('0-0-0');
+      await expect(preview).toContainText('Kanonisch: 0-0-0');
+      await expect(preview).toContainText('Spanne: 0 Tage');
       await expect(preview).toContainText('Gregorianischer Kalender: 2028-07-01');
       // Rückwärts zählt spiegelbildlich: 15 Tage vor dem Nullpunkt.
       await page.locator('#settings-calsys-preview-input-1').fill('0-0-15 vor GL');
@@ -639,19 +648,19 @@ test.describe('KS-06: Zeitspanne im Dokument und Picker in Bezugs-Notation', () 
       await expect(badges.nth(1)).toHaveText('2 Wochen, 1 Tag vor Haus');
       await expect(badges.first()).toHaveAttribute(
         'title',
-        'Hausbau: 0-1-18\nGregorianischer Kalender: 2023-04-14',
+        'Hausbau: 0-1-18\nGregorianischer Kalender: 2023-04-15',
       );
 
       // Klick oeffnet den Picker; sein Gitter steht im Bezug, also auf dem
-      // 14. April 2023, nicht auf einer Zaehlung.
+      // 15. April 2023 (4T-002578: Zählung ab null), nicht auf einer Zählung.
       await badges.first().click();
       await expect(page.locator(PICKER)).toBeVisible();
-      await expect(page.locator(`${PICKER} .calendar-picker-day.selected`)).toHaveText('14');
+      await expect(page.locator(`${PICKER} .calendar-picker-day.selected`)).toHaveText('15');
       await expect(page.locator('#calendar-picker-unit-label')).toHaveText('April 2023');
 
       // Ein anderer Tag desselben Monats ersetzt den Wert in der Zaehlung.
       await page
-        .locator(`${PICKER} .calendar-picker-day:not(.other-month)`, { hasText: /^15$/ })
+        .locator(`${PICKER} .calendar-picker-day:not(.other-month)`, { hasText: /^16$/ })
         .click();
       await page.locator('#calendar-picker-ok').click();
       await expect(page.locator(PICKER)).toBeHidden();

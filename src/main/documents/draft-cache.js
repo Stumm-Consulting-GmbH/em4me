@@ -50,6 +50,12 @@ function createDraftCache(deps) {
 
   let draftWriteChain = Promise.resolve();
 
+  // 4T-003140: Kennungen, deren Entfernen gescheitert ist. Die Einträge bleiben
+  // liegen und kommen beim nächsten Start zurück; das nächste Anhängen trägt sie
+  // im selben Schreibvorgang des Verzeichnisses aus, damit ein wiederhergestellter
+  // und erneut gesicherter Entwurf nicht neben seinem Doppel steht.
+  const vorgemerkt = new Set();
+
   function draftsDir() {
     return path.join(getUserDataDir(), 'drafts');
   }
@@ -183,7 +189,11 @@ function createDraftCache(deps) {
     const list = Array.isArray(entries)
       ? entries.filter((e) => e && typeof e.content === 'string' && e.content.trim() !== '')
       : [];
-    if (list.length === 0) return;
+    // 4T-003140, Zweitblick Runde 1, Befund 1: Ohne Entwurf mit Inhalt bleibt
+    // nur dann nichts zu tun, wenn auch nichts vorgemerkt ist. Sonst trägt das
+    // gelungene Sichern die Vormerkung aus, auch wenn der Anwender den
+    // wiederhergestellten Entwurf inzwischen gespeichert oder geschlossen hat.
+    if (list.length === 0 && vorgemerkt.size === 0) return;
     // Die Kennungen stehen vor der Reihe fest, damit der Platz die neuen
     // Inhalts-Dateien mit dem Verzeichnis zusammen hält.
     const neue = list.map((entry, i) => ({ id: crypto.randomUUID(), entry, i }));
@@ -206,9 +216,14 @@ function createDraftCache(deps) {
           throw err;
         }
       }
-      await aendereVerzeichnis((manifest) => {
-        const base = manifest.length;
-        return manifest.concat(
+      const ausgetragen = [...vorgemerkt];
+      const ausSet = new Set(ausgetragen);
+      const rest = await aendereVerzeichnis((manifest) => {
+        const bleibt = manifest.filter((e) => !ausSet.has(e.id));
+        // Nichts anzuhängen und nichts mehr auszutragen: keine Änderung.
+        if (neue.length === 0 && bleibt.length === manifest.length) return null;
+        const base = bleibt.length;
+        return bleibt.concat(
           neue.map(({ id, entry, i }) => ({
             id,
             area: areaRootPath || null,
@@ -221,6 +236,19 @@ function createDraftCache(deps) {
           })),
         );
       });
+      for (const id of ausgetragen) vorgemerkt.delete(id);
+      // Wie beim Entfernen: Ein leer gewordenes Verzeichnis räumt den Ordner.
+      if (rest && rest.length === 0) {
+        await clearDrafts();
+        return;
+      }
+      for (const id of ausgetragen) {
+        try {
+          await fs.rm(path.join(draftsDir(), `${id}.md`), { force: true });
+        } catch {
+          /* ignorieren: eine verwaiste Inhalts-Datei räumt das nächste Lesen */
+        }
+      }
     });
   }
 
@@ -251,10 +279,17 @@ function createDraftCache(deps) {
     const idSet = new Set(ids);
     if (idSet.size === 0) return;
     await inDerReihe(draftManifestPath(), async () => {
-      const rest = await aendereVerzeichnis((manifest) => {
-        const remaining = manifest.filter((e) => !idSet.has(e.id));
-        return remaining.length === manifest.length ? null : remaining;
-      });
+      let rest;
+      try {
+        rest = await aendereVerzeichnis((manifest) => {
+          const remaining = manifest.filter((e) => !idSet.has(e.id));
+          return remaining.length === manifest.length ? null : remaining;
+        });
+      } catch (err) {
+        for (const id of idSet) vorgemerkt.add(id);
+        throw err;
+      }
+      for (const id of idSet) vorgemerkt.delete(id);
       if (rest && rest.length === 0) {
         await clearDrafts();
         return;
@@ -305,7 +340,14 @@ function createDraftCache(deps) {
    * @returns {Promise<void>} Die neue Kette (auf sie wartet drafts:save).
    */
   function enqueueDraftWrite(fn) {
-    draftWriteChain = draftWriteChain.then(() => fn()).catch(() => {});
+    // 4T-003140 (Epic 3E-000488): Ein gescheiterter Schreibvorgang bricht die
+    // Kette nicht ab, damit das Beenden nicht hängt; er hinterlässt aber eine
+    // Warnung mit Fehler-Code und Meldung, nie mit Entwurfs-Inhalten.
+    draftWriteChain = draftWriteChain
+      .then(() => fn())
+      .catch((err) => {
+        console.warn('[entwürfe] Schreibvorgang gescheitert:', err && err.code, err && err.message);
+      });
     return draftWriteChain;
   }
 

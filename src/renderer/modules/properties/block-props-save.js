@@ -22,6 +22,7 @@ import { aktualisiereAbgeleiteteFelder } from './properties-abgeleitet.js';
 import { OBJECT_TYPES } from '../../../shared/property-profiles.js';
 import { leseObjektWert } from './properties-objekt-felder.js';
 import { extractFromValueEl } from './properties-typ-werte.js';
+import { meldeSchreibFehlschlag, schreibenGelungen } from '../schreib-meldung.js';
 
 // Liest den Wert einer Feld-Zeile passend zum Typ aus dem DOM.
 export function extractRowValue(fieldEl, type) {
@@ -169,9 +170,50 @@ async function saveBlockProps(paneIdx, ctx) {
     if (Object.keys(values).length === 0) delete store[ctx.anchorId];
     else store[ctx.anchorId] = { values, updated: null };
   }
+  const ok = await schreibeBlockDaten(
+    paneIdx,
+    ctx.path,
+    () => api.writeBlockData(ctx.path, ctx.anchorId, values),
+    'blockProps.saveFailed',
+  );
+  // 4T-003135: Nach einem Fehlschlag zeigt das Panel wieder, was gespeichert
+  // ist; eine laufende Eingabe bleibt stehen (Regel im Panel-Kern).
+  if (!ok) saveHooks.nachFehlschlag(paneIdx);
+}
+
+// 4T-003135 (Epic 3E-000488): Rückweg in den Panel-Kern nach einem
+// gescheiterten Speichern der Feld-Eingabe (Muster setBlockPropsViewHooks in
+// block-props-anchors.js; dieses Modul liegt unterhalb des Kerns).
+let saveHooks = { nachFehlschlag: () => {} };
+
+export function setBlockPropsSaveHooks(hooks) {
+  saveHooks = { ...saveHooks, ...(hooks || {}) };
+}
+
+// 4T-003135: Gemeinsamer Schreib-Aufruf aller fünf Schreib-Stellen des Panels
+// (Feld-Eingabe, Komplett-Übernahme, Umbenennen, Zuordnen, Löschen). Wertet
+// die Antwort aus, meldet einen Fehlschlag mit Grund in der Statusleiste und
+// nimmt den vorab nachgezogenen Datenstand zurück, indem er die Begleitdatei
+// frisch liest. Gibt zurück, ob geschrieben wurde.
+export async function schreibeBlockDaten(paneIdx, path, aufruf, stellenKey) {
+  let antwort;
   try {
-    await api.writeBlockData(ctx.path, ctx.anchorId, values);
+    antwort = await aufruf();
   } catch {
-    /* transienter Fehler: der naechste Save wiederholt */
+    antwort = null;
   }
+  if (schreibenGelungen(antwort)) return true;
+  meldeSchreibFehlschlag(stellenKey, antwort);
+  let gelesen;
+  try {
+    gelesen = await api.readBlockData(path);
+  } catch {
+    gelesen = null;
+  }
+  // Nur, wenn die Spalte noch dasselbe Dokument zeigt. Eine nicht lesbare
+  // Begleitdatei ergibt den leeren Stand, wie beim Laden des Panels.
+  if (activePathForPane(paneIdx) === path) {
+    state.blockProps.dataByPane[paneIdx] = (gelesen && gelesen.ok && gelesen.blockData) || {};
+  }
+  return false;
 }

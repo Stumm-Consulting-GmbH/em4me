@@ -114,7 +114,7 @@ test.describe('KJ-01: Bezug mit Jahres-Struktur und Jahrestags-Regel', () => {
       await page.locator('#settings-calsys-derived-zero-2-0').fill('5783');
       await page.locator('#settings-calsys-derived-zero-2-1').fill('6');
       await page.locator('#settings-calsys-derived-zero-2-2').fill('10');
-      await page.locator('#settings-calsys-preview-input-2').fill('1-0-1');
+      await page.locator('#settings-calsys-preview-input-2').fill('1-0-0');
       const vorschau = page.locator('#settings-calsys-preview-2');
       await expect(vorschau).toContainText('Hebräischer Kalender: 5784-06-10');
       await regel.selectOption({ label: 'Jahrzeit (aschkenasisch)' });

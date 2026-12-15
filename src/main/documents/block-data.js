@@ -125,7 +125,9 @@ function createBlockData(deps) {
         if (ausgang.reason === 'defekt') {
           mddSuspendedPaths.add(key);
           notifyMddDefect(owner, absolute, ausgang.error);
-          return { ok: false, error: ausgang.error };
+          // 4T-003135: `code` nennt den Grund für die Meldung am Panel; `error`
+          // bleibt der freie Text des Lesefehlers.
+          return { ok: false, error: ausgang.error, code: 'defekt' };
         }
         return alsFehlerAntwort(ausgang);
       }

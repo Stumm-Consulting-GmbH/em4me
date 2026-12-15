@@ -1,0 +1,61 @@
+// 4T-003135 (Epic 3E-000488): Gemeinsame Meldung eines gescheiterten Schreibens.
+//
+// Notiz, Block-Eigenschaften, Regal-Zuordnung und Sidebar-Varianten schreiben
+// im Hintergrund, ohne Speichern-Knopf. Scheitert das Schreiben, erfuhr der
+// Anwender bisher nichts davon. Diese eine Stelle setzt die Meldung in der
+// Statusleiste zusammen: zuerst die Stelle (was nicht gespeichert wurde), dann
+// der Grund, abgeleitet aus der Antwort des Hauptprozesses.
+//
+// Antwort-Form der Schreib-Kanäle: `{ ok: true, … }` oder
+// `{ ok: false, error, code? }`. `code` nennt den Ausgang des gemeinsamen
+// Schreibers (`busy`, `collision`, `defekt`); Kanäle ohne `code` (Regal) tragen
+// dieselbe Kennung in `error`. Eine geworfene Ausnahme kommt hier als fehlende
+// Antwort an.
+'use strict';
+
+import { t } from '../i18n.js';
+
+// Kennung der Antwort nach Text-Schlüssel des Grundes. `suspended` heißt: Die
+// Begleitdatei wurde in dieser Sitzung schon als defekt erkannt.
+const GRUND_KEYS = {
+  busy: 'save.writeBusyFile',
+  collision: 'save.writeCollision',
+  defekt: 'save.writeDefect',
+  suspended: 'save.writeDefect',
+};
+
+// Gelungen ist nur eine vorhandene Antwort ohne `ok: false`.
+export function schreibenGelungen(antwort) {
+  return !!antwort && antwort.ok !== false;
+}
+
+export function schreibGrundKey(antwort) {
+  const kennung = antwort ? antwort.code || antwort.error : null;
+  return (typeof kennung === 'string' && GRUND_KEYS[kennung]) || 'save.writeOther';
+}
+
+// Zeigt die Meldung fünf Sekunden als Fehler-Hinweis und gibt ihren Text
+// zurück. Die Statusleiste hat genau ein Meldungs-Element; eine frühere
+// Meldung desselben Vorfalls wird ersetzt, nicht gestapelt.
+//
+// Die Statusleiste kommt über einen Laufzeit-Import (Muster canvas-pane.js):
+// Ein statischer Bezug auf `views.js` schlösse einen Datei-Zyklus über
+// Ordner-Grenzen, denn die Aufrufer dieses Moduls hängen selbst an `views.js`,
+// und der Ordner-Import-Wächter ist eine Ratsche. Die Meldung erscheint damit
+// einen Takt später; ein Fehlschlag des Imports bleibt folgenlos, der Text
+// geht trotzdem an den Aufrufer zurück. Der Import wird einmal angestoßen und
+// gemerkt, damit mehrere Meldungen in der Reihenfolge ihrer Aufrufe erscheinen;
+// scheitert er, wird der Merker verworfen, und die nächste Meldung versucht es
+// erneut.
+let statusleiste = null;
+
+export function meldeSchreibFehlschlag(stellenKey, antwort) {
+  const text = `${t(stellenKey)} ${t(schreibGrundKey(antwort))}`;
+  statusleiste = statusleiste || import('./views/views.js');
+  statusleiste
+    .then((modul) => modul.showStatusbarHint(null, { text, error: true, duration: 5000 }))
+    .catch(() => {
+      statusleiste = null;
+    });
+  return text;
+}

@@ -484,6 +484,10 @@ function buildResult(root, entry, base, stand) {
       fields: base.fields,
       key: Array.isArray(base.definition.key) ? base.definition.key : null,
       display: base.displayField,
+      // 4T-003136: Die Ablage-Art reist mit, damit ein Nutzer des Ergebnisses
+      // die Kartei-Form an der einen Stelle erkennt (`istKarteiForm`), ohne die
+      // Kopf-Datei noch einmal zu lesen.
+      storage: istKarteiForm(base.definition) ? base.definition.storage : null,
     },
     records,
     byId,
@@ -510,9 +514,10 @@ function depsUnchanged(root, deps, currentIndexStand) {
  *   Pfad, absolut oder relativ zur Wurzel.
  * @returns {object|null} `null` im Aus-Zustand, bei nicht bereitem Index, bei
  *   einer unbekannten Tabelle und bei einer unlesbaren Kopf-Datei; sonst
- *   `{ table, path, source, definition: { fields, key, display }, records, byId,
- *   duplicateIds, withoutId, missingParts }`. `source` ist `'buffer'` oder
- *   `'disk'`; `display` ist das Feld der Anzeige-Form oder null. Je Datensatz
+ *   `{ table, path, source, definition: { fields, key, display, storage },
+ *   records, byId, duplicateIds, withoutId, missingParts }`. `source` ist
+ *   `'buffer'` oder `'disk'`; `display` ist das Feld der Anzeige-Form oder
+ *   null, `storage` die Ablage-Art der Kartei-Form oder null. Je Datensatz
  *   `{ id, display, key, file, line, texts, values, refs }`: `display` die
  *   Anzeige-Form (getrimmt) oder null, `key` die Texte des fachlichen Schlüssels
  *   oder null, `file` die Kopf-Datei und `line` die Zeile (ab 1) im Dokument,

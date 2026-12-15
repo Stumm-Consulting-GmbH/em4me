@@ -196,7 +196,7 @@ In the settings section «Calendar systems», the button **«Add derived time re
 
 - **Reference time reckoning** — a calendar of the same block or the built-in standard time reckoning. Counting down to a date therefore needs no calendar of your own. The time reckonings with a structure that varies by year are available too, that is the Hebrew, the Persian and the Chinese calendar and the Hijri calendar according to Umm al-Qura; the sentence of their anniversary rule then appears below the selection (section «Anniversary rules»).
 - **Anniversary rule** — only with a Hebrew reference, directly below the reference time reckoning: «Anniversary» (default) or «Yahrzeit (Ashkenazi)». The chosen rule is part of the definition of the derived time reckoning.
-- **Zero point (day 1)** — the date in the notation of the reference, optionally chosen through the picker; it always sits on a whole day.
+- **Zero point** — the date in the notation of the reference, optionally chosen through the picker; it always sits on a whole day.
 - **Breakdown depth** — how finely the span is broken down, from the smallest unit alone up to years.
 - **Direction labels** — two short words for the time before and after the zero point.
 
@@ -222,15 +222,19 @@ Outside the validity period of a table (section «Templates with a structure tha
 
 ### Values in the document
 
-The value counts away from the zero point in both directions: coarser units as a complete count from 0, the smallest as an ordinal from 1. Before the zero point the same form applies, with the direction label.
+The value counts away from the zero point in both directions. Every position gives the number of fully elapsed units, counted from 0, the smallest one included; the zero point itself is therefore `0-0-0`. Before the zero point the same form applies, with the direction label.
 
 ```text
-@{Reckoning: 0-0-1}             the zero point itself
-@{Reckoning: 0-1-18}            one month and seventeen days after it
+@{Reckoning: 0-0-0}             the zero point itself
+@{Reckoning: 0-1-18}            one month and eighteen days after it
+@{Reckoning: 1-5-0}             one year and five months after it
 @{Reckoning: 0-0-15 before GL}  fifteen days before it
+@{Reckoning: 1-0-0 before GL}   one year before it
 ```
 
-What is displayed is the span in the chosen depth, without parts of length zero, for example «1 month, 2 weeks, 4 days». The tooltip additionally names the canonical value and the corresponding point of the reference time reckoning. If the derived reckoning rests on the standard time reckoning, the units appear in singular and plural; with self-defined calendars the «Plural» field of the unit applies, and without a plural the singular always stands.
+Since this version, values after the zero point count from 0 in the smallest position as well; a value entered earlier is therefore read as one day later than before.
+
+What is displayed is the span in the chosen depth, without parts of length zero; it rests on the same count as the value. If the depth reaches at least the month, `0-1-18` appears as «1 month, 2 weeks, 4 days»; at full depth on the standard time reckoning, `1-5-0` appears as «1 year, 1 quarter, 2 months», without a day part. The tooltip additionally names the canonical value and the corresponding point of the reference time reckoning. If the derived reckoning rests on the standard time reckoning, the units appear in singular and plural; with self-defined calendars the «Plural» field of the unit applies, and without a plural the singular always stands.
 
 ### Picker
 

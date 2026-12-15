@@ -72,11 +72,21 @@ export function buildDerivedCalendarEditor(container, block, calDraft, calIdx) {
   previewOut.className = 'settings-row-hint settings-calsys-preview';
   previewOut.id = `settings-calsys-preview-${calIdx}`;
 
+  // 4T-002579 (Epic 3E-000488): Das Feld «Gliederungs-Tiefe» entsteht nur
+  // beim Aufbau und nur bei gültiger Ableitung. Wird sie erst durch eine
+  // Eingabe gültig (neue Zeitrechnung: Nullpunkt nach der Bezugs-Wahl), baut
+  // `refresh` das Formular einmal neu, statt nur die Vorschau zu zeichnen.
+  let depthBuilt = false;
+
   // Vorschau: kanonischer Wert, Namens-Form, Zeitspanne in der gewählten
   // Tiefe und der entsprechende Zeitpunkt der Bezugs-Zeitrechnung.
   const refresh = () => {
     const probe = calSysDerivedProbe(block, calDraft);
     const normalized = probe ? probe.calendars.find((c) => c.id === 'probe-cal') || null : null;
+    if (normalized && !depthBuilt) {
+      rebuildKeepingFocus();
+      return;
+    }
     hint.hidden = !!normalized;
     hint.textContent = normalized ? '' : t('settings.calendar.derivedInvalidHint');
     if (!normalized) {
@@ -205,6 +215,7 @@ export function buildDerivedCalendarEditor(container, block, calDraft, calIdx) {
   const probe = calSysDerivedProbe(block, calDraft);
   const normalized = probe ? probe.calendars.find((c) => c.id === 'probe-cal') || null : null;
   if (normalized) {
+    depthBuilt = true;
     const depthSelect = document.createElement('select');
     depthSelect.id = `settings-calsys-derived-depth-${calIdx}`;
     depthSelect.className = 'settings-select';
@@ -274,6 +285,35 @@ export function buildDerivedCalendarEditor(container, block, calDraft, calIdx) {
 
   refresh();
   container.appendChild(group);
+}
+
+// 4T-002579 (Epic 3E-000488): Neubau des Einstellungs-Bereichs mitten in
+// einer Eingabe. Fokus und Schreibstelle gehen auf das gleichnamige Feld des
+// neuen Formulars über, sonst fiele die nächste getippte Ziffer ins Leere.
+function rebuildKeepingFocus() {
+  const active = document.activeElement;
+  const id = active && active.id ? active.id : '';
+  let start = null;
+  let end = null;
+  // Ohne fokussiertes Element gibt es keine Schreibstelle. Feld-Arten ohne
+  // Schreibstelle (etwa Auswahl-Listen) liefern hier keine Zahl; die Prüfung
+  // `typeof start` unten übergeht sie dann.
+  if (active) {
+    start = active.selectionStart;
+    end = active.selectionEnd;
+  }
+  renderActiveSection();
+  if (!id) return;
+  const next = document.getElementById(id);
+  if (!next || next === active) return;
+  next.focus();
+  if (typeof start === 'number' && typeof next.setSelectionRange === 'function') {
+    try {
+      next.setSelectionRange(start, typeof end === 'number' ? end : start);
+    } catch {
+      // Ziel-Feld ohne Schreibstelle: der Fokus genügt.
+    }
+  }
 }
 
 // 4T-002446 (Epic 3E-000377): Schlüssel des Satzes der geltenden

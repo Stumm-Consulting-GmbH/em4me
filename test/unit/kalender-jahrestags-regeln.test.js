@@ -392,7 +392,7 @@ describe('Annahme im Kern, Ketten ausgeschlossen (AK2)', () => {
       expect(ctx.block.calendars.map((c) => c.id)).toEqual(['gregorian', id, 'abl']);
       expect(ctx.abl.derived.fromId).toBe(id);
       expect(ctx.abl.blockAnchor).toBeUndefined();
-      const t = parseCanonical(ctx.abl, '0-0-1');
+      const t = parseCanonical(ctx.abl, '0-0-0');
       expect(t.ok).toBe(true);
       expect(imBezug(ctx, t.tuple).wert).toBe(nullpunkt);
       expect(deriveCalendar(ctx.bezug, { id: 'x', zero: segmenteVon(id, nullpunkt) })).not.toBe(
@@ -423,7 +423,7 @@ describe('Zeitspanne, Anzeige und Eingabe (AK5, Story AK5)', () => {
   it('«Jahrestag», Nullpunkt H1: am 10. Adar II 5784 genau ein volles Jahr, am Tag davor noch keines', () => {
     const ctx = ableitung('hebrew', '5783-06-10');
     const tag = amTag(ctx, '5784-06-10');
-    expect(formatTuple(ctx.abl, tag)).toBe('1-0-1');
+    expect(formatTuple(ctx.abl, tag)).toBe('1-0-0');
     const voll = spanTiers(ctx.abl, tag);
     expect(voll.direction).toBe('after');
     const jahre = voll.tiers.at(-1);
@@ -434,21 +434,22 @@ describe('Zeitspanne, Anzeige und Eingabe (AK5, Story AK5)', () => {
     const davor = spanTiers(ctx.abl, amTag(ctx, '5784-06-09'));
     expect(anzahl(davor.tiers.at(-1), 'year')).toBe(0);
     expect(anzahl(davor.tiers.at(-1), 'month')).toBe(12);
-    expect(anzahl(davor.tiers.at(-1), 'day')).toBe(2);
+    // 4T-002578: 29 vollständig vergangene Tage im dreizehnten Monat.
+    expect(anzahl(davor.tiers.at(-1), 'day')).toBe(1);
     expect(anzahl(davor.tiers.at(-1), 'week')).toBe(4);
-    expect(formatTuple(ctx.abl, amTag(ctx, '5784-06-09'))).toBe('0-12-30');
+    expect(formatTuple(ctx.abl, amTag(ctx, '5784-06-09'))).toBe('0-12-29');
   });
 
   it('«Jahrzeit», Nullpunkt H1: am 10. Adar I 5784 genau ein volles Jahr, am Tag davor noch keines', () => {
     const ctx = ableitung('hebrew', '5783-06-10', { anniversaryRule: 'yahrzeit' });
     const tag = amTag(ctx, '5784-05L-10');
-    expect(formatTuple(ctx.abl, tag)).toBe('1-0-1');
+    expect(formatTuple(ctx.abl, tag)).toBe('1-0-0');
     expect(anzahl(spanTiers(ctx.abl, tag).tiers.at(-1), 'year')).toBe(1);
     expect(anzahl(spanTiers(ctx.abl, tag).tiers[2], 'month')).toBe(12);
     const davor = spanTiers(ctx.abl, amTag(ctx, '5784-05L-09'));
     expect(anzahl(davor.tiers.at(-1), 'year')).toBe(0);
     expect(anzahl(davor.tiers.at(-1), 'month')).toBe(11);
-    expect(formatTuple(ctx.abl, amTag(ctx, '5784-05L-09'))).toBe('0-11-30');
+    expect(formatTuple(ctx.abl, amTag(ctx, '5784-05L-09'))).toBe('0-11-29');
   });
 
   it('vor dem Nullpunkt zählt die Zeitspanne rückwärts ab 1', () => {
@@ -465,7 +466,14 @@ describe('Zeitspanne, Anzeige und Eingabe (AK5, Story AK5)', () => {
     expect(formatTuple(ctx.abl, amTag(ctx, '5783-05-30'))).toBe('0-0-10 vor');
   });
 
+  // 4T-002578: Der Rundlauf läuft ohne Ausnahme. Bis zur Zählung ab null in
+  // der kleinsten Stelle blieben Werte genau auf einer Einheiten-Grenze vor
+  // dem Nullpunkt («…-0 vor») hier außen vor, weil die Eingabe die Null abwies.
+  // Dazu ein dichter Bereich von Tagen um den Nullpunkt, damit jede Monats-
+  // und Jahresgrenze beider Richtungen getroffen wird, und die Probe, dass die
+  // angezeigte Zahl der Tage der Abstand zum Nullpunkt ist.
   it('Anzeige und Eingabe sind zueinander rund, in beiden Richtungen und über Schaltjahre', () => {
+    const dicht = Array.from({ length: 801 }, (_, i) => i - 400);
     for (const [id, nullpunkt, extra] of [
       ['hebrew', '5783-06-10', {}],
       ['hebrew', '5784-05L-30', { anniversaryRule: 'yahrzeit' }],
@@ -475,10 +483,9 @@ describe('Zeitspanne, Anzeige und Eingabe (AK5, Story AK5)', () => {
     ]) {
       const ctx = ableitung(id, nullpunkt, extra);
       const start = amTag(ctx, nullpunkt);
-      for (const versatz of [
-        0, 1, 29, 30, 31, 200, 383, 384, 385, 1000, 2500, -1, -30, -400, -2500,
-      ]) {
-        const greg = convertInBlock(ctx.block, 'abl', start, 'gregorian').tuple;
+      const greg = convertInBlock(ctx.block, 'abl', start, 'gregorian').tuple;
+      let grenzenVor = 0;
+      for (const versatz of [...dicht, 1000, 2500, -2500]) {
         const d = new Date(Date.UTC(greg[0], greg[1] - 1, greg[2] + versatz));
         const r = convertInBlock(
           ctx.block,
@@ -488,23 +495,160 @@ describe('Zeitspanne, Anzeige und Eingabe (AK5, Story AK5)', () => {
         );
         expect(r.ok).toBe(true);
         const text = formatTuple(ctx.abl, r.tuple);
-        // Ein Wert genau auf einer Einheiten-Grenze vor dem Nullpunkt trägt im
-        // Bestand die Ordnungszahl 0, die die Eingabe abweist — bei festem
-        // Aufbau ebenso (Nebenbefund, im Bericht des Tasks); er bleibt hier
-        // außen vor.
-        if (/-0 vor$/.test(text)) continue;
+        if (/-0 vor$/.test(text)) grenzenVor++;
         const zurueck = parseCanonical(ctx.abl, text);
         expect(zurueck.ok, `${id} ${versatz} ${text}`).toBe(true);
         expect(zurueck.tuple).toEqual(r.tuple);
+        expect(spanTiers(ctx.abl, r.tuple).tiers[0][0].count, `${id} ${versatz} ${text}`).toBe(
+          Math.abs(versatz),
+        );
       }
+      // Der Bereich trifft Grenzen vor dem Nullpunkt; sonst prüfte er sie nicht.
+      expect(grenzenVor, id).toBeGreaterThan(0);
     }
   });
 
   it('eine Eingabe mit mehr Monaten als das Jahr hat, läuft ins Folgejahr über', () => {
     const ctx = ableitung('hebrew', '5783-06-10');
     // 13 Monate ab dem Nullpunkt enden im Schaltjahr genau am Jahrestag.
-    expect(formatTuple(ctx.abl, parseCanonical(ctx.abl, '0-13-1').tuple)).toBe('1-0-1');
-    expect(formatTuple(ctx.abl, parseCanonical(ctx.abl, '0-25-1').tuple)).toBe('2-0-1');
+    expect(formatTuple(ctx.abl, parseCanonical(ctx.abl, '0-13-0').tuple)).toBe('1-0-0');
+    expect(formatTuple(ctx.abl, parseCanonical(ctx.abl, '0-25-0').tuple)).toBe('2-0-0');
+  });
+
+  it('4T-002578: Jahresgrenze vor dem Nullpunkt mit Jahres-Struktur wird angezeigt und eingelesen', () => {
+    const ctx = ableitung('hebrew', '5783-06-10');
+    // Ein volles gezähltes Jahr vor dem Nullpunkt beginnt am 10. Adar II 5782.
+    const tag = amTag(ctx, '5782-06-10');
+    expect(formatTuple(ctx.abl, tag)).toBe('1-0-0 vor');
+    const zurueck = parseCanonical(ctx.abl, '1-0-0 vor');
+    expect(zurueck.ok).toBe(true);
+    expect(zurueck.tuple).toEqual(tag);
+  });
+});
+
+// 4T-002578: Jede Stelle eines abgeleiteten Werts, auch die kleinste Datums-
+// Stelle, zählt die vollständig vergangenen Einheiten ab null, in beiden
+// Richtungen (Entscheidung des Product Owners vom 2026-11-12). Gemessen an
+// einer Ableitung auf der gregorianischen Zeitrechnung, also mit festem
+// Aufbau, mit dem Nullpunkt 2025-06-12 aus der Messung des Tasks.
+describe('Zählung ab null in jeder Stelle, gregorianischer Bezug (4T-002578)', () => {
+  function gregorianischeAbleitung() {
+    const roh = {
+      blocks: [
+        {
+          id: 'w',
+          calendars: [
+            { id: 'gregorian', ...findCalendarTemplate('gregorian').create(tDe) },
+            { id: 'abl', name: 'Zählung', derivedFrom: 'gregorian', zero: [2025, 6, 12] },
+          ],
+        },
+      ],
+    };
+    const block = normalizeCalendarConfig(roh).blocks[0];
+    return { block, abl: block.calendars[1] };
+  }
+
+  // Tupel der Ableitung zu einem gregorianischen Tag (Jahr, Monat, Tag).
+  function amGregTag(ctx, y, m, d) {
+    const r = convertInBlock(ctx.block, 'gregorian', [y, m, d, ...NULLUHR], 'abl');
+    expect(r.ok).toBe(true);
+    return r.tuple;
+  }
+
+  // Gregorianischer Tag eines eingelesenen Werts der Ableitung.
+  function tagVon(ctx, wert) {
+    const t = parseCanonical(ctx.abl, wert);
+    expect(t.ok, wert).toBe(true);
+    return gregorianisch(convertInBlock(ctx.block, 'abl', t.tuple, 'gregorian').tuple);
+  }
+
+  const anzahl = (tier, id) => tier.find((u) => u.id === id).count;
+
+  it('der Nullpunkt ist 0-0-0, und jede Anzahl seiner Zeitspanne ist null', () => {
+    const ctx = gregorianischeAbleitung();
+    const nullpunkt = amGregTag(ctx, 2025, 6, 12);
+    expect(formatTuple(ctx.abl, nullpunkt)).toBe('0-0-0');
+    expect(tagVon(ctx, '0-0-0')).toBe('12.06.2025');
+    // «0-0-0 vor» ist der Nullpunkt selbst und zählt wie dieser nach vorn.
+    const vor = parseCanonical(ctx.abl, '0-0-0 vor');
+    expect(vor.tuple).toEqual(nullpunkt);
+    expect(vor.epochIndex).toBe(1);
+    const { direction, tiers } = spanTiers(ctx.abl, nullpunkt);
+    expect(direction).toBe('after');
+    for (const tier of tiers) expect(tier.every((u) => u.count === 0)).toBe(true);
+  });
+
+  it('ein Tag nach und vor dem Nullpunkt ist 0-0-1 und 0-0-1 vor', () => {
+    const ctx = gregorianischeAbleitung();
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2025, 6, 13))).toBe('0-0-1');
+    expect(tagVon(ctx, '0-0-1')).toBe('13.06.2025');
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2025, 6, 11))).toBe('0-0-1 vor');
+    expect(tagVon(ctx, '0-0-1 vor')).toBe('11.06.2025');
+  });
+
+  it('1-5-0 ist ein Jahr und fünf Monate nach dem Nullpunkt und erscheint ohne Tages-Anteil', () => {
+    const ctx = gregorianischeAbleitung();
+    const tag = amGregTag(ctx, 2026, 11, 12);
+    expect(formatTuple(ctx.abl, tag)).toBe('1-5-0');
+    expect(tagVon(ctx, '1-5-0')).toBe('12.11.2026');
+    const { direction, tiers } = spanTiers(ctx.abl, tag);
+    expect(direction).toBe('after');
+    const voll = tiers.at(-1);
+    expect(anzahl(voll, 'year')).toBe(1);
+    expect(anzahl(voll, 'quarter')).toBe(1);
+    expect(anzahl(voll, 'month')).toBe(2);
+    expect(anzahl(voll, 'week')).toBe(0);
+    expect(anzahl(voll, 'day')).toBe(0);
+    // In jeder Gliederungs-Tiefe fehlt der Tages-Anteil.
+    for (const tier of tiers.slice(1)) expect(anzahl(tier, 'day')).toBe(0);
+    expect(anzahl(tiers[0], 'day')).toBe(518);
+  });
+
+  it('1-0-0 vor und 0-1-0 vor werden angezeigt und eingelesen', () => {
+    const ctx = gregorianischeAbleitung();
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2024, 6, 12))).toBe('1-0-0 vor');
+    expect(tagVon(ctx, '1-0-0 vor')).toBe('12.06.2024');
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2025, 5, 12))).toBe('0-1-0 vor');
+    expect(tagVon(ctx, '0-1-0 vor')).toBe('12.05.2025');
+    const { direction, tiers } = spanTiers(ctx.abl, amGregTag(ctx, 2024, 6, 12));
+    expect(direction).toBe('before');
+    expect(anzahl(tiers.at(-1), 'year')).toBe(1);
+    expect(anzahl(tiers.at(-1), 'day')).toBe(0);
+  });
+
+  it('Jahres- und Monatsgrenzen nach dem Nullpunkt tragen in der kleinsten Stelle die Null', () => {
+    const ctx = gregorianischeAbleitung();
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2026, 6, 12))).toBe('1-0-0');
+    expect(formatTuple(ctx.abl, amGregTag(ctx, 2025, 7, 12))).toBe('0-1-0');
+    expect(tagVon(ctx, '1-0-0')).toBe('12.06.2026');
+    expect(tagVon(ctx, '0-1-0')).toBe('12.07.2025');
+  });
+
+  it('Rundlauf ohne Ausnahme über drei Jahre vor und nach dem Nullpunkt; Zählung und Zeitspanne sind dieselbe Zahl', () => {
+    const ctx = gregorianischeAbleitung();
+    let grenzenVor = 0;
+    let grenzenNach = 0;
+    for (let versatz = -1100; versatz <= 1100; versatz++) {
+      const d = new Date(Date.UTC(2025, 5, 12 + versatz));
+      const tuple = amGregTag(ctx, d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+      const text = formatTuple(ctx.abl, tuple);
+      if (/-0 vor$/.test(text)) grenzenVor++;
+      if (/-0$/.test(text)) grenzenNach++;
+      const zurueck = parseCanonical(ctx.abl, text);
+      expect(zurueck.ok, `${versatz} ${text}`).toBe(true);
+      expect(zurueck.tuple, `${versatz} ${text}`).toEqual(tuple);
+      // Die kleinste Stelle zählt die Tage seit der letzten gezählten Grenze,
+      // die Zeitspanne dieselben Tage.
+      const { tiers } = spanTiers(ctx.abl, tuple);
+      expect(anzahl(tiers[0], 'day'), `${versatz} ${text}`).toBe(Math.abs(versatz));
+      const [, , tage] = text.split(' ')[0].split('-').map(Number);
+      expect(anzahl(tiers[2], 'week') * 7 + anzahl(tiers[2], 'day'), `${versatz} ${text}`).toBe(
+        tage,
+      );
+    }
+    // Je Richtung 36 Monatsgrenzen im Bereich, der Nullpunkt zählt nach vorn.
+    expect(grenzenVor).toBe(36);
+    expect(grenzenNach).toBe(37);
   });
 });
 
@@ -514,9 +658,9 @@ describe('Außerhalb des Geltungs-Zeitraums «nicht bekannt» (Story AK9)', () =
     const jahrestag = [2101, 1, 1, ...NULLUHR];
     expect(validateTuple(ctx.abl, jahrestag).code).toBe('unknown');
     expect(convertInBlock(ctx.block, 'abl', jahrestag, 'gregorian').code).toBe('unknown');
-    expect(parseCanonical(ctx.abl, '1-0-1').code).toBe(missingDateCode(compileSafe(ctx.abl)));
-    expect(parseCanonical(ctx.abl, '1-0-1').code).toBe('unknown');
-    expect(parseCanonical(ctx.abl, '0-14-1').code).toBe('unknown');
+    expect(parseCanonical(ctx.abl, '1-0-0').code).toBe(missingDateCode(compileSafe(ctx.abl)));
+    expect(parseCanonical(ctx.abl, '1-0-0').code).toBe('unknown');
+    expect(parseCanonical(ctx.abl, '0-14-0').code).toBe('unknown');
     expect(convertInBlock(ctx.block, 'gregorian', [2101, 2, 1, ...NULLUHR], 'abl').code).toBe(
       'unknown',
     );
@@ -525,7 +669,7 @@ describe('Außerhalb des Geltungs-Zeitraums «nicht bekannt» (Story AK9)', () =
   it('Umm al-Qura, Nullpunkt 1500-01-01: der Jahrestag 1501 ist nicht bekannt', () => {
     const ctx = ableitung('islamic-umalqura', '1500-01-01');
     expect(validateTuple(ctx.abl, [1501, 1, 1, ...NULLUHR]).code).toBe('unknown');
-    expect(parseCanonical(ctx.abl, '1-0-1').code).toBe('unknown');
+    expect(parseCanonical(ctx.abl, '1-0-0').code).toBe('unknown');
   });
 
   it('vor dem ersten Jahrestag im Zeitraum ist ein Tag nicht bekannt, weil sein Monats-Anfang davor läge', () => {
@@ -625,7 +769,7 @@ describe('Ränder (Story AK11 und AK12)', () => {
     it(`${id}: ein Nullpunkt am Rand des Zeitraums (${wert}) wird angenommen`, () => {
       const ctx = ableitung(id, wert);
       expect(ctx.block.calendars.map((c) => c.id)).toEqual(['gregorian', id, 'abl']);
-      const t = parseCanonical(ctx.abl, '0-0-1');
+      const t = parseCanonical(ctx.abl, '0-0-0');
       expect(t.ok).toBe(true);
       expect(imBezug(ctx, t.tuple).wert).toBe(wert);
     });

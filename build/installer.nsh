@@ -20,6 +20,80 @@
 !endif
 Var AssocCheckbox_State
 
+; --- Sprach-Texte der Seite zur Datei-Zuordnung ------------------------------
+; 4T-003137 (4S-000682 AK16): Texte in den fünf Sprachen der Anwendung, in jeder
+; anderen Sprache des Assistenten englisch. Das Bau-Werkzeug (app-builder-lib,
+; out/util/langs.js, bundledLanguages) baut den Assistenten mit 26 Sprachen und
+; mit -WX; ein Sprach-Text, der für eine davon fehlt, bricht den Bau. Sprach-
+; Kennungen als Zahl, weil diese Datei vor MUI_LANGUAGE eingebunden wird und
+; die Konstanten LANG_GERMAN und Verwandte dort noch fehlen; das Bau-Werkzeug schreibt
+; seine eigenen Sprach-Texte ebenso. Ein Text je Zeile, damit keine Zeile lang
+; wird. Kein gerades Anführungszeichen im Text, weil er als Makro-Argument
+; weitergereicht wird. test/unit/installer-identitaet.test.js hält die Liste
+; unten gegen die des Bau-Werkzeugs.
+!macro EM4meEnglischFuerUebrige NAME TEXT
+  LangString ${NAME} 1033 "${TEXT}"
+  LangString ${NAME} 2052 "${TEXT}"
+  LangString ${NAME} 1028 "${TEXT}"
+  LangString ${NAME} 1041 "${TEXT}"
+  LangString ${NAME} 1042 "${TEXT}"
+  LangString ${NAME} 1043 "${TEXT}"
+  LangString ${NAME} 1030 "${TEXT}"
+  LangString ${NAME} 1053 "${TEXT}"
+  LangString ${NAME} 1044 "${TEXT}"
+  LangString ${NAME} 1035 "${TEXT}"
+  LangString ${NAME} 1049 "${TEXT}"
+  LangString ${NAME} 2070 "${TEXT}"
+  LangString ${NAME} 1046 "${TEXT}"
+  LangString ${NAME} 1045 "${TEXT}"
+  LangString ${NAME} 1058 "${TEXT}"
+  LangString ${NAME} 1029 "${TEXT}"
+  LangString ${NAME} 1051 "${TEXT}"
+  LangString ${NAME} 1038 "${TEXT}"
+  LangString ${NAME} 1025 "${TEXT}"
+  LangString ${NAME} 1055 "${TEXT}"
+  LangString ${NAME} 1054 "${TEXT}"
+  LangString ${NAME} 1066 "${TEXT}"
+!macroend
+
+; Deutsch 1031, Spanisch 3082, Französisch 1036, Italienisch 1040
+LangString em4meAssocTitel 1031 "Datei-Zuordnung"
+LangString em4meAssocTitel 3082 "Asociación de archivos"
+LangString em4meAssocTitel 1036 "Association de fichiers"
+LangString em4meAssocTitel 1040 "Associazione dei file"
+!insertmacro EM4meEnglischFuerUebrige em4meAssocTitel "File association"
+
+LangString em4meAssocUntertitel 1031 "Optional: Markdown-Dateien direkt mit EM4me öffnen"
+LangString em4meAssocUntertitel 3082 "Opcional: abrir los archivos Markdown directamente con EM4me"
+LangString em4meAssocUntertitel 1036 "Facultatif : ouvrir les fichiers Markdown directement avec EM4me"
+LangString em4meAssocUntertitel 1040 "Facoltativo: aprire i file Markdown direttamente con EM4me"
+!insertmacro EM4meEnglischFuerUebrige em4meAssocUntertitel "Optional: open Markdown files directly with EM4me"
+
+LangString em4meAssocHinweis 1031 "Sie können festlegen, ob Markdown-Dateien (.md, .markdown, .mdown, .mkd) standardmäßig mit EM4me geöffnet werden sollen.$\r$\n$\r$\nDiese Einstellung kann jederzeit über die Windows-Einstellungen («Standard-Apps») wieder geändert werden."
+LangString em4meAssocHinweis 3082 "Puede decidir si los archivos Markdown (.md, .markdown, .mdown, .mkd) se abren con EM4me de forma predeterminada.$\r$\n$\r$\nEsta opción se puede cambiar en cualquier momento en la configuración de Windows («Aplicaciones predeterminadas»)."
+LangString em4meAssocHinweis 1036 "Vous pouvez choisir si les fichiers Markdown (.md, .markdown, .mdown, .mkd) s'ouvrent par défaut avec EM4me.$\r$\n$\r$\nCe réglage peut être modifié à tout moment dans les paramètres de Windows (« Applications par défaut »)."
+LangString em4meAssocHinweis 1040 "È possibile stabilire se i file Markdown (.md, .markdown, .mdown, .mkd) si aprono con EM4me per impostazione predefinita.$\r$\n$\r$\nQuesta impostazione può essere modificata in qualsiasi momento nelle impostazioni di Windows («App predefinite»)."
+!insertmacro EM4meEnglischFuerUebrige em4meAssocHinweis "You can choose whether Markdown files (.md, .markdown, .mdown, .mkd) open with EM4me by default.$\r$\n$\r$\nYou can change this setting at any time in the Windows settings (“Default apps”)."
+
+LangString em4meAssocSchalter 1031 "EM4me für Markdown-Dateien registrieren"
+LangString em4meAssocSchalter 3082 "Registrar EM4me para los archivos Markdown"
+LangString em4meAssocSchalter 1036 "Enregistrer EM4me pour les fichiers Markdown"
+LangString em4meAssocSchalter 1040 "Registrare EM4me per i file Markdown"
+!insertmacro EM4meEnglischFuerUebrige em4meAssocSchalter "Register EM4me for Markdown files"
+
+; Texte, die Windows zu den zugeordneten Dateien zeigt (Dateityp, Öffnen-Befehl)
+LangString em4meAssocDateityp 1031 "Markdown-Datei"
+LangString em4meAssocDateityp 3082 "Archivo Markdown"
+LangString em4meAssocDateityp 1036 "Fichier Markdown"
+LangString em4meAssocDateityp 1040 "File Markdown"
+!insertmacro EM4meEnglischFuerUebrige em4meAssocDateityp "Markdown file"
+
+LangString em4meAssocOeffnen 1031 "Öffnen"
+LangString em4meAssocOeffnen 3082 "Abrir"
+LangString em4meAssocOeffnen 1036 "Ouvrir"
+LangString em4meAssocOeffnen 1040 "Apri"
+!insertmacro EM4meEnglischFuerUebrige em4meAssocOeffnen "Open"
+
 ; --- Default-Status der Checkbox: aktiviert ---------------------------------
 !macro preInit
   StrCpy $AssocCheckbox_State ${BST_CHECKED}
@@ -78,7 +152,7 @@ Var AssocCheckbox_State
 
 !ifndef BUILD_UNINSTALLER
 Function AssocPageCreate
-  !insertmacro MUI_HEADER_TEXT "Datei-Assoziation" "Optional: Markdown-Dateien direkt mit EM4me öffnen"
+  !insertmacro MUI_HEADER_TEXT "$(em4meAssocTitel)" "$(em4meAssocUntertitel)"
 
   nsDialogs::Create 1018
   Pop $AssocDialog
@@ -86,10 +160,12 @@ Function AssocPageCreate
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 36u "Sie können festlegen, ob Markdown-Dateien (.md, .markdown, .mdown, .mkd) standardmäßig mit EM4me geöffnet werden sollen.$\r$\n$\r$\nDiese Einstellung kann jederzeit über die Windows-Einstellungen ($\"Standard-Apps$\") wieder geändert werden."
+  ; 4T-003137: 58u statt 36u, damit beide Sätze samt Leerzeile in jeder der
+  ; fünf Sprachen Platz haben; der Schalter bleibt bei 60u.
+  ${NSD_CreateLabel} 0 0 100% 58u "$(em4meAssocHinweis)"
   Pop $0
 
-  ${NSD_CreateCheckbox} 0 60u 100% 12u "EM4me für .md-Dateien registrieren"
+  ${NSD_CreateCheckbox} 0 60u 100% 12u "$(em4meAssocSchalter)"
   Pop $AssocCheckbox
   ${If} $AssocCheckbox_State == ${BST_CHECKED}
     ${NSD_Check} $AssocCheckbox
@@ -114,12 +190,24 @@ FunctionEnd
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ad498cc2-6de3-53e6-b6c0-7fba67d55371"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\{ad498cc2-6de3-53e6-b6c0-7fba67d55371}"
 
+  ; 4T-003116: Eigener Anzeigename für «Öffnen mit» und «Standard-Apps» auf dem
+  ; dokumentierten Weg (Microsoft, «Application Registration», Unterschlüssel
+  ; Applications, Wert FriendlyAppName). Ohne ihn nimmt Windows die
+  ; Datei-Beschreibung und merkt sie sich je Pfad im Shell-Zwischenspeicher;
+  ; nach einer Installation über eine frühere Fassung blieb deshalb deren
+  ; Beschreibungs-Satz stehen (Abnahme 3E-000488/001, in der Prüfmaschine am
+  ; 2026-12-14 nachgestellt). Der eingetragene Name geht dem gemerkten vor.
+  ; SHELL_CONTEXT wie die Bau-Vorlage: «Nur für mich» schreibt in den Zweig
+  ; des installierenden Benutzers, «Für alle Benutzer» in den des Rechners.
+  ; Geschrieben wird nur der eigene Schlüssel; die Deinstallation entfernt ihn.
+  WriteRegStr SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe" "FriendlyAppName" "${PRODUCT_NAME}"
+
   ${If} $AssocCheckbox_State == ${BST_CHECKED}
     ; ProgID anlegen
-    WriteRegStr HKCU "Software\Classes\MarkdownViewer.md" "" "Markdown-Datei"
+    WriteRegStr HKCU "Software\Classes\MarkdownViewer.md" "" "$(em4meAssocDateityp)"
     WriteRegStr HKCU "Software\Classes\MarkdownViewer.md\DefaultIcon" "" '"$INSTDIR\${PRODUCT_FILENAME}.exe",0'
     WriteRegStr HKCU "Software\Classes\MarkdownViewer.md\shell" "" "open"
-    WriteRegStr HKCU "Software\Classes\MarkdownViewer.md\shell\open" "" "Öffnen"
+    WriteRegStr HKCU "Software\Classes\MarkdownViewer.md\shell\open" "" "$(em4meAssocOeffnen)"
     WriteRegStr HKCU "Software\Classes\MarkdownViewer.md\shell\open\command" "" '"$INSTDIR\${PRODUCT_FILENAME}.exe" "%1"'
 
     ; Endungen verlinken
@@ -152,4 +240,11 @@ FunctionEnd
   !insertmacro EM4meZuordnungEntfernen
   ; Eigenen Settings-Pfad entfernen (eigener Key, rekursiv ok)
   DeleteRegKey HKCU "Software\MarkdownViewer"
+  ; 4T-003116: eigenen Anzeigenamen entfernen. Nach dem Muster X-04 nur der
+  ; eigene Wert und der Schlüssel nur, wenn er danach leer ist: Windows kann
+  ; unter demselben Schlüssel eigene Unterschlüssel anlegen, etwa wenn der
+  ; Anwender die Programmdatei über «Öffnen mit» einer weiteren Endung zuweist.
+  ; Die Bau-Vorlage ruft dieses Makro auch bei jeder Aktualisierung auf.
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe" "FriendlyAppName"
+  DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
 !macroend

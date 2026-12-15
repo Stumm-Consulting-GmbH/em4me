@@ -182,3 +182,76 @@ describe('Verzeichnis der Entwürfe über den Baustein (4T-002954, W21)', () => 
     expect(fs.existsSync(a.ordner)).toBe(false);
   });
 });
+
+// 4T-003140 (Story 4S-000024 AK2): Scheitert das Entfernen, bleibt der Entwurf
+// liegen und kommt beim nächsten Start zurück. Gelingt danach das Sichern beim
+// Beenden, trägt es die vorgemerkten Einträge im selben Schreibvorgang aus;
+// sonst stünde der wiederhergestellte Entwurf neben seinem frisch gesicherten
+// Doppel, und der nächste Start zeigte ihn zweimal.
+describe('Vormerkung nach gescheitertem Entfernen (4T-003140)', () => {
+  it('das nächste Anhängen trägt den vorgemerkten Eintrag aus: kein Doppel', async () => {
+    const a = ablage();
+    await a.cache.appendDrafts([{ content: 'Erster' }], null, null, null);
+    const [erster] = a.eintraege().map((e) => e.id);
+    schiebeEin(a, 3);
+    await expect(a.cache.removeDraftsByIds([erster])).rejects.toMatchObject({
+      code: 'collision',
+    });
+    vi.restoreAllMocks();
+    await a.cache.appendDrafts([{ content: 'Erster' }], null, null, null);
+    const ids = a.eintraege().map((e) => e.id);
+    expect(ids).not.toContain(erster);
+    expect(ids.filter((id) => !id.startsWith('fremd-'))).toHaveLength(1);
+    expect(fs.existsSync(a.inhalt(erster))).toBe(false);
+    const inhalte = (await a.cache.readAllDrafts()).map((d) => d.content);
+    expect(inhalte.filter((c) => c === 'Erster')).toHaveLength(1);
+  });
+
+  // Zweitblick Runde 1, Befund 1: Kommt beim Sichern kein Entwurf mit Inhalt an,
+  // etwa weil der Anwender den wiederhergestellten Entwurf gespeichert oder
+  // geschlossen hat, trägt das Sichern die Vormerkung trotzdem aus.
+  it('auch ein Sichern ohne Entwurf mit Inhalt trägt den vorgemerkten Eintrag aus', async () => {
+    const a = ablage();
+    await a.cache.appendDrafts([{ content: 'Erster' }], null, null, null);
+    const [erster] = a.eintraege().map((e) => e.id);
+    schiebeEin(a, 3);
+    await expect(a.cache.removeDraftsByIds([erster])).rejects.toMatchObject({
+      code: 'collision',
+    });
+    vi.restoreAllMocks();
+    await a.cache.appendDrafts([{ content: '  \n' }], null, null, null);
+    expect(a.eintraege().map((e) => e.id)).not.toContain(erster);
+    expect(fs.existsSync(a.inhalt(erster))).toBe(false);
+    expect((await a.cache.readAllDrafts()).map((d) => d.id)).not.toContain(erster);
+  });
+
+  // Seit 4T-003140 schickt das Beenden das Sichern auch ohne Entwurf. Ohne
+  // Vormerkung greift es dabei auf keine Datei zu; die Vormerkung liegt im
+  // Speicher und braucht kein Lesen.
+  it('ohne Vormerkung legt ein Sichern ohne Entwurf mit Inhalt nichts an und greift auf keine Datei zu', async () => {
+    const a = ablage();
+    const zugriffe = ['readFile', 'writeFile', 'mkdir', 'rm', 'rename', 'open', 'stat'].map(
+      (name) => vi.spyOn(fsp, name),
+    );
+    await a.cache.appendDrafts([], null, null, null);
+    await a.cache.appendDrafts([{ content: '  \n' }], null, null, null);
+    for (const spion of zugriffe) expect(spion).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(fs.existsSync(a.ordner)).toBe(false);
+  });
+
+  // Festschreibung des Bestandsverhaltens (Zweitblick Runde 1, Befund 3): Der
+  // Fall war schon am Stand vor 4T-003140 grün und belegt die Änderung nicht; er
+  // hält fest, dass die Vormerkung allein nichts austrägt.
+  it('Festschreibung: ohne erneutes Sichern bleibt der Eintrag für den nächsten Start liegen', async () => {
+    const a = ablage();
+    await a.cache.appendDrafts([{ content: 'Erster' }], null, null, null);
+    const [erster] = a.eintraege().map((e) => e.id);
+    schiebeEin(a, 3);
+    await expect(a.cache.removeDraftsByIds([erster])).rejects.toMatchObject({
+      code: 'collision',
+    });
+    vi.restoreAllMocks();
+    expect((await a.cache.readAllDrafts()).map((d) => d.id)).toContain(erster);
+  });
+});

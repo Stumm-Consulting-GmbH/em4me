@@ -377,7 +377,7 @@ describe('Ableitung: Regel-Wahl und Satz der Regel je Bezug (4T-002446, AK1 bis 
         labelAfter: 'n',
         ...(rule === undefined ? {} : { anniversaryRule: rule }),
       },
-      previewInput: '1-0-1',
+      previewInput: '1-0-0',
     });
     return block;
   }

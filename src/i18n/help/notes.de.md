@@ -34,6 +34,8 @@ Im Bearbeiten-Feld stehen dieselben Formatier-Hilfen bereit wie im Haupt-Editor:
 
 Die Notiz wird **automatisch** gespeichert, ohne Speichern-Schaltfläche: kurz nach dem Tippen sowie beim Verlassen des Feldes, beim Wechsel des Dokuments und beim Schließen des Fensters. Die Notiz ist kein Teil des Dokument-Inhalts, deshalb markiert sie den Dokument-Tab **nicht** als geändert, und das Speichern des Dokuments bleibt von ihr unberührt.
 
+Lässt sich die Notiz nicht speichern, meldet die Statusleiste das zusammen mit dem Grund. Der Text bleibt im Feld und wird beim nächsten Tippen oder beim Verlassen des Feldes erneut gespeichert. Auch beim Wechsel des Dokuments wird noch einmal gespeichert; scheitert das ebenfalls, geht der nicht gespeicherte Text verloren, und die Statusleiste meldet auch das.
+
 ## Speicherort und Abgrenzung zur Historie
 
 Die Notiz liegt in der `.mdd`-Begleitdatei, in einer eigenen Sektion neben der [Dokument-Historie](history.md). Beide reisen mit der Begleitdatei, wenn Dokument und `.mdd` zusammen kopiert oder verschoben werden; das **Umbenennen innerhalb der App** nimmt die Begleitdatei und damit die Notiz automatisch mit.

@@ -227,3 +227,143 @@ describe('wendeErsetzungenAn: Text je Fundstelle (4T-002003)', () => {
     expect(erg.text).toBe('A @{K: gleich} B @{K: gleich} C @{K: gleich}\n');
   });
 });
+
+// 4T-003138 (Story 4S-000891, AK11): Im Regex-Modus läuft der Ausdruck an der
+// Fundstelle am ganzen Text, und der Kern wertet den Ersetzungs-Text selbst
+// aus. Die Vergleichs-Fälle halten fest, dass diese Auswertung dieselbe ist wie
+// die der Sprache (String.replace am ganzen Text); sie sind vor und nach der
+// Behebung grün. Die Fälle mit Blick nach vorn und hinten und die Fälle mit
+// Sperre waren vorher rot.
+describe('wendeErsetzungenAn: Auswertung des Ersetzungs-Texts wie die Sprache (4T-003138)', () => {
+  const zwoelf = '(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)';
+  const faelle = [
+    ['Dollar-Paar', 'ab ab', '(a)(b)', '$$1'],
+    ['ganzer Treffer', 'ab ab', '(a)(b)', '[$&]'],
+    ['einstellige Gruppe', 'ab ab', '(a)(b)', '$2$1'],
+    ['zweistellig geschriebene Gruppe', 'ab ab', '(a)(b)', '$02$01'],
+    ['zweistellige Nummer bei weniger Gruppen', 'ab ab', '(a)(b)', '$10$23'],
+    ['zweistellige Nummer bei zwölf Gruppen', 'abcdefghijkl', zwoelf, '$12$11$1'],
+    ['Gruppe null', 'ab ab', '(a)(b)', '$0$00'],
+    ['Gruppe über der Anzahl', 'ab ab', '(a)(b)', '$3$9'],
+    ['benannte Gruppe', 'ab ab', '(?<x>a)(?<y>b)', '$<y>$<x>'],
+    ['unbekannter Name', 'ab ab', '(?<x>a)(?<y>b)', '[$<z>]'],
+    ['unvollständige Schreibweise des Namens', 'ab ab', '(?<x>a)(?<y>b)', '$<x'],
+    ['Namens-Schreibweise ohne benannte Gruppen', 'ab ab', '(a)(b)', '$<x>'],
+    ['Dollar am Ende', 'ab ab', '(a)(b)', 'x$'],
+    ['Dollar vor anderem Zeichen', 'ab ab', '(a)(b)', '$x$ $'],
+    ['nicht beteiligte Gruppe', 'a b', '(a)|(b)', '[$1|$2]'],
+  ];
+  for (const [name, text, muster, ersetzung] of faelle) {
+    it(`${name}: ${ersetzung}`, () => {
+      const erg = wendeErsetzungenAn(text, offsetsVon(text, muster), {
+        muster,
+        flags: 'gm',
+        ersetzung,
+        regexModus: true,
+      });
+      expect(erg.ok).toBe(true);
+      expect(erg.text).toBe(text.replace(new RegExp(muster, 'gm'), ersetzung));
+    });
+  }
+
+  it('lässt die Rückverweise auf den Text vor und hinter dem Treffer leer', () => {
+    const text = 'vor ab nach';
+    const erg = wendeErsetzungenAn(text, offsetsVon(text, 'ab'), {
+      muster: 'ab',
+      flags: 'gm',
+      ersetzung: "[$`|$'|$&]",
+      regexModus: true,
+    });
+    expect(erg.text).toBe('vor [||ab] nach');
+  });
+
+  it('ersetzt mit Blick nach vorn und nach hinten, statt nur zu zählen', () => {
+    const text = 'Wort Ende, Wort Mitte\n';
+    for (const [muster, soll] of [
+      ['Wort(?= Ende)', 'X Ende, Wort Mitte\n'],
+      ['(?<=, )Wort', 'Wort Ende, X Mitte\n'],
+      ['\\bEnde\\b', 'Wort X, Wort Mitte\n'],
+    ]) {
+      const erg = wendeErsetzungenAn(text, offsetsVon(text, muster), {
+        muster,
+        flags: 'gm',
+        ersetzung: 'X',
+        regexModus: true,
+      });
+      expect(erg).toEqual({ ok: true, text: soll, anzahl: 1 });
+    }
+  });
+});
+
+// Der Puffer-Weg (search-ersetzen.js) und der Weg der Platte (area-replace.js)
+// teilen Kern und Schutz; geprüft wird hier die Regel mit einer von Hand
+// gebauten Sperre, an der echten Strecke in
+// bereichssuche-ohne-kommentare.test.js.
+describe('wendeErsetzungenAn: Rückverweis und Zeilenumbruch an gesperrten Stellen (4T-003138)', () => {
+  const { kommentarSchutzAus } = require('../../src/shared/ersetzen-kern.js');
+  const P = '%'.repeat(2);
+
+  // Leert die Kommentare eines Textes wie comments-geleert.js: jedes Zeichen von
+  // Marker zu Marker außer den Zeilenumbrüchen wird `\u0000`, die Umbrüche
+  // darin kommen als gesperrte Stellen zurück.
+  function sperre(roh) {
+    let leer = '';
+    const umbrueche = [];
+    let innen = false;
+    for (let i = 0; i < roh.length; i++) {
+      const marker = roh.startsWith(P, i);
+      if (marker && !innen) innen = true;
+      else if (marker) {
+        leer += '\u0000\u0000';
+        i += 1;
+        innen = false;
+        continue;
+      }
+      const umbruch = roh[i] === '\n' || roh[i] === '\r';
+      if (innen && umbruch) umbrueche.push(i);
+      leer += innen && !umbruch ? '\u0000' : roh[i];
+    }
+    return kommentarSchutzAus(roh, leer, umbrueche);
+  }
+
+  function ersetze(roh, muster, ersetzung) {
+    const schutz = sperre(roh);
+    const offsets = offsetsVon(schutz.suchText, muster);
+    return wendeErsetzungenAn(roh, offsets, {
+      muster,
+      flags: 'gm',
+      ersetzung,
+      regexModus: true,
+      ...schutz,
+    });
+  }
+
+  it('setzt über den ganzen Treffer nur sichtbaren Text ein', () => {
+    const erg = ersetze(`Wort${P}geheim${P} Ende\n`, 'Wort.*Ende', '[$&]');
+    expect(erg.text).toBe(`[Wort Ende]${P}geheim${P}\n`);
+  });
+
+  it('setzt über nummerierte und benannte Gruppen nur sichtbaren Text ein', () => {
+    const roh = `Wort${P}geheim${P} Ende\n`;
+    const soll = `Wort Ende${P}geheim${P}\n`;
+    expect(ersetze(roh, '(Wort)(.*)(Ende)', '$1$2$3').text).toBe(soll);
+    expect(ersetze(roh, '(?<a>Wort)(?<b>.*)(?<c>Ende)', '$<a>$<b>$<c>').text).toBe(soll);
+  });
+
+  it('hält den Zeilenumbruch in einem Kommentar, über den der Treffer reicht', () => {
+    const erg = ersetze(`X${P}a\nb${P}Y\n`, 'X[^]*?Y', 'Z');
+    expect(erg.text).toBe(`Z${P}a\nb${P}\n`);
+  });
+
+  it('lässt einen Treffer ganz im Kommentar über einen Zeilenumbruch unverändert', () => {
+    const roh = `x${P}a \r\n b${P}y`;
+    const erg = ersetze(roh, '\\s+', '_');
+    expect(erg.text).toBe(roh);
+    expect(erg.anzahl).toBe(1);
+  });
+
+  it('lässt einen Zeilenumbruch zwischen zwei Kommentaren frei', () => {
+    const erg = ersetze(`${P}a${P}\n${P}b${P}`, '\\s+', '_');
+    expect(erg.text).toBe(`${P}a${P}_${P}b${P}`);
+  });
+});

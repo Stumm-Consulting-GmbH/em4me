@@ -8,13 +8,13 @@ La procedura guidata di installazione conduce attraverso le sue pagine in questo
 
 1. **Per chi si installa:** solo per l'utente attuale o per tutti gli utenti del computer.
 2. **Cartella di destinazione:** la procedura propone una cartella; se ne può scegliere un'altra.
-3. **«Datei-Assoziation»** (questa pagina compare in tedesco): la scelta se i file Markdown vengono aperti con EM4me (sezione «Associazione dei file»).
+3. **Associazione dei file:** la scelta se i file Markdown vengono aperti con EM4me (sezione «Associazione dei file»).
 4. **Installazione:** solo ora la procedura copia il programma e imposta l'associazione, se è stata scelta.
 5. **Conclusione:** nell'ultima pagina si può avviare subito EM4me.
 
 ## Associazione dei file
 
-La pagina **«Datei-Assoziation»** compare dopo la scelta della cartella di destinazione e prima della fase di installazione. Indica le estensioni di file `.md`, `.markdown`, `.mdown` e `.mkd` e porta l'interruttore **«EM4me für .md-Dateien registrieren»** (registrare EM4me per i file .md), che è preselezionato.
+La pagina **«Associazione dei file»** compare dopo la scelta della cartella di destinazione e prima della fase di installazione. Indica le estensioni di file `.md`, `.markdown`, `.mdown` e `.mkd` e porta l'interruttore **«Registrare EM4me per i file Markdown»**, che è preselezionato. La pagina compare nella lingua della procedura guidata di installazione se questa è tedesco, inglese, spagnolo, francese o italiano, e in inglese in qualsiasi altra lingua.
 
 - **Interruttore attivato:** EM4me viene registrato come programma per aprire queste quattro estensioni e compare inoltre nel loro elenco «Apri con». Un doppio clic su un file Markdown nel gestore file lo apre quindi in EM4me. L'associazione ha effetto subito, senza un nuovo accesso.
 - **Interruttore disattivato:** la procedura non imposta alcuna associazione. I file Markdown continuano ad aprirsi con il programma che se ne occupava finora; in EM4me li si apre tramite «File → Apri file…».
@@ -23,7 +23,7 @@ L'associazione vale solo per l'account Windows con cui viene eseguita la procedu
 
 ## Installazione su una versione precedente
 
-Se si installa una nuova versione su una già installata, la procedura mostra la scelta della cartella di destinazione, come in una prima installazione. La pagina «Datei-Assoziation» compare anch'essa di nuovo, con l'interruttore preselezionato, e la sua scelta vale per la nuova versione:
+Se si installa una nuova versione su una già installata, la procedura mostra la scelta della cartella di destinazione, come in una prima installazione. La pagina «Associazione dei file» compare anch'essa di nuovo, con l'interruttore preselezionato, e la sua scelta vale per la nuova versione:
 
 - Se l'interruttore resta attivato, l'associazione esiste in seguito come prima.
 - Se lo si disattiva, in seguito non esiste più alcuna associazione di EM4me. La procedura annulla solo ciò che EM4me stesso ha registrato, secondo le stesse regole della rimozione (sezione «Rimuovere EM4me»).

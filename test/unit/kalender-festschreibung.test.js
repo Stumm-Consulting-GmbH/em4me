@@ -386,10 +386,12 @@ const FESTGESCHRIEBEN = {
     definition: 'e80372178be3f65d31ef464e',
     rechnen: '20f8a0fba36c98f208cfb394',
   },
+  // 4T-002578: Zählung ab null auch in der kleinsten Stelle (Nullpunkt 0-0-0),
+  // neu festgeschrieben; Definition und übrige Zeilen unverändert.
   'probe-abgeleitet': {
     tage: 80718,
     definition: 'befa591d604433a747b35491',
-    rechnen: '76f31f9e4d49092b1098d2a9',
+    rechnen: '8d1ca35fbaae62a68889fa4d',
   },
   '@standard': {
     tage: 80718,
@@ -457,10 +459,10 @@ describe('Festschreibung des heutigen Kalender-Rechnens (4T-002363)', () => {
       levelId: 'day',
     });
     expect(parseCanonical(jul, '1900-02-29').ok).toBe(true);
-    // Die abgeleitete Zeitrechnung: der Nullpunkt ist Tag 1.
+    // Die abgeleitete Zeitrechnung: der Nullpunkt ist 0-0-0 (4T-002578).
     const abg = BLOCK.calendars.find((c) => c.id === 'probe-abgeleitet');
     const null1904 = convertBetween(GREG, [1904, 3, 15, 0, 0, 0], abg);
-    expect(formatTuple(abg, null1904.tuple)).toBe('0-0-1');
+    expect(formatTuple(abg, null1904.tuple)).toBe('0-0-0');
   });
 
   for (const { key, cal } of DEFINITIONEN) {

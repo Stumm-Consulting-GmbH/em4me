@@ -9,6 +9,8 @@
   "notes.conflictHint": "Modificada en otra ventana.",
   "notes.placeholder": "Nota para este documento…",
   "notes.markdownHint": "Admite Markdown.",
+  "notes.saveFailed": "Nota no guardada. El texto permanece en el campo; se pierde al cambiar de documento.",
+  "notes.saveFailedLost": "Nota del documento abierto anteriormente no guardada; el último texto introducido se ha perdido.",
   "outline.title": "Índice",
   "outline.toggle": "Índice",
   "outline.empty": "Este documento no contiene encabezados",
@@ -56,6 +58,7 @@
   "sidebarVariants.namePlaceholder": "Nombre de la variante",
   "sidebarVariants.errorEmptyName": "Introduzca un nombre.",
   "sidebarVariants.errorDuplicateName": "Ya existe una variante con este nombre.",
+  "sidebarVariants.saveFailed": "Variante de la barra lateral no guardada.",
   "sidebarVariants.picker.title": "Aplicar variante de barra lateral",
   "sidebarVariants.picker.filterPlaceholder": "Buscar variante…",
   "sidebarVariants.picker.noMatch": "Ninguna variante coincide."

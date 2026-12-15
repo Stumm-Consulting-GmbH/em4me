@@ -131,14 +131,11 @@ export function calSysIdFromName(name, fallback, taken) {
 
 // Normalisierten Kalender in die Entwurfs-Form bringen (bearbeitbare Kopien,
 // Zahlen als Eingabe-Strings, 1-basierte Positionen für die UI).
-// Kanonischer Wert des Nullpunkts einer abgeleiteten Zeitrechnung: alle
-// groeberen Einheiten null, die kleinste Datums-Einheit 1 (4T-000747).
+// Kanonischer Wert des Nullpunkts einer abgeleiteten Zeitrechnung (4T-000747):
+// seit 4T-002578 alle Stellen null, auch die kleinste Datums-Einheit (0-0-0).
 export function calSysZeroValue(segCount) {
   if (!segCount || segCount < 1) return '';
-  return new Array(segCount)
-    .fill('0')
-    .fill('1', segCount - 1)
-    .join('-');
+  return new Array(segCount).fill('0').join('-');
 }
 
 // 4T-001863 (Epic 3E-000307): Mehrzahl eines Namens in der Ablage-Form — die

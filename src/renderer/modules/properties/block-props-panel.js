@@ -43,7 +43,12 @@ import {
 import { openFieldSuggestMenu } from './properties-suggest.js';
 import { activePathForPane, computeContext, isReadOnlyForPane } from './block-props-context.js';
 import { buildFieldRow, buildFields, refreshKeyDatalist } from './block-props-fields.js';
-import { flushPendingSave, scheduleSaveBlockProps } from './block-props-save.js';
+import {
+  flushPendingSave,
+  scheduleSaveBlockProps,
+  schreibeBlockDaten,
+  setBlockPropsSaveHooks,
+} from './block-props-save.js';
 import { pathCompareKey } from '../../../shared/platform.js';
 import {
   buildAnchorSelect,
@@ -275,11 +280,14 @@ async function applyBlockProfileFill(paneIdx, target) {
   // Optimistisch lokalen Stand nachziehen (Broadcast-Echo-Abgleich).
   store[anchorId] = { values: newValues, updated: null };
   state.blockProps.dataByPane[paneIdx] = store;
-  try {
-    await api.writeBlockData(path, anchorId, newValues);
-  } catch {
-    /* transienter Fehler: der nächste Save wiederholt */
-  }
+  // 4T-003135: Fehlschlag wird gemeldet, der Datenstand frisch gelesen; die
+  // Felder des Profils erscheinen dann nicht.
+  await schreibeBlockDaten(
+    paneIdx,
+    path,
+    () => api.writeBlockData(path, anchorId, newValues),
+    'blockProps.saveFailed',
+  );
   // Felder neu aufbauen (Menü-Aktion, kein Feld hat Fokus).
   syncActive(paneIdx, { reloadFields: true });
 }
@@ -430,6 +438,20 @@ export function initBlockPropsPanel() {
 // setBlockPropsViewHooks). Die Anmeldung im Modul-Rumpf liegt vor jedem
 // Laufzeit-Aufruf, weil alle Anker-Aktionen an Bedien-Ereignissen haengen.
 setBlockPropsViewHooks({ syncActive, refreshView });
+
+// 4T-003135 (Epic 3E-000488): Nach einem gescheiterten Speichern der
+// Feld-Eingabe zieht die Ansicht dem frisch gelesenen Datenstand nach. Tippt
+// der Nutzer gerade in diesem Panel, bleiben die Felder stehen (Regel wie in
+// handleBlockDataChanged); die nächste Eingabe speichert dann erneut.
+setBlockPropsSaveHooks({
+  nachFehlschlag: (paneIdx) => {
+    if (!state.blockProps.visibleByPane[paneIdx]) return;
+    const els = getPaneEls(paneIdx);
+    const editing =
+      els && els.blockPropsFields && els.blockPropsFields.contains(document.activeElement);
+    syncActive(paneIdx, { reloadFields: !editing });
+  },
+});
 
 registerSidebarPanel({
   id: 'blockprops',

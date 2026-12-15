@@ -50,7 +50,9 @@ afterEach(() => {
 
 // Ein Bereich mit echter Umbenenn-Strecke; liefert Schritt-Ausführung und Helfer.
 // 4T-002364: `extra` ergänzt Bezüge der Umbenenn-Strecke (Nachzug der Belegungen).
-function welt(extra = {}) {
+// 4T-003141: `optionen.huelle` umhüllt die echte Bewegung je Datei; dasselbe
+// Abhängigkeits-Objekt speist Ordner-Bewegung und Kaskade.
+function welt(extra = {}, optionen = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-wf-datei-'));
   tmpDirs.push(root);
   const meldungen = [];
@@ -76,7 +78,7 @@ function welt(extra = {}) {
   const deps = {
     subpages,
     isMarkdownPath,
-    renameSingleFile: lu.renameSingleFile,
+    renameSingleFile: optionen.huelle ? optionen.huelle(lu.renameSingleFile) : lu.renameSingleFile,
     sendBookStateForDirs: async () => {},
     renamesFromPairs: lu.renamesFromPairs,
     applyLinkUpdatesForRename: lu.applyLinkUpdatesForRename,
@@ -274,6 +276,109 @@ describe('move', () => {
     w.schreibe('A.md', 'a');
     w.schreibe('Datei', 'x');
     expect((await w.lauf('move', ['A.md', 'Datei'])).code).toBe('notAFolder');
+  });
+});
+
+// 4T-003141 (Story 4S-001102, AK14): Ein gescheitertes `move` entfernt die
+// leeren Ziel-Ordner, die es selbst angelegt hat, und nur diese; nach einer
+// Teil-Bewegung bleibt die Meldung «Nur teilweise ausgeführt» (`partial`).
+// Ein echter Fehlschlag lässt sich im Dateisystem kaum herstellen, weil das
+// Ziel vorher nicht bestehen darf; die Hülle um `renameSingleFile` scheitert
+// deshalb bei den genannten Aufruf-Nummern und ruft sonst die echte Bewegung.
+// Nach `zustand.aktiv = false` läuft nur noch die echte, für die Wiederholung.
+function scheiternBei(nummern, antwort) {
+  const zustand = { aufrufe: 0, aktiv: true };
+  const huelle = (echt) => async (von, nach, opts) => {
+    zustand.aufrufe++;
+    if (zustand.aktiv && nummern.includes(zustand.aufrufe)) return antwort(nach);
+    return echt(von, nach, opts);
+  };
+  return { huelle, zustand };
+}
+const EPERM = () => ({ ok: false, error: 'EPERM' });
+const BELEGT = (nach) => ({ ok: false, error: 'exists', code: 'exists', conflictPath: nach });
+
+describe('move nach Fehlschlag: selbst angelegte leere Ziel-Ordner (4T-003141)', () => {
+  it.each([
+    ['partial', EPERM],
+    ['targetExists', BELEGT],
+  ])(
+    'Ordner, erste Datei scheitert (%s): kein angelegter Ordner bleibt, die Wiederholung gelingt',
+    async (code, antwort) => {
+      const plan = scheiternBei([1], antwort);
+      const w = welt({}, { huelle: plan.huelle });
+      w.schreibe('Alt/Eins.md', '1');
+      w.schreibe('Alt/Unter/Zwei.md', '2');
+      const res = await w.lauf('move', ['Alt', 'Archiv/2026']);
+      expect(res.ok).toBe(false);
+      expect(res.code).toBe(code);
+      if (code === 'partial') expect(res.detail.renamedCount).toBe(0);
+      expect(w.da('Archiv')).toBe(false);
+      expect(w.lies('Alt/Eins.md') + w.lies('Alt/Unter/Zwei.md')).toBe('12');
+      plan.zustand.aktiv = false;
+      const wieder = await w.lauf('move', ['Alt', 'Archiv/2026']);
+      expect(wieder.ok).toBe(true);
+      expect(w.lies('Archiv/2026/Alt/Unter/Zwei.md')).toBe('2');
+    },
+  );
+
+  it('Datei in einen fehlenden Ordner, die Bewegung scheitert: kein angelegter Ordner bleibt', async () => {
+    const plan = scheiternBei([1], EPERM);
+    const w = welt({}, { huelle: plan.huelle });
+    w.schreibe('Seite.md', 's');
+    const res = await w.lauf('move', ['Seite.md', 'Archiv/2026']);
+    expect(res.code).toBe('partial');
+    expect(w.da('Archiv')).toBe(false);
+    plan.zustand.aktiv = false;
+    expect((await w.lauf('move', ['Seite.md', 'Archiv/2026'])).ok).toBe(true);
+    expect(w.lies('Archiv/2026/Seite.md')).toBe('s');
+  });
+
+  it('Teil-Bewegung eines Ordners: Bewegtes bleibt, leere angelegte Unter-Ordner gehen, Meldung partial', async () => {
+    const plan = scheiternBei([2], EPERM);
+    const w = welt({}, { huelle: plan.huelle });
+    w.schreibe('Alt/Eins.md', '1');
+    w.schreibe('Alt/Unter/Zwei.md', '2');
+    const res = await w.lauf('move', ['Alt', 'Archiv']);
+    expect(res.code).toBe('partial');
+    expect(res.detail.renamedCount).toBe(1);
+    expect(w.lies('Archiv/Alt/Eins.md')).toBe('1');
+    expect(w.da('Archiv/Alt/Unter')).toBe(false);
+    expect(w.lies('Alt/Unter/Zwei.md')).toBe('2');
+  });
+
+  it('Teil-Bewegung einer Datei mit Unterseite: der von der Kaskade angelegte leere Ordner geht', async () => {
+    const plan = scheiternBei([2], EPERM);
+    const w = welt({}, { huelle: plan.huelle });
+    w.schreibe('Seite.md', 's');
+    w.schreibe(`Teil/Seite${SEP}Unter.md`, 'u');
+    const res = await w.lauf('move', ['Seite.md', 'Ablage']);
+    expect(res.code).toBe('partial');
+    expect(w.lies('Ablage/Seite.md')).toBe('s');
+    expect(w.da('Ablage/Teil')).toBe(false);
+    expect(w.lies(`Teil/Seite${SEP}Unter.md`)).toBe('u');
+  });
+
+  it('ein Ordner, der vor dem Schritt bestand, bleibt stehen, auch leer (AK3)', async () => {
+    const plan = scheiternBei([1], EPERM);
+    const w = welt({}, { huelle: plan.huelle });
+    w.schreibe('Alt/Eins.md', '1');
+    fs.mkdirSync(path.join(w.root, 'Archiv'));
+    expect((await w.lauf('move', ['Alt', 'Archiv/2026'])).code).toBe('partial');
+    expect(w.da('Archiv')).toBe(true);
+    expect(w.da('Archiv/2026')).toBe(false);
+  });
+
+  it('rename eines Ordners nach Fehlschlag: der angelegte Ziel-Ordner geht, die Wiederholung gelingt', async () => {
+    const plan = scheiternBei([1], EPERM);
+    const w = welt({}, { huelle: plan.huelle });
+    w.schreibe('Projekt/Eins.md', '1');
+    w.schreibe('Projekt/Unter/Tief.md', 't');
+    expect((await w.lauf('rename', ['Projekt', 'Neu'])).code).toBe('partial');
+    expect(w.da('Neu')).toBe(false);
+    plan.zustand.aktiv = false;
+    expect((await w.lauf('rename', ['Projekt', 'Neu'])).ok).toBe(true);
+    expect(w.lies('Neu/Unter/Tief.md')).toBe('t');
   });
 });
 

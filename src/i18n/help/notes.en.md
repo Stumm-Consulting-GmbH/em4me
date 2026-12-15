@@ -34,6 +34,8 @@ The editing field offers the same formatting helpers as the main editor: the **r
 
 The note is saved **automatically**, without a save button: shortly after typing, as well as when you leave the field, switch the document, or close the window. The note is not part of the document content, so it does **not** mark the document tab as modified, and saving the document is independent of it.
 
+If the note cannot be saved, the status bar reports this together with the reason. The text stays in the field and is saved again the next time you type or leave the field. Switching the document also triggers one more attempt; if that fails as well, the unsaved text is lost, and the status bar reports this too.
+
 ## Storage and distinction from the history
 
 The note lives in the `.mdd` companion file, in its own section next to the [Document history](history.md). Both travel with the companion file when document and `.mdd` are copied or moved together; **renaming inside the app** takes the companion file, and thus the note, along automatically.

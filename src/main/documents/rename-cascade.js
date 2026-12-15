@@ -27,10 +27,70 @@ const { baseBasenameOf } = require('../../shared/document-parts');
 // durchgereicht statt mit 'partial' ueberschrieben.
 const { BEGLEIT_CODES } = require('./companion-files');
 const selbstSchreib = require('./self-write');
+const { isSamePath } = require('../area/area-path');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
 // Require-Cache).
 const markSelfWriting = selbstSchreib.merke;
+
+// 4T-003141 (Story 4S-001102, AK14): Ein Schritt, der Ziel-Ordner anlegt und
+// danach scheitert, entfernt die leer gebliebenen wieder, aber nur die, die er
+// selbst angelegt hat. `fs.mkdir` mit `recursive` liefert den ersten neu
+// angelegten Pfad oder `undefined`; alle Ordner zwischen ihm und dem
+// angefragten sind damit selbst angelegt. Unter Windows trägt der gelieferte
+// Pfad den Namensraum-Vorsatz `\\?\` (gemessen mit Node 22.18 am 2026-12-11);
+// er wird vor dem Vergleich abgelegt.
+function ohneNamensraum(p) {
+  if (p.startsWith('\\\\?\\UNC\\')) return `\\\\${p.slice(8)}`;
+  if (p.startsWith('\\\\?\\')) return p.slice(4);
+  return p;
+}
+
+/**
+ * Legt einen Ordner samt fehlender Vorfahren an und merkt die neu angelegten.
+ *
+ * @param {string} abs anzulegender Ordner.
+ * @param {string[]} angelegt Liste, an die die neu angelegten Ordner gehen.
+ * @returns {Promise<void>}
+ */
+async function ordnerAnlegenGemerkt(abs, angelegt) {
+  const erster = await fs.mkdir(abs, { recursive: true });
+  if (typeof erster !== 'string') return;
+  const grenze = ohneNamensraum(erster);
+  const kette = [];
+  let p = path.resolve(abs);
+  for (;;) {
+    kette.push(p);
+    if (isSamePath(p, grenze)) break;
+    const oben = path.dirname(p);
+    // Grenze nicht gefunden: nichts merken, damit nie ein fremder Ordner geht.
+    if (oben === p) return;
+    p = oben;
+  }
+  for (const k of kette) if (!angelegt.some((a) => isSamePath(a, k))) angelegt.push(k);
+}
+
+/**
+ * Entfernt von den gemerkten Ordnern die leeren, von innen nach außen; ein
+ * Ordner mit Inhalt bleibt stehen (nicht-rekursives `rmdir`).
+ *
+ * @param {string[]} angelegt aus `ordnerAnlegenGemerkt`.
+ * @returns {Promise<void>}
+ */
+async function leereAngelegteEntfernen(angelegt) {
+  // Ein Unter-Ordner ist stets länger als sein Eltern-Ordner.
+  const reihe = [...angelegt].sort((a, b) => b.length - a.length);
+  for (const dir of reihe) {
+    try {
+      await fs.rmdir(dir);
+    } catch (err) {
+      const code = err && err.code;
+      if (!['ENOTEMPTY', 'EEXIST', 'EPERM', 'ENOENT'].includes(code)) {
+        console.error('[verschieben] Angelegter Ordner nicht entfernt:', dir, err && err.message);
+      }
+    }
+  }
+}
 
 /**
  * Baut die Kaskade des Umbenennens.
@@ -136,7 +196,8 @@ function createRenameCascade(deps) {
    * @param {object|null} owner Fenster, dessen Bereich den Suchraum der Verweise bestimmt.
    * @param {{from: string, to: string}[]} pairs aus `cascadePairs`.
    * @param {{updateLinks?: boolean, anchorNew?: string, ensureDirs?: boolean}} [opts]
-   *   `ensureDirs` legt fehlende Ziel-Ordner vor der Bewegung an (Verschieben).
+   *   `ensureDirs` legt fehlende Ziel-Ordner vor der Bewegung an (Verschieben)
+   *   und entfernt nach einem Fehlschlag die davon leer gebliebenen (4T-003141).
    * @returns {Promise<object>} wie `file:rename` ohne `path`.
    */
   async function runCascade(owner, pairs, opts = {}) {
@@ -153,10 +214,15 @@ function createRenameCascade(deps) {
     // 4T-000847: Buch-Ordner, deren Begleitdatei mitgezogen wurde; ihr
     // Zustands-Broadcast läuft einmal am Ende statt je Datei der Kaskade.
     const bookDirs = [];
+    // 4T-003141: die mit `ensureDirs` selbst angelegten Ziel-Ordner.
+    const angelegt = [];
     for (const pair of pairs) {
-      if (opts.ensureDirs) await fs.mkdir(path.dirname(pair.to), { recursive: true });
+      if (opts.ensureDirs) await ordnerAnlegenGemerkt(path.dirname(pair.to), angelegt);
       const res = await renameSingleFile(pair.from, pair.to);
       if (!res.ok) {
+        // 4T-003141: Leer gebliebene, selbst angelegte Ziel-Ordner gehen wieder;
+        // die Meldung bleibt dieselbe.
+        await leereAngelegteEntfernen(angelegt);
         // 4T-003024: Ist das Ziel des ersten Paars erst nach der Prüfung oben
         // entstanden, hat sich nichts bewegt; die Antwort ist dieselbe.
         if (res.code === 'exists' && renamedCount === 0) {
@@ -200,15 +266,23 @@ function createRenameCascade(deps) {
     let linkUpdate = null;
     if (opts.updateLinks !== false) {
       try {
-        linkUpdate = await applyLinkUpdatesForRename(
+        // 4T-003143 (Epic 3E-000488): Beim Umbenennen einer Datei ohne
+        // Markdown-Endung liefert der Nachzug eine Auskunft (Bereichs-Wurzel
+        // und gleichnamige Dateien). Sie geht in der Rundmeldung an die
+        // Fenster, damit ungespeicherte Dokumente nach derselben Regel
+        // nachziehen wie die Dateien auf der Platte, und gehört nicht in die
+        // Antwort an den Aufrufer.
+        const { auskunft, ...ergebnis } = await applyLinkUpdatesForRename(
           owner,
           pairs,
           opts.anchorNew || (pairs[0] && pairs[0].to),
         );
+        linkUpdate = ergebnis;
         broadcast('linkUpdate:applied', {
           renames: renamesFromPairs(pairs),
           updated: linkUpdate.updated,
           failed: linkUpdate.failed,
+          ...auskunft,
         });
       } catch (err) {
         console.error('[link-update] fehlgeschlagen:', err && err.message ? err.message : err);
@@ -220,4 +294,4 @@ function createRenameCascade(deps) {
   return { scanSubpageDescendants, cascadePairs, runCascade };
 }
 
-module.exports = { createRenameCascade };
+module.exports = { createRenameCascade, ordnerAnlegenGemerkt, leereAngelegteEntfernen };

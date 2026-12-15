@@ -148,3 +148,98 @@ describe('Suchraum der Link-Nachführung (4T-001458, Absicherung von E5)', () =>
     await expect(lu.collectMarkdownFilesInScope({}, anker)).resolves.toEqual([]);
   });
 });
+
+// 4T-003143 (Epic 3E-000488, Story 4S-000231): Beim Umbenennen eines Bildes
+// sammelt der Nachzug im selben Suchraum die Dateien, die außer dem umbenannten
+// Bild dessen alten Namen tragen, und nennt die Bereichs-Wurzel. Der
+// Umschreibe-Kern entscheidet damit wie die Anzeige: Ein Verweis, der nur den
+// Namen nennt, bleibt stehen, wenn ein zweites Bild so heißt.
+describe('Auskunft über gleichnamige Dateien beim Umbenennen eines Bildes (4T-003143)', () => {
+  const R = String.raw;
+
+  function schreibeText(root, rel, inhalt) {
+    const p = path.join(root, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, inhalt, 'utf8');
+    return p;
+  }
+
+  // Der Nachzug mit abgeschalteter Historisierung, wie in
+  // link-update-frontmatter.test.js.
+  function makeNachzug(bereich) {
+    return createLinkUpdate({
+      areaOfWindow: () => ({ rootPath: bereich }),
+      isMarkdownPath: (p) => /\.(md|markdown|mdown|mkd)$/i.test(p),
+      resolveHistoryFor: async () => ({ effective: false }),
+      readPreviousTextFor: async () => null,
+      recordMddOnSave: async () => {},
+    });
+  }
+
+  function bereichMitBild() {
+    const bereich = makeRoot('em4me-lu-bild-');
+    const alt = schreibeText(bereich, path.join('bilder', 'bild.png'), 'x');
+    const neu = path.join(bereich, 'bilder', 'foto.png');
+    return { bereich, alt, neu, paare: [{ from: alt, to: neu }] };
+  }
+
+  it('Vorschau: ein zweites Bild gleichen Namens lässt den bloßen Namen stehen', async () => {
+    const { bereich, alt, paare } = bereichMitBild();
+    schreibeText(bereich, 'Name.md', '![[bild.png]]\n');
+    schreibeText(bereich, 'Ordner.md', R`![[bilder\bild.png]] und ![x](bilder/bild.png)` + '\n');
+    schreibeText(bereich, path.join('notizen', 'Sprung.md'), R`![[..\bilder/bild.png]]` + '\n');
+    const lu = makeNachzug(bereich);
+
+    // Ohne zweites Bild zieht auch der bloße Name nach.
+    const allein = await lu.computeLinkUpdatePreview({}, paare, alt);
+    expect(
+      relativZu(
+        bereich,
+        allein.map((i) => i.path),
+      ),
+    ).toEqual(['Name.md', 'Ordner.md', 'notizen/Sprung.md']);
+
+    schreibeText(bereich, path.join('andere', 'bild.png'), 'y');
+    const zuZweit = await lu.computeLinkUpdatePreview({}, paare, alt);
+    expect(
+      relativZu(
+        bereich,
+        zuZweit.map((i) => i.path),
+      ),
+    ).toEqual(['Ordner.md', 'notizen/Sprung.md']);
+    expect(zuZweit.find((i) => i.path.endsWith('Ordner.md')).count).toBe(2);
+  });
+
+  it('Lauf: schreibt mit Rückstrich richtig um und liefert die Auskunft', async () => {
+    const { bereich, alt, neu, paare } = bereichMitBild();
+    const zweites = schreibeText(bereich, path.join('andere', 'bild.png'), 'y');
+    // Punkt-Ordner liegen außerhalb des Suchraums und damit der Auskunft.
+    schreibeText(bereich, path.join('.verborgen', 'bild.png'), 'z');
+    const name = schreibeText(bereich, 'Name.md', '![[bild.png]]\n');
+    const ordner = schreibeText(bereich, 'Ordner.md', R`![[bilder\bild.png]]` + '\n');
+    fs.renameSync(alt, neu);
+
+    const res = await makeNachzug(bereich).applyLinkUpdatesForRename({}, paare, neu);
+
+    expect(res.failed).toEqual([]);
+    expect(res.updated).toEqual([{ path: ordner, count: 1 }]);
+    expect(fs.readFileSync(ordner, 'utf8')).toBe(R`![[bilder\foto.png]]` + '\n');
+    expect(fs.readFileSync(name, 'utf8')).toBe('![[bild.png]]\n');
+    expect(res.auskunft).toEqual({ bereichsWurzel: bereich, gleichnamige: [zweites] });
+  });
+
+  it('Umbenennen eines Dokuments erzeugt keine Auskunft', async () => {
+    const bereich = makeRoot('em4me-lu-doku-');
+    const alt = schreibeText(bereich, 'Alt.md', '# Alt\n');
+    const neu = path.join(bereich, 'Neu.md');
+    fs.renameSync(alt, neu);
+
+    const res = await makeNachzug(bereich).applyLinkUpdatesForRename(
+      {},
+      [{ from: alt, to: neu }],
+      neu,
+    );
+
+    expect(res).toEqual({ updated: [], failed: [] });
+  });
+});
