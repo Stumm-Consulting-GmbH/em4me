@@ -338,6 +338,11 @@ const INTERNAL_EXTENSIONS = [
     modeLevel: 'full',
     nameKey: 'help.featureName.datatable',
     descKey: 'help.feature.datatable',
+    // 4T-002639: Das Ausgeben als CSV-Datei gehört zum Konstrukt (F11 A).
+    commands: ['datatable.exportCsv'],
+    // 4T-002640: Die Katalog-Zeile des Ausgebens trägt im Aus-Zustand der
+    // Datentabelle die Kennzeichnung der Funktions-Seite.
+    featureKeys: ['help.feature.datatableExportCsv'],
   },
   // 4T-000595 (Epic 3E-000111): Inline-Berechnungen `{= Ausdruck =}` — neues
   // Markdown-Konstrukt, damit schaltbar (Erweiterungs-Prüfschritt). Aus-
@@ -1325,6 +1330,30 @@ const INTERNAL_EXTENSIONS = [
       'help.feature.databaseCardDocumentPaths',
       'help.feature.databaseCardViews',
       'help.feature.databaseCardMasks',
+      // 4T-002542 (Epic 3E-000267, F13 A): Achtundfünfzig mit der Schema-Evolution, ohne
+      // eigenen Schalter.
+      'help.feature.databaseSchemaAddField',
+      'help.feature.databaseSchemaRenameField',
+      'help.feature.databaseSchemaChangeType',
+      'help.feature.databaseSchemaDeleteField',
+      'help.feature.databaseSchemaRuleImpact',
+      'help.feature.databaseSchemaSteps',
+      'help.feature.databaseSchemaTextChange',
+      // 4T-002640 (Epic 3E-000268, F11 A): Zweiundsechzig mit Austausch-Format,
+      // Ausgeben, Einlesen und Wechsel der Ablage-Form, ohne eigenen Schalter.
+      'help.feature.databaseExchangeFormat',
+      'help.feature.databaseExportCsv',
+      'help.feature.databaseImportCsv',
+      'help.feature.databaseStorageSwitch',
+      // 4T-002776 (Epic 3E-000269, F13 A): Achtundsechzig mit Format, Ausgeben,
+      // Änderungsbelegen, Einlesen, Herkunft und Aktualisieren der Weitergabe
+      // als Paket, ohne eigenen Schalter.
+      'help.feature.databasePaketFormat',
+      'help.feature.databaseExportPaket',
+      'help.feature.databasePaketChangeLog',
+      'help.feature.databaseImportPaket',
+      'help.feature.databasePaketFieldOrigin',
+      'help.feature.databasePaketUpdate',
     ],
     dependencies: ['property-profiles'],
     // 4T-001759 (Epic 3E-000253): die Übersichts-Seite des Datenbank-Bereichs;
@@ -1341,6 +1370,26 @@ const INTERNAL_EXTENSIONS = [
       'database.newCard',
       'database.adoptCard',
       'database.openInForm',
+      // 4T-002534: die Handgriffe des Abschnitts «Felder».
+      'database.addField',
+      'database.moveFieldUp',
+      'database.moveFieldDown',
+      // 4T-002535: Feld umbenennen.
+      'database.renameField',
+      // 4T-002536: Typ eines Feldes ändern.
+      'database.changeFieldType',
+      // 4T-002537: Feld löschen.
+      'database.deleteField',
+      // 4T-002538: Pflicht-Angabe setzen.
+      'database.setFieldRequired',
+      // 4T-002634: Tabelle als CSV-Datei ausgeben.
+      'database.exportCsv',
+      // 4T-002635: CSV-Datei in eine Tabelle einlesen.
+      'database.importCsv',
+      // 4T-002769: Datenbank als Paket ausgeben.
+      'database.exportPaket',
+      // 4T-002771: ein Paket einlesen.
+      'database.importPaket',
     ],
     // 4T-001758 (Epic 3E-000253): der Einstellungs-Bereich «Datenbank» der
     // Gruppe „Aktueller Bereich"; seine abgelegten Werte bleiben beim

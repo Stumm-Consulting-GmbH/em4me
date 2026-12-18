@@ -426,6 +426,102 @@ describe('Kartei-Form: Befunde der Karteikarten (4T-002387, AK2, AK3)', () => {
   });
 });
 
+// --- Zurückgebliebene Karteikarten (4T-002638, Schritt 8, AK11) -------------------------------
+
+describe('Tabellen-Form: zurückgebliebene Karteikarten (4T-002638, AK11)', () => {
+  // Die Tabelle «Autoren» nach dem Wechsel in die Tabellen-Form: Ihr Ordner trägt
+  // noch die Karteikarten der Kartei-Form.
+  function nachDemWechsel(wurzel) {
+    const tabelle = lege(wurzel, 'Autoren.md', [...kopf({ kartei: false }), ''].join('\n'));
+    const ada = lege(wurzel, 'Ada.md', karte(['db-record: r-00001', 'name: Ada']));
+    const alan = lege(wurzel, 'Alan.md', karte(['db-record: r-2', 'name: Alan']));
+    const notiz = lege(wurzel, 'Notiz.md', karte(['name: Notiz']));
+    return { tabelle, ada, alan, notiz };
+  }
+
+  it('meldet je zurückgebliebener Karteikarte einen Befund mit Tabelle und Datei', async () => {
+    const wurzel = bereich();
+    const { tabelle, ada, alan, notiz } = nachDemWechsel(wurzel);
+    const ergebnis = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtMitDokumenten([tabelle], [ada, alan, notiz]),
+    });
+    const gemeinsam = {
+      code: KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben,
+      tabelle: 'Autoren',
+      pfad: null,
+    };
+    expect(ergebnis.befunde).toEqual([
+      expect.objectContaining({ ...gemeinsam, datei: ada, wert: 'Ada', id: 'r-00001' }),
+      expect.objectContaining({ ...gemeinsam, datei: alan, wert: 'Alan', id: 'r-00002' }),
+    ]);
+    // Neben dem Befund der Gegenrichtung steht er im selben Katalog.
+    expect(KONSISTENZ_BEFUNDE.karteiMitDatensaetzen).toBe('konsistenzKarteiMitDatensaetzen');
+    expect(KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben).toBe(
+      'konsistenzKarteikarteZurueckgeblieben',
+    );
+  });
+
+  it('meldet nach dem Entfernen der Karteikarten nichts mehr', async () => {
+    const wurzel = bereich();
+    const { tabelle, ada, alan, notiz } = nachDemWechsel(wurzel);
+    fs.rmSync(ada);
+    fs.rmSync(alan);
+    const ergebnis = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtMitDokumenten([tabelle], [notiz]),
+    });
+    expect(ergebnis.befunde).toEqual([]);
+  });
+
+  it('erzeugt an einer Kartei-Tabelle keinen solchen Befund', async () => {
+    const wurzel = bereich();
+    const tabelle = lege(wurzel, 'Autoren.md', karteiMitText());
+    const ada = lege(wurzel, 'Ada.md', karte(['db-record: r-00001', 'name: Ada']));
+    const ergebnis = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtMitDokumenten([tabelle], [ada]),
+    });
+    expect(CODES(ergebnis)).not.toContain(KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben);
+  });
+
+  it('übergeht Vorlagen, die Tabellen-Datei und die Karteikarten einer Kartei-Tabelle im Ordner', async () => {
+    const wurzel = bereich();
+    const vorlagen = ordner(wurzel, 'Vorlagen');
+    const tabelle = lege(vorlagen, 'Autoren.md', [...kopf({ kartei: false }), ''].join('\n'));
+    const vorlage = lege(vorlagen, 'Ada.md', karte(['db-record: r-00001']));
+    const sichtV = sichtMitDokumenten([tabelle], [vorlage]);
+    const mit = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtV,
+      vorlagenOrdner: vorlagen,
+    });
+    expect(mit.befunde).toEqual([]);
+    const ohne = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtV,
+      vorlagenOrdner: null,
+    });
+    expect(CODES(ohne)).toEqual([KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben]);
+
+    const zweiter = ordner(wurzel, 'Verlag');
+    const buecher = lege(zweiter, 'Buecher.md', [...kopf({ kartei: false }), ''].join('\n'));
+    const autoren = lege(zweiter, 'Autoren.md', karteiMitText());
+    const karteDerKartei = lege(zweiter, 'Ada.md', karte(['db-record: r-00001', 'name: Ada']));
+    const ergebnis = await pruefeKonsistenz({
+      fsp: NUR_LESEN,
+      wurzel,
+      sicht: sichtMitDokumenten([buecher, autoren], [karteDerKartei]),
+    });
+    expect(CODES(ergebnis)).not.toContain(KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben);
+  });
+});
+
 // --- Abweichender Typ eines Profil-Feldes (4T-002387, Schnitt C, AK6) -------------------------
 
 // Ein Bereich mit Profil-Ordner und dem Profil «Person», das `ort` mit dem

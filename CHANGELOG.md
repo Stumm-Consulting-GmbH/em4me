@@ -14,6 +14,741 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.166.0.8336] - 2026-12-17 — Stufe 6 der Datenbank: Felder nachträglich ändern, Daten als CSV austauschen, Datenbank als Paket weitergeben
+
+Zug
+3E-000406,
+die sechste Ausbaustufe der Datenbank-Funktionalität, «Weitergabe und Pflege».
+Die Mitglieder in der Reihenfolge ihrer Umsetzung, je mit dem Task, der ihren
+Abschluss-Anteil trägt:
+
+1. 3E-000267,
+   die Schema-Evolution: Die Felder einer Tabelle lassen sich ändern, auch wenn
+   sie schon Datensätze trägt, über geführte Handgriffe mit Vorschau oder über
+   die im Editor geänderte Definition mit Rückfrage beim Speichern; jede
+   Änderung hinterlässt einen Beleg und einen Schema-Schritt.
+   Abschluss-Anteil in
+   4T-002522.
+2. 3E-000268,
+   Daten-Austausch und Formwechsel: Eine Tabelle lässt sich als CSV-Datei
+   ausgeben und aus einer CSV-Datei befüllen, mit Vorschau, Abweisung je Zeile
+   und Bericht; eine Tabelle wechselt ihre Ablage-Form mit der Meldung dessen,
+   was dabei verloren ginge, und eine Datentabelle lässt sich ebenfalls als
+   CSV-Datei ausgeben.
+   Abschluss-Anteil in
+   4T-002523.
+3. 3E-000269,
+   die Weitergabe: Eine ganze Datenbank geht als eine Paket-Datei an einen
+   anderen Anwender, wird bei ihm in einen Bereich eingelesen, der noch keine
+   Datenbank trägt, und später mit einem neueren Paket aktualisiert, ohne dass
+   er seine Datensätze oder seine eigenen Felder verliert.
+   Abschluss-Anteil in
+   4T-002524.
+
+**Was das erste Mitglied für sich genommen zeigt:** Eine Datenbank-Tabelle liegt
+nicht mehr fest, sobald der erste Datensatz eingetragen ist. Felder lassen sich
+hinzufügen, verschieben, umbenennen, im Typ ändern und löschen, und eine
+Pflicht-Angabe lässt sich nachträglich setzen. Vor jeder Änderung zeigt die
+Anwendung, was sie bewirkt, und führt sie dann über alle Dateien der Tabelle
+ganz oder gar nicht aus, in der Tabellen-Form wie in der Kartei-Form; kein Wert
+verrutscht, und keiner geht still verloren. Wer die Definition lieber als Text
+im Editor ändert, wird beim Speichern gefragt, bevor Werte bei einem anderen
+Feld landen. Jede Änderung der Definition hinterlässt genau einen Beleg, die
+Übersicht der Datenbank zeigt diese Belege, und jede Tabelle zählt die
+Änderungen ihrer Feld-Liste als Schema-Stand. Auf diesen Schritten setzt die
+Weitergabe von Datenbanken auf, die das dritte Mitglied dieses Zuges bringt:
+Sie zieht eine ältere Kopie beim Empfänger nach.
+
+**Was das zweite Mitglied für sich genommen zeigt:** Die Daten einer
+Datenbank-Tabelle lassen sich mit anderen Programmen austauschen. Eine Tabelle
+geht als CSV-Datei hinaus, die eine Tabellenkalkulation öffnet, und eine
+CSV-Datei kommt als neue Datensätze herein. Das Einlesen schreibt nichts, bevor
+eine Vorschau gezeigt hat, welche Zeilen angelegt und welche mit welchem Grund
+abgewiesen würden; es läuft durch dieselben Prüfungen wie jede andere Änderung
+eines Datensatzes, bringt landesübliche Schreibweisen in die Schreibweise der
+Tabelle und schreibt alle angenommenen Zeilen in einem Zug. Auf diesen beiden
+Wegen ruhen zwei Übergänge, die das Handbuch als Weg beschreibt: von einer
+Datentabelle zu einer Datenbank-Tabelle, und zwischen Tabellen-Form und
+Kartei-Form einer Tabelle. Für den zweiten gibt es einen eigenen Handgriff, der
+vorher meldet, was der Wechsel kostet, und die Belege der Datensätze erhält.
+Mitgebrachte Kennungen lassen sich übernehmen, damit Verweise auf die
+Datensätze nach einem solchen Weg weiter treffen.
+
+**Was das dritte Mitglied für sich genommen zeigt:** Eine Datenbank lässt sich
+weitergeben. Der Ersteller gibt sie als eine Paket-Datei aus. Die Struktur
+reist immer mit, die Datensätze nach seiner Wahl je Tabelle, die
+Änderungsbelege nur auf seinen Wunsch und nur zusammen mit Daten, wahlweise mit
+Platzhaltern statt der Namen von Personen und Rechnern, und die Zuordnung von
+Anmeldenamen zu Rollen nie. Vor dem Ausgeben prüft die Anwendung den Bestand
+und fragt bei Befunden nach. Der Empfänger liest das Paket in einen Bereich
+ein, der noch keine Datenbank trägt; eigene Dokumente darf der Bereich führen,
+überschrieben wird nichts, und jedes gelieferte Feld trägt danach die Angabe
+seiner Herkunft. Bringt der Ersteller später einen neueren Stand heraus, zieht
+das Aktualisieren die Kopie des Empfängers über die Schritte der
+Schema-Evolution nach. Eine Vorschau zeigt vor dem Schreiben, was sich ändert.
+Was nur der Empfänger geändert hat, bleibt stehen, bei Masken und Abfragen
+nach seiner Wahl; wo er und der Ersteller dieselbe Stelle geändert haben,
+wählt er, was gilt. Seine Datensätze und die
+Felder, die er an gelieferten Tabellen ergänzt hat, bleiben erhalten, Masken
+und Abfragen werden mit aktualisiert, und eine neue Tabelle bringt ihre
+Datensätze mit. Ein Paket einer anderen Datenbank und ein älterer oder
+gleicher Stand werden abgewiesen. Das Handbuch beschreibt den Weg auf der
+Seite «Datenbank», und der Demo-Bereich bringt ein Beispiel-Paket der
+Bibliothek mit.
+
+### Neu
+
+- **Felder einer Tabelle nachträglich ändern: der Abschnitt «Felder»**
+  (`4T-002534`). In der Übersicht der Datenbank (Ansicht → Übersicht der
+  Datenbank) steht in der Zeile jeder Tabelle die Aktion «Felder». Sie öffnet
+  eine Liste der Felder mit ihrem Typ und den Handgriffen «Nach oben», «Nach
+  unten», «Umbenennen», «Typ ändern», «Löschen» und «Pflicht-Angabe setzen»,
+  darunter «Feld hinzufügen»; dieselben Handgriffe stehen als Kommandos in der
+  Kommando-Palette, etwa «Feld umbenennen», und öffnen den Abschnitt für die
+  Tabelle des aktiven Dokuments. «Feld hinzufügen» fragt nach Name, Typ und
+  Stelle, «Am Anfang» oder hinter einem bestehenden Feld, und wahlweise nach
+  Beschriftung und Vorgabewert; ein Name, den die Tabelle in irgendeiner
+  Schreibung schon führt, wird abgewiesen. Jeder Handgriff zeigt zuerst eine
+  Vorschau mit der Zahl der betroffenen Datensätze, den Dateien, die geschrieben
+  werden, und der Zahl der Datensätze, die danach eine bisher erfüllte Regel
+  verletzen; erst «Ausführen» schreibt, ganz oder gar nicht, und «Abbrechen»
+  lässt alles, wie es war. Solange der Handgriff läuft, ist die Definition
+  gesperrt. In der Tabellen-Form ändern Hinzufügen, Umsortieren und Löschen die
+  Zellen jedes Datensatzes, das Umbenennen keine; in der Kartei-Form schreiben
+  Umbenennen und Löschen jede Karteikarte mit dem Feld, Hinzufügen und
+  Umsortieren keine. Ein Vorgabewert füllt nichts von selbst: Hat die Tabelle
+  Datensätze, bietet die Vorschau an, ihn zu übernehmen, und ohne diese Wahl
+  bleibt das neue Feld leer. Eine gestaltete Masken-Datei folgt einem neuen Feld
+  und einer neuen Reihenfolge nicht, die erzeugte Maske zeigt jedes Feld an
+  seiner Stelle. Abgewiesen wird ein Handgriff, wenn die eigene Rolle die
+  Definition nicht ändern darf, wenn eine der zu schreibenden Dateien
+  ungespeicherte Änderungen trägt, wenn gerade ein Datensatz der Tabelle
+  bearbeitet wird oder wenn die Feld-Liste nicht als Block mit einem Eintrag je
+  Zeile geschrieben ist; die Meldung nennt den Grund, und geschrieben wird
+  nichts.
+- **Feld umbenennen** (`4T-002535`, `4T-002552`, Nacharbeit `3E-000267`).
+  «Umbenennen» nimmt einen neuen Namen an, auch eine Änderung allein der Schreibweise, und
+  weist den Namen eines anderen Feldes und den unveränderten Namen ab. Im selben
+  Zug zieht die Anwendung alles nach, was den Namen nennt: Schlüssel,
+  Anzeige-Form, Regeln und Bedingungen der eigenen Definition, Platzhalter und
+  Ausdrücke der Masken, Abfrage-Dateien, Listen-Masken, Abfrage-Blöcke in
+  gewöhnlichen Dokumenten und `this.<Name>` in einer Sicht einer
+  Kartei-Tabelle, dazu in Workflow-Dateien die Feld-Wert-Paare der
+  Datensatz-Befehle und die Platzhalter `{{record:…}}` und `{{db:…}}`
+  (`4T-002552`). Die Vorschau nennt jede dieser Stellen mit Datei und Zeile und
+  führt Abfragen über den Ordner einer Kartei-Tabelle als «Mögliche
+  Fundstellen», die nicht umgeschrieben werden. Die Werte bleiben unverändert.
+  Trägt eine Karteikarte den neuen Namen schon als eigene Angabe oder hat sich
+  eine genannte Datei seit der Vorschau geändert, unterbleibt das Umbenennen mit
+  einer Meldung.
+- **Typ eines Feldes ändern** (`4T-002536`). «Typ ändern» wechselt den Typ,
+  ohne einen Wert umzuschreiben: Ein im neuen Typ ungültiger Wert bleibt
+  stehen, wird beim Lesen markiert und zählt in abgeleiteten Ergebnissen nicht
+  mit, und die Vorschau nennt, wie viele es sind. Angaben des Feldes, die zum
+  neuen Typ nicht passen, entfallen und stehen in der Vorschau. Beim Wechsel zu
+  einem Datensatz-Verweis ist die Ziel-Tabelle anzugeben; die Vorschau nennt die
+  Werte, die keinen Datensatz treffen, und mit dem Wechsel beginnen
+  Verweis-Prüfung und Lösch-Schutz für das Feld, beim Wechsel weg vom Verweis
+  enden sie.
+- **Feld löschen** (`4T-002537`, Nacharbeit `3E-000267`). «Löschen» entfernt
+  ein Feld samt seinen Werten. Die Vorschau nennt die Zahl der gefüllten Werte,
+  bei einer Kartei-Tabelle die Zahl der Karteikarten, den Wegfall von
+  fachlichem Schlüssel oder Anzeige-Form, die mitentfallenden Angaben der
+  Definition und die Verweis-Spalten anderer Tabellen, die über den
+  Schlüssel-Wert auf die Tabelle zeigen. Masken und Abfragen, die das Feld
+  nennen, bleiben unverändert; die Vorschau nennt sie, und danach meldet die
+  Konsistenz-Prüfung jede dieser Stellen. Die entfernten Werte bewahrt der
+  Beleg der Definition, wiederherstellen lassen sie sich daraus nicht. Das
+  einzige Feld einer Tabelle lässt sich nicht löschen.
+- **Vorab-Meldung bei einer Pflicht-Angabe** (`4T-002538`). «Pflicht-Angabe
+  setzen» macht ein Feld zur Pflicht-Angabe, schreibt allein die Definition und
+  nennt vorher, wie viele vorhandene Datensätze dadurch regelwidrig werden,
+  gezählt mit denselben Prüfungen wie beim Lesen und in der Konsistenz-Prüfung.
+  Diese Datensätze werden beim Lesen markiert, und wer einen von ihnen in der
+  Maske ändert, trägt zuerst den fehlenden Wert ein. Abgewiesen werden ein
+  Feld, das schon Pflicht-Angabe ist, und ein Wahrheitswert, weil dort eine
+  leere Zelle «nein» bedeutet. Aufheben lässt sich die Pflicht-Angabe im
+  Abschnitt «Felder» nicht.
+- **Geänderte Definition beim Speichern im Editor** (`4T-002539`). Wer die
+  Feld-Liste einer Tabellen-Datei im Editor ändert und speichert, bekommt die
+  Rückfrage «Definition der Tabelle geändert», sobald Werte danach bei einem
+  anderen Feld oder bei keinem stünden oder vorhandene Datensätze eine Regel
+  verletzten. In der Tabellen-Form verrutschen Werte bei jeder geänderten
+  Reihenfolge und bei einem Feld, das nicht am Ende eingefügt oder entfernt
+  wird, in der Kartei-Form allein bei einem Umbenennen über die Schreibweise
+  hinaus. Die Rückfrage nennt die erkannten Änderungen und bietet je nach Lage
+  «Als Schema-Änderung ausführen» (mit dem Fenster «Vorschau der
+  Schema-Änderung», nur für genau eine Änderung der Feld-Liste bei sonst
+  unveränderter Datei), «Nur den Text speichern», «Speichern» oder
+  «Abbrechen», die Vorgabe. «Automatisch speichern» hält eine Tabellen-Datei
+  mit geänderter Definition zurück und bittet in der Statusleiste, einmal von
+  Hand zu speichern; «Speichern unter…» fragt ebenso, und das Ersetzen über den
+  Bereich lässt eine Ersetzung, die Werte verschieben würde, aus und nennt sie
+  im Bericht unter «Nicht ersetzt».
+- **Ein Beleg je Änderung der Definition** (`4T-002400`, Nacharbeit
+  `3E-000267`). Jede Änderung der Definition einer Tabelle hinterlässt genau
+  einen Änderungsbeleg in der Beleg-Datei der Tabellen-Datei, auf jedem Weg: im
+  Abschnitt «Felder», beim Speichern im Editor, bei «Speichern unter…» und beim
+  Ersetzen über den Bereich, bei einer Kartei-Tabelle an der Tabellen-Datei.
+  Eine bloß andere Einrückung erzeugt keinen. Die neue Aktion «Änderungen der
+  Definition» in der Zeile jeder Tabelle der Übersicht zeigt die Belege, den
+  jüngsten zuerst, mit Zeitpunkt, Benutzer, Art, Feld und Umfang. Damit ist
+  die Zusage eingelöst, dass auch eine Änderung der Definition belegt wird.
+- **Schema-Stand und Schema-Schritte** (`4T-002540`). Jede Änderung der
+  Feld-Liste, ob im Abschnitt «Felder», über «Als Schema-Änderung ausführen»,
+  beim Speichern im Editor oder beim Ersetzen über den Bereich, steht als
+  nummerierter Schema-Schritt in der Liste `schemaSteps` der Tabellen-Datei;
+  «Nur den Text speichern» und Änderungen anderer Angaben, etwa einer
+  Beschriftung, tragen keinen ein. Die höchste Nummer ist der Schema-Stand, den
+  die Übersicht in der neuen Spalte «Schema-Stand» nennt; davon getrennt zeigt
+  der Steckbrief die Schema-Version, einen Text des Autors der Datenbank. Beim
+  Öffnen oder Einlesen einer Datei wird nie ein Schritt angewandt.
+- **Verwendungsnachweis je Feld und Konsistenz-Prüfung der Feld-Namen**
+  (`4T-002533`, Nacharbeit `3E-000267`). Die Vorschau von «Umbenennen» und
+  «Löschen» nennt jede Stelle, die ein Feld nennt: die eigene Definition, die
+  Verweis-Spalten anderer Tabellen, Masken, Listen-Masken, Abfrage-Dateien,
+  Abfrage-Blöcke und `this.<Name>` in Sichten einer Kartei-Tabelle; ein
+  gleichnamiges Feld einer anderen Tabelle zählt nicht. Die Konsistenz-Prüfung
+  aller Tabellen meldet zusätzlich einen Feld-Namen, den keine Tabelle einer
+  Abfrage kennt, in Abfrage-Dateien, Listen-Masken, Abfrage-Blöcken und Sichten,
+  und ein unbekanntes Feld im Ausdruck eines Wert-Platzhalters oder einer
+  Bedingung einer Maske.
+- **Tabelle als CSV-Datei ausgeben** (`4T-002634`, `4T-002633`). In der
+  Übersicht der Datenbank steht in der Zeile jeder Tabelle die Aktion «Als CSV
+  ausgeben…», nach «Felder»; dieselbe Ausgabe bieten das Kommando «Tabelle als
+  CSV-Datei ausgeben…» und der Eintrag «Datenbank-Tabelle als CSV…» unter Datei
+  → Weitere Datei-Funktionen → Exportieren, beide ohne Vorgabe-Kürzel. Ohne
+  vorgegebene Tabelle fragt der Dialog zuerst nach ihr, danach nach dem
+  Trennzeichen (Semikolon, Komma oder Tabulator) und dem Haken «Schutz vor
+  Formeln», der vorgegeben gesetzt ist: Eine Zelle, die mit `=`, `+`, `-`, `@`,
+  Tabulator oder Wagenrücklauf beginnt, bekommt ein Hochkomma voran, in der
+  Kopfzeile, in Text- und Verweis-Feldern und überall dort, wo sie kein gültiger
+  Wert ihres Felds ist; gültige Zahlen, auch negative, und die Kennung bleiben
+  unverändert (Umfang seit `4T-002688`, Eintrag unten). Vorgegeben ist das Trennzeichen, das das
+  Betriebssystem als Listentrennzeichen der Region führt; ohne diese Auskunft,
+  etwa unter Linux, gilt das Semikolon bei einem Dezimalkomma der Region und in
+  der Schweiz und in Liechtenstein, sonst das Komma (`4T-002634`, Befund S16 des
+  Epics samt Retrospektive). Die Datei beginnt mit der Kopfzeile `db-record` und
+  den Feld-Namen in der Reihenfolge der Definition; je Datensatz folgen seine
+  Kennung und seine Werte in der Speicher-Schreibweise, mehrzeiliger Text mit
+  echten Zeilenumbrüchen, in beiden Ablage-Formen und in der Reihenfolge der
+  Dateien der Tabelle. Geschrieben wird in UTF-8 mit Kennzeichen am
+  Dateianfang und Zeilenende CRLF, vorgeschlagen ist `<Tabelle>.csv` im Ordner
+  der Tabelle. Trägt eine Datei der Tabelle ungespeicherte Änderungen, fragt
+  die Anwendung vorher, ob der gespeicherte Stand ausgegeben werden soll. Eine
+  Tabelle mit einem Feld namens `db-record` wird mit einer Meldung abgewiesen,
+  bevor ein Dialog erscheint.
+- **CSV-Datei in eine Tabelle einlesen** (`4T-002635`). Die Aktion «CSV
+  einlesen…» in der Zeile jeder Tabelle der Übersicht, das Kommando «CSV-Datei
+  in eine Tabelle einlesen…» und der Eintrag «CSV-Datei in
+  Datenbank-Tabelle…» unter Datei → Weitere Datei-Funktionen → Importieren legen
+  aus den Zeilen einer CSV-Datei neue Datensätze an; vorhandene Datensätze
+  ändert das Einlesen nicht. Abgewiesen wird vor dem Öffnen-Fenster, wenn die
+  eigene Rolle in der Tabelle nichts anlegen darf, wenn eine Datei der Tabelle
+  ungespeicherte Änderungen trägt oder wenn die Tabelle ein Feld `db-record`
+  führt; danach eine Datei über 5 MB oder eine unlesbare Datei. Gelesen wird
+  nach RFC 4180 in UTF-8, UTF-16 mit Kennzeichen oder Windows-1252; das
+  Trennzeichen (Semikolon, Komma, Tabulator oder senkrechter Strich) wird
+  erkannt und ist in der Vorschau änderbar. Die Kopfzeile ordnet die Spalten
+  den Feldern zu, die Spalte `db-record` gilt als Kennung, eine Spalte ohne Feld
+  wird übergangen, ein Feld ohne Spalte bleibt leer. Die Vorschau schreibt
+  nichts: Jede Zeile läuft als Anlege-Anweisung durch einen Prüf-Lauf der
+  Schreib-Schnittstelle mit denselben Prüfungen wie ein Auftrag (Pflicht-Angabe,
+  Typ, Prüfregeln, Schlüssel, Verweise, Berechtigung), wiederholt ohne die
+  abgewiesenen Zeilen, bis keine weitere fällt. Sie nennt die Zahl der
+  angelegten und der abgewiesenen Zeilen, je Grund mit Zeilennummern, dazu
+  Format-Fehler der Datei; eine Zeile mit abweichender Zellen-Zahl wird
+  abgewiesen, bei zwei Zeilen mit demselben Schlüssel gilt die erste, und ein
+  Verweis auf eine andere neue Zeile der Datei wird aufgelöst. Erst «Einlesen»
+  schreibt alle angenommenen Zeilen als einen Auftrag, ganz oder gar nicht, mit
+  einem Beleg je Datensatz; hat sich der Stand seit der Vorschau geändert, ist
+  nichts geschrieben und die Vorschau neu gebildet. Während Vorschau und
+  Einlesen laufen, zeigt der Dialog es an. Der Bericht nennt dieselben Zahlen,
+  und «Abgewiesene Zeilen sichern…» legt die abgewiesenen Zeilen mit den
+  Spalten «Zeile» und «Grund» in eine eigene CSV-Datei neben der Quelle, die
+  sich nach der Korrektur erneut einlesen lässt. Eine geöffnete Übersicht
+  frischt sich danach auf. Ein Hochkomma vor einem der Auslöser des Schutzes
+  vor Formeln nimmt das Einlesen in jeder Zelle wieder ab, auch in der
+  Kopfzeile vor der Zuordnung der Spalten (`4T-002688`, Eintrag unten).
+- **Landesübliche Schreibweisen beim Einlesen** (`4T-002636`, `4T-002675`). Zahlen, Daten,
+  Uhrzeiten und Wahrheitswerte werden vor dem Prüf-Lauf in die
+  Speicher-Schreibweise gebracht: Zahlen mit Dezimalkomma oder Dezimalpunkt und
+  Tausender-Trennzeichen, Daten der Form TT.MM.JJJJ, Uhrzeiten mit einstelliger
+  Stunde und Wahrheitswerte wie ja, nein, true, false, oui, non, sí, vero oder 1
+  und 0. Ob die Zahlen einer Datei ein Dezimalkomma oder einen Dezimalpunkt
+  tragen, erkennt das Einlesen je Datei; die Auswahl «Zahlen-Schreibweise» der
+  Vorschau nennt die Herkunft und lässt die Wahl. Gibt die Datei keinen
+  eindeutigen Hinweis, gilt seit `4T-002675` (Entscheidung des Product Owners
+  vom 2026-11-14): Eine Datei mit der Spalte `db-record`, also eine von der
+  Anwendung ausgegebene, wird mit Dezimalpunkt gelesen; trägt eine andere Datei
+  eine Zahl, die in beiden Schreibweisen gültig ist und verschieden gelesen
+  würde, etwa 1.234, schlägt die Vorschau keine Schreibweise vor, zeigt das
+  Beispiel in beiden Lesarten und liest erst nach der Wahl ein; sonst gilt die
+  Schreibweise der Region. Damit liest kein Rechner mit Dezimalkomma eine vom
+  Programm ausgegebene Zahl still als ein Tausendfaches; der Fehler bestand nur
+  innerhalb dieses noch nicht ausgelieferten Zuges. Vorschau und Bericht nennen
+  die Zahl der umgeschriebenen Werte. Was sich nicht eindeutig umschreiben
+  lässt, bleibt unverändert und wird vom Prüf-Lauf beurteilt.
+- **Kennungen übernehmen und Einlesen in eine Kartei-Tabelle** (`4T-002637`).
+  Trägt die Datei die Spalte `db-record`, bietet die Vorschau den Haken
+  «Kennungen der Datei übernehmen», vorgegeben nicht gesetzt. Mit ihm behält
+  jede Zeile ihre Kennung; eine Kennung, die ein Datensatz der Tabelle trägt,
+  weist ihre Zeile ab, und die Kennung eines gelöschten Datensatzes wird nicht
+  wiederbelebt, die Zeile bekommt eine neue. Mitgebrachte Kennungen zählen
+  beim Vergeben neuer Kennungen wie vorhandene. In eine Tabelle in Kartei-Form
+  legt das Einlesen je Zeile eine Karteikarte an; ihr Dateiname kommt aus dem
+  Wert der Anzeige-Form, bereinigt für das Dateisystem, bei einem belegten
+  Namen mit angehängter Zahl und ohne brauchbaren Wert aus der Kennung. Vorschau
+  und Bericht nennen die übernommenen Kennungen, die ersetzten und jede
+  Abweichung des Dateinamens. Die Datensätze stehen in der Reihenfolge der
+  Datei.
+- **Ablage-Form einer Tabelle wechseln** (`4T-002638`). Die Aktion
+  «Ablage-Form wechseln…» in der Zeile jeder Tabelle der Übersicht stellt eine
+  Tabelle von der Tabellen-Form auf die Kartei-Form um oder zurück. Der Dialog
+  zählt vorher, ohne zu schreiben, wie viele Datensätze bis zum erneuten
+  Einlesen nicht mehr als Bestand gelten, und in der Richtung zur Tabellen-Form,
+  was dabei verloren ginge: Karteikarten mit Freitext, mit Block-Ankern, mit
+  eingehenden Verweisen, mit Verweisen auf Anhänge und mit einem vom Schlüssel
+  abweichenden Dateinamen, dazu den Hinweis auf die Dokument-Historie; er
+  nennt den Weg im Ganzen (ausgeben, wechseln, mit «Kennungen der Datei
+  übernehmen» einlesen, zurückgebliebene Dateien entfernen) und bietet «Tabelle
+  vorher ausgeben…». «Wechseln» ändert allein die Angabe `storage` der
+  Definition, mit einem Beleg der Definition und ohne Schema-Schritt; hat sich
+  die Tabelle seit der Vorschau geändert, ist nichts geschrieben. Die Belege
+  der Datensätze bleiben erhalten: In der Richtung zur Tabellen-Form werden
+  die Belege der Karteikarten in die Beleg-Datei der Tabelle übertragen, ohne
+  die Karteikarten anzurühren, und in der Kartei-Form zeigt die Beleg-Ansicht
+  eines Datensatzes die Belege beider Orte. Wer die Angabe `storage` im Editor
+  ändert, bekommt beim Speichern eine Rückfrage mit derselben Meldung; auf
+  diesem Weg werden die Belege der Karteikarten nicht übertragen. Die
+  Konsistenz-Prüfung meldet neu eine Karteikarte, die im Ordner einer Tabelle
+  in Tabellen-Form zurückgeblieben ist.
+- **Datentabelle als CSV-Datei ausgeben** (`4T-002639`). Das Kommando
+  «Datentabelle als CSV ausgeben…» der Kommando-Palette gibt die Datentabelle
+  an der Schreibmarke als CSV-Datei aus, mit demselben Dialog für Trennzeichen
+  und «Schutz vor Formeln» und derselben Vorgabe des Trennzeichens. Es gehört
+  zur Datentabelle und nicht zur Erweiterung «Datenbank», ohne Menü-Eintrag und
+  ohne Vorgabe-Kürzel. Ausgegeben werden die gespeicherten Spalten mit ihrem
+  Text; berechnete Spalten bleiben draußen, und die Meldung nach dem Ausgeben
+  nennt sie. Vorgeschlagen ist der Name der Datentabelle als Dateiname, ohne
+  Namen der des Dokuments.
+- **Nachzug nach Zweitblick und Sicherheits-Review des Daten-Austauschs**
+  (`4T-002688`). Vier Teile. Erstens deckt der Schutz vor Formeln jede Zelle,
+  die eine Tabellenkalkulation als Formel lesen könnte: Mit gesetztem Haken
+  bekommt jede Zelle, die mit `=`, `+`, `-`, `@`, Tabulator oder Wagenrücklauf
+  beginnt, ein Hochkomma voran, wenn sie in der Kopfzeile steht, zu einem Text-
+  oder Verweis-Feld gehört oder kein gültiger Wert ihres Felds ist; gültige
+  Zahlen, auch negative, bleiben unverändert. Das gilt für die Ausgabe einer
+  Datenbank-Tabelle wie einer Datentabelle, und das Einlesen nimmt das
+  Hochkomma vor einem dieser Zeichen in jeder Zelle wieder ab, auch in der
+  Kopfzeile vor der Zuordnung der Spalten. Zweitens die Fehlerbilder beim
+  Einlesen: Wird das Einlesen unterbrochen, nachdem das Schreiben begonnen hat,
+  sperrt der Dialog «Einlesen» und sagt, dass die Anwendung den Vorgang selbst
+  fertigstellt; bisher bot er ein zweites Einlesen an, das Zeilen verdoppelt
+  hätte, ein Fehler allein innerhalb dieses noch nicht ausgelieferten Zuges.
+  Scheitert das Einlesen vor dem Schreiben aus einem Grund, der nicht an der
+  Datei liegt, nennt der Dialog den Grund hinter «Nicht eingelesen:» und lässt
+  einen neuen Versuch zu. Drittens, als **Behebung an bereits ausgeliefertem
+  Bestand** (Abschnitt «Behoben»): Ein Wagenrücklauf in einem Feld-Wert
+  verlässt den Datensatz-Block einer Tabellen-Datei nicht mehr. Viertens
+  kleinere Punkte: Eine gewöhnliche Abweisung beim Wechsel der Ablage-Form
+  erzeugt keine interne Fehlermeldung mehr, der Dateiname in der Meldung nach
+  dem Ausgeben erscheint unverändert, auch mit Sonderzeichen, und eine Zahl
+  mit vorangestelltem Hochkomma in einer fremden Datei zählt für die Erkennung
+  der Zahlen-Schreibweise wie die Zahl selbst.
+- **Kein Ziel im Programm- oder Einstellungs-Ordner beim Speichern einer
+  CSV-Datei** (`4T-002957`). Die Ausgabe einer Datenbank-Tabelle und einer
+  Datentabelle als CSV-Datei und das Sichern der abgewiesenen Zeilen beim
+  Einlesen weisen ein Ziel im Programm- oder Einstellungs-Ordner ab, bevor sie
+  schreiben, mit derselben Meldung wie «Speichern unter»; der Dialog öffnet
+  danach erneut, in der Wurzel des Bereichs, bei der Datentabelle im
+  Benutzerordner.
+- **Datenbank als Paket ausgeben** (`4T-002768`, `4T-002769`). Über Datei →
+  Weitere Datei-Funktionen → Exportieren → «Datenbank als Paket…», das Kommando
+  «Datenbank als Paket ausgeben…» oder die gleichnamige Aktion der Übersicht
+  der Datenbank entsteht eine Paket-Datei mit der Endung `.em4db`, die die
+  ganze Datenbank an einen anderen Anwender weitergibt. Der Dialog nennt unter
+  «Immer enthalten» den Steckbrief, die Tabellen, die Masken und die
+  Abfrage-Dateien und lässt je Tabelle «Daten mitgeben» wählen (Vorgabe: ohne
+  Daten); weitere Dokumente und Bilder des Bereichs reisen nur mit Haken. Die
+  Rollen und die Vorgabe-Rolle reisen mit, die Zuordnung der Anmeldenamen zu
+  den Rollen nie. Vor dem Schreiben prüft die Anwendung den Inhalt; meldet sie
+  Befunde, schreibt erst «Trotzdem ausgeben…». Beim ersten Ausgeben erhält die
+  Datenbank eine dauerhafte Kennung, und jedes Ausgeben erhöht den Stand um
+  eins, damit ein späteres Paket als neuerer Stand derselben Datenbank
+  erkennbar ist. Ein Paket fasst höchstens 256 MB, eine einzelne Datei darin
+  höchstens 64 MB.
+- **Änderungsbelege im Paket** (`4T-002770`). Der Abschnitt «Änderungsbelege»
+  des Ausgebens bietet drei Wege: «ohne Änderungsbelege» (Vorgabe), «mit
+  Änderungsbelegen» und «mit Änderungsbelegen und ersetzten Namen». Beim
+  dritten Weg stehen statt der Namen von Personen und Rechnern Platzhalter im
+  Paket, und die Zuordnung wird nirgends festgehalten. Die beiden Wege mit
+  Belegen sind nur wählbar, wenn mindestens eine Tabelle Daten mitgibt.
+- **Paket einer Datenbank einlesen** (`4T-002771`). Über Datei → Weitere
+  Datei-Funktionen → Importieren → «Paket einer Datenbank…», das Kommando
+  «Paket einer Datenbank einlesen…» oder die Aktion «Paket einlesen…» der
+  Übersicht der Datenbank liest der Empfänger ein Paket in einen Bereich ein,
+  der noch keine Datenbank trägt; eigene Dokumente darf der Bereich führen. Eine
+  Vorschau nennt die Dateien, die angelegt werden, die Zahl der Datensätze je
+  Tabelle und die Vorgabe-Rolle des Pakets, bevor etwas geschrieben wird; die
+  Folge-Dateien einer sehr großen Tabelle nennt sie nicht einzeln.
+  Abgewiesen wird ein Bereich mit einer anderen
+  Datenbank, eine gleichnamige Datei im Bereich und ein Paket mit
+  regelwidrigen Datensätzen; eigene Dateien werden nie überschrieben. Die Datensätze
+  laufen durch dieselben Prüfungen wie jede andere Änderung eines Datensatzes,
+  und scheitert ein Schritt, werden die angelegten Dateien wieder entfernt,
+  soweit sie unverändert sind. Wurde ein Einlesen unterbrochen, bietet die
+  Übersicht «Einlesen zurücknehmen», «Rollen des Pakets setzen» und «Hinweis
+  entfernen» an.
+- **Herkunft gelieferter Felder** (`4T-002772`). Jedes Feld, das ein Paket
+  geliefert hat, trägt die Angabe seiner Herkunft: Die Übersicht der Datenbank
+  zeigt die Zeile «Herkunft», die Liste der Felder kennzeichnet gelieferte
+  Felder mit «geliefert», und die Vorschau eines Handgriffs an einem solchen
+  Feld weist darauf hin, dass eine spätere Aktualisierung des Pakets die
+  Änderung melden wird. Jeder eingelesene Datensatz bekommt einen ersten Beleg,
+  der sein Einlesen festhält.
+- **Datenbank mit einem neueren Paket aktualisieren** (`4T-002773`,
+  `4T-002774`, `4T-002929`, `4T-002775`). Liest der Empfänger ein Paket
+  derselben Datenbank mit höherem Stand ein, öffnet sich der Dialog
+  «Datenbank aktualisieren». Seine Vorschau zeigt vor dem Schreiben, was sich
+  ändert, und listet unter «Meldungen» die Stellen, die Empfänger und
+  Ersteller beide geändert haben. Bei einem Feld ist «nicht übernehmen» die
+  Vorgabe und «übernehmen» wählbar, wo es ohne Verlust geht; bei einer Maske
+  oder Abfrage ist «neue Fassung übernehmen» die Vorgabe und «meine Fassung
+  behalten» wählbar, und die jeweils andere Fassung bleibt als Kopie daneben
+  liegen. Angaben, Rollen und Felder, die nur der Empfänger geändert hat,
+  bleiben ohne Rückfrage stehen, ebenso seine Datensätze, die Felder, die er
+  an gelieferten Tabellen ergänzt hat, und Felder, die der Ersteller entfernt
+  hat; eine Maske oder Abfrage, die er umgebaut hat, legt die Vorschau ihm
+  dagegen stets zur Wahl vor. Eine neue Tabelle des
+  Pakets entsteht samt ihren Datensätzen; vorhandene Tabellen bekommen keine
+  Datensätze aus dem Paket. Fehlen Datensätze einer neuen Tabelle, bietet die
+  Übersicht «Datensätze nachtragen…» an. Die Ablage-Form einer Tabelle wechselt
+  nicht mit. Die Aktualisierung verlangt die Erlaubnis, die Definition aller
+  Tabellen zu ändern; ein Paket einer anderen Datenbank und ein älterer oder
+  gleicher Stand werden abgewiesen, ebenso ein Anwenden, wenn sich der Stand
+  seit der Vorschau geändert hat. Sie gilt ganz oder gar nicht, und der Bericht
+  «Datenbank aktualisiert» nennt, was geschehen ist.
+- **Kein Ziel im Programm- oder Einstellungs-Ordner beim Speichern eines
+  Pakets** (`4T-002958`). Das Ausgeben einer Datenbank als Paket weist ein Ziel
+  im Programm- oder Einstellungs-Ordner nach dem Speichern-Dialog ab, mit
+  derselben Meldung wie «Speichern unter»; der Dialog öffnet danach erneut.
+
+### Behoben
+
+- **Wagenrücklauf in einem Feld-Wert bleibt im Datensatz-Block**
+  (`4T-002688`). Ein einzelner Wagenrücklauf mitten in einem Feld-Wert ließ
+  den Rest des Werts aus dem Datensatz-Block einer Tabellen-Datei fallen, sodass
+  er in der Lese-Ansicht als gewöhnlicher Text des Dokuments gezeichnet wurde,
+  samt Einbettungen und Bildern. Die Schreib-Schnittstelle vereinheitlicht
+  Zeilenumbrüche in Werten jetzt auf den Zeilenvorschub, und der Datensatz-Block
+  schreibt keinen Wagenrücklauf mehr ins Innere einer Zeile; ein Wagenrücklauf
+  vor einem Zeilenvorschub, wie in Dateien mit Windows-Zeilenenden, bleibt
+  zeichengleich. Die Lücke bestand im Schreiben des Datensatz-Blocks schon vor
+  diesem Zug.
+- **Geänderter Schlüssel und geänderte Anzeige-Form gelten sofort in allen
+  Dateien einer Tabelle** (`4T-002399`). Wurde in einer auf mehrere Dateien
+  verteilten Tabelle der fachliche Schlüssel oder die Anzeige-Form geändert,
+  während der Bereich geöffnet war, behielten die Datensätze in den
+  Folge-Dateien ihre alte Zuordnung, bis der Bestand neu aufgebaut wurde. Ein
+  Workflow-Schritt `db-update` oder `db-delete` über den Anzeige-Namen, ein
+  Platzhalter und ein Klick auf einen Datensatz-Verweis konnten deshalb einen
+  anderen Datensatz treffen. Die alte Definition wird jetzt gelesen, bevor die
+  neue sie ersetzt (`gemerkteSignatur` in
+  `src/main/index/datensatz-erfassung.js`), und alle Dateien der Tabelle
+  werden neu zugeordnet. Der Fehler steht auch in der Fassung 1.165.1; die
+  Korrektur ist aus dem Bündel `3E-000407` vorgezogen.
+- **Neue Karteikarten bleiben bei Sonderzeichen im Feld-Namen lesbar**
+  (`4T-003237`). Eine neue Karteikarte schrieb den Namen eines Felds
+  ungeschützt in ihren Dateikopf. Bei Namen wie `Preis: netto`, `Nr #1` oder
+  `*Pflicht` ließ er sich danach nicht lesen, und der Datensatz fehlte in der
+  Tabelle; bei `#Nr`, `[cm]`, `1.0` oder `007` blieb der Wert leer. Betroffen
+  waren «Neue Karteikarte», das Einlesen einer CSV-Datei in eine Tabelle in
+  Kartei-Form und der Wechsel dorthin. Die Neuanlage setzt solche
+  Namen jetzt in Anführungszeichen, und Ändern, Umbenennen und Entfernen
+  finden sie auch mit `"` oder `\` im Namen wieder
+  (`src/shared/database/karteikarte-schreiben.js`). Für «Neue Karteikarte»
+  steht der Fehler auch in der Fassung 1.165.1; schon unlesbar angelegte
+  Karteikarten stellt die Korrektur nicht wieder her.
+- **Fehler nach dem Schreiben wird nicht mehr als Sperre gemeldet**
+  (`4T-002853`). Ein unerwarteter Fehler der Schreib-Schnittstelle, der nach
+  dem Schreiben auftrat, kam als «Die Tabelle wird gerade von einem anderen
+  Vorgang beschrieben» zurück, samt der Bitte um einen zweiten Versuch; beim
+  Anlegen hätte der die Datensätze verdoppelt. Solange das Absichts-Protokoll
+  liegt, meldet die Anwendung jetzt das unterbrochene Speichern, das sie beim
+  nächsten Speichern oder Öffnen zu Ende schreibt, und ein Fehler beim
+  Aufräumen danach ändert das Gelingen nicht mehr. Im Betrieb ist kein solcher
+  Fehler belegt. Der Plan des Absichts-Protokolls steht dafür in
+  `src/main/database/intent-plan.js`.
+- **Konsistenz-Prüfung und Verwendungsnachweis brechen bei sehr großen
+  Beständen nicht mehr ab** (`4T-002854`). Ab rund 130 000 Einträgen einer
+  Liste endeten beide mit «Maximum call stack size exceeded», weil Listen als
+  Argumente gespreizt wurden; das Anfügen läuft jetzt in Schleifen. Die
+  Konsistenz-Prüfung sucht außerdem die Stelle doppelter Kennungen nicht mehr
+  je Treffer über die ganze Liste.
+
+### Dokumentation
+
+- **Hilfe, Handbuch und Demo zur Schema-Evolution** (`4T-002542`): Der
+  Funktions-Katalog führt in fünf Sprachen sieben neue Einträge in der Gruppe
+  «Datenbank» (Schlüssel `help.feature.databaseSchemaAddField`,
+  `databaseSchemaRenameField`, `databaseSchemaChangeType`,
+  `databaseSchemaDeleteField`, `databaseSchemaRuleImpact`,
+  `databaseSchemaSteps` und `databaseSchemaTextChange`, je mit Name und Zugang;
+  Zeilen `F-407` bis `F-413` der Abdeckungs-Matrix); die Einträge zu
+  Verwendungsnachweis und Konsistenz-Prüfung sind nachgezogen. Die
+  Handbuch-Seite «Datenbank» trägt in fünf Sprachen den neuen Abschnitt «Felder
+  nachträglich ändern» mit zehn Unterabschnitten, darunter die Grenzen; elf
+  weitere Stellen der Seite sind gegengelesen und nachgezogen. Die Demo-Tabelle
+  «Staff» zeigt einen aufgezeichneten Schema-Schritt, das Umbenennen von
+  `joined` in `since`, samt Beleg der Definition.
+- **Hilfe, Handbuch und Demo zum Daten-Austausch** (`4T-002640`): Der
+  Funktions-Katalog führt in fünf Sprachen fünf neue Einträge, vier in der
+  Gruppe «Datenbank» (Schlüssel `help.feature.databaseExchangeFormat`,
+  `databaseExportCsv`, `databaseImportCsv` und `databaseStorageSwitch`) und
+  einen bei der Datentabelle (`datatableExportCsv`), je mit Name und Zugang;
+  Zeilen `F-424` bis `F-428` der Abdeckungs-Matrix. Die Handbuch-Seite
+  «Datenbank» trägt in fünf Sprachen die neuen Abschnitte «Daten aus- und
+  einlesen» mit sechs Unterabschnitten, darunter die Grenzen von CSV, und «Von
+  der Datentabelle zur Datenbank-Tabelle» mit fünf Schritten, dazu direkt
+  hinter «Kartei-Form» den Abschnitt «Ablage-Form wechseln» mit dem Weg in
+  fünf Schritten, der Meldung vor dem Wechsel, den erhaltenen Belegen und der
+  Rückfrage im Editor; die Abschnitte «Änderungsbelege», «Kartei-Form»,
+  Konsistenz-Prüfung, Bereich als Datenbank und Abschalten der Datenbank, der
+  Abschnitt «Export» der Seite «Perspective Datatable» und die Überblicks-Seite
+  des Handbuchs sind nachgezogen. Die Demo bringt die Datei
+  `Library import sample.csv` mit, passend zur Tabelle «Library», mit fünf
+  neuen Büchern und zwei regelwidrigen Zeilen; der Erklär-Text in
+  `Library.md` nennt den Weg.
+- **Hilfe, Handbuch und Demo zur Weitergabe** (`4T-002776`): Der
+  Funktions-Katalog führt in fünf Sprachen sechs neue Einträge in der Gruppe
+  «Datenbank» hinter dem Daten-Austausch (`databasePaketFormat`,
+  `databaseExportPaket`, `databasePaketChangeLog`, `databaseImportPaket`,
+  `databasePaketFieldOrigin` und `databasePaketUpdate`), je mit Name und
+  Zugang; Zeilen `F-430` bis `F-435` der Abdeckungs-Matrix. Die Handbuch-Seite
+  «Datenbank» trägt in fünf Sprachen den neuen Abschnitt «Datenbank
+  weitergeben» mit den Unterabschnitten «Als Paket ausgeben», «Was mitreist»
+  (eine Tabelle mit acht Zeilen), «Ein Paket einlesen», «Herkunft gelieferter
+  Felder», «Aktualisieren» und «Änderungsbelege und ersetzte Namen».
+  Nachgezogen sind der seit 1.152.0 ausgelieferte Abschnitt zur Weitergabe und
+  zu Anmeldenamen in der Datei, der bis dahin sagte, eine solche Weitergabe
+  gebe es nicht, dazu «Ablage-Form wechseln», «Schema-Stand», «Grenzen», der
+  Steckbrief, der Bereich als Datenbank, das Abschalten der Datenbank und die
+  Überblicks-Seite des Handbuchs. Die Demo bringt das Beispiel-Paket
+  `Library package.em4db` mit, aus der Bibliothek mit allen Daten und ohne
+  Belege erzeugt; in einen leeren Bereich eingelesen, ergibt es 40 Datensätze
+  in fünf Tabellen, und ein Absatz in `Library.md` nennt es.
+
+### Intern
+
+- **Schema-Auftrag neben den Datensatz-Aufträgen** (`4T-002534`): Eine
+  Änderung der Definition läuft als eigener Auftrags-Typ unter derselben
+  Klammer des Absichts-Protokolls wie die Datensatz-Aufträge, mit Sperre,
+  Prüfung der Erlaubnis `define`, Vorschau und Beleg
+  (`src/main/database/schema-auftrag.js` und `schema-auftrag-plan.js`, je
+  Handgriff ein Plan-Modul für Umbenennen, Typ-Wechsel, Löschen und
+  Pflicht-Angabe, Kanäle in `src/main/ipc/database-schema.js`). Solange die
+  Sperre liegt, nimmt die Schreib-Schnittstelle keinen Datensatz-Auftrag der
+  Tabelle an.
+- **Gemeinsamer Erzeuger des Definitions-Belegs** (`4T-002400`): ein Erzeuger
+  für alle Wege in `src/main/database/definitions-beleg.js`; die
+  Fehler-Retrospektive zum bis dahin fehlenden Beleg steht mit Register-Zeile
+  und Befund-Zeile im Gefäß `3E-000032`.
+- **Feld-Ebene des Verwendungsnachweises** (`4T-002533`): Fundstellen mit Lage
+  in `src/main/database/verwendung-feld.js`, Kanal `database:verwendungFeld`;
+  der Konsistenz-Befund `abfrageFeldUnbekannt` in
+  `src/main/database/konsistenz-pruefung-abfrage-felder.js`.
+- **Zählung neu regelwidriger Datensätze** (`4T-002538`): eine Zähl-Funktion
+  für alle Vorschauen in `src/main/database/schema-regel-wirkung.js`. Ein
+  Nebenbefund steht im Befund-Eingang des Gefäßes `3E-000161`.
+- **Erkennung und Ausführung des Text-Wegs** (`4T-002539`):
+  `src/main/database/schema-text-erkennung.js`, `definitions-rueckfrage.js` und
+  `schema-text-ausfuehrung.js`; Speichern, «Speichern unter…» und das Ersetzen
+  über den Bereich fragen dieselbe Erkennung.
+- **Gestalt der Schema-Schritte** (`4T-002540`): Lesen und Prüfen der Liste in
+  `src/shared/database/schema-schritte.js`, Eintragen in
+  `src/main/database/schema-schritt-eintrag.js`; eine fehlerhafte Liste gilt
+  als Ganzes als nicht lesbar.
+- **Migrations-Weg** (`4T-002541`): Die Schema-Schritte einer Kopie lassen
+  sich als ein Auftrag auf eine ältere Kopie derselben Tabelle anwenden, mit
+  Halt samt Schritt und Grund ohne Schreiben und einem Beleg je Schritt, in
+  beiden Ablage-Formen und über geteilte Tabellen
+  (`src/main/database/schema-migration.js` und `schema-migration-plan.js`).
+  Eine eigene Bedienung hat er nicht; ihn ruft die Aktualisierung einer
+  weitergegebenen Datenbank auf, die das dritte Mitglied dieses Zuges bringt
+  (`src/main/database/paket-aktualisieren.js`).
+- **Verdrahtung der Schema-Evolution als eigenes Modul** (`3E-000406`): Beim
+  Nachzug des Zuges auf das Release 1.159.0 überschritt die Verdrahtung des
+  Haupt-Prozesses nach der Zusammenführung beider Seiten ihr Zeilen-Budget.
+  Schema-Auftrag, Beleg einer geänderten Definition und Rückfrage beim
+  Speichern entstehen seither in `src/main/app/wiring-schema.js`; das
+  Verhalten ist unverändert.
+- **CSV-Baustein** (`4T-002633`): Leser nach RFC 4180 mit Erkennung des
+  Trennzeichens und Vermutung zur Kopfzeile, Schreiber und Schutz-Zeichen in
+  beiden Richtungen, prozess-neutral in `src/shared/csv/` (`csv-reader.js`,
+  `csv-writer.js`, `csv-formula-guard.js`); die Datei-Schicht mit
+  Größen-Grenze, Zeichensatz-Erkennung und atomarem Schreiben in
+  `src/main/csv-file.js`. Keine neue Laufzeit-Abhängigkeit.
+- **Kanäle des Ausgebens und Vorgabe des Trennzeichens** (`4T-002634`,
+  `4T-002639`): `database:csvVorgabe` und `database:exportCsv` in
+  `src/main/ipc/database-csv-export.js`; die Auskunft des Listentrennzeichens
+  unter Windows über `GetLocaleInfoEx` in `src/main/app/list-separator.js`, als
+  Ausnahme der Art «legitim» im Register der Plattform-Erosion; die gemeinsame
+  Vorgabe beider Ausgaben in `src/main/csv-default-delimiter.js`. Die
+  Retrospektive zur zuerst aus dem Dezimalzeichen abgeleiteten Vorgabe steht
+  mit Register-Zeile der Klasse L2 im Task.
+- **Prüf-Lauf der Schreib-Schnittstelle** (`4T-002635`): `pruefeAuftrag` prüft
+  einen Auftrag auf demselben Weg wie `fuehreAuftragAus`, ohne Sperre, ohne
+  Absichts-Protokoll und ohne Schreiben, und liefert alle Lagen der ersten
+  befundenen Stufe mit Position; die Prüf-Schritte stehen dafür gemeinsam in
+  `src/main/database/record-auftrag-prueflauf.js`. Der Einlese-Weg liegt in
+  `src/main/database/csv-import-plan.js` und den fünf Kanälen von
+  `src/main/ipc/database-csv-import.js`, mit Vorgängen je Fenster.
+- **Große Aufträge der Schreib-Schnittstelle** (`4T-002635`): Ein Auftrag mit
+  einigen hunderttausend Zeilen brach mit «Maximum call stack size exceeded»
+  ab, weil Listen als Argumente gespreizt wurden; das Anfügen läuft seither in
+  Schleifen (`src/shared/database/record-write.js`, Schreibweg, Regel-Werk und
+  Schlüssel-Regel), ein quadratischer Suchschritt ist entfallen. An der
+  Größen-Grenze des Einlesens von 5 MB dauert das Anwenden rund 50 Sekunden,
+  getragen vom Anfügen der Belege je Datensatz.
+- **Lange Listen beim Löschen eines Felds und beim Aktualisieren aus einem
+  Paket** (`4T-002854`): Dieselbe Spreizung stand im Löschen eines Felds, in
+  den Datensätzen einer neuen Tabelle eines Pakets
+  (`paket-aktualisieren-neue-tabellen.js`) und in den Dateien des Plans je
+  Tabelle (`paket-aktualisieren.js`); das Aktualisieren aus einem sehr großen
+  Paket brach daran ab. Beide Wege fügen jetzt in Schleifen an, und ein
+  quadratischer Suchschritt in `src/shared/database/record-write.js` ist
+  entfallen. Prüffälle mit je 200 000 Einträgen stehen in
+  `test/unit/db-listen-ohne-spreizung.test.js`, die Größen-Grenze des
+  Einlesens prüft `test/unit/db-austausch-einlese-grenze.test.js`.
+- **Verwendung eines Felds in Workflows über die Vorlagen-Engine**
+  (`4T-002855`): Welche Workflow-Zeilen ein Feld über `{{record:…}}` oder
+  `{{db:…}}` nennen, liest `src/main/database/verwendung-feld-workflows.js`
+  allein mit der Zerlegung der Vorlagen-Engine, also wie der Lauf selbst. Der
+  eigene Platzhalter-Erkenner, der überzählige Stellen nannte, ist entfallen;
+  falsch umgeschrieben wurde dadurch nichts.
+- **Umbenennen findet Feld-Namen mit Leerzeichen** (`4T-003235`): «Feld
+  umbenennen» wies ein Feld ab, dessen bisheriger Name ein Leerzeichen trägt,
+  etwa «Erster Ort», ebenso ein Feld, dessen Name als Wort in einem solchen
+  Namen vorkommt. Daten gingen nicht verloren. Der geführte Schritt entstand
+  erst in diesem Zug, der Fehler war nie veröffentlicht.
+- **Nur geöffnete Dokumente gelten nicht als ungespeichert** (`4T-003066`):
+  «Feld hinzufügen», das Aus- und Einlesen als CSV und das Ausgeben als Paket
+  wiesen eine Tabelle ab, deren Dokument bloß geöffnet war. Die Auskunft gibt
+  jetzt die Schicht der ungespeicherten Stände selbst
+  (`hatUngespeichertenStand` und `ungespeichertePfadeUnter` in
+  `src/main/index/overlay.js`); der nachgeholte Speicherweg der Eigenschaften
+  meldet seinen Stand auch beim Wechsel des Reiters. Alle vier Prüfstellen sind
+  erst in diesem Zug entstanden.
+- **Umschreiber der Schreibweisen** (`4T-002636`):
+  `src/shared/database/schreibweisen.js` mit `erkenneZahlSchreibweise` und
+  `schreibeUm`, prozess-neutral; er weist nichts ab und gibt Unklares
+  unverändert zurück.
+- **Mitgebrachte Kennungen in der Schreib-Schnittstelle** (`4T-002637`): eine
+  vierte Form der Karteikarten-Angabe `{ nameAusKennung: true }`; beim Ziehen
+  einer neuen Kennung zählen die mitgebrachten Kennungen desselben Auftrags
+  (`record-auftrag-plan.js`); Kennungen mit Lösch-Beleg und Namens-Bildung der
+  Karteikarte in `src/main/database/csv-import-kennungen.js` und
+  `card-file-name.js`.
+- **Belege und Ablauf des Formwechsels** (`4T-002638`): Beleg-Ansicht über
+  beide Beleg-Dateien (`belegeDesDatensatzesBeiderOrte`), Übertrag der Belege
+  ohne Lösch-Beleg (`baueBelegUebertragung` mit `ohneLoeschen`,
+  `planeBelegUebertragung`), Konsistenz-Befund `karteikarteZurueckgeblieben`;
+  Zählung und Ausführung des Wechsels in `src/main/database/storage-form-count.js`
+  und `storage-form-switch.js` als Auftrag des Schema-Auftrags, die Meldung für
+  beide Wege in `src/shared/database/storage-form-message.js`, die Kanäle
+  `database:ablageFormVorschau` und `database:ablageFormWechseln` im Modul der
+  Schema-Evolution. Der Wechsel trägt bewusst keinen Schema-Schritt ein; eine
+  weitergegebene Kopie erfährt ihn nicht über den Migrations-Weg.
+- **Kanäle der Datentabelle** (`4T-002639`): `datatable:csvVorgabe` und
+  `datatable:exportCsv` in `src/main/ipc/datatable-csv-export.js`, ohne das Tor
+  der Datenbank, nie mit einem Pfad zum Schreiben; die Zeilen fasst
+  `src/shared/csv/datatable-csv-rows.js`.
+- **Grenzprüfung an den Kanälen der Stufe 6** (`4T-002957`): Die 15 Kanäle der
+  Schema-Evolution und des Daten-Austauschs sind in der Kanal-Erklärung der
+  Grenzprüfung erklärt oder eingestuft, in vier Teilen unter
+  `src/main/ipc/channel-declarations/`: fünf ohne Pfad, acht mit einer
+  Tabellen-Angabe, die der Hauptprozess allein gegen die Tabellen des
+  Bereichs-Index auflöst, zwei mit Speichern-Dialog des Hauptprozesses. Zehn
+  davon stehen in der Übergangs-Liste, weil die Form der Erklärung
+  Tabellen-Angaben und Dialoge des Hauptprozesses noch nicht ausdrücken kann;
+  die Obergrenze des Prüffalls lag deshalb nach diesem Schritt bei 169, mit den
+  Paket-Kanälen (`4T-002958`) liegt sie bei 170.
+- **Mitgelieferte Stände ohne Anwendungs-Code** (Dateien der Webseite berührt,
+  kein Anwender-Text nötig): Die Anlage dieses Zuges (`3E-000406` mit
+  Sammeltask `4T-002521` und den Abschluss-Tasks `4T-002522` bis `4T-002527`;
+  Umfangs-Bereinigungen in `3E-000269` und `3E-000270`) und die Anlage des
+  Bündels `3E-000407` (aus dem Gefäß `3E-000161`, mit den neuen Befunden
+  `4T-002528` bis `4T-002530`, dem Handbuch-Task `4T-002531` und dem
+  Abschluss-Task `4T-002532`; Nebenbefund in `3E-000032`)
+  haben die Roadmap-Zuordnung der Webseite nachgezogen. Vier bei der Anlage
+  vorgesehene Vorhaben sind nicht Teil dieses Releases: die Mehrsprachigkeit der
+  Datenbank-Objekte (`3E-000270`), das Umwandeln einer gewöhnlichen Tabelle in
+  eine Datentabelle (`3E-000373`), Datensätze als Wert einer
+  Dokument-Eigenschaft (`3E-000376`) und das Bündel der Anwendungs-Fehler vom
+  November (`3E-000407`). Seit 1.162.0 nennt die Roadmap-Kachel der
+  Datenbank-Folge die bereits ausgelieferte Kartei-Form nicht mehr
+  (`4T-002697`), in allen fünf Sprachen der Webseite.
+- **Paket-Format und Archiv-Baustein** (`4T-002768`): Eine `.em4db`-Datei ist
+  ein ZIP-Archiv mit der Beschreibungs-Datei `database-package.json`, die je
+  Datei SHA-256 und Größe trägt. Ein eigener ZIP-Leser in
+  `src/shared/archive/zip-reader.js` (`oeffneZip`) und der aus der Präsentation
+  dorthin verschobene `zip-writer.js` ersetzen fremde Bibliotheken; keine neue
+  Laufzeit-Abhängigkeit. Endung, Beschreibung und Grenzen in
+  `src/shared/paket/paket-beschreibung.js` und `paket-inhalt.js`, angenommen
+  werden nur Markdown-Dateien, Bilder und Änderungsbelege; Lesen und Schreiben
+  der Datei in `src/main/paket/paket-datei.js`.
+- **Ausgeben** (`4T-002769`): Positiv-Liste, Tabelle ohne Daten, Steckbrief
+  mit `package.id` und `revision`, Dateien je Tabelle, Zusammenstellung und
+  Prüfung in eigenen Modulen (`paket-positivliste.js`,
+  `paket-tabelle-ohne-daten.js`, `paket-steckbrief.js`, `tabellen-dateien.js`,
+  `paket-zusammenstellen.js`, `paket-pruefung.js`); die Kanäle
+  `database:paketWahl` und `database:exportPaket` in
+  `src/main/ipc/database-paket-export.js`, der Dialog in `paket-export.js` und
+  `paket-export-inhalt.js`.
+- **Belege mit Platzhaltern** (`4T-002770`): Ersetzen der Namen von Personen
+  und Rechnern durch `user-1`, `host-1` usw. in
+  `src/shared/database/beleg-platzhalter.js`, ohne festgehaltene Zuordnung.
+- **Einlesen** (`4T-002771`): Plan und Ausführung in `paket-einlesen-plan.js`
+  und `paket-einlesen.js`, erst die Dateien, dann die Datensätze über die
+  geprüfte Schreib-Schnittstelle, mit Rücknahme bei Scheitern und einer Marke
+  für ein unterbrochenes Einlesen (`paket-einlesen-marke.js`); die sechs Kanäle
+  in `src/main/ipc/database-paket-import.js`, verdrahtet in
+  `src/main/app/wiring-paket.js`, der Dialog in `paket-import.js` und
+  `paket-import-inhalt.js`. Das Einlesen verlangt keine Erlaubnis.
+- **Herkunft und Anker-Beleg** (`4T-002772`): Gelieferte Felder tragen
+  `origin: package`, je eingelesenem Datensatz entsteht ein Beleg der Art
+  `anchor`, und die Merk-Datei des Bereichs heißt `Area_Package.mdda`
+  (`paket-einlesen-herkunft.js`, `paket-merkdatei.js`,
+  `paket-herkunft-anzeige.js`).
+- **Aktualisieren** (`4T-002773`, `4T-002774`, `4T-002929`): Die Schritte des
+  Pakets laufen über den Migrations-Weg der Schema-Evolution und tragen
+  `package` und `packageStep` (`paket-aktualisieren-plan.js`,
+  `paket-aktualisieren-felder.js`, `paket-aktualisieren.js`); Angaben ohne
+  Schritt, Rollen, Masken und Abfrage-Dateien in
+  `paket-aktualisieren-angaben*.js` und `paket-aktualisieren-dateien.js`;
+  eine neue Tabelle samt Datensätzen über die geprüfte Schreib-Schnittstelle
+  (`paket-aktualisieren-neue-tabellen.js`, `paket-aktualisieren-daten.js`).
+  Ein Auftrag gilt ganz oder gar nicht.
+- **Bedienung der Aktualisierung** (`4T-002775`): Die Lieferung entsteht in
+  `src/main/database/paket-lieferung.js` (`liesLieferung`); die Kanäle des
+  Einlesens verzweigen bei einem Paket derselben Datenbank in die
+  Aktualisierung, die Zahl der Kanäle bleibt 318. Die Erlaubnis prüft die Naht
+  des Schema-Auftrags; ein Bereich ohne Rollen erlaubt alles. Damit bekommt der
+  Migrations-Weg (`4T-002541`) seinen ersten Aufrufer. Der Deps-Wächter
+  `scripts/lint-ipc-deps.js` folgt seither auch geschachtelten Fabriken der
+  Verdrahtung.
+- **Grenzprüfung an den Paket-Kanälen** (`4T-002958`): Die acht Kanäle des
+  Pakets sind in `src/main/ipc/channel-declarations/database-paket-export.js`
+  und `database-paket-import.js` erklärt, `database:exportPaket` steht in der
+  Übergangs-Liste, deren Obergrenze im Zug bei 170 liegt (Abgleich mit der
+  zweiten Stufe der Grenzprüfung, sobald beide zusammentreffen). Die
+  Gerätenamen-Regel des Pakets kommt aus `src/shared/windows-geraetenamen.js`
+  statt aus einer eigenen Kopie; die Hilfen des Ausgebens stehen in
+  `src/main/database/paket-ausgabe-angaben.js`.
+- **Bedrohungsmodell** (`4T-002524`): Die Architektur trägt im Bedrohungsmodell
+  die Zeile «Datenbank-Paket einlesen und ausgeben».
+
 ## [1.165.1.7900] - 2026-12-15 — Zeitrechnung zählt ab null, Datei-Zuordnung in fünf Sprachen, Programmname unter «Öffnen mit», dazu zehn weitere Fehlerbehebungen
 
 Zug

@@ -220,9 +220,14 @@
   margin: 0;
   font-size: 16px;
 }
-/* 4T-001944: die Aktion «Konsistenz prüfen» im Kopf wie «Aktualisieren». */
+/* 4T-001944: die Aktion «Konsistenz prüfen» im Kopf wie «Aktualisieren».
+   4T-002769: ebenso «Datenbank als Paket ausgeben…»; 4T-002771: ebenso
+   «Paket einlesen…» und die Handgriffe zu einer Marke des Einlesens. */
 .db-overview-refresh,
-.db-overview-check {
+.db-overview-check,
+.db-overview-export-paket,
+.db-overview-import-paket,
+.db-overview-import-mark button {
   background: var(--bg-alt);
   color: var(--fg);
   border: 1px solid var(--border);
@@ -233,6 +238,9 @@
 }
 .db-overview-refresh:hover:not(:disabled),
 .db-overview-check:hover:not(:disabled),
+.db-overview-export-paket:hover:not(:disabled),
+.db-overview-import-paket:hover:not(:disabled),
+.db-overview-import-mark button:hover:not(:disabled),
 .db-overview-check-table:hover:not(:disabled) {
   background: var(--hover);
 }
@@ -908,4 +916,56 @@ textarea.db-form-input {
   cursor: pointer;
   font: inherit;
   text-align: left;
+}
+
+/* 4T-002535 (Epic 3E-000267): die Fundstellen in der Vorschau des Umbenennens,
+   je Zeile Datei, Art, Zeile und Text mit Abstand nebeneinander. */
+.db-fields-places-list {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+.db-fields-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 1px 0;
+}
+.db-fields-place-kind,
+.db-fields-place-line {
+  color: var(--fg-muted);
+}
+.db-fields-possible-title {
+  margin-top: 10px;
+}
+
+/* 4T-002769: Der Dialog des Ausgebens als Paket rollt in sich, wenn der Bereich
+   viele weitere Dokumente führt; die Knöpfe bleiben sichtbar. 4T-002771: ebenso
+   der Dialog des Einlesens. */
+.db-paket-export-body,
+.db-paket-import-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.db-paket-export-heading,
+.db-paket-import-heading {
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.db-paket-export-shortcuts {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0;
+}
+.db-paket-export-error {
+  color: var(--error, #c0392b);
+}
+
+/* 4T-002771 (E5): je liegengebliebener Marke eines Einlesens eine Zeile mit
+   ihrem Satz und den Handgriffen daneben. */
+.db-overview-import-mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
 }

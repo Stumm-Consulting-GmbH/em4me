@@ -502,8 +502,9 @@ describe('Konsistenz-Prüfung: Medien-Ausleihe mit Zwischentabelle (AK2)', () =>
   });
 
   // 4T-002183: Der fremde Platzhalter ist seit 4T-002253 nicht mehr `list:`;
-  // dazu der ungültige Ausdruck eines Wert-Platzhalters als eigener Befund,
-  // während ein gültiger Ausdruck über ein unbekanntes Feld keiner ist.
+  // dazu der ungültige Ausdruck eines Wert-Platzhalters als eigener Befund. Ein
+  // gültiger Ausdruck über ein unbekanntes Feld ist seit 4T-002537 ebenfalls
+  // ein Befund (`db-konsistenz-abfrage-felder.test.js`).
   it('findet die Masken-Fälle: unbekanntes Feld, unbekannter Platzhalter, ungültiger Ausdruck, unbekannte Tabelle', async () => {
     const { wurzel, medium, tabellen } = ausleihe();
     const maske = lege(wurzel, 'Medium Form.md', [

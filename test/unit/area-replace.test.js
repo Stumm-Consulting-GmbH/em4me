@@ -737,3 +737,273 @@ describe('Bereichsweites Ersetzen: Schutz der Definition (4T-002310)', () => {
     expect(wurzeln).toEqual([root]);
   });
 });
+
+// 4T-002539 (Epic 3E-000267, F2 A; AK6): Dieser Weg kann nicht je Datei fragen.
+// Eine Ersetzung, die vorhandene Daten einer Tabelle verschöbe, wird nicht
+// ausgeführt und mit eigenem Grund gemeldet; eine, die nichts verschiebt, wird
+// geschrieben und bekommt ihren Beleg über denselben Erzeuger wie das Speichern.
+describe('Bereichsweites Ersetzen: verschiebende Änderung der Definition (4T-002539)', () => {
+  const tabelle = (form) =>
+    `---\ndb-table:\n${form}  fields:\n    - name: Notiz\n    - name: titel\n---\n\n# Bücher\n`;
+
+  function streckeMitRueckfrage(root) {
+    const {
+      erzeugeDefinitionsRueckfrage,
+    } = require('../../src/main/database/definitions-rueckfrage.js');
+    const {
+      erzeugeDefinitionsBelegBeimSpeichern,
+    } = require('../../src/main/database/definitions-beleg.js');
+    const { erzeugeSperrVerwaltung } = require('../../src/main/database/lock-lifecycle.js');
+    const fragen = [];
+    const historie = historieFuer(root, false);
+    const { ersetzeImBereich } = createAreaReplace({
+      resolveHistoryFor: historie.resolveHistoryFor,
+      recordMddOnSave: historie.recordMddOnSave,
+      definitionsRueckfrage: erzeugeDefinitionsRueckfrage({
+        tabellenSicht: () => ({ status: 'ready', sicht: null, meta: { wurzel: root } }),
+        erweiterungAktiv: () => true,
+        frage: async (_f, optionen) => {
+          fragen.push(optionen);
+          return { response: 0 };
+        },
+        t: (_f, key) => key,
+      }),
+      definitionsBeleg: erzeugeDefinitionsBelegBeimSpeichern({
+        tabellenSicht: () => ({ status: 'ready', meta: { wurzel: root } }),
+        sperrVerwaltung: erzeugeSperrVerwaltung({ leseKonfig: async () => undefined }),
+        erweiterungAktiv: () => true,
+        jetzt: () => '2026-11-06T10:00:00Z',
+        herkunft: () => ({ benutzer: 'anna', rechner: 'pc-1' }),
+      }),
+    });
+    return { ersetzeImBereich, fragen };
+  }
+
+  function definitionsBelege(datei) {
+    const beleg = datei.replace(/\.md$/, '.mddl');
+    return fs.existsSync(beleg) ? (lies(beleg).match(/kind="definition"/g) || []).length : 0;
+  }
+
+  it('führt ein Umbenennen in der Kartei-Form unter «Nicht ersetzt» und schreibt nichts', async () => {
+    const root = makeRoot();
+    const kartei = write(root, 'Bücher.md', tabelle('  storage: cards\n'));
+    const notiz = write(root, 'notiz.md', 'Eine Notiz\n');
+    const gefunden = await auswahl(root);
+    const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+    expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: kartei, grund: 'definitionVerschiebend' }]);
+    expect(ergebnis.geaendert).toEqual([{ pfad: notiz, anzahl: 1 }]);
+    expect(lies(kartei)).toBe(tabelle('  storage: cards\n'));
+    expect(fs.existsSync(mddPfad(kartei))).toBe(false);
+    expect(definitionsBelege(kartei)).toBe(0);
+    expect(fragen).toEqual([]);
+  });
+
+  // 4T-002638 (Nachbesserung): Der Wechsel der Ablage-Form bekommt einen eigenen
+  // Grund; zusammen mit einer verschiebenden Änderung gilt deren Grund.
+  it('führt einen Wechsel der Ablage-Form mit eigenem Grund unter «Nicht ersetzt»', async () => {
+    const root = makeRoot();
+    const kartei = write(root, 'Bücher.md', tabelle('  storage: cards\n'));
+    const gefunden = await auswahl(root, 'cards');
+    const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(
+      root,
+      auftrag({ muster: 'cards', ersetzung: 'table', dateien: [...gefunden.values()] }),
+    );
+    expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: kartei, grund: 'definitionAblageForm' }]);
+    expect(lies(kartei)).toBe(tabelle('  storage: cards\n'));
+    expect(definitionsBelege(kartei)).toBe(0);
+    expect(fragen).toEqual([]);
+  });
+
+  it('Wechsel der Ablage-Form und verschiebende Änderung zugleich: Grund der Verschiebung', async () => {
+    const root = makeRoot();
+    const kartei = write(root, 'Bücher.md', tabelle('  storage: cards\n'));
+    const gefunden = await auswahl(root, 'cards|Notiz');
+    const { ersetzeImBereich } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(
+      root,
+      auftrag({ muster: 'cards|Notiz', ersetzung: 'table', dateien: [...gefunden.values()] }),
+    );
+    expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: kartei, grund: 'definitionVerschiebend' }]);
+    expect(lies(kartei)).toBe(tabelle('  storage: cards\n'));
+  });
+
+  it('führt ein Umbenennen an derselben Stelle der Tabellen-Form aus und belegt es', async () => {
+    const root = makeRoot();
+    const buecher = write(root, 'Bücher.md', tabelle(''));
+    const gefunden = await auswahl(root);
+    const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+    expect(ergebnis.geaendert).toEqual([{ pfad: buecher, anzahl: 1 }]);
+    // Teil B (E-F): Die Ersetzung trägt ihren Schema-Schritt ein; der Beleg nennt ihn.
+    expect(lies(buecher)).toBe(
+      '---\ndb-table:\n  fields:\n    - name: Merk\n    - name: titel\n' +
+        '  schemaSteps:\n    - n: 1\n      op: renameField\n      from: Notiz\n      to: Merk\n' +
+        '---\n\n# Bücher\n',
+    );
+    expect(definitionsBelege(buecher)).toBe(1);
+    expect(lies(buecher.replace(/\.md$/, '.mddl'))).toContain('step="1"');
+    // N4: Art und Feld wie auf dem geführten Weg, beim Umbenennen mit neuem Namen.
+    expect(lies(buecher.replace(/\.md$/, '.mddl'))).toContain(
+      'action="renameField" field="Notiz" newName="Merk"',
+    );
+    expect(fragen).toEqual([]);
+  });
+
+  it('N4: belegt eine im Bereich gesetzte Pflicht-Angabe mit der Zahl der regelwidrigen Datensätze', async () => {
+    const root = makeRoot();
+    const text =
+      '---\ndb-table:\n  lastId: 2\n  fields:\n    - name: a\n    - name: b\n---\n\n' +
+      '```perspective-records\n|- id="r-00001"\n| x\n| \n|- id="r-00002"\n| y\n| z\n```\n';
+    const datei = write(root, 'T.md', text);
+    const gefunden = await auswahl(root, '- name: b', 'gm');
+    const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(
+      root,
+      auftrag({
+        muster: '- name: b',
+        ersetzung: '- name: b\n      required: true',
+        dateien: [...gefunden.values()],
+      }),
+    );
+    expect(ergebnis.geaendert).toEqual([{ pfad: datei, anzahl: 1 }]);
+    expect(lies(datei)).toContain('      op: setRequired\n      field: b\n');
+    const beleg = lies(datei.replace(/\.md$/, '.mddl'));
+    expect(beleg).toContain('action="setRequired" field="b"');
+    expect(beleg).toContain('nonCompliant="1"');
+    expect(fragen).toEqual([]);
+  });
+
+  // Nacharbeit Zweitblick 3E-000267 (Runde 1): Lässt sich kein Schema-Schritt
+  // eintragen, wird ohne Schritt geschrieben, und die Zeile unter «Geändert» sagt es.
+  it('meldet unter «Geändert», wenn die Definition ohne Schema-Schritt geschrieben wurde', async () => {
+    const root = makeRoot();
+    const text = tabelle('  schemaSteps: kaputt\n');
+    const datei = write(root, 'Bücher.md', text);
+    const gefunden = await auswahl(root);
+    const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+    expect(ergebnis.geaendert).toEqual([{ pfad: datei, anzahl: 1, ohneSchritt: true }]);
+    expect(lies(datei)).toBe(text.replace('name: Notiz', 'name: Merk'));
+    expect(fragen).toEqual([]);
+  });
+
+  it('führt eine Ersetzung unter «Nicht ersetzt», die in der Tabellen-Form die Reihenfolge ändert', async () => {
+    const root = makeRoot();
+    const text = '---\ndb-table:\n  fields:\n    - name: a\n    - name: b\n---\n\n# T\n';
+    const datei = write(root, 'T.md', text);
+    const gefunden = await auswahl(root, 'name: a\n    - name: b', 'gm');
+    const { ersetzeImBereich } = streckeMitRueckfrage(root);
+    const ergebnis = await ersetzeImBereich(
+      root,
+      auftrag({
+        muster: 'name: a\n    - name: b',
+        ersetzung: 'name: b\n    - name: a',
+        dateien: [...gefunden.values()],
+      }),
+    );
+    expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: datei, grund: 'definitionVerschiebend' }]);
+    expect(lies(datei)).toBe(text);
+  });
+
+  // Zug 3E-000406, Nachzug auf 1.164.0: Rückfrage und Beleg in der Anordnung des
+  // Programms. Seit dem Release schreibt die Strecke über den Schreib-Baustein,
+  // und der Schutz der Definition hängt dort (`setzeDefinitionsPruefung`, wie in
+  // wiring.js). Die Fälle darüber prüfen je eine Hälfte: den Schutz ohne
+  // Rückfrage und Beleg, Rückfrage und Beleg ohne eingehängten Schutz. Hier
+  // laufen alle drei zusammen, am echten Baustein und an echten Dateien;
+  // nachgebaut ist allein die Rechte-Funktion des Schutzes.
+  describe('mit dem Schutz der Definition am Schreib-Baustein (Zug 3E-000406, Nachzug 1.164.0)', () => {
+    const { setzeDefinitionsPruefung } = require('../../src/main/documents/schreib-reihe.js');
+    const {
+      erzeugeDefinitionsSchutz,
+      mitBereichsWurzel,
+    } = require('../../src/main/database/definitions-schutz.js');
+    afterEach(() => setzeDefinitionsPruefung(null));
+
+    // Hängt den echten Schutz ein wie die Verdrahtung. `gefragt` nennt je Urteil
+    // die Datei, zu der der Baustein den Schutz gefragt hat.
+    function haengeSchutzEin(root, define) {
+      const gefragt = [];
+      const schutz = erzeugeDefinitionsSchutz({
+        tabellenSicht: () => ({ status: 'ready', meta: { wurzel: root } }),
+        rechteFuer: async () => ({
+          status: 'ready',
+          rolle: 'assistant',
+          rechte: { Bücher: { create: true, update: true, delete: true, define } },
+        }),
+        erweiterungAktiv: () => true,
+      });
+      const mitWurzel = mitBereichsWurzel(schutz, () => [root]);
+      setzeDefinitionsPruefung((frage) => {
+        gefragt.push(path.basename(frage.pfad));
+        return mitWurzel(frage);
+      });
+      return gefragt;
+    }
+
+    const urteileZu = (gefragt, name) => gefragt.filter((n) => n === name).length;
+
+    it('hält eine verschiebende Ersetzung an: Fehler-Zeile, nichts geschrieben, kein Beleg', async () => {
+      const root = makeRoot();
+      const kartei = write(root, 'Bücher.md', tabelle('  storage: cards\n'));
+      const notiz = write(root, 'notiz.md', 'Eine Notiz\n');
+      const gefunden = await auswahl(root);
+      const gefragt = haengeSchutzEin(root, true);
+      const { ersetzeImBereich, fragen } = streckeMitRueckfrage(root);
+      const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+      expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: kartei, grund: 'definitionVerschiebend' }]);
+      expect(ergebnis.geaendert).toEqual([{ pfad: notiz, anzahl: 1 }]);
+      expect(lies(kartei)).toBe(tabelle('  storage: cards\n'));
+      expect(fs.existsSync(mddPfad(kartei))).toBe(false);
+      expect(definitionsBelege(kartei)).toBe(0);
+      expect(fragen).toEqual([]);
+      // Der Schutz hat die Tabellen-Datei genau einmal beurteilt, vorab und mit
+      // «erlaubt»: Der Grund der Zeile stammt von der Rückfrage. Die Nachbar-Datei
+      // desselben Laufs ging über den Baustein, der ihn dabei gefragt hat.
+      expect(urteileZu(gefragt, 'Bücher.md')).toBe(1);
+      expect(urteileZu(gefragt, 'notiz.md')).toBe(1);
+    });
+
+    it('schreibt eine nicht verschiebende Ersetzung über den Baustein und belegt sie genau einmal', async () => {
+      const root = makeRoot();
+      const buecher = write(root, 'Bücher.md', tabelle(''));
+      const gefunden = await auswahl(root);
+      const gefragt = haengeSchutzEin(root, true);
+      const { ersetzeImBereich } = streckeMitRueckfrage(root);
+      const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+      expect(ergebnis.geaendert).toEqual([{ pfad: buecher, anzahl: 1 }]);
+      expect(ergebnis.fehlgeschlagen).toEqual([]);
+      expect(lies(buecher)).toContain('    - name: Merk\n    - name: titel\n  schemaSteps:\n');
+      // Geschrieben hat der Baustein nach dem Urteil des eingehängten Schutzes.
+      expect(urteileZu(gefragt, 'Bücher.md')).toBe(1);
+      expect(definitionsBelege(buecher)).toBe(1);
+      expect(lies(buecher.replace(/\.md$/, '.mddl'))).toContain(
+        'action="renameField" field="Notiz" newName="Merk"',
+      );
+    });
+
+    // Gegenstück zu beiden Fällen: Weist der Schutz am Baustein ab, gilt sein
+    // Grund vor dem der Rückfrage, und ohne Schreiben entsteht kein Beleg.
+    it.each([
+      ['verschiebend (Kartei-Form)', '  storage: cards\n'],
+      ['nicht verschiebend (Tabellen-Form)', ''],
+    ])(
+      'ohne die Erlaubnis define, %s: Grund des Schutzes, nichts geschrieben, kein Beleg',
+      async (_name, form) => {
+        const root = makeRoot();
+        const buecher = write(root, 'Bücher.md', tabelle(form));
+        const gefunden = await auswahl(root);
+        haengeSchutzEin(root, false);
+        const { ersetzeImBereich } = streckeMitRueckfrage(root);
+        const ergebnis = await ersetzeImBereich(root, auftrag({ dateien: [...gefunden.values()] }));
+        expect(ergebnis.fehlgeschlagen).toEqual([{ pfad: buecher, grund: 'defineNichtErlaubt' }]);
+        expect(ergebnis.geaendert).toEqual([]);
+        expect(lies(buecher)).toBe(tabelle(form));
+        expect(fs.existsSync(mddPfad(buecher))).toBe(false);
+        expect(definitionsBelege(buecher)).toBe(0);
+      },
+    );
+  });
+});

@@ -24,11 +24,15 @@ import {
   baueBelegUebertragung,
   belegPfadFuer,
   belegeDesDatensatzes,
+  definitionsBelegeDerTabelle,
   leseBelegDatei,
   schreibeBeleg,
   uebertrageBelegeVorLoeschung,
 } from '../../src/main/database/change-log.js';
-import { anfuegeText, baueBeleg } from '../../src/shared/database/change-record.js';
+import { anfuegeText, baueBeleg, leseBelege } from '../../src/shared/database/change-record.js';
+// 4T-002400 (Epic 3E-000267): Verdichtung und Erzeuger des Definitions-Belegs.
+import { verdichte } from '../../src/shared/database/change-compaction.js';
+import { baueDefinitionsBeleg } from '../../src/main/database/definitions-beleg.js';
 import { MDDL_EXT } from '../../src/shared/markdown-data-family.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -511,5 +515,68 @@ describe('Beleg-Übertragung einer Karteikarte an ihre Tabelle (4T-002390, AK4)'
     });
     expect(erg.code).toBe(UEBERTRAGUNG_CODES.fremdeKennung);
     expect(fs.readFileSync(belegPfadFuer(tab), 'utf8')).toBe(vorher);
+  });
+});
+
+// 4T-002400 (Epic 3E-000267, F12 A): die tabellenweite Lesung der
+// Definitions-Belege, die der Leseweg je Datensatz nicht hat, und die Zusage,
+// dass die Verdichtung einen Definitions-Beleg nie anfasst.
+describe('Beleg-Datei: Definitions-Belege tabellenweit (4T-002400)', () => {
+  const ZEIT = '2026-11-04T10:00:00Z';
+
+  function aenderung(nummer) {
+    return anfuegeText(
+      baueBeleg({
+        art: 'update',
+        id: 'r-00001',
+        vorgang: String(nummer),
+        felder: [{ name: 'Name', alt: `v${nummer - 1}`, neu: `v${nummer}` }],
+        zeitpunkt: ZEIT,
+        herkunft: HERKUNFT(),
+      }),
+    );
+  }
+
+  function definition(vorgang, feld) {
+    return baueDefinitionsBeleg({
+      eintraege: [{ name: feld, alt: null, neu: `1: {"name":"${feld}"}` }],
+      vorgang,
+      zeitpunkt: ZEIT,
+      herkunft: HERKUNFT(),
+    }).text;
+  }
+
+  it('liest allein die Definitions-Belege, in Datei-Reihenfolge, ohne beschädigte', async () => {
+    const pfad = tabelle();
+    const text = [
+      definition(1, 'Name'),
+      aenderung(2),
+      definition(3, 'Ort'),
+      ['', '|- kind="definition" at="kaputt"', ''].join('\n'),
+    ].join('');
+    fs.writeFileSync(belegPfadFuer(pfad), text, 'utf8');
+    const gelesen = await definitionsBelegeDerTabelle(pfad);
+    expect(gelesen.ok).toBe(true);
+    expect(gelesen.belege.map((b) => [b.art, b.vorgang, b.felder[0].name])).toEqual([
+      ['definition', '1', 'Name'],
+      ['definition', '3', 'Ort'],
+    ]);
+    expect(gelesen.befunde).toHaveLength(1);
+  });
+
+  it('liefert ohne Beleg-Datei eine leere Liste', async () => {
+    const gelesen = await definitionsBelegeDerTabelle(tabelle());
+    expect(gelesen).toMatchObject({ ok: true, belege: [], befunde: [] });
+  });
+
+  it('lässt einen Definitions-Beleg bei der Verdichtung unberührt', () => {
+    const def = definition(1, 'Name');
+    const text = [def, ...[2, 3, 4, 5, 6].map(aenderung)].join('');
+    const { veraendert, text: neu } = verdichte(text, { maxPerRecord: 2 });
+    expect(veraendert).toBe(true);
+    expect(neu.startsWith(def)).toBe(true);
+    const arten = leseBelege(neu).belege.map((b) => b.art);
+    expect(arten.filter((a) => a === 'definition')).toHaveLength(1);
+    expect(arten).toContain('merged');
   });
 });

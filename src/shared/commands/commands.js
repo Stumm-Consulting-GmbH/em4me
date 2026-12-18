@@ -851,6 +851,142 @@ const COMMANDS = [
     editorScoped: false,
     availability: 'karteikarte',
   },
+  // 4T-002534 (Epic 3E-000267, F1 A): Die Handgriffe des Abschnitts «Felder» als
+  // Kommandos, am Ende der Datenbank-Gruppe; ohne Menue-Eintrag und ohne
+  // Default-Binding (Palette, Kuerzel belegbar). Sie oeffnen den Abschnitt der
+  // Tabelle im aktiven Reiter; die Vorschau und die Bestaetigung folgen dort.
+  {
+    id: 'database.addField',
+    defaultBindings: [],
+    labelKey: 'command.database.addField',
+    descKey: 'help.shortcut.databaseAddField',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    id: 'database.moveFieldUp',
+    defaultBindings: [],
+    labelKey: 'command.database.moveFieldUp',
+    descKey: 'help.shortcut.databaseMoveFieldUp',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    id: 'database.moveFieldDown',
+    defaultBindings: [],
+    labelKey: 'command.database.moveFieldDown',
+    descKey: 'help.shortcut.databaseMoveFieldDown',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002535 (Epic 3E-000267, F1 A): Feld umbenennen; oeffnet den Abschnitt
+    // «Felder» der Tabelle im aktiven Reiter mit dem Formular.
+    id: 'database.renameField',
+    defaultBindings: [],
+    labelKey: 'command.database.renameField',
+    descKey: 'help.shortcut.databaseRenameField',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002536 (Epic 3E-000267, F1 A, F7 A): Typ eines Feldes ändern; öffnet den
+    // Abschnitt «Felder» der Tabelle im aktiven Reiter mit dem Formular.
+    id: 'database.changeFieldType',
+    defaultBindings: [],
+    labelKey: 'command.database.changeFieldType',
+    descKey: 'help.shortcut.databaseChangeFieldType',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002537 (Epic 3E-000267, F1 A, F8 B): Feld löschen; öffnet den Abschnitt
+    // «Felder» der Tabelle im aktiven Reiter mit dem Formular.
+    id: 'database.deleteField',
+    defaultBindings: [],
+    labelKey: 'command.database.deleteField',
+    descKey: 'help.shortcut.databaseDeleteField',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002538 (Epic 3E-000267, F1 A, F9 A): Pflicht-Angabe setzen; öffnet den
+    // Abschnitt «Felder» der Tabelle im aktiven Reiter mit dem Formular.
+    id: 'database.setFieldRequired',
+    defaultBindings: [],
+    labelKey: 'command.database.setFieldRequired',
+    descKey: 'help.shortcut.databaseSetFieldRequired',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002634 (Epic 3E-000268, F1 A): Tabelle als CSV-Datei ausgeben; fragt
+    // im Dialog nach der Tabelle und braucht kein geöffnetes Dokument (S14).
+    // Mit Menü-Eintrag unter Datei -> Weitere Datei-Funktionen -> Exportieren,
+    // ohne Default-Binding (Kürzel belegbar).
+    id: 'database.exportCsv',
+    defaultBindings: [],
+    labelKey: 'command.database.exportCsv',
+    descKey: 'help.shortcut.databaseExportCsv',
+    categoryKey: 'help.group.file',
+    menu: true,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002635 (Epic 3E-000268, F1 A): CSV-Datei in eine Tabelle einlesen;
+    // fragt nach der Tabelle, Menü-Eintrag unter Datei -> Weitere
+    // Datei-Funktionen -> Importieren, ohne Default-Binding.
+    id: 'database.importCsv',
+    defaultBindings: [],
+    labelKey: 'command.database.importCsv',
+    descKey: 'help.shortcut.databaseImportCsv',
+    categoryKey: 'help.group.file',
+    menu: true,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002769 (Epic 3E-000269, F9 A, F10 A): Datenbank als Paket ausgeben;
+    // ohne eigene Erlaubnis, ohne geöffnetes Dokument. Menü-Eintrag unter Datei
+    // -> Weitere Datei-Funktionen -> Exportieren, ohne Default-Binding.
+    id: 'database.exportPaket',
+    defaultBindings: [],
+    labelKey: 'command.database.exportPaket',
+    descKey: 'help.shortcut.databaseExportPaket',
+    categoryKey: 'help.group.file',
+    menu: true,
+    editorScoped: false,
+    availability: 'area',
+  },
+  {
+    // 4T-002771 (Epic 3E-000269, E7, F10 A): ein Paket einlesen; ohne eigene
+    // Erlaubnis, ohne geöffnetes Dokument, auch in einem Bereich ohne Datenbank.
+    // Menü-Eintrag unter Datei -> Weitere Datei-Funktionen -> Importieren, ohne
+    // Default-Binding.
+    id: 'database.importPaket',
+    defaultBindings: [],
+    labelKey: 'command.database.importPaket',
+    descKey: 'help.shortcut.databaseImportPaket',
+    categoryKey: 'help.group.file',
+    menu: true,
+    editorScoped: false,
+    availability: 'area',
+  },
   {
     // 4T-001599 (Epic 3E-000191): My Extended Memory als System-Seite; ohne
     // Default-Binding (Menue-Weg, Kuerzel belegbar). Anders als die beiden
@@ -2389,6 +2525,21 @@ const COMMANDS = [
     menu: true,
     editorScoped: false,
     availability: 'diagrammAenderbar',
+  },
+  // 4T-002639 (Epic 3E-000268, F10 A, F11 A): die Datentabelle an der
+  // Schreibmarke als CSV-Datei ausgeben. Wirksam mit jedem Datei-Reiter;
+  // außerhalb einer Datentabelle meldet es das, statt zu verschwinden. Ohne
+  // Menü-Eintrag und ohne Vorgabe-Kürzel; an der Erweiterung
+  // perspective-datatable, nicht an «Datenbank».
+  {
+    id: 'datatable.exportCsv',
+    defaultBindings: [],
+    labelKey: 'command.datatable.exportCsv',
+    descKey: 'help.shortcut.datatableExportCsv',
+    categoryKey: 'help.group.file',
+    menu: false,
+    editorScoped: false,
+    availability: 'fileTab',
   },
   // 4T-000590 (Epic 3E-000109): Tabellen-Operationen des Kontextmenü-Untermenüs
   // „Tabelle" (Erweiterung table-tools). Ein Kommando-Satz für beide

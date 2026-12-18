@@ -571,6 +571,9 @@ async function katalogUeberblick({
       storage: definition.storage,
       hints: eigene,
     };
+    // 4T-002540 (F12 A): der Schema-Stand, nur bei einer Liste der Schritte;
+    // ohne sie gilt 0 (`schemaStandVon`), bei einer fehlerhaften null.
+    if (definition.schemaStand !== undefined) eintrag.schemaStand = definition.schemaStand;
     gesehen.set(name.toLowerCase(), eintrag);
     definitionJeEintrag.set(eintrag, definition);
     tabellen.push(eintrag);
@@ -908,6 +911,8 @@ module.exports = {
   maskenDerTabelle,
   // 4T-002249: alle Masken-Dateien mit ihrer Tabelle, für den Befund «fremd» der Liste.
   maskenZuordnung,
+  // 4T-002774: die Kopf-Datei, die eine Masken-Datei nennt, für die Standard-Maske.
+  kopfZuAngabe,
   trifftMaskenAngabe,
   waehleStandardMaske,
   istDatenbankBereich,

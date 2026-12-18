@@ -113,6 +113,8 @@ const VORGANG_CODES = Object.freeze({
   // Wiederholungen als fehlend. Wiedergewinnen hieße, auf einem veralteten
   // Bild des Bestands zu zählen.
   unsichtbar: 'vorgangDateiUnsichtbar',
+  // 4T-002771: Der Mindestwert des Hebens ist keine nicht-negative ganze Zahl.
+  mindestens: 'vorgangMindestwertUngueltig',
 });
 
 // 4T-001964: Abstände der Wiederholungen, wenn die Zähler-Datei existiert, aber
@@ -412,17 +414,8 @@ async function zieheVorgang(bereichsWurzel, deps) {
   const { ersetzen } = nahtstellen(d);
 
   const arbeit = async () => {
-    let gelesen = await leseVorgangsDatei(bereichsWurzel, d);
-    if (gelesen.ok && gelesen.fehlend) gelesen = await klaereFehlen(bereichsWurzel, gelesen, d);
+    const gelesen = await leseUnterSperre(bereichsWurzel, d);
     if (!gelesen.ok) return gelesen;
-    // Eine neuere Fassung wird gelesen, aber nie zurückgeschrieben: Was dieses
-    // Modul an ihr nicht versteht, könnte gerade der Zähler sein.
-    if (gelesen.version !== null && gelesen.version > VORGANGS_SCHEMA_VERSION) {
-      return fehler(
-        VORGANG_CODES.schemaVersion,
-        `Die Zähler-Datei trägt die unbekannte Schema-Version ${gelesen.version}.`,
-      );
-    }
 
     let stand = gelesen.letzter;
     let wiedergewonnen = false;
@@ -434,39 +427,50 @@ async function zieheVorgang(bereichsWurzel, deps) {
     }
     const vorgang = stand + 1;
 
-    const behaelter = gelesen.behaelter === null ? leererBehaelter() : gelesen.behaelter;
-    setzeLetzten(behaelter, vorgang);
-    const text = `${JSON.stringify(behaelter, null, 2)}\n`;
-    // Der gelesene Stand als Erwartung. Bei fehlender Datei steht die leere
-    // Zeichenkette: Eine Neuanlage ist kein Konflikt, aber eine Datei, die
-    // inzwischen ein anderer angelegt hat, ist einer.
-    const ergebnis = await ersetzen(gelesen.pfad, text, {
-      erwartet: gelesen.roh === null ? '' : gelesen.roh,
-    });
-    if (ergebnis && ergebnis.ok === true) {
-      return { ok: true, vorgang, wiedergewonnen, pfad: gelesen.pfad };
-    }
-    if (ergebnis && ergebnis.reason === 'conflict') {
-      return fehler(
-        VORGANG_CODES.konflikt,
-        'Die Zähler-Datei hat sich zwischen Lesen und Schreiben geändert.',
-      );
-    }
-    // 4T-002874: Die kurze Schreib-Sperre der Zähler-Datei ist belegt. Das
-    // heißt dasselbe wie eine nicht zu bekommende Zähler-Sperre: Der Zähler ist
-    // gerade nicht zu haben, nichts ist geschrieben.
-    if (ergebnis && ergebnis.reason === 'busy') {
-      return fehler(
-        VORGANG_CODES.gesperrt,
-        'Die Schreib-Sperre der Zähler-Datei war nicht zu bekommen.',
-      );
-    }
-    return fehler(
-      VORGANG_CODES.schreiben,
-      ergebnis && ergebnis.error ? ergebnis.error : 'Das Ersetzen der Zähler-Datei schlug fehl.',
-    );
+    const geschrieben = await schreibeStand(ersetzen, gelesen, vorgang);
+    if (!geschrieben.ok) return geschrieben;
+    return { ok: true, vorgang, wiedergewonnen, pfad: gelesen.pfad };
   };
 
+  return unterSperre(bereichsWurzel, d, arbeit);
+}
+
+// Schreibt den Zähler auf `wert`, mit dem gelesenen Stand als Erwartung. Bei
+// fehlender Datei steht die leere Zeichenkette: Eine Neuanlage ist kein
+// Konflikt, aber eine Datei, die inzwischen ein anderer angelegt hat, ist einer.
+// 4T-002771: aus `zieheVorgang` gelöst, weil das Heben denselben Weg nimmt.
+async function schreibeStand(ersetzen, gelesen, wert) {
+  const behaelter = gelesen.behaelter === null ? leererBehaelter() : gelesen.behaelter;
+  setzeLetzten(behaelter, wert);
+  const text = `${JSON.stringify(behaelter, null, 2)}\n`;
+  const ergebnis = await ersetzen(gelesen.pfad, text, {
+    erwartet: gelesen.roh === null ? '' : gelesen.roh,
+  });
+  if (ergebnis && ergebnis.ok === true) return { ok: true };
+  if (ergebnis && ergebnis.reason === 'conflict') {
+    return fehler(
+      VORGANG_CODES.konflikt,
+      'Die Zähler-Datei hat sich zwischen Lesen und Schreiben geändert.',
+    );
+  }
+  // 4T-002874: Die kurze Schreib-Sperre der Zähler-Datei ist belegt. Das
+  // heißt dasselbe wie eine nicht zu bekommende Zähler-Sperre: Der Zähler ist
+  // gerade nicht zu haben, nichts ist geschrieben.
+  if (ergebnis && ergebnis.reason === 'busy') {
+    return fehler(
+      VORGANG_CODES.gesperrt,
+      'Die Schreib-Sperre der Zähler-Datei war nicht zu bekommen.',
+    );
+  }
+  return fehler(
+    VORGANG_CODES.schreiben,
+    ergebnis && ergebnis.error ? ergebnis.error : 'Das Ersetzen der Zähler-Datei schlug fehl.',
+  );
+}
+
+// Führt die Arbeit unter der hereingereichten Zähler-Sperre aus.
+// 4T-002771: aus `zieheVorgang` gelöst, weil das Heben dieselbe Naht nimmt.
+async function unterSperre(bereichsWurzel, d, arbeit) {
   try {
     // 4T-002874 (W16): erst die Zähler-Sperre, dann der Platz in der Reihe; der
     // Pfad der Zähler-Datei steht ohne Lesen fest.
@@ -486,6 +490,84 @@ async function zieheVorgang(bereichsWurzel, deps) {
   }
 }
 
+// Liest die Zähler-Datei unter der Sperre, bestätigt ein «nicht gefunden» und
+// weist eine neuere Fassung ab; gemeinsamer Anfang von Ziehen und Heben.
+async function leseUnterSperre(bereichsWurzel, d) {
+  let gelesen = await leseVorgangsDatei(bereichsWurzel, d);
+  if (gelesen.ok && gelesen.fehlend) gelesen = await klaereFehlen(bereichsWurzel, gelesen, d);
+  if (!gelesen.ok) return gelesen;
+  // Eine neuere Fassung wird gelesen, aber nie zurückgeschrieben: Was dieses
+  // Modul an ihr nicht versteht, könnte gerade der Zähler sein.
+  if (gelesen.version !== null && gelesen.version > VORGANGS_SCHEMA_VERSION) {
+    return fehler(
+      VORGANG_CODES.schemaVersion,
+      `Die Zähler-Datei trägt die unbekannte Schema-Version ${gelesen.version}.`,
+    );
+  }
+  return gelesen;
+}
+
+/**
+ * Hebt den Zähler eines Bereichs auf mindestens `mindestens` (4T-002771, E1
+ * Punkt 2).
+ *
+ * Das Einlesen eines Pakets bringt Beleg-Dateien mit, deren Vorgangs-Kennungen
+ * der Zähler des Empfängers nicht kennt. Ohne Heben zöge der nächste Auftrag
+ * eine Kennung, die ein mitgebrachter Beleg schon trägt. Gehoben wird **vor**
+ * dem Ziehen jeder Kennung des Einlesens, damit auch dessen eigene Schritte über
+ * allen mitgebrachten liegen.
+ *
+ * Fehlt die Zähler-Datei, wird sie mit dem höheren Wert aus Wiedergewinnung und
+ * Mindestwert angelegt; sonst wird nur geschrieben, wenn der Stand darunter
+ * liegt. **Gesenkt wird nie**, und die Sperre ist Pflicht-Naht wie beim Ziehen.
+ *
+ * @param {string} bereichsWurzel Wurzelpfad des Bereichs.
+ * @param {number} mindestens Nicht-negative ganze Zahl.
+ * @param {{mitSperre: (arbeit: () => Promise<any>) => Promise<any>, fsp?: object,
+ *   ersetzen?: Function, leseBelege?: Function, abstaendeUnsichtbar?: number[]}} deps
+ * @returns {Promise<{ok: true, stand: number, gehoben: boolean, wiedergewonnen: boolean,
+ *   pfad: string}|{ok: false, code: string, error: string}>} `stand` ist der Wert
+ *   nach dem Aufruf.
+ */
+async function hebeVorgangMindestensAuf(bereichsWurzel, mindestens, deps) {
+  const d = deps && typeof deps === 'object' ? deps : {};
+  if (typeof d.mitSperre !== 'function') {
+    return fehler(
+      VORGANG_CODES.ohneSperre,
+      'Der Vorgangs-Zähler verlangt die Sperre des Bereichs als Naht mitSperre.',
+    );
+  }
+  if (typeof bereichsWurzel !== 'string' || bereichsWurzel === '') {
+    return fehler(VORGANG_CODES.wurzel, 'Keine Bereichs-Wurzel übergeben.');
+  }
+  if (!Number.isSafeInteger(mindestens) || mindestens < 0) {
+    return fehler(VORGANG_CODES.mindestens, 'Der Mindestwert ist keine nicht-negative ganze Zahl.');
+  }
+  const { ersetzen } = nahtstellen(d);
+
+  const arbeit = async () => {
+    const gelesen = await leseUnterSperre(bereichsWurzel, d);
+    if (!gelesen.ok) return gelesen;
+    const vorher = gelesen.letzter;
+    let wert = mindestens;
+    let wiedergewonnen = false;
+    if (vorher === null) {
+      // Die fehlende Datei entsteht in jedem Fall, mit dem höheren Wert.
+      const wieder = await gewinneStandWieder(bereichsWurzel, d);
+      if (!wieder.ok) return wieder;
+      wert = Math.max(wieder.hoechster, mindestens);
+      wiedergewonnen = true;
+    } else if (vorher >= mindestens) {
+      return { ok: true, stand: vorher, gehoben: false, wiedergewonnen, pfad: gelesen.pfad };
+    }
+    const geschrieben = await schreibeStand(ersetzen, gelesen, wert);
+    if (!geschrieben.ok) return geschrieben;
+    return { ok: true, stand: wert, gehoben: true, wiedergewonnen, pfad: gelesen.pfad };
+  };
+
+  return unterSperre(bereichsWurzel, d, arbeit);
+}
+
 module.exports = {
   VORGANG_CODES,
   VORGANGS_DATEI_NAME,
@@ -496,4 +578,5 @@ module.exports = {
   leseVorgangsDatei,
   gewinneStandWieder,
   zieheVorgang,
+  hebeVorgangMindestensAuf,
 };

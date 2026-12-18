@@ -156,6 +156,13 @@ function leseDatensaetze(text, fields) {
  *   bzw. `{ok: false, lage}`. `ziel` ist die Datei, in der ein neuer Datensatz
  *   entsteht.
  */
+// 4T-002771 (E3): der Verzeichnis-Zugang eines Dateizugriffs, sonst null.
+function verzeichnisZugang(fsp) {
+  return fsp && typeof fsp.liesVerzeichnis === 'function'
+    ? (ordner, optionen) => fsp.liesVerzeichnis(ordner, optionen)
+    : null;
+}
+
 async function leseTabellenBestand(fsp, pfad, tabelle) {
   const kopf = await leseDefinition(fsp, pfad, tabelle);
   if (!kopf.ok) return kopf;
@@ -174,7 +181,9 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
   if (readPartLine(kopf.text) !== null) {
     let teile;
     try {
-      teile = await scanOwnParts(pfad);
+      // 4T-002771 (E3): Ein Zugriff mit eigenem Verzeichnis-Zugang (die
+      // Prüfung eines Paket-Inhalts im Speicher) liefert auch die Verzeichnisse.
+      teile = await scanOwnParts(pfad, verzeichnisZugang(fsp));
     } catch (err) {
       return {
         ok: false,
@@ -212,7 +221,9 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
         ok: false,
         lage: befund(LAGEN.lesenFehlgeschlagen, { tabelle, grund: karten.grund }),
       };
-    dateien.push(...karten.dateien);
+    // 4T-002635: angefügt ohne Spreizen; eine Kartei mit sehr vielen Karteikarten
+    // sprengte sonst den Stapel.
+    for (const datei of karten.dateien) dateien.push(datei);
   }
 
   return {
@@ -263,10 +274,15 @@ function dateiFuerKennung(bestand, id) {
  * Gelesen wird allein die Kopf-Datei und, in der Kartei-Form, der Ordner; die
  * Segmente einer geteilten Tabelle braucht die Antwort nicht.
  *
+ * 4T-002638 (Schritt 6): Bei einer Karteikarte trägt die Antwort zusätzlich den
+ * Pfad der Tabellen-Datei, damit die Beleg-Ansicht auch deren Belege derselben
+ * Kennung liest (`belegeDesDatensatzesBeiderOrte`).
+ *
  * @param {object} fsp Dateizugriff (`readFile`).
  * @param {string} tabellenPfad Pfad der Tabellen-Datei.
  * @param {string} kennung Interne Kennung, lang oder kurz.
- * @returns {Promise<{ok: true, pfad: string, karteikarte: boolean}|{ok: false, code: string}>}
+ * @returns {Promise<{ok: true, pfad: string, karteikarte: boolean, tabellenPfad?: string}
+ *   |{ok: false, code: string}>} `tabellenPfad` nur bei `karteikarte: true`.
  *   `ok: false`, wenn der Ordner unlesbar ist oder zwei Karteikarten die Kennung tragen.
  */
 async function bezugsDateiDerBelege(fsp, tabellenPfad, kennung) {
@@ -278,7 +294,7 @@ async function bezugsDateiDerBelege(fsp, tabellenPfad, kennung) {
   const karten = await leseKarteikarten(fsp, tabellenPfad, kopf.definition);
   if (!karten.ok) return { ok: false, code: LAGEN.lesenFehlgeschlagen };
   const fundort = dateiFuerKennung({ dateien: karten.dateien }, id);
-  if (fundort.ok) return { ok: true, pfad: fundort.pfad, karteikarte: true };
+  if (fundort.ok) return { ok: true, pfad: fundort.pfad, karteikarte: true, tabellenPfad };
   return fundort.code === LAGEN.datensatzUnbekannt ? tabelle : { ok: false, code: fundort.code };
 }
 

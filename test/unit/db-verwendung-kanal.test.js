@@ -5,12 +5,16 @@
 //
 // Gemessen werden die Stufen der Absperrung samt Aus-Zustand, der Anstoß des
 // Index, beide Ebenen über Namen und Pfad und die Kanal-Liste.
+//
+// 4T-002533 (Epic 3E-000267, F5 A): dazu der Kanal `database:verwendungFeld`
+// im Modul der Schema-Evolution, mit derselben Absperrung und Brücke.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { registerDatabaseIpc } from '../../src/main/ipc/database.js';
+import { registerDatabaseSchemaIpc } from '../../src/main/ipc/database-schema.js';
 import { datenbankBruecke } from '../../src/main/preload-datenbank.js';
 import { LAGEN } from '../../src/main/database/record-auftrag-pruefung.js';
 
@@ -305,6 +309,149 @@ describe('database:verwendung: fail-closed (B2)', () => {
     expect(await handler(ereignis(wurzel), { tabelle: 'Kunden', kennung: null })).toEqual(ohne);
     expect(await handler(ereignis(wurzel), { tabelle: dateien.kunden, kennung: 'r-1' })).toEqual(
       ohne,
+    );
+  });
+});
+
+// --- Feld-Ebene (4T-002533) --------------------------------------------------------------
+
+function registriereSchema({ datenbankAktiv = () => true, ohneTor = false, sicht = null } = {}) {
+  const kanaele = new Map();
+  const anstoesse = [];
+  const deps = {
+    areaRootForEvent: (event) => (event && event.wurzel) || null,
+    backlinks: {
+      ensureIndexForDemand: (...args) => anstoesse.push(args),
+      datenbankSicht: () =>
+        sicht
+          ? { status: 'ready', meta: null, sicht }
+          : { status: 'unavailable', meta: null, sicht: null },
+    },
+    isMarkdownPath,
+  };
+  if (!ohneTor) deps.datenbankAktiv = datenbankAktiv;
+  registerDatabaseSchemaIpc((name, fn) => kanaele.set(name, fn), deps);
+  return { kanaele, anstoesse };
+}
+
+const OHNE_FELD = { status: 'unavailable', tabelle: null, fundstellen: [] };
+
+describe('database:verwendungFeld: Registrierung, Brücke und Auskunft (4T-002533)', () => {
+  it('registriert den Kanal im Modul der Schema-Evolution', () => {
+    // 4T-002534: dazu Vorschau und Ausführung des Schema-Auftrags.
+    // 4T-002638: dazu Vorschau und Ausführung des Wechsels der Ablage-Form.
+    expect([...registriereSchema().kanaele.keys()].sort()).toEqual([
+      'database:ablageFormVorschau',
+      'database:ablageFormWechseln',
+      'database:definitionsBelege',
+      'database:schemaAusfuehren',
+      'database:schemaVorschau',
+      'database:verwendungFeld',
+    ]);
+  });
+
+  // Sicherheits-Review Runde 1 (Epic 3E-000267): Der Kanal liefert absolute Pfade
+  // und hat in der Oberfläche noch keinen Verbraucher; die Brücke gibt ihn erst
+  // mit diesem frei. Die Prüffälle unten rufen ihn im Haupt-Prozess direkt.
+  it('gibt den Kanal in der Brücke des Anzeige-Fensters noch nicht frei', () => {
+    const bruecke = datenbankBruecke({ invoke: vi.fn(), on: vi.fn() });
+    expect(bruecke).not.toHaveProperty('databaseVerwendungFeld');
+  });
+
+  it('liefert die Stellen des Feldes, stößt den Index an und ist strukturiert klonbar', async () => {
+    const wurzel = neueWurzel();
+    const dateien = bestand(wurzel);
+    const { kanaele, anstoesse } = registriereSchema({ sicht: sichtFuer(dateien) });
+    const antwort = await kanaele.get('database:verwendungFeld')(ereignis(wurzel), {
+      tabelle: 'Kunden',
+      feld: 'KUERZEL',
+    });
+    expect(antwort).toEqual({
+      status: 'ready',
+      tabelle: 'Kunden',
+      pfad: dateien.kunden,
+      feld: 'KUERZEL',
+      fundstellen: [
+        { art: 'definition', pfad: dateien.kunden, angabe: 'key', index: null },
+        { art: 'verweisSpalte', pfad: dateien.bestellung, tabelle: 'Bestellung', feld: 'kunde' },
+      ],
+      unlesbar: [],
+    });
+    expect(structuredClone(antwort)).toEqual(antwort);
+    expect(anstoesse).toEqual([[null, '1:database', wurzel]]);
+  });
+
+  it('meldet eine unbekannte Tabelle als Fehlerlage', async () => {
+    const wurzel = neueWurzel();
+    const dateien = bestand(wurzel);
+    const handler = registriereSchema({ sicht: sichtFuer(dateien) }).kanaele.get(
+      'database:verwendungFeld',
+    );
+    expect(await handler(ereignis(wurzel), { tabelle: 'Lieferanten', feld: 'x' })).toEqual({
+      status: 'error',
+      code: LAGEN.tabelleUnbekannt,
+    });
+  });
+});
+
+describe('database:verwendungFeld: fail-closed (4T-002533)', () => {
+  it('weist ungültige Parameter, fehlenden Bereich und fehlende Sicht ohne Dateizugriff ab', async () => {
+    const wurzel = neueWurzel();
+    const dateien = bestand(wurzel);
+    const lesen = vi.spyOn(fs.promises, 'readFile');
+    try {
+      const handler = registriereSchema({ sicht: sichtFuer(dateien) }).kanaele.get(
+        'database:verwendungFeld',
+      );
+      for (const params of [
+        undefined,
+        null,
+        {},
+        [],
+        { tabelle: 'Kunden' },
+        { tabelle: '', feld: 'name' },
+        { tabelle: 'Kunden', feld: '' },
+        { tabelle: 'Kunden', feld: '   ' },
+        { tabelle: 'Kunden', feld: 7 },
+        { tabelle: 5, feld: 'name' },
+      ]) {
+        expect(await handler(ereignis(wurzel), params), JSON.stringify(params)).toEqual(OHNE_FELD);
+      }
+      expect(await handler(ereignis(null), { tabelle: 'Kunden', feld: 'name' })).toEqual(OHNE_FELD);
+      const ohneSicht = registriereSchema().kanaele.get('database:verwendungFeld');
+      expect(await ohneSicht(ereignis(wurzel), { tabelle: 'Kunden', feld: 'name' })).toEqual(
+        OHNE_FELD,
+      );
+      expect(lesen).not.toHaveBeenCalled();
+    } finally {
+      lesen.mockRestore();
+    }
+  });
+
+  it('antwortet im Aus-Zustand der Erweiterung und ohne Tor ohne Zugriff', async () => {
+    const wurzel = neueWurzel();
+    const dateien = bestand(wurzel);
+    const params = { tabelle: 'Kunden', feld: 'name' };
+    const aus = registriereSchema({ sicht: sichtFuer(dateien), datenbankAktiv: () => false });
+    expect(await aus.kanaele.get('database:verwendungFeld')(ereignis(wurzel), params)).toEqual(
+      OHNE_FELD,
+    );
+    const ohneTor = registriereSchema({ sicht: sichtFuer(dateien), ohneTor: true });
+    expect(await ohneTor.kanaele.get('database:verwendungFeld')(ereignis(wurzel), params)).toEqual(
+      OHNE_FELD,
+    );
+  });
+
+  it('prüft die Lage am aufgelösten Pfad: eine Tabelle außerhalb des Bereichs wird abgewiesen', async () => {
+    const wurzel = neueWurzel();
+    const fremd = neueWurzel();
+    const dateien = bestand(fremd);
+    const handler = registriereSchema({ sicht: sichtFuer(dateien) }).kanaele.get(
+      'database:verwendungFeld',
+    );
+    expect(await handler(ereignis(wurzel), { tabelle: 'Kunden', feld: 'name' })).toEqual(OHNE_FELD);
+    expect(await handler(ereignis(wurzel), { tabelle: dateien.kunden, feld: 'name' })).toEqual(
+      OHNE_FELD,
     );
   });
 });

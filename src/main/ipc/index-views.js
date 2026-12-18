@@ -83,6 +83,8 @@ const { createAufgabenZeileSchreiben, meldungFuer } = require('./aufgaben-zeile-
  * @param {Function} deps.recordMddOnSave Historien-Paket beim Speichern schreiben.
  * @param {Function} deps.resolveQueryTemplatesFolder Vorlagen-Ordner, den eine Abfrage ausschließt.
  * @param {(p: string) => string} deps.mddPathFor Pfad der Begleitdatei.
+ * @param {Function} [deps.definitionsRueckfrage] Rückfrage bei geänderter Definition (4T-002539).
+ * @param {Function} [deps.definitionsBeleg] Beleg einer geänderten Definition (4T-002400).
  */
 function registerIndexViewsIpc(handle, deps) {
   const {
@@ -150,6 +152,9 @@ function registerIndexViewsIpc(handle, deps) {
   const { ersetzeImBereich } = createAreaReplace({
     resolveHistoryFor,
     recordMddOnSave,
+    // 4T-002539: die Rückfrage, hier ohne Frage für eine verschiebende Änderung.
+    definitionsRueckfrage: deps.definitionsRueckfrage,
+    definitionsBeleg: deps.definitionsBeleg,
   });
   // 4T-002003: Der Ermittler liest die Notizen über dieselbe Pfad-Bildung wie
   // `note:read` und steht deshalb ebenfalls hier. Gebaut wird er beim ersten

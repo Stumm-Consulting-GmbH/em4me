@@ -330,6 +330,8 @@ module.exports = {
   vergissAlleKarteiTabellen,
   karteiTabelleFuer,
   erfasseKarteikarte,
+  // 4T-002399: Der Beobachter-Pfad trennt damit Karteikarte und Tabelle.
+  istKarteikartenBestand,
   mitKarteikarte,
   erfasseKarteikartenNachAufbau,
   karteiNachAenderung,

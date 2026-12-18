@@ -37,20 +37,11 @@ import {
 // 4T-002518 (Epic 3E-000402): Dashboards werden vor der Umwandlung statisch.
 import { replaceDashboardFencesForExport } from '../dashboard/dashboard-export.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
-import {
-  EDITOR_VIEW_FM_KEYS,
-  getEditorViewDefaults,
-  getPaneEls,
-  state,
-  withDialog,
-} from '../app/app-state.js';
-// 4T-002404 (Epic 3E-000266, F3 A): die Befunde einer Karteikarte nach dem Speichern.
-import {
-  karteiBefundMeldung,
-  markiereKarteiDateikopf,
-  uebernimmKarteiBefunde,
-  zeichneKarteiFeldHinweise,
-} from '../database/karteikarte-befunde.js';
+import { EDITOR_VIEW_FM_KEYS, getEditorViewDefaults, state, withDialog } from '../app/app-state.js';
+// 4T-002404 (Epic 3E-000266, F3 A) und 4T-002400 (Epic 3E-000267, F2 A): die
+// Hinweise nach dem Speichern, seit dem Nachzug des Zug-Zweigs 3E-000406 auf
+// 1.164.0 in einem eigenen Modul.
+import { zeigeDefinitionsBelegHinweis, zeigeKarteiBefunde } from './speicher-hinweise.js';
 // 4T-000572 (Epic 3E-000105): Frontmatter-Lesen der dokument-gebundenen Editor-
 // Ansicht-Schalter. Direkter Import aus dem Electron-freien Shared-Modul
 // (Muster live-widgets.js), damit die Content-Transformation ohne Preload-
@@ -73,7 +64,12 @@ import { renderTabbar } from './tabbar.js';
 // stampTabTimestamps im Auto-Save-Pfad, save-export ruft Hinweis, Persistenz
 // und die Frontmatter-Transformation; beide Richtungen sind reine
 // Funktionsaufrufe zur Laufzeit.
-import { buildEditorViewFrontmatterUpdate, persistState, showStatusbarHint } from './views.js';
+import {
+  buildEditorViewFrontmatterUpdate,
+  persistState,
+  showStatusbarHint,
+  speicherHinweisUmgebung,
+} from './views.js';
 // 4T-001712 (Epic 3E-000300): Eine offene Zell-Eingabe der Live-Tabelle gehoert
 // in die gespeicherte Datei; Strg+S verlaesst das Eingabefeld nicht.
 import { uebernimmOffeneZellEingabe } from '../live/live-table-zelle.js';
@@ -116,10 +112,16 @@ function stampFrontmatterInPaneView(paneIdx, tabIdx, nextContent) {
     tab.content = nextContent;
     return;
   }
-  const beforeEnd = extractFrontmatter(getDocText(view.state.doc)).endOffset || 0;
+  const vorher = getDocText(view.state.doc);
+  const beforeEnd = extractFrontmatter(vorher).endOffset || 0;
   const afterEnd = extractFrontmatter(nextContent).endOffset || 0;
+  // 4T-002539 (E-D): Nach «Als Schema-Änderung ausführen» weicht auch der Text
+  // unter dem Dateikopf ab (die Zellen der Datensätze); dann wird ganz ersetzt.
+  const ganz = vorher.slice(beforeEnd) !== nextContent.slice(afterEnd);
   view.dispatch({
-    changes: { from: 0, to: beforeEnd, insert: nextContent.slice(0, afterEnd) },
+    changes: ganz
+      ? { from: 0, to: vorher.length, insert: nextContent }
+      : { from: 0, to: beforeEnd, insert: nextContent.slice(0, afterEnd) },
     // Eigene Undo-Einheit, damit die Historie die Nutzer-Schritte sicher über
     // den Stempel hinweg abbildet. 4T-002121: Gekennzeichnet, damit das
     // Rückgängig der Anwendung den Stempel und den Schritt davor zusammen
@@ -217,6 +219,14 @@ export function speicherFehlerAngabe(pfad, antwort) {
   if (typeof a.satz === 'string' && a.satz) angabe.satz = a.satz;
   if (typeof a.error === 'string' && a.error) angabe.roh = a.error;
   return angabe;
+}
+
+// Zug 3E-000406, Zweitblick vom 2026-12-09 (Befund 1 der Anzeige): Wege über
+// «Speichern unter» enden still, wenn der Anwender den Datei-Dialog oder die
+// Rückfrage zur geänderten Tabellen-Definition abbricht. Geschrieben ist dann
+// nichts, und es gibt keinen Fehler zu melden.
+export function istStillerAbbruch(antwort) {
+  return !!antwort && (antwort.canceled === true || antwort.reason === 'definitionCanceled');
 }
 
 export async function meldeSpeicherFehlschlag(pfad, antwort) {
@@ -368,6 +378,10 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       meldeFehlendeTeile(res.fehlend);
       return false;
     }
+    // 4T-002539 (Epic 3E-000267, F2 A): In der Rückfrage zur geänderten
+    // Definition «Abbrechen» gewählt. Nichts ist geschrieben, der Reiter bleibt
+    // geändert, und es gibt keinen Fehler zu melden.
+    if (res && res.reason === 'definitionCanceled') return false;
     // 4T-002875 (Plan-Punkt 5): «belegt» und jeder andere Fehlschlag; der
     // Reiter bleibt geändert, denn geschrieben ist nichts.
     if (!res || !res.ok) {
@@ -413,6 +427,9 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // die Teilung eine Frage an den Anwender verlangt. Sie ist jetzt
     // beantwortet und geschrieben; der Reiter läuft wieder mit.
     tab.splitPending = false;
+    // 4T-002539: ebenso die zurückgehaltene Definition; Rückfrage und Beleg
+    // sind mit diesem Speichern erledigt.
+    tab.definitionPending = false;
     tab.foreignOverride = null;
     // R4-12 (4T-000180): andere Panes koennten diese Datei als Wiki-Embed
     // zeigen — deren Render-Skip-Cache verwerfen.
@@ -435,43 +452,15 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // der Puffer-Overlay des Index wird zurueckgenommen. Der Index selbst
     // zieht ueber den Datei-Beobachter nach.
     void clearIndexOverlayFor(tab.path);
-    zeigeKarteiBefunde(tab.path, res.karteiBefunde, { vonHand: true });
+    zeigeKarteiBefunde(tab.path, res.karteiBefunde, {
+      vonHand: true,
+      umgebung: speicherHinweisUmgebung(),
+    });
+    zeigeDefinitionsBelegHinweis(res, showStatusbarHint);
     return true;
   } catch (err) {
     await meldeSpeicherFehlschlag(tab.path, ausnahmeAlsAntwort(err));
     return false;
-  }
-}
-
-/**
- * 4T-002404 (Epic 3E-000266, F3 A): Die Befunde einer Karteikarte aus dem
- * Ergebnis des Speicherns übernehmen und zeigen — in der Statusleiste und in
- * jeder Spalte, die das Dokument gerade zeigt, am Eigenschafts-Bereich und an
- * der Dateikopf-Zeile. Das Speichern selbst ist an dieser Stelle gelungen; die
- * Befunde ändern daran nichts. Die Statusleiste meldet beim Speichern von Hand
- * immer, im Hintergrund nur, wenn sich die Befunde geändert haben, damit nicht
- * jedes automatische Speichern dieselbe Meldung wiederholt.
- *
- * @param {string} pfad Pfad des gespeicherten Dokuments.
- * @param {Array<object>|undefined} befunde Angabe `karteiBefunde` des Ergebnisses.
- * @param {{vonHand: boolean}} optionen
- */
-export function zeigeKarteiBefunde(pfad, befunde, { vonHand }) {
-  const { anzahl, geaendert } = uebernimmKarteiBefunde(pfad, befunde);
-  if (anzahl > 0 && (vonHand || geaendert)) {
-    showStatusbarHint('database.card.savedFindings', {
-      text: karteiBefundMeldung(anzahl),
-      duration: 6000,
-    });
-  }
-  for (let p = 0; p < state.panes.length; p++) {
-    const pane = state.panes[p];
-    const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
-    if (!tab || tab.path !== pfad) continue;
-    const els = getPaneEls(p);
-    if (!els) continue;
-    zeichneKarteiFeldHinweise(els.propertiesFields, pfad);
-    markiereKarteiDateikopf(els.renderedHtml, pfad);
   }
 }
 
@@ -548,7 +537,7 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag` mit dem
     // gewählten Ziel, das der Kanal als `pfad` mitgibt.
     if (!result || !result.ok) {
-      if (!result || !result.canceled) {
+      if (!istStillerAbbruch(result)) {
         await meldeSpeicherFehlschlag((result && result.pfad) || tab.path || '', result);
       }
       return false;
@@ -556,6 +545,12 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     const oldPath = tab.path;
     tab.path = result.path;
     if (contentTakenOver) tab.content = contentToSave;
+    // 4T-002539 (E-D, E-E): Der geschriebene Stand weicht ab (Schema-Schritte oder
+    // ausgeführte Schema-Änderung); der Puffer zieht nach wie beim Speichern.
+    if (typeof result.content === 'string' && result.content !== contentToSave) {
+      stampFrontmatterInPaneView(paneIdx, tabIdx, result.content);
+      contentToSave = result.content;
+    }
     // 4T-001923: Erwartung auf den geschriebenen Stand; eine Eingabe während
     // des Schreibens bleibt als ungespeichert markiert.
     tab.originalContent = contentToSave;
@@ -563,7 +558,11 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     // R4-12 (4T-000180): wie in saveTab — Embed-Frische anderer Panes.
     invalidatePaneRenderCache();
     // 4T-002404: vor dem Neu-Zeichnen unten, das die Markierung mitzeichnet.
-    zeigeKarteiBefunde(result.path, result.karteiBefunde, { vonHand: true });
+    zeigeKarteiBefunde(result.path, result.karteiBefunde, {
+      vonHand: true,
+      umgebung: speicherHinweisUmgebung(),
+    });
+    zeigeDefinitionsBelegHinweis(result, showStatusbarHint);
     if (oldPath && oldPath !== result.path) {
       // M-14 (4T-000170): Nur entwatchen, wenn kein anderer Tab denselben
       // alten Pfad noch offen hat (Check analog closeTab). Der eigene Tab
@@ -727,7 +726,7 @@ export async function exportCurrentTabAsPortable() {
     // W-03/K-05 (4T-000309): Abbruch meldet jetzt false (nicht faelschlich true);
     // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     if (!result || !result.ok) {
-      if (!result || !result.canceled) {
+      if (!istStillerAbbruch(result)) {
         await meldeSpeicherFehlschlag((result && result.pfad) || suggestedPath || '', result);
       }
       return false;
@@ -846,7 +845,7 @@ export async function exportCurrentCanvasAsJsonCanvas() {
     // Abbruch im Speichern-Dialog ist kein Fehler: keine Datei, keine Meldung.
     // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     if (!result || !result.ok) {
-      if (!result || !result.canceled) {
+      if (!istStillerAbbruch(result)) {
         await meldeSpeicherFehlschlag((result && result.pfad) || '', result);
       }
       return false;

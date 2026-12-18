@@ -42,7 +42,6 @@ const path = require('node:path');
 
 const { isInsideArea } = require('../area/area-path.js');
 const { pathCompareKey } = require('../../shared/platform.js');
-const { nummerAus } = require('../../shared/database/record-identity.js');
 const {
   RESTE_MINDESTALTER_MS,
   benenneUmMitWiederholung,
@@ -52,7 +51,7 @@ const {
 const { ermittleHerkunft } = require('../herkunft.js');
 const { ART_SWEEP, sperrDateiName, sperrOrdnerPfad } = require('./lock-store.js');
 const { SPERR_FRIST_MS, VORGABE_PROZESS } = require('./lock-lifecycle.js');
-const { belegPfadFuer, leseBelegDatei } = require('./change-log.js');
+const { belegPfadFuer, erkennungsSchluessel, leseBelegDatei } = require('./change-log.js');
 const { inDerReihe } = require('../documents/schreib-reihe.js');
 const { leseBelege } = require('../../shared/database/change-record.js');
 const {
@@ -173,10 +172,10 @@ function tabellenAus(inhalt) {
 
 // Der Vergleichs-Schlüssel eines Belegs: Vorgangs- und Datensatz-Kennung. Die
 // Kennung in beiden Schreibweisen (`r-7`, `r-00007`) ergibt denselben Schlüssel.
+// 4T-002688: Die Regel steht in `change-log.js`, damit der Übertrag ohne
+// Löschen seine erwartete Zahl mit demselben Schlüssel zählt.
 function belegSchluessel(vorgang, id) {
-  const nummer = typeof id === 'string' ? nummerAus(id) : null;
-  const kennung = nummer !== null ? String(nummer) : id == null ? '' : String(id);
-  return `${String(vorgang)}/${kennung}`;
+  return erkennungsSchluessel(vorgang, id);
 }
 
 // 4T-002389 (Schritt 4): Wie viele intakte Belege mit diesem Schlüssel trägt der
@@ -468,15 +467,25 @@ function erzeugeWiederanlauf(deps) {
   // Erzwingen davor der Beleg der Fremd-Änderung. Die übertragenen älteren
   // Belege tragen andere Vorgangs-Kennungen und zählen nicht mit. Ein
   // gewöhnlicher Eintrag trägt genau einen Beleg; für ihn bleibt es beim Bisherigen.
+  //
+  // 4T-002688: Trägt der Eintrag `erwartet` (ganze Zahl ab 1, gesetzt vom
+  // Übertrag der Belege ohne Löschen), ist das die Zahl der intakten Belege mit
+  // seinen Kennungen NACH dem Anfügen, vorhandene eingeschlossen; er gilt als
+  // angefügt, wenn so viele dastehen. Der Vergleich mit der Zahl im Text trennte
+  // vorher von nachher nicht, wenn die Datei schon Belege desselben Schlüssels
+  // trug. Ohne das Feld bleibt es bei der Zahl im Text.
   async function fuegeRestAn(belege) {
     const zahlen = { angefuegt: 0, uebersprungen: 0 };
     const vorhanden = new Map();
-    for (const { pfad, text, tx, id } of belege) {
+    for (const { pfad, text, tx, id, erwartet } of belege) {
       if (!vorhanden.has(pfad)) vorhanden.set(pfad, await zaehleBelege(pfad));
       const zahl = vorhanden.get(pfad);
       const schluessel = belegSchluessel(tx, id);
       const rest = zahl.get(schluessel) || 0;
-      const bedarf = Math.max(1, belegeImText(text, schluessel));
+      const bedarf =
+        Number.isSafeInteger(erwartet) && erwartet >= 1
+          ? erwartet
+          : Math.max(1, belegeImText(text, schluessel));
       if (rest >= bedarf) {
         zahl.set(schluessel, rest - bedarf);
         zahlen.uebersprungen += 1;

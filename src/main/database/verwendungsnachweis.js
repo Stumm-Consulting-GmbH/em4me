@@ -215,7 +215,9 @@ async function verwendungDesDatensatzes({ fsp, wurzel, sicht, tabelle, kennung }
       if (!abhaengige.ok)
         return fehler(LAGEN.lesenFehlgeschlagen, { zieltabelle: tabellenName(pfad) });
       const selbst = pathCompareKey(pfad) === pathCompareKey(kopf);
-      datensaetze.push(...eintraegeDer(abhaengige, pfad, felder, ziel, selbst));
+      // 4T-002854: angefügt ohne Spreizen; je verweisendem Datensatz ein Eintrag.
+      for (const eintrag of eintraegeDer(abhaengige, pfad, felder, ziel, selbst))
+        datensaetze.push(eintrag);
     }
     return { status: 'ready', tabelle: tabellenName(kopf), pfad: kopf, kennung: id, datensaetze };
   } catch {

@@ -127,6 +127,8 @@
   "menu.view.canvasStack": "Ordine di sovrapposizione della tela",
   "menu.view.chart": "Grafico",
   "menu.file.exportJsonCanvas": "Tela come JSON Canvas…",
+  "menu.file.exportDatabaseCsv": "Tabella di banca dati come CSV…",
+  "menu.file.exportDatabasePaket": "Banca dati come pacchetto…",
   "menu.file.import": "Importa",
   "menu.file.importJsonCanvas": "File JSON Canvas…",
   "menu.view.presentationMenu": "Presentazione",
@@ -139,5 +141,7 @@
   "menu.file.exportPresentationHtml": "Esporta diapositive come HTML…",
   "menu.file.exportPresentationPptx": "Esporta diapositive come PowerPoint…",
   "menu.file.exportPresentationImages": "Esporta diapositive come immagini…",
-  "menu.view.presentationGestaltung": "Aspetto di questa presentazione…"
+  "menu.view.presentationGestaltung": "Aspetto di questa presentazione…",
+  "menu.file.importDatabaseCsv": "File CSV in tabella del database…",
+  "menu.file.importDatabasePaket": "Pacchetto di banca dati…"
 }

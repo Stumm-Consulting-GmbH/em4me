@@ -212,7 +212,10 @@ describe('database:changeLog: fehlende Datei, Lesefehler, Erfolg', () => {
     const antwort = await kanal({}, { filePath: tabelle, recordId: 'r-00001' });
 
     expect(Object.keys(antwort).sort()).toEqual(['befunde', 'belege', 'status', 'verkettung']);
+    // 4T-002772 (E6): dazu die Angabe des Ankers, ohne Anker null wie die Verdichtung.
+    expect(antwort.belege[0].anker).toBeNull();
     expect(Object.keys(antwort.belege[0]).sort()).toEqual([
+      'anker',
       'art',
       'benutzer',
       'beschaedigt',
@@ -321,6 +324,75 @@ describe('database:changeLog: Belege einer Karteikarte (4T-002390, AK3)', () => 
     // Eine vorhandene Karteikarte zeigt die tabellenweite Datei nicht.
     const ada = await kanal({}, { filePath: tab, recordId: 'r-00001' });
     expect(ada).toMatchObject({ status: 'ready', belege: [] });
+  });
+
+  // 4T-002638 (Schritt 6, AK9): Nach dem Wechsel Tabelle nach Kartei und dem
+  // Einlesen mit übernommenen Kennungen stehen die älteren Belege in der
+  // Beleg-Datei der Tabellen-Datei, die neueren neben der Karteikarte.
+  it('führt in der Kartei-Form die Belege derselben Kennung aus der Tabellen-Datei nach Zeitpunkt zusammen', async () => {
+    const { tab, ada } = kartei();
+    const frueh = naht(['2026-10-20T09:00:00Z', '2026-10-20T09:30:00Z', '2026-10-20T09:40:00Z']);
+    await schreibeBeleg(tab, anlegen('r-00001', 'Basel', '1'), frueh);
+    await schreibeBeleg(
+      tab,
+      {
+        art: 'update',
+        id: 'r-00001',
+        vorgang: '2',
+        felder: [{ name: 'Ort', alt: 'Basel', neu: 'Bern' }],
+      },
+      frueh,
+    );
+    await schreibeBeleg(tab, anlegen('r-00002', 'Rom', '3'), frueh);
+    const spaet = naht(['2026-10-25T10:00:00Z', '2026-10-25T10:05:00Z']);
+    await schreibeBeleg(ada, anlegen('r-00001', 'Bern', '7'), spaet);
+    await schreibeBeleg(
+      ada,
+      {
+        art: 'update',
+        id: 'r-00001',
+        vorgang: '8',
+        felder: [{ name: 'Ort', alt: 'Bern', neu: 'Genf' }],
+      },
+      spaet,
+    );
+    const kanal = registriere(wurzel);
+    const antwort = await kanal({}, { filePath: tab, recordId: 'r-1' });
+    expect(antwort.status).toBe('ready');
+    expect(antwort.belege.map((b) => [b.art, b.zeitpunkt])).toEqual([
+      ['create', '2026-10-20T09:00:00Z'],
+      ['update', '2026-10-20T09:30:00Z'],
+      ['create', '2026-10-25T10:00:00Z'],
+      ['update', '2026-10-25T10:05:00Z'],
+    ]);
+    // Je Datei geprüft: Der Übergang zwischen den beiden Orten ist keine Lücke.
+    expect(antwort.verkettung).toEqual({ lueckenlos: true, luecken: [] });
+    expect(Object.keys(antwort).sort()).toEqual(['befunde', 'belege', 'status', 'verkettung']);
+  });
+
+  it('stellt einen Beleg der Tabellen-Datei bei gleichem Zeitpunkt voran und zeigt Lücken an ihrer Stelle der Liste', async () => {
+    const { tab, ada } = kartei();
+    const takte = naht(['2026-10-25T10:00:00Z']);
+    await schreibeBeleg(ada, anlegen('r-00001', 'Bern', '7'), takte);
+    await schreibeBeleg(tab, anlegen('r-00001', 'Basel', '1'), takte);
+    // In der Datei der Karteikarte schließt der zweite Beleg nicht an.
+    await schreibeBeleg(
+      ada,
+      {
+        art: 'update',
+        id: 'r-00001',
+        vorgang: '8',
+        felder: [{ name: 'Ort', alt: 'Zug', neu: 'Genf' }],
+      },
+      naht(['2026-10-25T11:00:00Z']),
+    );
+    const kanal = registriere(wurzel);
+    const antwort = await kanal({}, { filePath: tab, recordId: 'r-00001' });
+    expect(antwort.belege.map((b) => b.felder[0].neu)).toEqual(['Basel', 'Bern', 'Genf']);
+    expect(antwort.verkettung).toEqual({
+      lueckenlos: false,
+      luecken: [{ grund: 'wert', feld: 'Ort', position: 2 }],
+    });
   });
 
   it('meldet zwei Karteikarten mit derselben Kennung als Fehler statt eine zu wählen', async () => {

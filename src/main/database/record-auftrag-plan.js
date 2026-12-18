@@ -128,6 +128,18 @@ function loeseSchritte(anweisungen, bestaende) {
   // Kennungen, die dieser Auftrag selbst anlegt, je Tabelle; sie sind im
   // Bestand noch nicht zu finden und trotzdem vergeben.
   const eigene = new Map();
+  // 4T-002637 (Epic 3E-000268): Die Kennungen, die dieser Auftrag je Tabelle
+  // mitbringt. Beim Ziehen zählen sie wie vorhandene Kennungen; sonst zöge eine
+  // frühere Anweisung ohne Kennung die Kennung einer späteren mitgebrachten, und
+  // diese würde mit «Kennung vergeben» abgewiesen.
+  const mitgebracht = new Map();
+  for (const anweisung of anweisungen) {
+    if (anweisung.art !== ART_ANLEGEN || anweisung.id === null) continue;
+    if (!mitgebracht.has(anweisung.tabelle)) mitgebracht.set(anweisung.tabelle, []);
+    mitgebracht.get(anweisung.tabelle).push(anweisung.id);
+  }
+  // Die Tabellen, für die der Stand des Ziehens schon berechnet ist.
+  const berechnet = new Set();
 
   for (const anweisung of anweisungen) {
     const bestand = bestaende.get(anweisung.tabelle);
@@ -142,8 +154,22 @@ function loeseSchritte(anweisungen, bestaende) {
         // Hochwasserstand vergäbe sonst eine vorhandene Kennung ein zweites Mal
         // (E5.1). Erst hier und nicht beim ersten Lesen des Standes, damit ein
         // Auftrag ohne Anlegen den Hochwasserstand nicht nebenbei schreibt.
-        const kennungen = bestand.dateien.flatMap((datei) => [...datei.records.keys()]);
-        const stand = wirksamerHochwasserstand(staende.get(anweisung.tabelle), kennungen);
+        //
+        // 4T-002637: Gerechnet wird beim ERSTEN Ziehen je Tabelle, über die
+        // Kennungen des Bestands und die mitgebrachten des Auftrags. Danach liegt
+        // der Stand über allen vorhandenen und mitgebrachten Kennungen, und eine
+        // mitgebrachte Kennung hebt ihn im Durchlauf ohnehin; jede weitere
+        // Berechnung ergäbe denselben Wert. Das spart zugleich den Durchgang über
+        // den ganzen Bestand je Anweisung.
+        let stand = staende.get(anweisung.tabelle);
+        if (!berechnet.has(anweisung.tabelle)) {
+          const kennungen = [];
+          for (const datei of bestand.dateien)
+            for (const kennung of datei.records.keys()) kennungen.push(kennung);
+          for (const kennung of mitgebracht.get(anweisung.tabelle) || []) kennungen.push(kennung);
+          stand = wirksamerHochwasserstand(stand, kennungen);
+          berechnet.add(anweisung.tabelle);
+        }
         const gezogen = naechsteKennung(stand);
         id = gezogen.kennung;
         staende.set(anweisung.tabelle, gezogen.hochwasserstand);

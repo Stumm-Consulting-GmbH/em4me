@@ -84,6 +84,17 @@ const KONSISTENZ_BEFUNDE = Object.freeze({
   // dem Typ `typProfil`, die Tabelle mit `typTabelle`. Die Datenbank liest
   // nach der Tabelle; der Befund ist ein Hinweis, kein Schaden.
   karteiProfilTypAbweichend: 'konsistenzKarteiProfilTypAbweichend',
+  // 4T-002638 (Schritt 8, Gegenstück zu `karteiMitDatensaetzen`): Im Ordner
+  // einer Tabelle in Tabellen-Form liegt eine Karteikarte (`datei`, `wert` der
+  // Datei-Name, `id` ihre Kennung), etwa nach dem Wechsel der Ablage-Form aus
+  // der Kartei-Form; sie gilt nicht als Datensatz.
+  karteikarteZurueckgeblieben: 'konsistenzKarteikarteZurueckgeblieben',
+  // 4T-002533 (Epic 3E-000267, Schritt 4; Entscheidung des Product Owners vom
+  // 2026-11-04): Eine Abfrage über Datensätze nennt in `datei` ab `zeile` das
+  // Feld `feld`, das keine ihrer Tabellen führt; es liefert dort «fehlend».
+  // Gilt für Abfrage-Dateien, Listen-Masken und Abfrage-Blöcke gleichermaßen
+  // (`konsistenz-pruefung-abfrage-felder.js`).
+  abfrageFeldUnbekannt: 'konsistenzAbfrageFeldUnbekannt',
 });
 
 // Die Gestalt eines Befunds: jede Angabe da, nicht zutreffende als `null`.

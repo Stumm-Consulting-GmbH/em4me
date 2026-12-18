@@ -378,6 +378,25 @@ describe('4T-002107: Einzahl und Mehrzahl beim Ersetzen im Bereich', () => {
     expect(berichte).toHaveLength(1);
     expect(berichte[0].sections[0].rows).toEqual([{ text: 'alpha.md', detail: '1 Fundstelle' }]);
   });
+
+  // Nacharbeit Zweitblick 3E-000267 (Runde 1): Eine Definition, die ohne
+  // Schema-Schritt geschrieben wurde, nennt das in ihrer Zeile unter «Geändert».
+  it('nennt unter «Geändert» eine Definition, die ohne Schema-Schritt geschrieben wurde', async () => {
+    auswahl = [{ pfad: DATEI_A, offsets: [0] }];
+    antwort = {
+      geaendert: [{ pfad: DATEI_A, anzahl: 1, ohneSchritt: true }],
+      fehlgeschlagen: [],
+      veraendert: [],
+    };
+    gelesen[DATEI_A] = 'Merk eins\n';
+
+    await ersetzeAuswahlImBereich(OPTS);
+
+    expect(berichte[0].sections[0].rows).toEqual([
+      { text: 'alpha.md', detail: `1 Fundstelle · ${de['areaReplace.noSchemaStep']}` },
+    ]);
+    expect(de['areaReplace.noSchemaStep']).toBeTruthy();
+  });
 });
 
 // 4T-002113: Die Tag-Umbenennung schreibt durch dieselbe Tür wie das Ersetzen

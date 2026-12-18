@@ -10,7 +10,7 @@
 // Frontmatter-Kanäle (`task:applyLineEdit`, `events:applyFrontmatterEdit`) den
 // Behälter `db-table` nicht verändern: geprüft an den Modulen, die sie zum
 // Rechnen des neuen Inhalts benutzen.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -38,6 +38,16 @@ const {
   extractFrontmatter,
 } = require('../../src/shared/markdown/frontmatter.js');
 const DE = require('../../src/i18n/fragments/de/database.json');
+// 4T-002400 (Epic 3E-000267, F2 A): der Beleg einer geänderten Definition beim
+// Speichern, mit echter Sperr-Verwaltung und echter Beleg-Datei.
+const {
+  erzeugeDefinitionsBelegBeimSpeichern,
+} = require('../../src/main/database/definitions-beleg.js');
+const { erzeugeSperrVerwaltung } = require('../../src/main/database/lock-lifecycle.js');
+const { belegPfadFuer } = require('../../src/main/database/change-log.js');
+const { leseBelege } = require('../../src/shared/database/change-record.js');
+// 4T-002769 (A5): der Schreiber von Kennung und Stand des Pakets.
+const { schreibePaketAngaben } = require('../../src/shared/database/paket-steckbrief.js');
 
 const TABELLE = [
   '---',
@@ -230,6 +240,124 @@ describe('Definitions-Schutz: was als Änderung der Definition zählt (4T-002310
   });
 });
 
+// 4T-002769 (Epic 3E-000269, Entwurf A5): Kennung und Stand des Pakets im
+// Steckbrief führt die Anwendung; sie sind vom Schutz ausgenommen wie `lastId`.
+// Die Stände entstehen über den Schreiber des Ausgebens (`schreibePaketAngaben`),
+// nicht von Hand, damit der Fall die Gestalt prüft, die das Programm schreibt.
+// Der Benutzer `max` hat keine Zuordnung und gilt als Vorgabe-Rolle `assistant`,
+// die an `Library` kein `define` trägt.
+describe('Definitions-Schutz: Kennung und Stand des Pakets (4T-002769)', () => {
+  const ID1 = '0b6f3c1e-5a7d-4e2b-9c41-2f8a6d3e7b10';
+  const ID2 = 'c7e2a9d4-1b3f-4a6c-8e5d-9f0b2c4a6e81';
+  const mitPaket = (text, id, revision) => {
+    const ergebnis = schreibePaketAngaben(text, { id, revision });
+    expect(ergebnis.ok).toBe(true);
+    return ergebnis.text;
+  };
+  const erstes = mitPaket(STECKBRIEF, ID1, 1);
+  const zweites = mitPaket(erstes, ID1, 2);
+
+  it('nimmt ein Speichern an, das allein Kennung oder Stand ändert, ohne define (4T-002769)', async () => {
+    const andereKennung = mitPaket(erstes, ID2, 1);
+    expect(erstes).toContain(`id: ${ID1}`);
+    expect(zweites).toContain('revision: 2');
+    for (const [alt, neu] of [
+      [STECKBRIEF, erstes],
+      [erstes, zweites],
+      [erstes, andereKennung],
+      [zweites, STECKBRIEF],
+    ]) {
+      expect(vergleicheDefinition(alt, neu)).toMatchObject({
+        steckbrief: true,
+        steckbriefGeaendert: false,
+      });
+      const urteil = await schutzMit()({ pfad: DATENBANK, alterText: alt, neuerText: neu });
+      expect(urteil).toEqual({ abgewiesen: false, lage: 'unveraendert' });
+    }
+  });
+
+  // Zweitblick vom 2026-12-10 zum Anschluss des Ausgebens an den
+  // Schreib-Baustein (Runde 4 im Review-Protokoll des Vorhabens): Die
+  // von Hand getippte Zeile `package:` ohne Angaben darunter liest sich als
+  // `null`. Das erste Eintragen von Kennung und Stand in einen solchen
+  // Steckbrief ist keine Änderung der Definition; ohne die Ausnahme wiese der
+  // Schutz das Ausgeben eines Pakets bei einer Rolle ohne define ab.
+  it('nimmt das Eintragen von Kennung und Stand unter einer leeren Zeile package an, ohne define', async () => {
+    const leer = ersetze(
+      STECKBRIEF,
+      '  defaultRole: assistant\n',
+      '  defaultRole: assistant\n  package:\n',
+    );
+    const gefuellt = mitPaket(leer, ID1, 1);
+    expect(gefuellt).toContain(`id: ${ID1}`);
+    for (const [alt, neu] of [
+      [leer, gefuellt],
+      [gefuellt, leer],
+      [STECKBRIEF, leer],
+    ]) {
+      expect(vergleicheDefinition(alt, neu)).toMatchObject({
+        steckbrief: true,
+        steckbriefGeaendert: false,
+      });
+      const urteil = await schutzMit()({ pfad: DATENBANK, alterText: alt, neuerText: neu });
+      expect(urteil).toEqual({ abgewiesen: false, lage: 'unveraendert' });
+    }
+    // Ein anderer Wert an der Stelle des Unter-Behälters bleibt eine Änderung.
+    const alsText = ersetze(leer, '  package:\n', '  package: ja\n');
+    expect(vergleicheDefinition(leer, alsText).steckbriefGeaendert).toBe(true);
+  });
+
+  it('weist jede andere Änderung am Steckbrief ohne define weiter ab (4T-002769)', async () => {
+    const faelle = [
+      ersetze(zweites, '  name: Library', '  name: Bibliothek'),
+      ersetze(zweites, '  defaultRole: assistant', '  defaultRole: librarian'),
+      ersetze(zweites, '    anna: librarian', '    anna: assistant'),
+      ersetze(zweites, '  defaultRole: assistant\n', '  defaultRole: assistant\n  extra: 1\n'),
+      // Ausgenommen sind allein Kennung und Stand; eine weitere Angabe unter
+      // `package` bleibt Teil der Definition.
+      ersetze(zweites, '    revision: 2\n', '    revision: 2\n    quelle: fremd\n'),
+    ];
+    for (const neu of faelle) {
+      const urteil = await schutzMit()({ pfad: DATENBANK, alterText: zweites, neuerText: neu });
+      expect(urteil).toEqual({
+        abgewiesen: true,
+        code: 'defineNichtErlaubt',
+        art: 'steckbrief',
+        tabelle: 'Library',
+        rolle: 'assistant',
+      });
+    }
+    // Die Ausnahme gilt dem Steckbrief allein: Ein Unter-Behälter gleichen
+    // Namens in der Definition einer Tabelle bleibt eine Änderung.
+    const tabelleMitPaket = ersetze(
+      TABELLE,
+      '  key: title\n',
+      `  key: title\n  package:\n    id: ${ID1}\n`,
+    );
+    const urteil = await schutzMit()({
+      pfad: KOPF,
+      alterText: TABELLE,
+      neuerText: tabelleMitPaket,
+    });
+    expect(urteil).toMatchObject({ abgewiesen: true, code: 'defineNichtErlaubt', art: 'tabelle' });
+  });
+
+  it('weist eine Änderung ab, die Kennung oder Stand und zugleich anderes ändert (4T-002769)', async () => {
+    for (const [alt, neu] of [
+      [erstes, ersetze(zweites, '  name: Library', '  name: Bibliothek')],
+      [STECKBRIEF, ersetze(erstes, '    vera: verwalter', '    vera: librarian')],
+    ]) {
+      expect(vergleicheDefinition(alt, neu).steckbriefGeaendert).toBe(true);
+      const urteil = await schutzMit()({ pfad: DATENBANK, alterText: alt, neuerText: neu });
+      expect(urteil).toMatchObject({
+        abgewiesen: true,
+        code: 'defineNichtErlaubt',
+        art: 'steckbrief',
+      });
+    }
+  });
+});
+
 describe('Definitions-Schutz: Abweisung und Erlaubnis (4T-002310)', () => {
   const umbenannt = TABELLE.replace('label: Pages', 'label: Number of pages');
 
@@ -410,20 +538,20 @@ afterEach(() => {
   setzeDefinitionsPruefung(null);
 });
 
-function speicherKanal(definitionsSchutz) {
-  const handlers = kanaele(definitionsSchutz, null);
+function speicherKanal(definitionsSchutz, definitionsBeleg) {
+  const handlers = kanaele(definitionsSchutz, null, definitionsBeleg);
   return (pfad, text) => handlers.get('file:save')({ sender: { id: 1 } }, pfad, text, {});
 }
 
 // «Speichern unter» mit einem Dialog, der das Ziel `ziel` wählt.
-function speichernUnter(definitionsSchutz, ziel) {
-  const handlers = kanaele(definitionsSchutz, ziel);
+function speichernUnter(definitionsSchutz, ziel, definitionsBeleg) {
+  const handlers = kanaele(definitionsSchutz, ziel, definitionsBeleg);
   return (text) => handlers.get('file:saveAs')({ sender: { id: 1 } }, ziel, text);
 }
 
 // 4T-002875: Der Schutz erreicht beide Kanäle über die Einhänge-Stelle des
 // Schreib-Bausteins, nicht mehr als Abhängigkeit des Kanals.
-function kanaele(definitionsSchutz, ziel) {
+function kanaele(definitionsSchutz, ziel, definitionsBeleg) {
   setzeDefinitionsPruefung(definitionsSchutz);
   const handlers = new Map();
   registerFilesIpc((k, fn) => handlers.set(k, fn), {
@@ -442,6 +570,7 @@ function kanaele(definitionsSchutz, ziel) {
     pushRecent: () => {},
     getStore: () => null,
     readAreaLinks: async () => [],
+    definitionsBeleg,
   });
   return handlers;
 }
@@ -662,5 +791,114 @@ describe('Definitions-Schutz: die Verdrahtung (4T-002310)', () => {
     });
     expect(auftraege.map((a) => a.bereichsWurzel)).toEqual([ROOT_FUER_WURZEL, '/gegeben', null]);
     expect(auftraege[0]).toMatchObject({ pfad: tief, alterText: 'a', neuerText: 'b' });
+  });
+});
+
+// --- 4T-002400: der Beleg einer geänderten Definition beim Speichern -----------------------
+
+// Die Kanäle mit dem echten Beleg-Schritt der Verdrahtung: echte
+// Sperr-Verwaltung, echter Zähler im Ordner der Datei, Herkunft und Zeitpunkt
+// über Nähte. Der Ordner ist zugleich die Wurzel der Sicht.
+function belegSchritt(dir, { aktiv = true } = {}) {
+  return erzeugeDefinitionsBelegBeimSpeichern({
+    tabellenSicht: () => ({ status: 'ready', meta: { wurzel: dir } }),
+    sperrVerwaltung: erzeugeSperrVerwaltung({ leseKonfig: async () => undefined }),
+    erweiterungAktiv: () => aktiv,
+    jetzt: () => '2026-11-04T10:00:00Z',
+    herkunft: () => ({ benutzer: 'anna', rechner: 'pc-1' }),
+  });
+}
+
+function belegeIn(datei) {
+  const pfad = belegPfadFuer(datei);
+  return fs.existsSync(pfad) ? leseBelege(fs.readFileSync(pfad, 'utf8')).belege : [];
+}
+
+function frei() {
+  return async () => ({ abgewiesen: false, lage: 'erlaubt' });
+}
+
+describe('Beleg einer geänderten Definition beim Speichern (4T-002400, AK3)', () => {
+  function aufbau() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-defbeleg-speichern-'));
+    tmpDirs.push(dir);
+    const datei = path.join(dir, 'Library.md');
+    fs.writeFileSync(datei, TABELLE, 'utf8');
+    return { dir, datei };
+  }
+
+  it('schreibt beim Speichern einer geänderten Beschriftung genau einen Beleg mit dem Anmeldenamen', async () => {
+    const { dir, datei } = aufbau();
+    const neu = TABELLE.replace('label: Pages', 'label: Number of pages');
+    const antwort = await speicherKanal(frei(), belegSchritt(dir))(datei, neu);
+    expect(antwort.ok).toBe(true);
+    expect(antwort.definitionsBeleg).toBeUndefined();
+    expect(fs.readFileSync(datei, 'utf8')).toBe(neu);
+    const belege = belegeIn(datei);
+    expect(belege).toHaveLength(1);
+    expect(belege[0]).toMatchObject({ art: 'definition', id: null, benutzer: 'anna' });
+    expect(belege[0].felder.map((f) => f.name)).toEqual(['pages']);
+  });
+
+  it('schreibt ohne inhaltliche Änderung der Definition keinen Beleg (4T-002400)', async () => {
+    const { dir, datei } = aufbau();
+    const speichere = speicherKanal(frei(), belegSchritt(dir));
+    const prosa = TABELLE.replace('Ein Satz', 'Ein anderer Satz');
+    expect((await speichere(datei, prosa)).ok).toBe(true);
+    const eingerueckt = prosa.replace('  key: title', '  key:   title');
+    expect((await speichere(datei, eingerueckt)).ok).toBe(true);
+    expect(fs.readFileSync(datei, 'utf8')).toBe(eingerueckt);
+    expect(belegeIn(datei)).toEqual([]);
+  });
+
+  it('schreibt bei abgewiesenem Speichern keinen Beleg (4T-002400)', async () => {
+    const { dir, datei } = aufbau();
+    const neu = TABELLE.replace('label: Pages', 'label: Number of pages');
+    const antwort = await speicherKanal(schutzMit(), belegSchritt(dir))(datei, neu);
+    expect(antwort).toMatchObject({ ok: false, code: 'defineNichtErlaubt' });
+    expect(belegeIn(datei)).toEqual([]);
+  });
+
+  it('schreibt im Aus-Zustand der Erweiterung keinen Beleg (4T-002400)', async () => {
+    const { dir, datei } = aufbau();
+    const neu = TABELLE.replace('label: Pages', 'label: Seiten');
+    expect((await speicherKanal(frei(), belegSchritt(dir, { aktiv: false }))(datei, neu)).ok).toBe(
+      true,
+    );
+    expect(belegeIn(datei)).toEqual([]);
+  });
+
+  it('lässt das Speichern gelingen, wenn der Beleg scheitert, und meldet es (4T-002400)', async () => {
+    const { datei } = aufbau();
+    const neu = TABELLE.replace('label: Pages', 'label: Seiten');
+    const scheitert = async () => ({ lage: 'fehlgeschlagen', code: 'definitionsBelegGesperrt' });
+    const antwort = await speicherKanal(frei(), scheitert)(datei, neu);
+    expect(antwort).toMatchObject({ ok: true, definitionsBeleg: 'fehlgeschlagen' });
+    expect(fs.readFileSync(datei, 'utf8')).toBe(neu);
+    const wirft = async () => {
+      throw new Error('kaputt');
+    };
+    const neuer = neu.replace('label: Seiten', 'label: Blätter');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await speicherKanal(frei(), wirft)(datei, neuer)).toMatchObject({
+        ok: true,
+        definitionsBeleg: 'fehlgeschlagen',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+    expect(fs.readFileSync(datei, 'utf8')).toBe(neuer);
+  });
+
+  it('belegt auch «Speichern unter» gegen den Stand des Ziels (4T-002400)', async () => {
+    const { dir, datei } = aufbau();
+    const neu = TABELLE.replace('label: Pages', 'label: Seiten');
+    const antwort = await speichernUnter(frei(), datei, belegSchritt(dir))(neu);
+    expect(antwort).toMatchObject({ ok: true, path: datei });
+    expect(belegeIn(datei)).toHaveLength(1);
+    // Dasselbe noch einmal: Der Stand des Ziels gleicht dem Text, kein zweiter Beleg.
+    await speichernUnter(frei(), datei, belegSchritt(dir))(neu);
+    expect(belegeIn(datei)).toHaveLength(1);
   });
 });

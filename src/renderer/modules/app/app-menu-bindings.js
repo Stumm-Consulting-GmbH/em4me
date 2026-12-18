@@ -107,6 +107,10 @@ import { openAreaGraphTab } from '../graph/graph-tab.js';
 import { openAreaStatsPage } from '../area-stats-page.js';
 import { openMemoryPage } from '../memory-page.js';
 import { oeffneDatenbankUebersicht } from '../database/datenbank-uebersicht-seite.js';
+import { tabelleAlsCsvAusgeben } from '../database/csv-export.js';
+import { csvInTabelleEinlesen } from '../database/csv-import.js';
+import { datenbankAlsPaketAusgeben } from '../database/paket-export.js';
+import { paketEinlesen } from '../database/paket-import.js';
 import { showCommandPalette } from '../command-palette.js';
 import { geheVor, geheZurueck } from '../views/navigation-verlauf-bedienung.js';
 import { zeigeDateiOeffnen } from '../datei-oeffnen.js';
@@ -388,6 +392,22 @@ export function bindMenuEvents() {
   // Uebersichts-Seite (ohne gebundenen Bereich bleibt es beim Hinweis).
   if (typeof api.onMenuOpenDatabaseOverview === 'function') {
     api.onMenuOpenDatabaseOverview(() => oeffneDatenbankUebersicht());
+  }
+  // 4T-002634: Datei -> Exportieren -> Tabelle als CSV-Datei.
+  if (typeof api.onMenuDatabaseExportCsv === 'function') {
+    api.onMenuDatabaseExportCsv(() => void tabelleAlsCsvAusgeben());
+  }
+  // 4T-002635: Datei -> Importieren -> CSV-Datei in eine Tabelle.
+  if (typeof api.onMenuDatabaseImportCsv === 'function') {
+    api.onMenuDatabaseImportCsv(() => void csvInTabelleEinlesen());
+  }
+  // 4T-002769: Datei -> Exportieren -> Datenbank als Paket.
+  if (typeof api.onMenuDatabaseExportPaket === 'function') {
+    api.onMenuDatabaseExportPaket(() => void datenbankAlsPaketAusgeben());
+  }
+  // 4T-002771: Datei -> Importieren -> Paket einer Datenbank.
+  if (typeof api.onMenuDatabaseImportPaket === 'function') {
+    api.onMenuDatabaseImportPaket(() => void paketEinlesen());
   }
   // 4T-001599 (Epic 3E-000191): Ansicht -> My Extended Memory oeffnet die Seite
   // der eingetragenen Gefaesse (bei offener Seite aktiviert sie den Reiter).

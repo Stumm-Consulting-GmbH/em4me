@@ -293,8 +293,9 @@ function erzeugePruefNaht({ regeln = [], tabellenSicht, fsp, rechteFuer } = {}) 
         continue;
       }
       const gelesen = leseAntwort(modul.name, antwort);
-      befunde.push(...gelesen.befunde);
-      ersetzungen.push(...gelesen.ersetzungen);
+      // 4T-002635: angefügt ohne Spreizen; die Zahl der Befunde wächst mit dem Auftrag.
+      for (const eintrag of gelesen.befunde) befunde.push(eintrag);
+      for (const eintrag of gelesen.ersetzungen) ersetzungen.push(eintrag);
     }
     return { befunde, ersetzungen };
   };

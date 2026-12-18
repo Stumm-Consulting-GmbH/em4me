@@ -376,4 +376,7 @@ module.exports = {
   SCRIPT_FENCE,
   scriptBlock,
   sectionBody,
+  // 4T-002552: alle Blöcke der obersten Ebene für den Verwendungsnachweis je
+  // Feld, auch in einer Datei mit mehr als einem Block.
+  workflowBlocks: workflowBloecke,
 };

@@ -727,7 +727,7 @@ describe('Erweiterung database: Registry und Aus-Zustand (4T-001760)', () => {
     expect(internalExtensions().some((m) => m.id === 'database')).toBe(true);
   });
 
-  it('AK3: nennt die sechsundzwanzig Katalog-Zeilen der Datenbank', () => {
+  it('AK3: nennt die achtundsechzig Katalog-Zeilen der Datenbank', () => {
     const manifest = extensionById('database');
     // 4T-001761 (Epic 3E-000253): Acht statt der ursprünglichen neun. Die Zeile
     // zum Suchraum-Schnitt ist in die Kern-Liste zurückgezogen, weil der
@@ -843,6 +843,29 @@ describe('Erweiterung database: Registry und Aus-Zustand (4T-001760)', () => {
       'help.feature.databaseCardDocumentPaths',
       'help.feature.databaseCardViews',
       'help.feature.databaseCardMasks',
+      // 4T-002542 (Epic 3E-000267, F13 A): Achtundfünfzig mit der Schema-Evolution; ohne
+      // eigenen Schalter.
+      'help.feature.databaseSchemaAddField',
+      'help.feature.databaseSchemaRenameField',
+      'help.feature.databaseSchemaChangeType',
+      'help.feature.databaseSchemaDeleteField',
+      'help.feature.databaseSchemaRuleImpact',
+      'help.feature.databaseSchemaSteps',
+      'help.feature.databaseSchemaTextChange',
+      // 4T-002640 (Epic 3E-000268, F11 A, F13 A): Zweiundsechzig mit dem
+      // Daten-Austausch und dem Wechsel der Ablage-Form; ohne eigenen Schalter.
+      'help.feature.databaseExchangeFormat',
+      'help.feature.databaseExportCsv',
+      'help.feature.databaseImportCsv',
+      'help.feature.databaseStorageSwitch',
+      // 4T-002776 (Epic 3E-000269, F13 A): Achtundsechzig mit der Weitergabe
+      // als Paket; ohne eigenen Schalter.
+      'help.feature.databasePaketFormat',
+      'help.feature.databaseExportPaket',
+      'help.feature.databasePaketChangeLog',
+      'help.feature.databaseImportPaket',
+      'help.feature.databasePaketFieldOrigin',
+      'help.feature.databasePaketUpdate',
     ]);
     expect(manifest.featureKeys).not.toContain('help.feature.databaseSearchScope');
     expect(manifest.featureKeys).not.toContain('help.feature.databaseExtension');
@@ -863,6 +886,9 @@ describe('Erweiterung database: Registry und Aus-Zustand (4T-001760)', () => {
     // 4T-001944 (Epic 3E-000257, AK7): dazu das Kommando der Konsistenz-Prüfung.
     // 4T-002389: dazu die beiden Kommandos der Kartei-Form; im Aus-Zustand entfallen sie.
     // 4T-002406: dazu «In der Maske öffnen» am Dokument einer Karteikarte.
+    // 4T-002534: dazu die drei Handgriffe des Abschnitts «Felder».
+    // 4T-002535: dazu «Feld umbenennen».
+    // 4T-002536: dazu «Typ eines Feldes ändern».
     expect(manifest.commands).toEqual([
       'database.openOverview',
       'database.newRecord',
@@ -870,6 +896,21 @@ describe('Erweiterung database: Registry und Aus-Zustand (4T-001760)', () => {
       'database.newCard',
       'database.adoptCard',
       'database.openInForm',
+      'database.addField',
+      'database.moveFieldUp',
+      'database.moveFieldDown',
+      'database.renameField',
+      'database.changeFieldType',
+      'database.deleteField',
+      'database.setFieldRequired',
+      // 4T-002634: dazu «Tabelle als CSV-Datei ausgeben».
+      'database.exportCsv',
+      // 4T-002635: dazu «CSV-Datei in eine Tabelle einlesen».
+      'database.importCsv',
+      // 4T-002769: dazu «Datenbank als Paket ausgeben».
+      'database.exportPaket',
+      // 4T-002771: dazu «Paket einer Datenbank einlesen».
+      'database.importPaket',
     ]);
     const registrierte = new Set(COMMANDS.map((c) => c.id));
     expect(registrierte.has('database.openOverview')).toBe(true);

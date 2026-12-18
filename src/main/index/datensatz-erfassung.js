@@ -204,6 +204,12 @@ function merkeDefinition(kopfPfad, text) {
   return gelesen.signatur;
 }
 
+/** 4T-002399: Die Signatur der abgelegten Definition, ohne zu lesen; sonst null. */
+function gemerkteSignatur(kopfPfad) {
+  const bekannt = definitionen.get(kopfPfad);
+  return bekannt ? bekannt.signatur : null;
+}
+
 /** Nimmt eine Kopf-Datei aus der Ablage (gelöschte Datei, Index-Abbau). */
 function vergissDefinition(kopfPfad) {
   definitionen.delete(kopfPfad);
@@ -369,6 +375,7 @@ module.exports = {
   // 4T-002387: Der Nachlauf der Karteikarten liest damit die Köpfe der Tabellen.
   leseKopfAsync,
   merkeDefinition,
+  gemerkteSignatur,
   vergissDefinition,
   vergissAlleDefinitionen,
   definitionFuerSegment,

@@ -60,6 +60,9 @@ const { erzeugeDefinitionsSchutz, mitBereichsWurzel } = require('../database/def
 const { erzeugeEingriffsSchutz } = require('../database/eingriffs-schutz');
 // 4T-002404 (Epic 3E-000266): die Prüfung einer Karteikarte beim Speichern.
 const { erzeugeSpeicherPruefung } = require('../database/speicher-pruefung');
+// Epic 3E-000267: Schema-Auftrag, Definitions-Beleg und Rückfrage (eigener Auszug);
+// dort auch die Paket-Dienste aus `wiring-paket.js` (4T-002771, 4T-002775).
+const { erstelleSchemaVerdrahtung } = require('./wiring-schema');
 // 4T-002405 (Epic 3E-000266): Löschen und Kopieren einer Karteikarte im Bereichs-Panel.
 const { erzeugeKarteiWeichen } = require('../database/kartei-weichen');
 const { frischerDateizugriff } = require('../documents/frisch-lesen');
@@ -280,6 +283,23 @@ function createMainWiring(deps) {
     erweiterungAktiv: datenbankAktiv,
     vorlagenOrdner: (fenster) => areaConfig.resolveQueryTemplatesFolder(fenster),
     fsp: frischerDateizugriff,
+  });
+  // Epic 3E-000267 (4T-002534, 4T-002400, 4T-002539): Schema-Auftrag, Beleg einer
+  // geänderten Definition und Rückfrage beim Speichern entstehen in
+  // `wiring-schema.js`, an DERSELBEN Verwaltung, Klammer, Rechte-Funktion und
+  // Sicht wie die Schnittstelle; ausgezogen beim Nachzug auf 1.159.0.
+  // 4T-002775 (E2): Schnittstelle und Bereichs-Konfiguration für die Paket-Dienste,
+  // die auf DEMSELBEN Schema-Auftrag aufbauen.
+  const schemaVerdrahtung = erstelleSchemaVerdrahtung({
+    sperrVerwaltung,
+    absichtsProtokoll,
+    schreibSchnittstelle,
+    areaConfig,
+    wiederanlauf,
+    datenbankAktiv,
+    rechteFuer,
+    gespeicherteSicht,
+    t: (fenster, key) => tForWindow(fenster, key),
   });
   // 4T-002405 (Epic 3E-000266, F4 A, F5 A): Löschen und Kopieren einer
   // Karteikarte im Bereichs-Panel als Auftrag an DIESELBE Schnittstelle.
@@ -720,6 +740,11 @@ function createMainWiring(deps) {
     // Bereichs-Wurzel geben die Schritte selbst mit.
     definitionsSchutz,
     speicherPruefung,
+    // Epic 3E-000267: schemaAuftrag, definitionsBeleg und definitionsRueckfrage;
+    // dazu (4T-002771, 4T-002775) paketEinlesen, paketAktualisierung und paketDaten
+    // an DERSELBEN Verwaltung, Klammer, Schnittstelle und demselben Schema-Auftrag,
+    // gebaut in `wiring-schema.js` über `wiring-paket.js`.
+    ...schemaVerdrahtung,
     karteiWeichen,
     ...areaConfig,
     ...mddHistory,

@@ -140,6 +140,42 @@ function bufferTexteAllerFenster(absPath) {
   return texte;
 }
 
+// 4T-003066 (Epic 3E-000269, Auflage der Abnahme 002): Hält irgendein Fenster
+// für diese Datei einen ungespeicherten Stand? Seit 4T-002812 meldet jedes
+// Fenster auch einen unveränderten Stand (beim Öffnen, nach dem Zurücktippen);
+// das bloße Vorliegen eines Texts (bufferTextFor) sagt deshalb nichts mehr über
+// ungespeicherte Änderungen. Gefragt wird die Ablage je Fenster und nicht der
+// Eintrag der Schicht, weil ein unverändert meldendes Fenster dort den
+// ungespeicherten Stand eines anderen überdeckt. Schreibweise wie bei
+// bufferTexteAllerFenster.
+function hatUngespeichertenStand(absPath) {
+  if (typeof absPath !== 'string' || !absPath) return false;
+  const ohneSchreibung = isFilesystemCaseInsensitive();
+  const gesucht = ohneSchreibung ? absPath.toLowerCase() : absPath;
+  for (const [pfad, jeFenster] of staendeJeFenster) {
+    if ((ohneSchreibung ? pfad.toLowerCase() : pfad) !== gesucht) continue;
+    for (const stand of jeFenster.values()) if (stand.ungespeichert) return true;
+  }
+  return false;
+}
+
+// 4T-003066: Die Pfade unterhalb einer Wurzel, für die irgendein Fenster einen
+// ungespeicherten Stand hält, in der Schreibweise der Meldung. Gegenstück zu
+// overlaysUnder, das jeden gemeldeten Stand liefert, auch den unveränderten.
+function ungespeichertePfadeUnter(root) {
+  const pfade = [];
+  for (const [pfad, jeFenster] of staendeJeFenster) {
+    if (!isInsideArea(root, pfad)) continue;
+    for (const stand of jeFenster.values()) {
+      if (stand.ungespeichert) {
+        pfade.push(pfad);
+        break;
+      }
+    }
+  }
+  return pfade;
+}
+
 // Zusammenbau des Funktions-Release (Zweitblick Runde 2, Befund Z5): Folgt der
 // Eintrag der Schicht dem geschriebenen Plattenstand (folgePlattenStand), folgen
 // auch die Stände je Fenster, die bis dahin den alten Plattenstand hielten, also
@@ -491,6 +527,9 @@ module.exports = {
   overlaysUnder,
   bufferTextFor,
   bufferTexteAllerFenster,
+  // 4T-003066: Ob und wo ein ungespeicherter Stand vorliegt.
+  hatUngespeichertenStand,
+  ungespeichertePfadeUnter,
   bufferOwnerFor,
   folgePlattenStand,
   entryWithOverlay,

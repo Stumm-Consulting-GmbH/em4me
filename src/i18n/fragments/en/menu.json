@@ -127,6 +127,8 @@
   "menu.view.canvasStack": "Canvas stacking order",
   "menu.view.chart": "Chart",
   "menu.file.exportJsonCanvas": "Canvas as JSON Canvas…",
+  "menu.file.exportDatabaseCsv": "Database table as CSV…",
+  "menu.file.exportDatabasePaket": "Database as package…",
   "menu.file.import": "Import",
   "menu.file.importJsonCanvas": "JSON Canvas file…",
   "menu.view.presentationMenu": "Presentation",
@@ -139,5 +141,7 @@
   "menu.file.exportPresentationHtml": "Export Slides as HTML…",
   "menu.file.exportPresentationPptx": "Export Slides as PowerPoint…",
   "menu.file.exportPresentationImages": "Export Slides as Images…",
-  "menu.view.presentationGestaltung": "Design of this presentation…"
+  "menu.view.presentationGestaltung": "Design of this presentation…",
+  "menu.file.importDatabaseCsv": "CSV file into database table…",
+  "menu.file.importDatabasePaket": "Database package…"
 }

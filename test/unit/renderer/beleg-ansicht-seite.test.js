@@ -264,6 +264,27 @@ describe('Beleg-Ansicht: Verdichtung und Änderung von außen (AK3)', () => {
     const container = await baue();
     expect(texte(container, '.db-changelog-value-label')).toEqual(['Vorher', 'Nachher']);
   });
+
+  // 4T-002772 (Epic 3E-000269, E6): der Anker als eigener Eintrag mit Satz.
+  it('zeigt den Anker eines eingelesenen Datensatzes als eigenen Eintrag mit dem Stand', async () => {
+    antwort = bereit([
+      beleg({ art: 'create', felder: [{ name: 'Ort', alt: null, neu: 'Basel' }] }),
+      beleg({ art: 'anchor', felder: [], anker: { stand: 7 } }),
+      beleg(),
+    ]);
+    const container = await baue();
+    const anker = container.querySelectorAll('.db-changelog-kind-anchor');
+    expect(anker).toHaveLength(1);
+    expect(anker[0].querySelector('.db-changelog-kind').textContent).toBe(
+      'Aus dem Paket eingelesen',
+    );
+    expect(texte(container, '.db-changelog-anchor')).toEqual([
+      'Aus dem Paket eingelesen, Stand 7. Davor steht die Geschichte, die das Paket mitgebracht hat.',
+    ]);
+    // Die Identität des Empfängers, der eingelesen hat, steht wie bei jedem Beleg.
+    expect(anker[0].querySelector('.db-changelog-user').textContent).toBe('anna');
+    expect(anker[0].querySelectorAll('.db-changelog-field')).toHaveLength(0);
+  });
 });
 
 // --- AK4 und AK5: nur lesend, und nichts Neues daneben ------------------------

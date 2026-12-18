@@ -8,7 +8,7 @@
 // `deflateRawSync`.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { deflateRawSync, crc32 as zlibCrc32 } from 'node:zlib';
-import { erstelleZip, crc32, MAX_EINTRAEGE } from '../../src/shared/presentation/zip-writer.js';
+import { erstelleZip, crc32, MAX_EINTRAEGE } from '../../src/shared/archive/zip-writer.js';
 import { liesZip } from './zip-leser-helfer.js';
 
 const ZEIT = new Date(2026, 9, 17, 14, 30, 22);

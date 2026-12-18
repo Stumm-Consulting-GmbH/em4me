@@ -129,6 +129,7 @@ import { openMemoryPage } from '../memory-page.js';
 import { geheVor, geheZurueck } from '../views/navigation-verlauf-bedienung.js';
 // 4T-002024 (Epic 3E-000192): Diagramm einfügen und bearbeiten.
 import { runChartEdit, runChartInsert } from '../charts/chart-commands.js';
+import { datentabelleAlsCsvAusgeben } from '../query/datatable-csv-export.js';
 // 4T-001759 (Epic 3E-000253): Uebersicht der Datenbank als System-Seite.
 import {
   oeffneDatenbankUebersicht,
@@ -142,6 +143,12 @@ import {
 } from '../database/karteikarte-anlegen.js';
 // 4T-002406 (Epic 3E-000266, F7 A): Klick-Ziel der Kartei-Form und «In der Maske öffnen».
 import { aktiveKarteikarteInMaske } from '../database/karteikarte-ansichten.js';
+// 4T-002534 (Epic 3E-000267): die Handgriffe des Abschnitts «Felder» als Kommandos.
+import { felderDerAktivenTabelle } from '../database/felder-kommandos.js';
+import { tabelleAlsCsvAusgeben } from '../database/csv-export.js';
+import { csvInTabelleEinlesen } from '../database/csv-import.js';
+import { datenbankAlsPaketAusgeben } from '../database/paket-export.js';
+import { paketEinlesen } from '../database/paket-import.js';
 import { showCommandPalette } from '../command-palette.js';
 import { zeigeDateiOeffnen } from '../datei-oeffnen.js';
 import {
@@ -342,6 +349,8 @@ export const commandHandlers = {
   // über seinen eigenen Kanal zu denselben Funktionen.
   'chart.insert': () => runChartInsert(state.activePaneIndex),
   'chart.edit': () => runChartEdit(state.activePaneIndex),
+  // 4T-002639 (Epic 3E-000268): Datentabelle an der Schreibmarke als CSV ausgeben.
+  'datatable.exportCsv': () => void datentabelleAlsCsvAusgeben(state.activePaneIndex),
   // 4T-000512 (Epic 3E-000092): leeren Ereignis-Block an der Cursor-Position
   // einfuegen (Guards wie edit.insertTemplate).
   'edit.insertEvents': () => {
@@ -892,6 +901,49 @@ export const commandHandlers = {
   // Dokument; Ausfuehrungs-Pfad fuer Kommando-Palette und belegtes Kuerzel.
   'database.openInForm': () => {
     void aktiveKarteikarteInMaske();
+  },
+  // 4T-002534 (Epic 3E-000267, F1 A): die Handgriffe des Abschnitts «Felder»;
+  // Ausfuehrungs-Pfad fuer Kommando-Palette und belegtes Kuerzel.
+  'database.addField': () => {
+    void felderDerAktivenTabelle({ hinzufuegen: true });
+  },
+  'database.moveFieldUp': () => {
+    void felderDerAktivenTabelle();
+  },
+  'database.moveFieldDown': () => {
+    void felderDerAktivenTabelle();
+  },
+  // 4T-002535: Feld umbenennen, mit dem Formular im Abschnitt «Felder».
+  'database.renameField': () => {
+    void felderDerAktivenTabelle({ umbenennen: true });
+  },
+  // 4T-002536: Typ ändern, mit dem Formular im Abschnitt «Felder».
+  'database.changeFieldType': () => {
+    void felderDerAktivenTabelle({ typWechsel: true });
+  },
+  // 4T-002537: Feld löschen, mit dem Formular im Abschnitt «Felder».
+  'database.deleteField': () => {
+    void felderDerAktivenTabelle({ loeschen: true });
+  },
+  // 4T-002538: Pflicht-Angabe setzen, mit dem Formular im Abschnitt «Felder».
+  'database.setFieldRequired': () => {
+    void felderDerAktivenTabelle({ pflicht: true });
+  },
+  // 4T-002634 (Epic 3E-000268): Tabelle als CSV-Datei ausgeben, mit Tabellen-Wahl.
+  'database.exportCsv': () => {
+    void tabelleAlsCsvAusgeben();
+  },
+  // 4T-002635 (Epic 3E-000268): CSV-Datei in eine Tabelle einlesen, mit Tabellen-Wahl.
+  'database.importCsv': () => {
+    void csvInTabelleEinlesen();
+  },
+  // 4T-002769 (Epic 3E-000269): Datenbank als Paket ausgeben.
+  'database.exportPaket': () => {
+    void datenbankAlsPaketAusgeben();
+  },
+  // 4T-002771 (Epic 3E-000269): ein Paket einlesen.
+  'database.importPaket': () => {
+    void paketEinlesen();
   },
   // 4T-001599 (Epic 3E-000191): My Extended Memory. Ausfuehrungs-Pfad fuer
   // Kommando-Palette, belegtes Kuerzel und Statusbar-Platzierung; der

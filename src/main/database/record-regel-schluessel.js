@@ -305,8 +305,9 @@ function pruefe({ schritte, ersetzungen }) {
   }
 
   const befunde = [];
+  // 4T-002635: angefügt ohne Spreizen; die Zahl der Befunde wächst mit dem Auftrag.
   for (const { bestand, schritte: eigene } of tabellen.values())
-    befunde.push(...pruefeTabelle(bestand, eigene, fruehere));
+    for (const befund of pruefeTabelle(bestand, eigene, fruehere)) befunde.push(befund);
   befunde.sort((a, b) => a.position - b.position);
   return { befunde, ersetzungen: [] };
 }

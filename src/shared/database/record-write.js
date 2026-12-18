@@ -178,7 +178,8 @@ function leseOperation(roh) {
   const id = kennungFuer(nummerAus(roh.id));
   if (id === null) return fehler('kennung', { id: roh.id });
   const zellen = Array.isArray(roh.zellen) ? roh.zellen : [];
-  return { ok: true, operation: { art: roh.art, id, zellen } };
+  const vollstaendig = roh.vollstaendig === true ? { vollstaendig: true } : {};
+  return { ok: true, operation: { art: roh.art, id, zellen, ...vollstaendig } };
 }
 
 // --- Die Lage der Datensätze in der Datei ----------------------------------------------
@@ -248,11 +249,18 @@ function istLeer(zeile) {
 // geplant danach; erst `wendeAn` rührt eine Zeile an.
 function planeImBlock(lage, zeilen, wagen, auftraege, felder) {
   const karte = kennungsKarte(lage.records);
+  // 4T-002854: die Positionen mit Befund am Ziel, einmal gesammelt; eine Suche
+  // in allen Hinweisen je Operation war quadratisch, sobald jeder Datensatz einen
+  // Hinweis trägt (Feld löschen: überzählige Zelle je Datensatz).
+  const beschaedigt = befundPositionen(lage.hints);
   // Position im Block -> `{ zellen, ergebnisse }`, wobei `zellen: null` den
   // Entfall meint. Daneben die in DIESEM Lauf angelegten Datensätze, damit
   // Anlegen und Ändern derselben Kennung in einem Durchgang zusammenfinden (B1).
   const beruehrt = new Map();
   const neue = [];
+  // 4T-002635: die wartenden neuen Datensätze nach Kennung, neben `neue` gepflegt;
+  // eine Suche in `neue` je Operation wäre bei großen Aufträgen quadratisch.
+  const wartende = new Map();
   // Ein Ergebnis je Operation, in ihrer Reihenfolge. Die Zeile trägt es erst,
   // wenn es an einem Plan-Eintrag hängt; ein Datensatz, der im selben Lauf
   // angelegt und wieder gelöscht wird, behält deshalb `null`.
@@ -262,22 +270,26 @@ function planeImBlock(lage, zeilen, wagen, auftraege, felder) {
     const ergebnis = { art: auftrag.art, id: auftrag.id, zeile: null };
     ergebnisse.push(ergebnis);
     const gefunden = karte.get(auftrag.id) || [];
-    const wartend = neue.find((record) => record.id === auftrag.id);
+    const wartend = wartende.get(auftrag.id);
 
     if (auftrag.art === ART_ANLEGEN) {
       if (gefunden.length > 0 || wartend) return fehler('bereitsVorhanden', { id: auftrag.id });
-      neue.push({
+      const record = {
         id: auftrag.id,
         cells: zellenNach(leereZellen(felder), auftrag.zellen),
         ergebnisse: [ergebnis],
-      });
+      };
+      neue.push(record);
+      wartende.set(auftrag.id, record);
       continue;
     }
     if (gefunden.length > 1) return fehler('mehrdeutig', { id: auftrag.id });
     if (gefunden.length === 0) {
       if (!wartend) return fehler('nichtGefunden', { id: auftrag.id });
-      if (auftrag.art === ART_LOESCHEN) neue.splice(neue.indexOf(wartend), 1);
-      else {
+      if (auftrag.art === ART_LOESCHEN) {
+        neue.splice(neue.indexOf(wartend), 1);
+        wartende.delete(auftrag.id);
+      } else {
         wartend.cells = zellenNach(wartend.cells, auftrag.zellen);
         wartend.ergebnisse.push(ergebnis);
       }
@@ -285,13 +297,21 @@ function planeImBlock(lage, zeilen, wagen, auftraege, felder) {
     }
 
     const position = gefunden[0];
-    if (befundAn(lage.hints, position)) return fehler('zielBeschaedigt', { id: auftrag.id });
+    if (beschaedigt.has(position)) return fehler('zielBeschaedigt', { id: auftrag.id });
     const stand = beruehrt.get(position);
     if (stand && stand.zellen === null) return fehler('nichtGefunden', { id: auftrag.id });
+    // 4T-002537 (Epic 3E-000267): `vollstaendig` sagt, dass die Zellen-Liste den
+    // ganzen Datensatz samt überzähligen Zellen trägt; dann ersetzt sie ihn ganz.
+    // Allein das Löschen eines Feldes über den Schema-Auftrag setzt es.
     const zellen =
       auftrag.art === ART_LOESCHEN
         ? null
-        : zellenNach((stand && stand.zellen) || zellTexte(lage.records[position]), auftrag.zellen);
+        : auftrag.vollstaendig === true && Array.isArray(auftrag.zellen)
+          ? auftrag.zellen.map((w) => String(w == null ? '' : w))
+          : zellenNach(
+              (stand && stand.zellen) || zellTexte(lage.records[position]),
+              auftrag.zellen,
+            );
     beruehrt.set(position, {
       zellen,
       ergebnisse: [...((stand && stand.ergebnisse) || []), ergebnis],
@@ -307,7 +327,7 @@ function planeImBlock(lage, zeilen, wagen, auftraege, felder) {
       continue;
     }
     const gebaut = datensatzZeilen(lage.records[position], stand.zellen);
-    frisch.push(...gebaut);
+    haengeAn(frisch, gebaut);
     for (const ergebnis of stand.ergebnisse) ergebnis.zeile = 0;
     plan.push({
       von: bereich.von,
@@ -324,10 +344,10 @@ function planeImBlock(lage, zeilen, wagen, auftraege, felder) {
     const eigene = [];
     for (const record of neue) {
       for (const ergebnis of record.ergebnisse) ergebnis.zeile = gebaut.length;
-      eigene.push(...record.ergebnisse);
-      gebaut.push(...datensatzZeilen({ id: record.id }, record.cells));
+      haengeAn(eigene, record.ergebnisse);
+      haengeAn(gebaut, datensatzZeilen({ id: record.id }, record.cells));
     }
-    frisch.push(...gebaut);
+    haengeAn(frisch, gebaut);
     // Angefügt wird an das Ende des vorhandenen Rumpfes, hinter seine letzte
     // nicht-leere Zeile: Eine Leerzeile am Blockende trägt Layout und bleibt
     // deshalb, wo sie ist. Ein zusätzlicher Trennabstand entsteht nicht, weil
@@ -352,10 +372,11 @@ function kennungsKarte(records) {
   return karte;
 }
 
-function befundAn(hints, position) {
-  return hints.some(
-    (hinweis) => hinweis.record === position && ZIEL_BEFUNDE.includes(hinweis.code),
-  );
+function befundPositionen(hints) {
+  const positionen = new Set();
+  for (const hinweis of hints)
+    if (ZIEL_BEFUNDE.includes(hinweis.code)) positionen.add(hinweis.record);
+  return positionen;
 }
 
 // Der Zeilen-Bereich eines Datensatzes in der DATEI, beide Grenzen einschließlich.
@@ -581,16 +602,39 @@ function wendeAn(zeilen, plan) {
       if (ergebnis.zeile !== null) ergebnis.zeile += eintrag.von + versatz;
     versatz += eintrag.neue.length - eintrag.entfernt;
   }
-  const neu = zeilen.slice();
-  for (let i = geordnet.length - 1; i >= 0; i--)
-    neu.splice(geordnet[i].von, geordnet[i].entfernt, ...geordnet[i].neue);
+  // 4T-002635: in EINEM Durchgang von vorn zusammengesetzt, statt je Eintrag per
+  // `splice(von, entfernt, ...neue)` von hinten. Das Ergebnis ist dasselbe, weil
+  // die Bereiche einander nicht überlappen (siehe oben). Die neuen Zeilen werden
+  // nicht mehr als Argumente gespreizt (ein großer Auftrag sprengte sonst den
+  // Stapel), und der Aufwand wächst nicht mehr mit Einträgen mal Zeilen.
+  const neu = [];
+  let zeiger = 0;
+  for (const { von, entfernt, neue } of geordnet) {
+    const bis = Math.min(von, zeilen.length);
+    for (let i = zeiger; i < bis; i++) neu.push(zeilen[i]);
+    haengeAn(neu, neue);
+    zeiger = Math.max(zeiger, von + entfernt);
+  }
+  for (let i = zeiger; i < zeilen.length; i++) neu.push(zeilen[i]);
   return neu;
+}
+
+// 4T-002635: Hängt die Einträge einer Liste an, ohne sie als Argumente zu
+// spreizen (`ziel.push(...quelle)` bricht bei sehr langen Listen am Stapel ab).
+function haengeAn(ziel, quelle) {
+  for (const eintrag of quelle) ziel.push(eintrag);
 }
 
 // --- Der Hochwasserstand im Frontmatter (E5.1) ------------------------------------------
 
 const LAST_ID = 'lastId';
-const BEHAELTER_RE = new RegExp(`^${DB_TABLE_KEY}[ \\t]*:(.*)$`);
+// 4T-002769: Das Muster der Behälter-Zeile für einen beliebigen Schlüssel der
+// obersten Ebene; die punktgenauen Eingriffe des Paket-Ausgebens finden damit
+// den Steckbrief-Behälter nach derselben Regel wie diesen hier.
+function behaelterMuster(schluessel) {
+  return new RegExp(`^${schluessel}[ \\t]*:(.*)$`);
+}
+const BEHAELTER_RE = behaelterMuster(DB_TABLE_KEY);
 const LAST_ID_RE = new RegExp(`^([ \\t]*)${LAST_ID}[ \\t]*:([ \\t]*)(\\S*)(.*)$`);
 
 /**
@@ -695,4 +739,13 @@ module.exports = {
   zellTexte,
   schreibeDatensaetze,
   schreibeHochwasserstand,
+  // 4T-002769: Die Zeilen-Helfer des punktgenauen Eingriffs, damit die Eingriffe
+  // des Paket-Ausgebens dieselbe Block-Regel nutzen statt einer Kopie.
+  LAST_ID,
+  LAST_ID_RE,
+  behaelterMuster,
+  behaelterBlock,
+  einrueckung,
+  ohneWagen,
+  zeilenBis,
 };

@@ -176,7 +176,7 @@ Die Regeln sind knapp gehalten, weil die Datei technische Ablage ist:
 
 - Eine Zeile, die in **Spalte 0** mit `|-` beginnt, eröffnet einen Datensatz. Dahinter steht seine interne Kennung.
 - Eine Zeile, die in Spalte 0 mit `| ` beginnt, eröffnet eine Zelle. Jede weitere Zeile gehört zur laufenden Zelle, ein Wert darf also mehrzeilig sein.
-- Es gibt **keine Kopfzeile**. Die Zellen stehen der Reihe nach für die Felder der Definition; die Reihenfolge dort ist der Vertrag.
+- Es gibt **keine Kopfzeile**. Die Zellen stehen der Reihe nach für die Felder der Definition; die Reihenfolge dort ist der Vertrag. Hinzufügen, Umsortieren und Löschen eines Feldes ziehen die Zellen deshalb über den Abschnitt «Felder» der Übersicht mit (Abschnitt «Felder nachträglich ändern»).
 - Nur Spalte 0 zählt. Eine eingerückte Zeile ist immer Inhalt, auch wenn sie wie ein Marker aussieht.
 - Soll eine Zeile selbst mit `|` oder `!` beginnen, wird ihr ein Rückstrich vorangestellt: `\| so beginnt ein Wert mit einem Strich`.
 
@@ -474,11 +474,11 @@ Bleibt ein Speichervorgang durch einen Absturz liegen, schreibt die Anwendung ih
 
 ## Änderungsbelege
 
-Wer einen Datensatz über die Anwendung anlegt, ändert oder löscht, hinterlässt eine Spur: Neben der Tabellen-Datei führt die Anwendung eine zweite Datei, in der jede dieser Änderungen als **Änderungsbeleg** steht. Sie beantwortet die Frage, wer wann welches Feld von welchem auf welchen Wert geändert hat.
+Wer einen Datensatz über die Anwendung anlegt, ändert oder löscht, hinterlässt eine Spur: Neben der Tabellen-Datei führt die Anwendung eine zweite Datei, in der jede dieser Änderungen als **Änderungsbeleg** steht. Sie beantwortet die Frage, wer wann welches Feld von welchem auf welchen Wert geändert hat. Auch jede Änderung der Definition einer Tabelle hinterlässt einen Beleg (Abschnitt «Felder nachträglich ändern»).
 
 ### Was sie sind und wo sie liegen
 
-Zur Tabellen-Datei `Kunden.md` gehört die Datei `Kunden.mddl` im selben Ordner. Die Anwendung legt sie an und schreibt sie fort; Sie brauchen dafür nichts zu tun, und Sie sollen an ihr nichts tun. Bei einer Tabelle in Kartei-Form führt jede Karteikarte ihre eigene Beleg-Datei neben sich (Abschnitt «Kartei-Form»).
+Zur Tabellen-Datei `Kunden.md` gehört die Datei `Kunden.mddl` im selben Ordner. Die Anwendung legt sie an und schreibt sie fort; Sie brauchen dafür nichts zu tun, und Sie sollen an ihr nichts tun. Bei einer Tabelle in Kartei-Form führt jede Karteikarte ihre eigene Beleg-Datei neben sich (Abschnitt «Kartei-Form»). Beim Wechsel der Ablage-Form bleiben die Belege erhalten: Der Handgriff überträgt die Belege der Karteikarten in die Beleg-Datei der Tabelle, und die Beleg-Ansicht eines Datensatzes in Kartei-Form zeigt auch seine Belege aus der Zeit als Tabellen-Zeile (Abschnitt «Ablage-Form wechseln»).
 
 Fünf Eigenschaften sind zu kennen:
 
@@ -526,7 +526,7 @@ db-table:
 
 ### Die Grenze, ehrlich benannt
 
-Eine Änderung, die Sie von Hand im Editor an der Tabellen-Datei vornehmen, erzeugt **keinen** Beleg. Die Anwendung sieht sie nicht in dem Augenblick, in dem sie geschieht.
+Eine Änderung, die Sie von Hand im Editor am Datensatz-Block der Tabellen-Datei vornehmen, erzeugt **keinen** Beleg. Die Anwendung sieht sie nicht in dem Augenblick, in dem sie geschieht. Eine geänderte Definition belegt sie dagegen auch beim Speichern im Editor (Abschnitt «Felder nachträglich ändern»).
 
 Was sie stattdessen tut: Beim nächsten eigenen Schreibvorgang vergleicht sie den vorgefundenen Stand mit dem erwarteten. Weicht er ab, speichert sie die neue Änderung zunächst nicht, damit die aktuelle Fassung angesehen werden kann; wird sie danach dennoch gespeichert, hält ein Beleg der Art **Von außen geändert** den Unterschied fest. Nichts verschwindet damit unbemerkt. Zeitpunkt und Urheber dieser Änderung nennt der Beleg jedoch nicht, weil beides nicht bekannt ist.
 
@@ -542,7 +542,7 @@ Gesperrt wird der einzelne **Datensatz**, und zwar in dem Augenblick, in dem sei
 
 In der Maske beginnt die Bearbeitung mit **«Bearbeiten»** oder mit **«Löschen»**, das die Sperre schon vor seiner Rückfrage nimmt. Sie endet mit dem Speichern, mit **«Verwerfen»**, mit **«Neu laden»**, mit dem Abbruch der Lösch-Rückfrage, beim Wechsel zu einem anderen Datensatz und beim Schließen der Maske. Weist die Anwendung ein Speichern ab, bleibt die Sperre bestehen, weil die Bearbeitung weiterläuft. Das Öffnen der Maske und eine Neuanlage sperren nichts. In einer Listen-Maske beginnt die Bearbeitung einer Zeile mit «Bearbeiten», dem Doppelklick oder «Löschen» und endet mit «Speichern», «Abbrechen», der Antwort auf die Lösch-Rückfrage und spätestens, wenn das Dokument geschlossen, die Ansicht gewechselt oder ein anderes geöffnetes Dokument gezeigt wird; eine neue Zeile sperrt nichts. Eine Zeile im Positions-Bereich einer Maske hält ihre Sperre bis zum Speichern oder Verwerfen der Maske.
 
-Wird die **Definition einer Tabelle** geändert, ist für diese Zeit die Definition gesperrt, weil eine Änderung an den Spalten alle Datensätze der Tabelle berührt.
+Ändert ein Handgriff im Abschnitt «Felder» der Übersicht die **Definition einer Tabelle**, ist für diese Zeit die Definition gesperrt, weil eine Änderung an den Spalten alle Datensätze der Tabelle berührt; eine Änderung an Datensätzen dieser Tabelle weist die Anwendung so lange ab. Dasselbe gilt für «Als Schema-Änderung ausführen» beim Speichern im Editor. Das bloße Speichern einer im Editor geänderten Definition nimmt diese Sperre nicht.
 
 ### Wenn ein Datensatz schon gesperrt ist
 
@@ -629,11 +629,11 @@ Jede Änderung an Datensätzen läuft durch den Weg, den der Abschnitt «Speiche
 
 ### Geprüft beim Speichern der Definition
 
-Die Definition ist der Behälter `db-table` einer Tabellen-Datei und der Steckbrief `db-database`. Ändert das Speichern einer Datei ihre Definition, verlangt die Anwendung `define`: an dieser Tabelle für eine Tabellen-Datei, an allen Tabellen für den Steckbrief. Das gilt beim Speichern im Editor, bei **«Speichern unter…»** auf eine bestehende oder eine neue Datei und beim bereichsweiten Ersetzen. Fehlt die Erlaubnis, wird nichts geschrieben. Beim Speichern erscheint der Fehler-Dialog **«Schreibfehler»** mit einem Satz, der Rolle und Tabelle nennt, und der Text bleibt ungespeichert im Editor; das bereichsweite Ersetzen führt die Datei im Bericht unter **«Nicht ersetzt»**.
+Die Definition ist der Behälter `db-table` einer Tabellen-Datei und der Steckbrief `db-database`. Ändert das Speichern einer Datei ihre Definition, verlangt die Anwendung `define`: an dieser Tabelle für eine Tabellen-Datei, an allen Tabellen für den Steckbrief. Das gilt beim Speichern im Editor, bei **«Speichern unter…»** auf eine bestehende oder eine neue Datei und beim bereichsweiten Ersetzen. Fehlt die Erlaubnis, wird nichts geschrieben. Beim Speichern erscheint der Fehler-Dialog **«Schreibfehler»** mit einem Satz, der Rolle und Tabelle nennt, und der Text bleibt ungespeichert im Editor; das bereichsweite Ersetzen führt die Datei im Bericht unter **«Nicht ersetzt»**. Dieselbe Erlaubnis verlangt jeder Handgriff im Abschnitt «Felder» der Übersicht (Abschnitt «Felder nachträglich ändern»).
 
 Dasselbe Recht verlangt die Anwendung, bevor sie eine Tabellen-Datei oder den Steckbrief entfernt, verschiebt oder umbenennt, auf jedem Weg im Programm, etwa im Bereichs-Panel oder über einen Workflow: an dieser Tabelle für eine Tabellen-Datei, an allen Tabellen für den Steckbrief. Fehlt es, bleibt die Datei unverändert, und eine Meldung nennt den Grund.
 
-Frei bleibt, was die Definition nicht berührt: der Datensatz-Block und der übrige Text der Datei, ebenso Masken- und Abfrage-Dateien. Eine andere Einrückung oder eine andere Reihenfolge der Angaben zählt nicht als Änderung, die Reihenfolge der Felder dagegen schon, weil sie die Spalten bestimmt. Den Hochwasserstand `lastId` schreibt die Anwendung selbst fort; er zählt nie als Änderung.
+Frei bleibt, was die Definition nicht berührt: der Datensatz-Block und der übrige Text der Datei, ebenso Masken- und Abfrage-Dateien. Eine andere Einrückung oder eine andere Reihenfolge der Angaben zählt nicht als Änderung, die Reihenfolge der Felder dagegen schon, weil sie die Spalten bestimmt. Den Hochwasserstand `lastId` schreibt die Anwendung selbst fort; er zählt nie als Änderung. Die Liste der Schema-Schritte `schemaSteps` zählt dagegen mit, wenn sie von Hand geändert wird.
 
 ### In Masken und Übersicht
 
@@ -658,7 +658,7 @@ Zur Auflösung entfernen Sie die überzähligen Steckbriefe, bis genau einer ble
 
 ### Weitergabe und Anmeldenamen in der Datei
 
-Die Rollen sind Teil der Definition und reisen mit dem Steckbrief. Die Zuordnung unter `users` steht in derselben Datei: Die Anmeldenamen sind dort für jeden lesbar, der die Datei öffnen kann, und eine Kopie des Ordners nimmt sie mit. Eine Weitergabe, die die Zuordnung auslässt, bietet die Anwendung nicht; wer einen Bereich weitergibt, entfernt die Zuordnung vorher, wenn sie nicht mitgehen soll. Beim Empfänger trifft eine Zuordnung nur, wenn sein Anmeldename wörtlich übereinstimmt; sonst gilt für ihn die Vorgabe-Rolle oder, ohne sie, alles erlaubt.
+Die Rollen sind Teil der Definition und reisen mit dem Steckbrief. Die Zuordnung unter `users` steht in derselben Datei: Die Anmeldenamen sind dort für jeden lesbar, der die Datei öffnen kann, und eine Kopie des Ordners nimmt sie mit. Die Weitergabe als Paket lässt die Zuordnung aus und gibt nur Rollen und Vorgabe-Rolle mit (Abschnitt «Datenbank weitergeben»); wer stattdessen den Bereichs-Ordner kopiert, entfernt die Zuordnung vorher, wenn sie nicht mitgehen soll. Beim Empfänger einer Kopie trifft eine Zuordnung nur, wenn sein Anmeldename wörtlich übereinstimmt; sonst gilt für ihn die Vorgabe-Rolle oder, ohne sie, alles erlaubt.
 
 ## Konsistenz-Prüfung
 
@@ -674,11 +674,13 @@ Gefunden werden:
 - ein Verweis, der keinen Datensatz trifft, der mehrere trifft oder der über einen Schlüssel-Wert auf eine Tabelle mit mehrteiligem Schlüssel zeigt, und eine Verweis-Spalte, deren Ziel-Tabelle fehlt oder nicht angegeben ist;
 - ein Wert, der nicht zu seinem Typ passt, eine Feld-Regel verletzt oder als Pflichtwert fehlt, und ein Datensatz, der eine Regel unter `checks` verletzt;
 - ein Datensatz mit mehr oder weniger Zellen, als die Tabelle Felder hat;
-- in einer Masken-Datei ein unbekanntes Feld, ein unbekannter Platzhalter, ein ungültiger Ausdruck eines Wert-Platzhalters, ein Marker eines bedingten Bereichs ohne Gegenstück, eine ungültige Bedingung oder eine unbekannte Tabelle, und in einer Tabellen-Definition eine Angabe `form`, die keine Masken-Datei dieser Tabelle nennt;
+- in einer Masken-Datei ein unbekanntes Feld, auch in einem Ausdruck eines Wert-Platzhalters oder einer Bedingung, ein unbekannter Platzhalter, ein ungültiger Ausdruck eines Wert-Platzhalters, ein Marker eines bedingten Bereichs ohne Gegenstück, eine ungültige Bedingung oder eine unbekannte Tabelle, und in einer Tabellen-Definition eine Angabe `form`, die keine Masken-Datei dieser Tabelle nennt;
 - in einer Masken-Datei außerdem ein Pfad, der kein Verweis-Feld oder kein Feld der Ziel-Tabelle nennt, und ein Positions-Bereich, dessen Abfrage-Datei fehlt oder nicht `editable: true` trägt, dessen Positionen kein oder kein eindeutiges Verweis-Feld auf die Tabelle der Maske haben oder dessen Abfrage sich nicht um die Beziehung ergänzen lässt;
 - in einer Abfrage-Datei eine unbrauchbare Angabe im Behälter `db-query`, ein unbekannter Handgriff in `allow` und eine Angabe `form`, die keine Masken-Datei der Datenbank nennt; ein solcher Befund nennt in der Spalte «Quelle» die Datei statt einer Tabelle;
+- in einer Abfrage über Datensätze, ob in einer Abfrage-Datei, einer Listen-Maske oder einem Abfrage-Block eines gewöhnlichen Dokuments, ein Feld-Name, den keine Tabelle der Abfrage kennt, mit Datei und Zeile, und in einer Sicht einer Kartei-Tabelle ebenso ein unbekanntes `this.<Name>`; an dieser Stelle bliebe der Wert leer, und gesucht wird nur bei der Prüfung aller Tabellen;
 - bei der Prüfung aller Tabellen im Steckbrief eine unbrauchbare Angabe unter `roles`, `defaultRole` oder `users`, etwa eine Rolle mit unbekannter Tabelle oder Operation oder eine Zuordnung auf eine Rolle, die es nicht gibt; den Grund nennt die Übersicht unter den Fehlerlagen;
 - in einer Tabelle in Kartei-Form ein Datensatz-Block, ein Dokument im Ordner ohne oder mit unbrauchbarer Kennung, ein Feld eines Eigenschafts-Profils, dessen Typ von der Spalte abweicht, und eine zweite Kartei-Tabelle im selben Ordner; die Karteikarten selbst prüft sie wie Datensätze (Abschnitt «Kartei-Form»);
+- in einer Tabelle in Tabellen-Form ein Dokument in ihrem Ordner, das eine Kennung trägt, als zurückgebliebene Karteikarte, sofern im Ordner keine Kartei-Tabelle liegt; es gilt nicht als Datensatz, und der Befund nennt die beiden Wege, die Lage aufzulösen;
 - als Hinweis eine Tabelle, die Datensätze trägt, aber keinen oder einen zu niedrigen Hochwasserstand `lastId`; die nächste Neuanlage zieht dann über die höchste vorhandene Kennung und hebt ihn an;
 - eine Tabelle, deren Definition sich nicht lesen lässt; ihre Datensätze bleiben dann ungeprüft, und die Prüfung geht bei den übrigen Tabellen weiter.
 
@@ -688,13 +690,15 @@ Die Prüfung ist schnell: Bei einigen tausend Datensätzen dauert sie einige Dut
 
 ## Verwendungsnachweis
 
-Der **Verwendungsnachweis** sagt, wer eine Tabelle oder einen Datensatz benutzt. Gelesen wird erst, wenn Sie danach fragen, und geändert wird nichts.
+Der **Verwendungsnachweis** sagt, wer eine Tabelle, einen Datensatz oder ein Feld benutzt. Gelesen wird erst, wenn Sie danach fragen, und geändert wird nichts.
 
 **Für eine Tabelle** steht in ihrer Zeile der Übersicht die Aktion **«Verwendung»**. Sie nennt unter «Verwendet von» die Tabellen, die mit einer Verweis-Spalte auf diese Tabelle zeigen, je mit den Namen dieser Spalten, und die Masken-Dateien der Tabelle. Benutzt sie niemand, steht dort «Nicht verwendet».
 
 **Für einen Datensatz** steht im Kopf seiner Maske, solange sie liest, die Aktion **«Verwendet von»**. Sie listet die Datensätze, die auf ihn verweisen, je mit Tabelle, Feld, Anzeige-Form und Kennung; ein Klick öffnet die Maske des verweisenden Datensatzes, und «Zurück» führt zum gezeigten Datensatz zurück. Bei einer Neuanlage fehlt die Aktion, weil auf einen noch nicht gespeicherten Datensatz niemand verweisen kann.
 
 **Die Liste am Datensatz ist die Vorschau des Lösch-Schutzes.** Sie sucht genau so wie die Prüfung beim Löschen, auch über die Kurzform der Kennung, über den Wert eines einteiligen Schlüssels und in den Folge-Dateien einer Tabelle. Steht ein Datensatz darin, lässt sich der gezeigte nicht löschen. Ein Datensatz, der auf sich selbst verweist, erscheint nicht, weil er sein eigenes Löschen nicht verhindert. Wie beim Lösch-Schutz zählt allein die Verweis-Spalte; ein Verweis im Fließtext, etwa `[[Kunden#^r-00001]]`, ist keine Verwendung.
+
+**Für ein Feld** nennt die Vorschau von «Umbenennen» und «Löschen» im Abschnitt «Felder» jede Stelle, die es nennt: die Angaben der eigenen Definition, die Verweis-Spalten anderer Tabellen, die über einen Schlüssel aus diesem Feld auf die Tabelle zeigen, Masken mit Zeile, Listen-Masken, Abfrage-Dateien, Abfrage-Blöcke in gewöhnlichen Dokumenten, `this.<Name>` in einer Sicht einer Kartei-Tabelle und Workflow-Dateien, deren Befehls-Zeilen das Feld nennen (Feld-Wert-Paare der Datensatz-Befehle und die Platzhalter `{{record:…}}` und `{{db:…}}`). Ein gleichnamiges Feld einer anderen Tabelle zählt nicht, ebenso wenig freier Text. Abfragen über Dateien im Ordner einer Kartei-Tabelle nennt sie als mögliche Fundstellen (Abschnitt «Felder nachträglich ändern»).
 
 ## Auffindbarkeit: Suche und Verweise
 
@@ -853,7 +857,7 @@ Die Mechanik dahinter ist dieselbe wie bei der [Teilung großer Dokumente](docum
 
 **Die Kartei-Form ist für Datensätze mit eigener Identität gedacht, nicht für viele gleichförmige Zeilen.** Gewählt wird sie nach der Natur des Datensatzes, nicht nach der Menge: Eine Person, ein Projekt oder ein Kunde, zu dem Notizen und Anhänge gehören, bekommt eine eigene Karteikarte; Ausleihen, Buchungen oder Messwerte bleiben im Datensatz-Block. Eine Massen-Ablage ist die Kartei-Form nicht, denn jede Karteikarte ist eine eigene Datei, und die Anwendung liest und prüft jede einzeln.
 
-In der Kartei-Form steht jeder Datensatz in einem eigenen Dokument, der **Karteikarte**. Seine Felder stehen im Frontmatter, darunter ist Platz für freien Text, Bilder und Verweise auf Anhänge wie in jedem anderen Dokument. Die Tabellen-Datei trägt dann allein die Definition.
+In der Kartei-Form steht jeder Datensatz in einem eigenen Dokument, der **Karteikarte**. Seine Felder stehen im Frontmatter, darunter ist Platz für freien Text, Bilder und Verweise auf Anhänge wie in jedem anderen Dokument. Die Tabellen-Datei trägt dann allein die Definition. Wie eine bestehende Tabelle die Form wechselt, beschreibt der Abschnitt «Ablage-Form wechseln».
 
 ### Die Tabellen-Datei der Kartei
 
@@ -994,6 +998,304 @@ Zwei Handgriffe führen zwischen Dokument und Maske hin und her:
 
 Speichern, Löschen, Kopieren und Umbenennen in der Anwendung kennen die Karteikarte. Ebenso kennen sie die Workflows: Ihre Text- und Datei-Befehle ändern die Felder einer Karteikarte nicht, löschen und kopieren sie über die Datenbank und halten an, wo sie an der Datenbank vorbei einen Datensatz anlegen oder entfernen würden (Seite [Workflows](workflows.md), Abschnitt «Text-Befehle und Dateien der Datenbank»). Andere Wege, auf denen ein Dokument geschrieben wird, kennen sie nicht: das Ersetzen über den Bereich, das Fortschreiben von Journal-Einträgen und Ereignissen, das Verschieben von Kapiteln eines Buchs, das Einlesen einer JSON-Canvas-Datei und jede Änderung außerhalb der Anwendung, etwa das Löschen im Dateimanager oder das Bearbeiten mit einem anderen Editor. Was auf diesen Wegen an einer Karteikarte geschieht, prüft niemand im Augenblick der Änderung, es erzeugt keinen Beleg, und gelöscht wird ohne Lösch-Schutz und ohne dass ihre Belege an die Tabelle gehen. Die Folgen findet die Konsistenz-Prüfung, etwa einen Wert gegen eine Regel, einen Verweis, der keinen Datensatz mehr trifft, oder ein Dokument ohne Kennung. Auch das Speichern im Editor der Anwendung meldet nur und erzeugt keinen Beleg; eine Änderung am Frontmatter bemerkt erst die nächste Änderung über die Datenbank und speichert dann zunächst nicht (Abschnitt «Änderungsbelege»).
 
+## Ablage-Form wechseln
+
+Eine Tabelle lässt sich von der Tabellen-Form in die Kartei-Form wechseln und zurück. Der Handgriff **«Ablage-Form wechseln…»** in der Zeile der Tabelle in der Übersicht der Datenbank ändert dabei allein die Angabe `storage` in der Tabellen-Datei und schreibt einen Änderungsbeleg der Definition; einen Schema-Schritt trägt er nicht ein. **Die Datensätze bewegt der Wechsel nicht.** In die neue Form kommen sie über das Ausgeben und Einlesen einer CSV-Datei (Abschnitt «Daten aus- und einlesen»), mit ihren bisherigen Kennungen, sodass Verweise aus anderen Tabellen weiter treffen. Die Aktualisierung über ein Paket wechselt die Ablage-Form nie mit; weicht sie von der des Pakets ab, nennt die Vorschau der Aktualisierung es (Abschnitt «Datenbank weitergeben»).
+
+Der Weg ist in beiden Richtungen derselbe:
+
+1. Wählen Sie an der Tabelle **«Ablage-Form wechseln…»**. Der Dialog **«Ablage-Form wechseln»** zeigt die Meldung, die unten beschrieben ist, und bietet **«Tabelle vorher ausgeben…»** an: Geben Sie die Tabelle damit als CSV-Datei aus.
+2. Wählen Sie **«Wechseln»**. Von da an gelten die bisherigen Datensätze bis zum Einlesen nicht mehr als Bestand der Tabelle; **«Abbrechen»** ändert nichts.
+3. Wählen Sie an der Tabelle **«CSV einlesen…»** und die ausgegebene Datei und setzen Sie in der Vorschau den Haken **«Kennungen der Datei übernehmen»**. Weil die Datei die Kennungs-Spalte trägt, schlägt die Vorschau für ihre Zahlen den Dezimalpunkt vor (Unterabschnitt «Landesübliche Schreibweisen»). Wählen Sie dann **«Einlesen»**.
+4. Prüfen Sie das Ergebnis: Jeder Datensatz trägt seine bisherige Kennung, und ein Verweis aus einer anderen Tabelle zeigt auf denselben Datensatz wie vorher.
+5. Entfernen Sie die Daten der alten Form, nach dem Wechsel in die Tabellen-Form die zurückgebliebenen Karteikarten, nach dem Wechsel in die Kartei-Form den Datensatz-Block der Tabellen-Datei. Welche das sind, nennt die Konsistenz-Prüfung.
+
+**Die Meldung vor dem Wechsel** nennt die Richtung und die Zahl der Datensätze, die bis zum Einlesen nicht mehr als Bestand gelten. Beim Wechsel von der Kartei-Form in die Tabellen-Form folgt unter **«Was die Tabellen-Form nicht führt, geht beim Einlesen verloren:»** je Art die Zahl der Karteikarten:
+
+- Karteikarten mit Freitext unter dem Dateikopf;
+- Karteikarten mit Block-Ankern;
+- Karteikarten, auf die ein Dokument verweist;
+- Karteikarten mit Verweisen auf Anhänge, gezählt als Verweise auf Dateien, die keine Markdown-Dokumente sind;
+- Karteikarten, deren Dateiname vom Schlüssel abweicht.
+
+Statt einer Zahl steht «nicht zu ermitteln» bei den Verweisen und den Anhängen, wenn der Index des Bereichs nicht bereit ist, und beim Dateinamen, wenn die Tabelle keinen einteiligen fachlichen Schlüssel hat. Ein Verweis-Feld eines anderen Datensatzes ist kein Verlust, weil es die Kennung nennt. In beiden Richtungen sagt die Meldung außerdem, dass die Dokument-Historie bei der Datei bleibt, zu der sie gehört, und eingelesene Datensätze sie nicht mitbringen, und sie schließt mit dem Weg im Ganzen.
+
+**Die Änderungsbelege bleiben erhalten.** Beim Wechsel von der Kartei-Form in die Tabellen-Form überträgt der Handgriff die Belege jeder Karteikarte in die Beleg-Datei der Tabelle, und die Meldung nennt die Zahl dieser Karteikarten; nach dem Einlesen zeigt die Beleg-Ansicht eines Datensatzes auch diese Belege. Beim Wechsel in die Kartei-Form bleiben die Belege in der Beleg-Datei der Tabelle, und die Beleg-Ansicht eines Datensatzes in Kartei-Form zeigt neben den Belegen seiner Karteikarte auch die älteren aus der Zeit als Tabellen-Zeile.
+
+**Abgewiesen** wird der Wechsel, wenn Ihre Rolle die Definition der Tabelle nicht ändern darf (`define`, Abschnitt «Berechtigungen»), wenn die Tabellen-Datei in einem Editor ungespeicherte Änderungen trägt oder wenn die Angaben von `db-table` nicht als Block mit einer Angabe je Zeile geschrieben sind oder wenn sich die Belege der Karteikarten nicht lesen lassen; die Anwendung nennt den Grund, und geschrieben wird nichts. Hat sich die Tabelle seit der Meldung geändert, wird ebenfalls nicht gewechselt, und der Dialog zeigt die Meldung mit dem neuen Stand.
+
+**Über den Editor:** Wer die Angabe `storage` im Dateikopf der Tabellen-Datei von Hand ändert und speichert, bekommt die Rückfrage **«Definition der Tabelle geändert»** mit derselben Meldung und den Knöpfen **«Speichern»** und **«Abbrechen»**. «Abbrechen» ist die Vorgabe und speichert nicht. Nach «Speichern» entsteht derselbe Beleg der Definition wie beim Handgriff; ändert dasselbe Speichern auch die Feld-Liste so, dass Werte verrutschen würden, folgt danach deren Rückfrage (Abschnitt «Felder nachträglich ändern»). **Auf diesem Weg werden die Belege der Karteikarten nicht übertragen**; die Meldung sagt es, und sie bleiben in den Beleg-Dateien der Karteikarten. Das Ersetzen über den Bereich ändert die Angabe nicht: Eine solche Ersetzung unterbleibt und steht im Bericht unter «Nicht ersetzt», mit dem Grund, dass sie die Ablage-Form der Tabelle wechseln würde und es dafür den Handgriff in der Übersicht der Datenbank gibt. Ändert dieselbe Ersetzung zugleich die Feld-Liste so, dass Werte verrutschen würden, nennt der Bericht den Grund der Verschiebung und nicht den des Wechsels.
+
+## Felder nachträglich ändern
+
+Die Felder einer Tabelle lassen sich ändern, auch wenn sie schon Datensätze trägt, ohne dass ein Wert verrutscht oder still verloren geht. Zwei Wege führen dahin: die Handgriffe im Abschnitt **«Felder»** der Übersicht der Datenbank, die Definition und Daten in einem Zug ändern, und das Speichern einer im Editor geänderten Definition, das die Änderung erkennt und nachfragt, bevor Werte verrutschen.
+
+**In der Tabellen-Form berührt das Umbenennen die Daten nicht, und das Umsortieren zieht sie mit; in der Kartei-Form ist es umgekehrt.** Im Datensatz-Block stehen die Zellen der Reihe nach für die Felder: Hinzufügen, Umsortieren und Löschen ändern deshalb die Zellen jedes Datensatzes, das Umbenennen keine einzige. Eine Karteikarte trägt jeden Wert unter dem Namen seines Feldes: Umbenennen und Löschen schreiben deshalb jede Karteikarte, die das Feld trägt, Hinzufügen und Umsortieren keine. Derselbe Handgriff nennt in der Vorschau also je nach Form andere Dateien.
+
+### Der Abschnitt «Felder» und die Vorschau
+
+In der Übersicht der Datenbank steht in der Zeile jeder Tabelle die Aktion **«Felder»**. Sie öffnet den Abschnitt «Felder der Tabelle «…»» mit einer Zeile je Feld, ihrem Typ und den Handgriffen **«Nach oben»**, **«Nach unten»**, **«Umbenennen»**, **«Typ ändern»**, **«Löschen»** und **«Pflicht-Angabe setzen»**; darunter steht **«Feld hinzufügen»**. Dieselben Handgriffe stehen als Kommandos in der Kommando-Palette, etwa «Feld umbenennen»; sie öffnen den Abschnitt für die Tabelle des aktiven Dokuments.
+
+**Jeder Handgriff zeigt zuerst eine Vorschau** und schreibt erst mit **«Ausführen»**; «Abbrechen» lässt alles, wie es war. Die Vorschau nennt die Zahl der betroffenen Datensätze, die Dateien, die geschrieben werden, und wie viele vorhandene Datensätze durch die Änderung eine Regel verletzen würden, die sie bisher erfüllen; dazu kommt, was der einzelne Handgriff eigens nennt. Ausgeführt wird ganz oder gar nicht, mit genau einem Änderungsbeleg und einem Schema-Schritt (Unterabschnitte unten). Solange der Handgriff läuft, ist die Definition gesperrt (Abschnitt «Sperren»).
+
+Abgewiesen wird ein Handgriff, wenn Ihre Rolle die Definition der Tabelle nicht ändern darf (`define`, Abschnitt «Berechtigungen»), wenn eine der Dateien, die er schreiben würde, in einem Editor ungespeicherte Änderungen trägt, wenn jemand gerade einen Datensatz der Tabelle bearbeitet oder wenn die Feld-Liste nicht als Block mit einem Eintrag je Zeile geschrieben ist. Die Meldung nennt den Grund, und geschrieben wird nichts.
+
+### Hinzufügen und umsortieren
+
+**«Feld hinzufügen»** fragt nach Name und Typ, nach der Stelle, «Am Anfang» oder hinter einem bestehenden Feld, und wahlweise nach Beschriftung und Vorgabewert. Ein Name, den die Tabelle in irgendeiner Schreibung schon führt, wird abgewiesen. **«Nach oben»** und **«Nach unten»** verschieben ein Feld um eine Stelle.
+
+**Ein Vorgabewert füllt nichts von selbst**, weder bei einer Neuanlage noch bei vorhandenen Datensätzen. Trägt das neue Feld einen und hat die Tabelle Datensätze, bietet die Vorschau an, ihn in die vorhandenen Datensätze zu übernehmen; ohne diese Wahl bleibt das neue Feld überall leer.
+
+Eine gestaltete Masken-Datei zeigt, was ihre Datei nennt, und folgt einem neuen Feld und einer neuen Reihenfolge nicht; die erzeugte Maske einer Tabelle ohne eigene Masken-Datei zeigt jedes Feld an seiner Stelle.
+
+### Umbenennen
+
+**«Umbenennen»** fragt nach dem neuen Namen. Erlaubt ist auch eine Änderung allein der Schreibweise, etwa von `seiten` zu `Seiten`; abgewiesen werden der Name eines anderen Feldes in jeder Schreibung und der unveränderte Name. Nennt eine Regel, eine Maske oder eine Abfrage das Feld in einem Ausdruck, muss der neue Name dort als Feld-Name lesbar sein, also aus Buchstaben, Ziffern und Unterstrich bestehen.
+
+**Was den Namen nennt, zieht die Anwendung im selben Zug mit:** Schlüssel, Anzeige-Form, Regeln und Bedingungen der eigenen Definition, Platzhalter und Ausdrücke der Masken, Abfrage-Dateien und Listen-Masken, Abfrage-Blöcke in gewöhnlichen Dokumenten, in einer Sicht einer Kartei-Tabelle `this.<Name>` und in Workflow-Dateien die Befehls-Zeilen, die das Feld nennen (Feld-Wert-Paare der Datensatz-Befehle und die Platzhalter `{{record:…}}` und `{{db:…}}`). Nennt eine Befehls-Zeile einen Tabellen-Namen, den mehrere Tabellen des Bereichs tragen, bleibt sie unberührt. Die Vorschau nennt jede dieser Stellen mit Datei und Zeile. Abfragen über Dateien, deren Quelle der Ordner einer Kartei-Tabelle ist, stehen dort unter **«Mögliche Fundstellen»**: Sie lesen den Namen als Eigenschaft eines Dokuments, werden nicht umgeschrieben und sind von Hand zu prüfen. Dateien, die sich nicht lesen ließen, nennt die Vorschau eigens. Die Werte bleiben unverändert.
+
+Trägt eine Karteikarte den neuen Namen schon als eigene Angabe, unterbleibt das Umbenennen, und die Meldung nennt die Karteikarte. Hat sich eine der genannten Dateien seit der Vorschau geändert, wird ebenfalls abgewiesen; dann ist die Vorschau erneut zu öffnen.
+
+### Typ ändern
+
+**«Typ ändern»** wechselt den Typ eines Feldes, **ohne einen Wert umzuschreiben**. Ein Wert, der im neuen Typ ungültig ist, bleibt stehen, wird beim Lesen markiert und zählt in abgeleiteten Ergebnissen nicht mit; die Vorschau nennt, wie viele es sind. Angaben des Feldes, die zum neuen Typ nicht passen, entfallen, und die Vorschau nennt sie. Geschrieben wird allein die Tabellen-Datei.
+
+Beim Wechsel zu einem **Datensatz-Verweis** ist die Ziel-Tabelle anzugeben, und es muss sie im Bereich geben. Die Vorschau nennt dann die Werte, die keinen Datensatz der Ziel-Tabelle treffen. Mit dem Wechsel beginnen für das Feld Verweis-Prüfung und Lösch-Schutz (Abschnitt «Beziehungen zwischen Tabellen»); beim Wechsel weg vom Datensatz-Verweis enden sie. Ein Wechsel auf denselben Typ wird abgewiesen.
+
+### Löschen
+
+**«Löschen»** entfernt ein Feld samt seinen Werten aus jedem Datensatz. Die Vorschau nennt die Zahl der gefüllten Werte, bei einer Kartei-Tabelle die Zahl der Karteikarten, den Wegfall des fachlichen Schlüssels oder der Anzeige-Form, wenn das Feld sie trägt, die Angaben der Definition, die das Feld nennen und mit ihm entfallen, und die Verweis-Spalten anderer Tabellen, die über den Schlüssel-Wert auf die Tabelle zeigen.
+
+**Masken und Abfragen, die das Feld nennen, bleiben unverändert.** Die Vorschau nennt sie, und nach dem Löschen meldet die Konsistenz-Prüfung jede dieser Stellen. Die entfernten Werte bewahrt der Änderungsbeleg der Definition je Datensatz; wiederherstellen lassen sie sich daraus nicht. Das einzige Feld einer Tabelle lässt sich nicht löschen.
+
+### Pflicht-Angabe und Vorab-Meldung
+
+**Bevor eine Änderung wirkt, sagt die Vorschau, wen sie trifft:** Sie nennt die Zahl der vorhandenen Datensätze, die danach eine Regel verletzen, die sie bisher erfüllen, gezählt mit denselben Prüfungen wie beim Lesen und in der Konsistenz-Prüfung.
+
+**«Pflicht-Angabe setzen»** macht ein Feld zur Pflicht-Angabe und schreibt allein die Definition; kein Datensatz wird geändert. Die Vorschau nennt, wie viele vorhandene Datensätze dadurch regelwidrig werden. Diese Datensätze werden beim Lesen markiert, und wer einen von ihnen über die Maske ändert, muss zuerst den fehlenden Wert eintragen. Abgewiesen werden ein Feld, das schon Pflicht-Angabe ist, und ein Wahrheitswert, weil dort eine leere Zelle «nein» bedeutet.
+
+### Eine geänderte Definition im Editor speichern
+
+Wer die Feld-Liste einer Tabellen-Datei im Editor ändert und speichert, bekommt die Rückfrage **«Definition der Tabelle geändert»**, sobald Werte danach bei einem anderen Feld oder bei keinem stünden oder vorhandene Datensätze danach eine Regel verletzten. Ob Werte verrutschen, hängt an der Ablage-Form: In der Tabellen-Form verrutschen sie, sobald an einer Stelle der Feld-Liste ein anderes Feld steht als vorher, also bei jeder geänderten Reihenfolge und bei einem Feld, das nicht am Ende eingefügt oder entfernt wird; in der Kartei-Form allein bei einem Umbenennen, das mehr als die Schreibweise ändert. Ein am Ende ergänztes oder entferntes Feld der Tabellen-Form fragt wegen der Regeln, weil jedem Datensatz sonst eine Zelle fehlte oder überzählig wäre. Die Rückfrage nennt die erkannten Änderungen und die Zahl der betroffenen Datensätze.
+
+Die Rückfrage bietet je nach Lage diese Wege:
+
+- **«Als Schema-Änderung ausführen»** führt die Änderung wie der Abschnitt «Felder» aus und zieht die Daten mit; vorher zeigt das Fenster **«Vorschau der Schema-Änderung»** dieselben Angaben wie die Vorschau dort, mit «Ausführen» und «Abbrechen». Angeboten wird der Weg nur für genau eine Änderung der Feld-Liste, also ein Umsortieren, ein Umbenennen, ein Entfernen oder ein Einfügen, wenn die übrige Datei unverändert ist; sonst nennt die Rückfrage den Grund.
+- **«Nur den Text speichern»** speichert die Datei, ohne die Daten anzupassen, wenn Werte verrutschen würden; ein Schema-Schritt entsteht dabei nicht.
+- **«Speichern»** speichert, wenn allein Regeln betroffen sind; die betroffenen Datensätze werden danach beim Lesen markiert.
+- **«Abbrechen»** ist die Vorgabe: Gespeichert wird nichts, und das Dokument bleibt mit allen Änderungen offen.
+
+Ohne Rückfrage, etwa bei einer geänderten Beschriftung oder einem in der Kartei-Form ergänzten Feld, speichert die Anwendung und schreibt den Änderungsbeleg der Definition. **«Automatisch speichern»** speichert eine Tabellen-Datei mit geänderter Definition nicht, sondern bittet in der Statusleiste, einmal von Hand zu speichern; andere Dateien speichert es weiter. «Speichern unter…» fragt ebenso, gemessen am Stand des Ziels. Das Ersetzen über den Bereich fragt nicht: Eine Ersetzung, die Werte verschieben würde, unterbleibt und steht im Bericht unter «Nicht ersetzt».
+
+### Schema-Stand und Schema-Schritte
+
+Jede Änderung der Feld-Liste zeichnet die Anwendung als **Schema-Schritt** auf: jeder Handgriff im Abschnitt «Felder», jedes «Als Schema-Änderung ausführen» und jedes Speichern im Editor oder Ersetzen über den Bereich, das ein Feld hinzufügt, umsortiert, umbenennt, im Typ ändert, löscht oder zur Pflicht-Angabe macht. Die Schritte stehen nummeriert in der Liste `schemaSteps` am Ende des Behälters `db-table`:
+
+```yaml
+db-table:
+  fields:
+    - name: titel
+    - name: seiten
+      type: number
+  schemaSteps:
+    - n: 1
+      op: renameField
+      from: umfang
+      to: seiten
+```
+
+Ein Schritt nennt, was geschah, und reist mit der Datei; Benutzer und Zeitpunkt stehen nicht in ihm, sondern im Änderungsbeleg. «Nur den Text speichern» trägt keinen Schritt ein, ebenso wenig eine Änderung anderer Angaben wie einer Beschriftung oder eines Vorgabewerts. Lässt sich ein Schritt nicht eintragen, weil die Liste fehlerhaft ist, speichert die Anwendung trotzdem, schreibt den Beleg und sagt es in der Statusleiste.
+
+Die höchste Nummer ist der **Schema-Stand** der Tabelle; ohne Liste ist er 0. Die Übersicht der Datenbank nennt ihn je Tabelle in der Spalte **«Schema-Stand»**. Davon getrennt steht im Steckbrief die **Schema-Version** (Abschnitt «Steckbrief der Datenbank»), ein Text des Autors der Datenbank, den kein Schritt ändert. **Beim Öffnen oder Einlesen einer Datei wird nie ein Schritt angewandt**; die Liste beschreibt, wie die Definition entstanden ist. Angewandt werden ihre Schritte allein beim Aktualisieren über ein Paket, das eine ältere Kopie derselben Tabelle auf den Stand des Erstellers bringt (Abschnitt «Datenbank weitergeben»).
+
+### Änderungen der Definition
+
+Jede Änderung der Definition einer Tabelle hinterlässt genau einen **Änderungsbeleg** in der Beleg-Datei der Tabellen-Datei, auf jedem Weg: im Abschnitt «Felder», beim Speichern im Editor, bei «Speichern unter…» und beim Ersetzen über den Bereich. Bei einer Kartei-Tabelle steht er an der Tabellen-Datei, nicht an den Karteikarten. Eine bloß andere Einrückung erzeugt keinen. Scheitert der Beleg, bleibt das Gespeicherte gespeichert, und die Statusleiste sagt es.
+
+Die Aktion **«Änderungen der Definition»** in der Zeile jeder Tabelle der Übersicht zeigt diese Belege, den jüngsten zuerst, mit den Spalten Zeitpunkt, Benutzer, Art, Feld und Umfang. Die Handgriffe des Abschnitts «Felder» erscheinen dort als «Feld hinzugefügt», «Feld verschoben», «Feld umbenannt» mit altem und neuem Namen, «Feld gelöscht» und «Pflicht-Angabe gesetzt»; der Umfang nennt die Zahl der angepassten Datensätze oder «Nur die Definition», den Schema-Schritt und je nach Handgriff übernommene Vorgabewerte, ungültige oder entfernte Werte und regelwidrige Datensätze. Gelesen wird die Liste beim Klick; nach einer weiteren Änderung holt ein erneuter Klick den neuen Stand.
+
+### Grenzen
+
+- Mehrere Änderungen der Feld-Liste in einem Speichern lassen sich nicht als Schema-Änderung ausführen. Einzeln gespeichert oder über den Abschnitt «Felder» bleibt jede ausführbar.
+- Die Ziel-Tabelle eines Datensatz-Verweises lässt sich über «Typ ändern» nicht wechseln, weil der Typ dabei gleich bleibt.
+- Ein gelöschtes Feld lässt sich nicht wiederherstellen; seine Werte stehen allein im Änderungsbeleg.
+- Eine ältere Kopie einer Tabelle zieht allein die Aktualisierung über ein Paket nach (Abschnitt «Datenbank weitergeben»). Sie zieht Definition, Datensätze und Belege der Tabelle über die Schema-Schritte nach und bringt Masken und Abfrage-Dateien des Pakets in ihrer neuen Fassung mit; eigene Masken, Abfragen, Sichten und andere Dokumente zieht sie nicht nach, und was danach einen alten Namen nennt, meldet die Konsistenz-Prüfung.
+- Abfragen über Dateien im Ordner einer Kartei-Tabelle schreibt das Umbenennen nicht um.
+- Eine Pflicht-Angabe lässt sich über den Abschnitt «Felder» nur setzen, nicht aufheben.
+
+## Daten aus- und einlesen
+
+Die Datensätze einer Tabelle lassen sich als CSV-Datei ausgeben und aus einer CSV-Datei einlesen. CSV ist ein einfaches Text-Format, das Tabellenkalkulationen öffnen und speichern: eine Zeile je Datensatz, die Werte durch ein Trennzeichen getrennt. Beide Wege gelten für die Tabellen-Form wie für die Kartei-Form.
+
+### Ausgeben
+
+In der Übersicht der Datenbank steht in der Zeile jeder Tabelle der Handgriff **«Als CSV ausgeben…»**. Dasselbe leisten das Kommando **«Tabelle als CSV-Datei ausgeben…»** in der Kommando-Palette und der Eintrag **Datei → Weitere Datei-Funktionen → Exportieren → Datenbank-Tabelle als CSV…**; diese beiden fragen zuerst nach der Tabelle. Der Dialog **«Tabelle als CSV-Datei ausgeben»** fragt nach dem **Trennzeichen**, Semikolon, Komma oder Tabulator, und nach dem Haken **«Schutz vor Formeln»**. **«Ausgeben…»** öffnet das Speichern-Fenster, das den Namen der Tabelle mit der Endung `.csv` im Ordner der Tabelle vorschlägt. Abbrechen in einem der beiden Fenster schreibt nichts.
+
+Die Vorgabe des Trennzeichens ist das Listentrennzeichen des Betriebssystems, wenn es ein Semikolon oder ein Komma ist (abgefragt wird es unter Windows; auf anderen Systemen und bei einem anderen Zeichen gilt das Semikolon in Regionen mit Dezimalkomma sowie in der Schweiz und in Liechtenstein, sonst das Komma).
+
+**«Schutz vor Formeln»** ist vorgegeben. Eine Zelle, die mit `=`, `+`, `-` oder `@`, einem Tabulator oder einem Wagenrücklauf beginnt, bekommt dann ein Hochkomma voran, damit eine Tabellenkalkulation sie nicht als Formel ausführt. Das gilt für jeden Feld-Namen der Kopfzeile, für jeden Wert eines Text- oder Verweis-Feldes und für den Wert eines anderen Feldes, der kein gültiger Wert seines Typs ist. Gültige Zahlen, auch negative wie `-5`, Daten, Uhrzeiten und Wahrheitswerte bleiben unverändert, ebenso die Kennung und ihre Spalte. Beim Einlesen nimmt die Anwendung ein Hochkomma, das vor einem dieser Zeichen steht, in jeder Zelle wieder ab, auch in der Kopfzeile; eine Datei der Anwendung kommt so unverändert zurück.
+
+**Was die Datei enthält:** eine Kopfzeile mit `db-record` in der ersten Spalte und danach den Namen der Felder in der Reihenfolge der Definition, darunter je Datensatz eine Zeile mit seiner Kennung in der ersten Spalte. Die Werte stehen in der Speicher-Schreibweise, so wie die Tabelle sie speichert: Zahlen mit Dezimalpunkt, ein Datum als `JJJJ-MM-TT`, eine Uhrzeit als `HH:MM`, ein Wahrheitswert als `x` oder leer. Ein mehrzeiliger Text steht in Anführungszeichen mit seinen Zeilenumbrüchen. Die Datensätze folgen der Reihenfolge ihrer Dateien, bei einer Kartei-Tabelle dem Dateinamen der Karteikarten; der freie Text einer Karteikarte unter ihrem Frontmatter gehört nicht zur Datei. Geschrieben wird UTF-8 mit Kennzeichen am Dateianfang.
+
+Trägt eine Datei der Tabelle ungespeicherte Änderungen, fragt die Anwendung nach: **«Gespeicherten Stand ausgeben»** gibt den gespeicherten Stand ohne diese Änderungen aus. Eine Tabelle mit einem Feld namens `db-record` lässt sich nicht ausgeben, weil der Name der Kennungs-Spalte gehört; nach dem Umbenennen des Feldes geht es.
+
+### Einlesen
+
+Der Handgriff **«CSV einlesen…»** in der Zeile einer Tabelle, das Kommando **«CSV-Datei in eine Tabelle einlesen…»** und der Eintrag **Datei → Weitere Datei-Funktionen → Importieren → CSV-Datei in Datenbank-Tabelle…** lesen eine CSV-Datei in eine Tabelle ein; Kommando und Menü-Eintrag fragen zuerst nach der Tabelle. **Jede angenommene Zeile wird ein neuer Datensatz**; vorhandene Datensätze ändert das Einlesen nicht.
+
+Abgewiesen wird schon vor der Wahl der Datei, wenn Ihre Rolle in der Tabelle keine Datensätze anlegen darf (Abschnitt «Berechtigungen»), wenn eine Datei der Tabelle ungespeicherte Änderungen trägt oder wenn die Tabelle ein Feld namens `db-record` führt; die Statusleiste nennt den Grund. Eine Datei über 5 MB wird nicht eingelesen. Gelesen wird UTF-8 mit oder ohne Kennzeichen und UTF-16 mit Kennzeichen; eine Datei, die kein gültiges UTF-8 ist, liest die Anwendung als Windows-1252.
+
+**Zuordnung der Spalten.** Die erste Zeile der Datei ist die Kopfzeile. Jede Spalte gehört zu dem Feld, dessen Namen sie trägt, ohne Rücksicht auf Groß- und Kleinschreibung und auf Leerzeichen am Rand; die Reihenfolge der Spalten ist frei. Die Spalte `db-record` trägt die Kennung, eine Spalte ohne passendes Feld wird übergangen, und ein Feld ohne Spalte bleibt leer. Nennt die erste Zeile kein Feld, nennt sie einen Namen zweimal oder sind die Anführungszeichen der Datei fehlerhaft, lässt sich die Datei nicht einlesen, und die Vorschau sagt, warum.
+
+**Die Vorschau schreibt nichts.** Nach der Wahl der Datei zeigt der Dialog **«CSV-Datei in eine Tabelle einlesen»** das Trennzeichen, das die Anwendung in der Datei erkannt hat und das sich ändern lässt, die **«Zuordnung der Spalten»**, die Felder ohne Spalte und die Zahl der Zeilen, die angelegt und die abgewiesen würden, je Grund mit den ersten Zeilennummern der Datei. Jede Zeile wird mit denselben Prüfungen geprüft wie ein Datensatz beim Speichern durch die Anwendung: Typ, Pflicht-Angabe, Prüfregeln, fachlicher Schlüssel, Verweise und Berechtigung. Eine Zeile mit mehr oder weniger Zellen als die Kopfzeile wird ebenfalls abgewiesen. Tragen zwei Zeilen denselben Schlüssel, gilt die erste, und die zweite wird abgewiesen. Ein Verweis darf auf eine andere Zeile derselben Datei zeigen, wenn diese angenommen wird; wird sie abgewiesen, verliert der Verweis sein Ziel, und auch seine Zeile wird abgewiesen. **«Abbrechen»** schließt den Dialog, und geschrieben ist nichts.
+
+**«Einlesen»** legt alle angenommenen Zeilen in einem Zug an, in der Reihenfolge der Datei und je mit einem Änderungsbeleg; geschrieben wird ganz oder gar nicht. Hat sich die Tabelle seit der Vorschau geändert, wird nichts eingelesen, und der Dialog zeigt die neu gebildete Vorschau mit einem Satz dazu. Während des Einlesens lässt sich der Dialog nicht schließen; bei einer Datei nahe der Grenze von 5 MB dauert es bis zu einer Minute. Scheitert das Einlesen, bevor geschrieben wird, aus einem Grund, der nicht an der Datei liegt, etwa weil die Tabelle gerade gesperrt ist oder eine frühere Änderung noch nicht zu Ende geschrieben ist, bleibt die Vorschau stehen, der Dialog nennt den Grund hinter «Nicht eingelesen:», und ein neuer Versuch ist möglich. Wird das Einlesen unterbrochen, nachdem das Schreiben begonnen hat, ist «Einlesen» gesperrt, der Dialog sagt, dass die Anwendung den Vorgang beim nächsten Zugriff auf die Tabelle selbst fertigstellt, und aus «Abbrechen» wird «Schließen»; lesen Sie dann nicht erneut ein, sondern prüfen Sie danach die Tabelle.
+
+**Der Bericht** steht danach im selben Dialog, **«Bericht des Einlesens»**: die Zahl der angelegten Datensätze und der abgewiesenen Zeilen, je Grund mit den ersten Zeilennummern. **«Abgewiesene Zeilen sichern…»** schreibt die abgewiesenen Zeilen in eine eigene CSV-Datei; vorgeschlagen ist der Name der Quelle mit dem Zusatz `-abgewiesen`, neben ihr. Die Datei trägt die Kopfzeile der Quelle, jede abgewiesene Zeile in ihrem ursprünglichen Wortlaut und am Ende die zwei Spalten «Zeile» und «Grund». Nach der Berichtigung lässt sie sich wieder einlesen; die beiden zusätzlichen Spalten übergeht das Einlesen, weil sie kein Feld der Tabelle nennen.
+
+### Landesübliche Schreibweisen
+
+Eine Datei aus einer Tabellenkalkulation trägt Werte oft in der Schreibweise ihrer Region. Das Einlesen bringt sie vor der Prüfung in die Speicher-Schreibweise:
+
+- **Zahl:** nach der Zahlen-Schreibweise der Datei. Bei «Dezimalkomma» wird `1.234,5` zu `1234.5` und `1,5` zu `1.5`, bei «Dezimalpunkt» wird `1,234.5` zu `1234.5`.
+- **Datum:** `TT.MM.JJJJ` und `T.M.JJJJ` werden zu `JJJJ-MM-TT`, etwa `5.3.2026` zu `2026-03-05`.
+- **Uhrzeit:** `H:MM` und `H:MM:SS` bekommen die führende Null, etwa `7:05` wird `07:05`.
+- **Wahrheitswert:** Ohne Rücksicht auf Groß- und Kleinschreibung werden `ja`, `wahr`, `true`, `yes`, `oui`, `vrai`, `sí`, `verdadero`, `sì`, `vero` und `1` zu `x`, und `nein`, `falsch`, `false`, `no`, `non`, `faux`, `falso` und `0` zum leeren Wert.
+
+Bei diesen vier Typen entfallen Leerzeichen am Rand; ein Text behält sie.
+
+**Die Zahlen-Schreibweise bestimmt die Vorschau je Datei** an den Zellen aller Zahl-Felder, in dieser Reihenfolge. Gibt die Datei einen eindeutigen Hinweis, gilt er, mit dem Zusatz «aus der Datei erkannt»: Eine Zahl wie `1,5` oder `0,125` spricht für das Dezimalkomma, eine wie `1.5` oder `0.125` für den Dezimalpunkt; eine Zahl mit führender Null ist nie eine Zahl mit Tausender-Zeichen. Gibt sie keinen eindeutigen Hinweis und trägt sie die Kennungs-Spalte `db-record`, stammt sie aus der Anwendung und wird mit «Dezimalpunkt» vorgeschlagen, mit dem Zusatz «Datei im Austausch-Format der Anwendung»; enthält sie eine Zahl wie `1.234`, zeigt eine Zeile, wie sie gelesen wird. Fehlt die Kennungs-Spalte und enthält die Datei eine Zahl, die je nach Schreibweise einen anderen Wert ergibt, etwa `1.234`, oder widersprechen sich die Zellen, schlägt die Vorschau nichts vor: Die Wahl **«Zahlen-Schreibweise»** steht auf «Bitte wählen», eine Zeile zeigt das Beispiel in beiden Lesarten, und **«Einlesen»** geht erst nach der Wahl. Sonst gilt die Schreibweise der Region des Betriebssystems, mit dem Zusatz «nach der Region des Betriebssystems», etwa bei einer Datei nur mit ganzen Zahlen. Bei widersprüchlichen Zellen steht zusätzlich ein Hinweis unter der Wahl. Eine andere Wahl bildet die Vorschau neu. Vorschau und Bericht nennen die Zahl der umgeschriebenen Werte der angelegten Zeilen.
+
+**Nicht erkannt** werden zweistellige Jahre wie `05.03.26`, Daten mit Schrägstrich wie `03/04/2026` und Zahlen mit Pluszeichen, mit Leerzeichen als Tausender-Zeichen, mit Währungs- oder Prozentzeichen und in Exponenten-Schreibweise. Solche Werte bleiben, wie sie stehen, und ihre Zeile wird abgewiesen, wenn der Wert nicht zum Typ des Feldes passt. Ein umgeschriebenes Datum wird danach geprüft: `31.02.2026` wird abgewiesen.
+
+### Kennungen der Datei übernehmen
+
+Trägt die Datei eine Spalte `db-record`, zeigt die Vorschau den Haken **«Kennungen der Datei übernehmen»**; er ist nicht gesetzt. Ohne ihn bekommt jede Zeile eine neue Kennung, und die Spalte wird übergangen. Mit ihm bekommt jede Zeile die Kennung aus der Datei, mit diesen Ausnahmen:
+
+- Eine Kennung, die ein Datensatz der Tabelle schon trägt, weist ihre Zeile ab, ebenso eine Kennung in falscher Form und die zweite Zeile mit derselben Kennung.
+- Gehörte die Kennung zu einem gelöschten Datensatz der Tabelle, bekommt die Zeile eine neue Kennung, denn die Kennung eines gelöschten Datensatzes wird kein zweites Mal vergeben. Erkannt wird das am Beleg des Löschens in den Änderungsbelegen der Tabelle.
+- Eine leere Zelle der Spalte gibt ihrer Zeile eine neue Kennung.
+
+Der Hochwasserstand `lastId` steigt mit der höchsten übernommenen Kennung, und eine neue Kennung liegt über allen vorhandenen und übernommenen. Die Datensätze stehen auch dann in der Reihenfolge der Datei. Vorschau und Bericht nennen die Zahl der übernommenen Kennungen und die Zahl der Zeilen, die wegen eines gelöschten Datensatzes eine neue Kennung bekommen.
+
+### Einlesen in eine Kartei-Tabelle
+
+In einer Tabelle in Kartei-Form wird jede angenommene Zeile eine neue Karteikarte im Ordner der Tabelle. Ihr Dateiname ist der Wert der Anzeige-Form der Zeile, also des Feldes unter `display` oder ohne diese Angabe des einteiligen fachlichen Schlüssels:
+
+- Schrägstriche und Zeichen, die in einem Dateinamen nicht erlaubt sind, etwa `:`, `*`, `?`, `"`, `<`, `>` und `|`, werden zu `_`; Leerzeichen und Punkte am Rand entfallen.
+- Ist der Name im Ordner oder unter den übrigen Zeilen derselben Datei schon belegt, ohne Rücksicht auf Groß- und Kleinschreibung, wird `-2`, `-3` und so fort angehängt.
+- Fehlt die Anzeige-Form, ist der Wert leer oder ergibt er keinen gültigen Dateinamen, heißt die Karteikarte nach ihrer Kennung, etwa `r-00012`.
+
+Vorschau und Bericht nennen jede dieser Abweichungen mit Zeile, Wert und Dateinamen. Der fachliche Schlüssel kommt dabei allein aus der Datei, nie aus dem Dateinamen.
+
+### Grenzen von CSV
+
+- Die Datei trägt die Werte in der Speicher-Schreibweise: Zahlen mit Dezimalpunkt, ein Datum als Jahr-Monat-Tag. Öffnet eine Tabellenkalkulation in einer Region mit Dezimalkomma die Datei unmittelbar, kann sie solche Werte falsch deuten. Verlässlich ist ihr Weg zum Importieren einer Text- oder CSV-Datei: Dort geben Sie das Trennzeichen an und für die Zahl-Spalten den Punkt als Dezimaltrennzeichen, oder Sie lesen die betroffenen Spalten als Text ein.
+- **Zurück in die Anwendung:** Eine Datei aus der Anwendung trägt Dezimalpunkte. Die Ausgabe einer Tabelle trägt die Kennungs-Spalte und wird deshalb mit «Dezimalpunkt» vorgeschlagen. Die Ausgabe einer Datentabelle trägt sie nicht; enthält sie eine mehrdeutige Zahl wie `1.234`, fragt die Vorschau nach der Zahlen-Schreibweise, und richtig ist dort «Dezimalpunkt».
+- Die Datei trägt allein Werte: Definition, Prüfregeln, Masken, Abfragen und Änderungsbelege reisen nicht mit.
+- Eine Datei in einem anderen Ein-Byte-Zeichensatz als Windows-1252 wird trotzdem als Windows-1252 gelesen, und Umlaute können falsch ankommen. Speichern Sie eine solche Datei vorher als UTF-8.
+- Das Einlesen nimmt das Hochkomma vor `=`, `+`, `-`, `@`, einem Tabulator oder einem Wagenrücklauf in jeder Datei ab. Ein Text aus einer fremden Datei, der absichtlich mit einem Hochkomma und einem dieser Zeichen beginnt, verliert deshalb sein Hochkomma.
+- Zeilenumbrüche innerhalb eines Werts speichert die Anwendung einheitlich: Ein Wagenrücklauf aus der Datei, allein oder vor einem Zeilenvorschub, wird zum gewöhnlichen Zeilenumbruch.
+
+## Von der Datentabelle zur Datenbank-Tabelle
+
+Eine [Datentabelle](datatable.md) im Dokument lässt sich in eine Datenbank-Tabelle überführen, etwa wenn der Bestand wächst oder andere Dateien auf seine Zeilen verweisen sollen. Der Weg führt über eine CSV-Datei:
+
+1. Setzen Sie die Schreibmarke in die Datentabelle und wählen Sie in der Kommando-Palette **«Datentabelle als CSV ausgeben…»**. Wählen Sie Trennzeichen und Schutz wie beim Ausgeben einer Tabelle und speichern Sie die Datei.
+2. Legen Sie eine Tabellen-Datei an, deren Felder dieselben Namen tragen wie die Spalten der Datentabelle, also die Spalten-Kennungen und nicht die eigenen Überschriften (Abschnitt «Die Tabellen-Datei»). Die Übersicht der Datenbank gibt es nur in einem Datenbank-Bereich; trägt der Bereich noch keinen Steckbrief, legen Sie ihn an (Abschnitt «Der Bereich als Datenbank»).
+3. Öffnen Sie **Ansicht → Übersicht der Datenbank**, wählen Sie an der neuen Tabelle **«CSV einlesen…»** und die gespeicherte Datei.
+4. Prüfen Sie die Vorschau: Jede Spalte ist einem Feld zugeordnet, und keine Zeile wird abgewiesen. Verlangt die Vorschau eine Wahl der Zahlen-Schreibweise, wählen Sie «Dezimalpunkt», weil die Ausgabe immer mit Dezimalpunkt schreibt. Wählen Sie dann **«Einlesen»**.
+5. Prüfen Sie das Ergebnis: Der Bericht nennt die angelegten Datensätze, und der Datensatz-Block der Tabellen-Datei zeigt jede Zeile der Datentabelle als Datensatz.
+
+Die Spalten-Typen passen so zu den Feld-Typen:
+
+| Spalten-Typ der Datentabelle | Feld-Typ der Datenbank-Tabelle |
+| --- | --- |
+| `text` | `string`, für längeren Text auch `multiline` |
+| `number` | `number` |
+| `date` | `date` |
+| `time` | `time` |
+| `boolean` | `boolean` |
+
+Beide speichern Zahl, Datum, Uhrzeit und Wahrheitswert in derselben Schreibweise; beim Übergang wird deshalb nichts umgerechnet. **Berechnete Spalten kommen nicht mit:** Die Datei enthält sie nicht, und die Statusleiste nennt sie nach dem Ausgeben. Eine Datenbank-Tabelle trägt keine berechneten Felder (Abschnitt «Spalten-Typen»); gerechnet wird in Abfragen über die Daten. Ebenso bleiben die Aggregat-Zeile und der Name der Datentabelle zurück. Eine Zelle, deren Text nicht zum Spalten-Typ passt, geht mit ihrem Text hinaus; passt er auch nach dem Umschreiben nicht zum Feld-Typ, weist das Einlesen ihre Zeile mit Grund ab.
+
+## Datenbank weitergeben
+
+Eine Datenbank lässt sich als **Paket** weitergeben: eine einzelne Datei mit der Endung `.em4db`, die die Definitionen der Datenbank trägt und nach Wahl ihre Daten und weitere Dokumente des Bereichs. Der Empfänger liest das Paket in einen Bereich ohne Datenbank ein. Gibt der Ersteller später einen neueren Stand aus, bringt dasselbe Einlesen die Datenbank des Empfängers auf diesen Stand, ohne still zu überschreiben, was der Empfänger seither selbst geändert hat. Ausgeben und Einlesen verlangen keine eigene Erlaubnis, das Aktualisieren verlangt sie (Unterabschnitt «Aktualisieren»).
+
+### Als Paket ausgeben
+
+Im Kopf der Übersicht der Datenbank steht der Handgriff **«Datenbank als Paket ausgeben…»**. Dasselbe leisten das gleichnamige Kommando in der Kommando-Palette und der Eintrag **Datei → Weitere Datei-Funktionen → Exportieren → Datenbank als Paket…**, auch ohne geöffnetes Dokument. Ausgegeben wird die Datenbank des geöffneten Bereichs; ein Bereich ohne Steckbrief oder mit mehr als einem Steckbrief lässt sich nicht ausgeben.
+
+Der Dialog **«Datenbank als Paket ausgeben»** nennt unter **«Immer enthalten»**, was jedes Paket trägt, und bietet drei Wahlen:
+
+- **«Daten mitgeben»**: je Tabelle ein Haken, dazu «Alle» und «Keine». Eine Tabelle ohne Haken reist mit ihrer Definition und ohne Datensätze.
+- **«Weitere Dokumente und Bilder»**: die Dokumente und Bilder des Bereichs, die nicht zur Datenbank gehören. Nur Dateien mit Haken reisen mit.
+- **«Änderungsbelege»**: «ohne Änderungsbelege», «mit Änderungsbelegen» oder «mit Änderungsbelegen und ersetzten Namen» (Unterabschnitt «Änderungsbelege und ersetzte Namen»).
+
+Außerdem nennt der Dialog die Schema-Version des Steckbriefs, die das Ausgeben unverändert übernimmt, und den **Stand** des Pakets. Beim ersten Ausgeben erhält die Datenbank eine dauerhafte **Kennung**. Kennung und Stand trägt die Anwendung unter `package` in den Steckbrief ein (Abschnitt «Steckbrief der Datenbank»), und jedes weitere Ausgeben erhöht den Stand um eins, bei gleicher Kennung. An der Kennung erkennt die Anwendung des Empfängers, dass ein Paket zu seiner Datenbank gehört, am Stand, ob es neuer ist.
+
+**«Ausgeben…»** prüft zuerst, was in das Paket ginge, mit der Konsistenz-Prüfung (Abschnitt «Konsistenz-Prüfung»). So fällt auch ein Verweis aus einer Tabelle mit Daten auf eine Tabelle auf, deren Daten nicht mitreisen. Ergibt die Prüfung Befunde, nennt der Dialog sie je Tabelle, mit dem Satz, dass ein Empfänger das Paket womöglich nicht einlesen kann, und ausgegeben wird erst nach **«Trotzdem ausgeben…»**. Danach öffnet das Speichern-Fenster und schlägt den Namen der Datenbank mit dem neuen Stand und der Endung `.em4db` im Ordner über dem Bereich vor. Abbrechen in diesem Fenster schreibt nichts, auch nicht in den Steckbrief.
+
+Ausgegeben wird der gespeicherte Stand. Trägt eine Datei der Datenbank ungespeicherte Änderungen, sagt der Dialog es, und sie fehlen im Paket. Nur der Steckbrief muss vorher gespeichert sein, weil das Ausgeben Kennung und Stand in ihn einträgt. Überschreitet das Paket eine Grenze des Paket-Formats, etwa die Zahl der Dateien oder ihre Größe, wird nichts geschrieben; dann helfen weniger weitere Dokumente, Bilder oder Daten. Lässt sich die Paket-Datei nicht schreiben, ist der Stand im Steckbrief bereits vergeben, und das nächste Ausgeben erhält den folgenden. Der Bericht **«Paket ausgegeben»** nennt Paket-Datei und Stand, die Zahl der Tabellen mit und ohne Daten, der Datensätze, der weiteren Dokumente und der Bilder.
+
+### Was mitreist
+
+| Teil | Im Paket |
+| --- | --- |
+| Steckbrief mit Rollen und Vorgabe-Rolle | immer |
+| Zuordnung der Anmeldenamen unter `users` | nie |
+| Definition jeder Tabelle samt Schema-Schritten, auch in Kartei-Form | immer |
+| Datensätze einer Tabelle, in Kartei-Form ihre Karteikarten | nach Wahl je Tabelle |
+| Masken und Abfrage-Dateien der Datenbank | immer |
+| Änderungsbelege | nach Wahl, nur für Tabellen, deren Daten mitreisen |
+| weitere Dokumente und Bilder des Bereichs | nach Wahl je Datei |
+| Sperr-Ordner, `Area_Database.mdda`, `Area_Package.mdda` und die übrigen Dateien der Anwendung im Bereich | nie |
+
+Der Steckbrief reist ohne die Zuordnung unter `users`: Die Anmeldenamen bleiben beim Ersteller, Rollen und Vorgabe-Rolle reisen mit. Andere Dateien als Dokumente und Bilder nimmt ein Paket nicht auf.
+
+### Ein Paket einlesen
+
+Der Handgriff **«Paket einlesen…»** im Kopf der Übersicht, das Kommando **«Paket einer Datenbank einlesen…»** und der Eintrag **Datei → Weitere Datei-Funktionen → Importieren → Paket einer Datenbank…** lesen ein Paket in den geöffneten Bereich ein. Kommando und Menü-Eintrag stehen auch in einem Bereich ohne Datenbank bereit; das ist der gewöhnliche Fall, denn in einen Bereich passt genau eine Datenbank. Trägt der Bereich schon eine andere Datenbank, wird abgewiesen. Trägt sein Steckbrief die Kennung des Pakets, wird aus dem Einlesen eine Aktualisierung (Unterabschnitt «Aktualisieren»).
+
+Die Vorschau **«Paket einlesen»** nennt Datenbank, Schema-Version, Stand des Pakets und Zeitpunkt der Ausgabe, die Art der Änderungsbelege, die Rollen und die Vorgabe-Rolle, die Dateien, die angelegt werden, und die Datensätze je Tabelle. **Bis zum Klick auf «Einlesen» wird nichts geschrieben.** Angelegt werden nur neue Dateien, vorhandene bleiben unverändert: Trägt der Bereich schon eine Datei mit einem Namen aus dem Paket, wird nicht eingelesen. Ein Dokument des Pakets trifft dabei jedes Dokument gleichen Namens im Bereich, in jedem Ordner und ohne Rücksicht auf Groß- und Kleinschreibung. Nur die Datei `Area_Database.mdda`, in der die Anwendung ihre Vorgänge zählt, wird weitergezählt, wenn es sie schon gibt. Eine sehr große Tabelle legt die Anwendung in mehreren Dateien ab; deren Folge-Dateien nennt die Vorschau nicht einzeln. Ist der Name einer Folge-Datei im Bereich schon vergeben, bricht das Einlesen beim Schreiben ab, entfernt das Angelegte wieder, soweit es unverändert ist, und lässt die vorhandene Datei unverändert. Abgewiesen wird ebenso ein Paket, dessen Datensätze die Regeln ihrer Tabelle verletzen, und eine Datei, die kein lesbares Paket ist, etwa weil sie beschädigt ist oder eine neuere Fassung des Paket-Formats trägt. Hinweise der Prüfung, die das Einlesen nicht verhindern, nennt die Vorschau eigens.
+
+Die Zuordnung der Anmeldenamen kommt nicht mit: Nach dem Einlesen ist niemandem eine eigene Rolle zugeordnet, auch Ihnen nicht. Für jeden gilt die Vorgabe-Rolle des Pakets; trägt es keine, darf jeder alles. Wer danach aktualisieren will, braucht eine Rolle mit `define` an allen Tabellen (Unterabschnitt «Sich nicht selbst aussperren»).
+
+Eingelesen wird in drei Schritten: zuerst die Dateien, dann die Datensätze, zuletzt die Rollen. Scheitert das Eintragen der Datensätze, legt die Anwendung die angelegten Dateien in den Papierkorb, soweit sie unverändert sind. Bleibt ein Einlesen unvollständig, etwa nach einem Absturz oder weil die Rollen nicht gesetzt werden konnten, steht in der Übersicht der Datenbank vor allem anderen ein Hinweis mit den passenden Handgriffen **«Einlesen zurücknehmen»**, **«Rollen des Pakets setzen»** und **«Hinweis entfernen»**. Solange er steht, nimmt der Bereich kein weiteres Paket an. Fehlen nur die Rollen, darf im Bereich bis dahin jeder alles.
+
+### Herkunft gelieferter Felder
+
+Jedes Feld, das ein Paket liefert, trägt in der Definition die Angabe `origin: package`; ein eigenes Feld trägt keine. Die Übersicht der Datenbank nennt im Steckbrief-Block die Zeile **«Herkunft»** mit Paket, Fassung, Stand und Zeitpunkt des Einlesens, und der Abschnitt «Felder» zeigt ein geliefertes Feld mit dem Merkmal **«geliefert»**. Den gelieferten Stand hält die Anwendung in der Datei `Area_Package.mdda` in der Wurzel des Bereichs fest; gegen ihn erkennt eine spätere Aktualisierung, was Sie seither selbst geändert haben. Ein geliefertes Feld lässt sich ändern wie jedes andere; beim Umbenennen, beim Ändern des Typs und beim Löschen sagt die Vorschau dazu, dass eine spätere Aktualisierung des Pakets diese Änderung melden wird. Jeder gelieferte Datensatz, der seine Kennung mitbringt, erhält beim Einlesen einen Änderungsbeleg der Art «Aus dem Paket eingelesen»; was davor steht, hat das Paket mitgebracht.
+
+### Aktualisieren
+
+Gibt der Ersteller einen neueren Stand aus, liest der Empfänger das neue Paket auf demselben Weg in den Bereich ein, in dem die Datenbank liegt. Weil der Steckbrief die Kennung des Pakets trägt, öffnet der Dialog **«Datenbank aktualisieren»**. Er nennt den Stand des Pakets und den eingelesenen Stand, neue und umbenannte Felder, neue Tabellen, die Meldungen und die übrigen Änderungen. Bis zum Klick auf **«Aktualisieren»** wird nichts geschrieben. **Ein älterer oder gleicher Stand wird nicht eingelesen**, ebenso wenig ein Paket, dessen Schema-Schritte nicht an die früher gelieferten anschließen, weil es dann kein Nachfolger des eingelesenen Stands ist.
+
+Die Aktualisierung wendet die Schema-Schritte an, die seit dem eingelesenen Stand hinzugekommen sind, in beiden Ablage-Formen und über alle Datensätze. Dabei gilt:
+
+- **Eigene Felder** in einer gelieferten Tabelle bleiben mit ihren Daten stehen.
+- **Eigene Änderungen** an einem gelieferten Feld werden nicht still überschrieben. Ändert der Ersteller eine Stelle, die Sie selbst geändert haben, oder ein Feld, das Sie gelöscht haben, entsteht eine Meldung.
+- Ein **Feld, das der Ersteller entfernt hat**, bleibt bei Ihnen samt Daten als eigenes Feld.
+- Die **Angaben ohne Schema-Schritt**, etwa Beschriftung, Vorgabewert, Prüfregel, Bearbeitbarkeit, Standard-Maske und Sichten, und die **Rollen** folgen einer Regel: von Ihnen nicht geändert, kommt die neue Angabe; nur von Ihnen geändert, bleibt Ihre; von beiden geändert, entscheiden Sie. Die Zuordnung der Anmeldenamen bleibt unverändert.
+- **Masken und Abfrage-Dateien**, die Sie nicht geändert haben, ersetzt die neue Fassung, und neue kommen hinzu. Haben Sie eine umgebaut, wählen Sie zwischen **«neue Fassung übernehmen»**, der Vorgabe, und **«meine Fassung behalten»**; die jeweils andere Fassung liegt danach als Kopie mit angehängter Nummer im selben Ordner. Behalten Sie Ihre Fassung, meldet die nächste Lieferung sie erneut. Liegt eine Maske als Kopie daneben, nennt die Vorschau unter «Standard-Masken», welche Maske als Standard-Maske eingetragen wird. Eine Datei, die Sie entfernt haben, wird nicht wieder angelegt.
+- Eine **Tabelle, Maske oder Abfrage-Datei, die der Ersteller entfernt hat**, bleibt samt Daten bei Ihnen und wird nicht mehr aktualisiert. Die Felder einer solchen Tabelle tragen im Abschnitt «Felder» weiter das Merkmal «geliefert».
+- **Die Ablage-Form wechselt nie mit.** Weicht Ihre von der des Pakets ab, nennt die Vorschau es unter «Weitere Hinweise».
+
+**Die Wahl je Meldung.** Jede Meldung nennt Tabelle, Feld und die betroffene Seite, etwa Name, Typ oder Pflicht-Angabe, und unter **«Ihre Wahl»** ist **«nicht übernehmen»** vorgegeben: Ihr Stand bleibt. **«übernehmen»** wendet die Änderung des Erstellers an, bei einem Feld, das Sie umbenannt haben, auf das Feld unter Ihrem Namen; angeboten wird es nur, wo das ohne Verlust geht. Bei einem Feld, das Sie gelöscht haben, ist allein «nicht übernehmen» wählbar. Was Sie nicht übernehmen, meldet jede spätere Aktualisierung erneut, mit dem Zusatz «Bereits früher gemeldet.», bis Sie es übernehmen oder der Anlass entfällt. Nicht wiederholt wird eine Meldung zu einem Feld, das Sie mit einem Schema-Schritt gelöscht haben. Haben Sie ein Feld ohne Schema-Schritt geändert oder entfernt, etwa von Hand in der Definition, kann die Wiederholung ausbleiben. Bei den Angaben ohne Schema-Schritt und den Rollen fragt die Aktualisierung erst wieder, wenn der Ersteller dieselbe Stelle erneut ändert. Keine Meldung hält die Aktualisierung an.
+
+**Gleiche Feld-Namen.** Bringt der Ersteller ein neues Feld mit einem Namen, den in derselben Tabelle schon ein eigenes Feld von Ihnen trägt, ist allein «nicht übernehmen» wählbar: Das neue Feld des Erstellers kommt nicht, und Ihr Feld bleibt, wie es ist. Vorschau und Bericht nennen den Fall.
+
+**Daten kommen nur mit neuen Tabellen.** Zu einer Tabelle, die Sie schon haben, fügt die Aktualisierung keinen Datensatz des Pakets hinzu; ihre Datensätze passt sie nur an, soweit ein Schema-Schritt es verlangt, etwa beim Umbenennen eines Feldes. Eine Tabelle, die erst der neuere Stand bringt, legt sie samt ihren Datensätzen an; dazu braucht Ihre Rolle an ihr die Erlaubnis `define`. Bricht das Eintragen dieser Datensätze ab, steht in der Übersicht ein Hinweis mit dem Handgriff **«Datensätze nachtragen…»**, der nach der Paket-Datei derselben Aktualisierung fragt.
+
+**Die nötige Erlaubnis.** Trägt der Steckbrief Rollen, verlangt die Aktualisierung von Ihrer Rolle die Erlaubnis `define` an allen Tabellen, sonst schreibt sie nichts; ohne Rollen ist sie erlaubt. Abgewiesen wird auch, solange eine Datei der Datenbank ungespeicherte Änderungen trägt oder ein Datensatz oder eine Definition einer betroffenen Tabelle gerade bearbeitet wird. Eine Aktualisierung wirkt ganz oder gar nicht; wird sie mitten im Schreiben unterbrochen, schreibt die Anwendung sie beim nächsten Speichern oder beim nächsten Öffnen des Bereichs zu Ende. Der Bericht **«Datenbank aktualisiert»** nennt die geschriebenen Dateien, die angewandten Schema-Schritte je Tabelle und je Meldung, ob sie übernommen wurde.
+
+### Änderungsbelege und ersetzte Namen
+
+Änderungsbelege reisen nur nach Wahl und nur mit Tabellen, deren Daten mitreisen. **«mit Änderungsbelegen»** gibt sie unverändert mit; sie nennen die Personen und Rechner, die geändert haben. **«mit Änderungsbelegen und ersetzten Namen»** setzt an die Stelle jedes Namens einer Person oder eines Rechners in den Angaben zu Benutzer und Rechner der Belege einen Platzhalter: Zwei Änderungen derselben Person tragen denselben Platzhalter, und welcher Name hinter einem Platzhalter steht, hält das Paket nirgends fest. Namen in den Feldinhalten der Datensätze und in den Werten **Vorher** und **Nachher** der Belege ersetzt die Anwendung nicht; sie reisen unverändert mit. Wer das nicht will, entfernt sie vor dem Ausgeben oder gibt ohne Änderungsbelege und ohne die betroffenen Daten aus. Der Bericht nennt die Zahl der ersetzten Personen und Rechner. Lässt sich ein Name nicht sicher ersetzen, etwa in einem beschädigten Beleg oder weil er in der Datei der Änderungsbelege auch außerhalb dieser Angaben und Werte steht, wird nichts geschrieben; ausgeben lässt sich dann ohne Änderungsbelege oder mit unveränderten.
+
+Die Platzhalter heißen `user-1`, `user-2` und so fort für Personen und `host-1`, `host-2` und so fort für Rechner, nummeriert in der Reihenfolge ihres ersten Auftretens. Sie lauten in jeder Sprache gleich, und die Beleg-Ansicht des Empfängers zeigt sie, wie sie sind. Die Zuordnung zu den Namen vergibt die Anwendung bei jedem Ausgeben neu und hält sie nirgends fest, auch nicht beim Ersteller.
+
 ## Steckbrief der Datenbank
 
 Eine Datenbank beschreibt sich selbst im Behälter `db-database` im Frontmatter eines eigenen Dokuments:
@@ -1009,9 +1311,10 @@ db-database:
 ```
 
 - **`name`** und **`description`** sind Beschriftungen und deshalb ebenfalls als Zuordnung von Sprache zu Text möglich.
-- **`schemaVersion`** ist Text und steht in Anführungszeichen. Ohne sie läse YAML `1.0` als Zahl, und aus der Version `1.0` würde beim Lesen die Version `1`.
+- **`schemaVersion`** ist Text und steht in Anführungszeichen. Ohne sie läse YAML `1.0` als Zahl, und aus der Version `1.0` würde beim Lesen die Version `1`. Die Übersicht zeigt sie im Steckbrief-Block in der Zeile «Schema-Version», ohne Angabe mit «nicht angegeben». Sie ist ein Text des Autors der Datenbank; die Schema-Schritte einer Tabelle ändern sie nicht.
 - **`fallbackLocale`** ist die Sprache, auf die eine Beschriftung zurückfällt, wenn sie die Sprache der Oberfläche nicht führt. Ohne Angabe gilt die erste Sprache, die im Steckbrief selbst vorkommt.
 - **`roles`**, **`defaultRole`** und **`users`** führen die Rollen der Datenbank, die Vorgabe-Rolle und die Zuordnung von Anmeldenamen; der Abschnitt «Berechtigungen» beschreibt sie. Ohne sie ist in der Datenbank alles erlaubt.
+- **`package`** trägt mit `id` und `revision` die Kennung der Datenbank als Paket und den Stand des zuletzt ausgegebenen Pakets. Beide trägt die Anwendung beim Ausgeben ein (Abschnitt «Datenbank weitergeben»); an der Kennung erkennt ein Empfänger später die Aktualisierung seiner Datenbank.
 
 Jede dieser Angaben fehlt für sich, und keine ist Voraussetzung für die Tabellen: Jede Tabelle trägt ihre Definition selbst und bleibt auch ohne Steckbrief vollständig deutbar.
 
@@ -1029,11 +1332,11 @@ Ein Datenbank-Bereich bekommt zwei Dinge, die ein gewöhnlicher Bereich nicht ha
 
 In einem Bereich ohne Datenbank wird keiner dieser Wege angeboten.
 
-In der Tabellen-Liste nennt die Spalte **«Maske»** die Masken-Datei einer Tabelle und bleibt bei der erzeugten Maske leer. Dazu trägt die Übersicht vier Aktionen: **«Konsistenz prüfen»** im Kopf für alle Tabellen und in der Zeile jeder Tabelle **«Neuer Datensatz»**, **«Prüfen»** und **«Verwendung»**. Was sie tun, beschreiben die Abschnitte «Datensätze in der Maske bearbeiten», «Konsistenz-Prüfung» und «Verwendungsnachweis». Der Abschnitt **«Abfragen»** nennt jede Abfrage-Datei mit ihrem Namen und ihrem Ort, dem Ordner relativ zur Wurzel des Bereichs, und **«Öffnen»** öffnet sie wie jedes Dokument; führt der Bereich keine, steht dort ein erklärender Satz. Unter den Fehlerlagen stehen auch die Hinweise zu Masken- und Abfrage-Dateien, benannt nach der Datei. Die Spalte **«Art»** des Abschnitts «Abfragen» unterscheidet eine gewöhnliche «Abfrage» von einer «Listen-Maske» und nennt bei dieser die erlaubten Handgriffe; erlaubt sie keinen, steht dort «Listen-Maske, nur lesen». Im Steckbrief-Block nennt die Übersicht außerdem die eigene Rolle, und trägt der Steckbrief Rollen, auch diese mit ihren Erlaubnissen und unter jeder Tabelle die Erlaubnisse der eigenen Rolle (Abschnitt «Berechtigungen»). In der Spalte **«Form»** steht «Tabelle» oder «Kartei», bei einer Kartei-Tabelle mit der Zahl ihrer Karteikarten, und in deren Zeile steht statt «Neuer Datensatz» die Schaltfläche «Neue Karteikarte» (Abschnitt «Kartei-Form»). Die Spalte **«Sichten»** nennt die Sichten einer Tabelle in Kartei-Form, und eine Sicht ohne Abfrage-Datei steht dort durchgestrichen.
+In der Tabellen-Liste nennt die Spalte **«Maske»** die Masken-Datei einer Tabelle und bleibt bei der erzeugten Maske leer. Dazu trägt die Übersicht vier Aktionen: **«Konsistenz prüfen»** im Kopf für alle Tabellen und in der Zeile jeder Tabelle **«Neuer Datensatz»**, **«Prüfen»** und **«Verwendung»**. Was sie tun, beschreiben die Abschnitte «Datensätze in der Maske bearbeiten», «Konsistenz-Prüfung» und «Verwendungsnachweis». Der Abschnitt **«Abfragen»** nennt jede Abfrage-Datei mit ihrem Namen und ihrem Ort, dem Ordner relativ zur Wurzel des Bereichs, und **«Öffnen»** öffnet sie wie jedes Dokument; führt der Bereich keine, steht dort ein erklärender Satz. Unter den Fehlerlagen stehen auch die Hinweise zu Masken- und Abfrage-Dateien, benannt nach der Datei. Die Spalte **«Art»** des Abschnitts «Abfragen» unterscheidet eine gewöhnliche «Abfrage» von einer «Listen-Maske» und nennt bei dieser die erlaubten Handgriffe; erlaubt sie keinen, steht dort «Listen-Maske, nur lesen». Im Steckbrief-Block nennt die Übersicht außerdem die eigene Rolle, und trägt der Steckbrief Rollen, auch diese mit ihren Erlaubnissen und unter jeder Tabelle die Erlaubnisse der eigenen Rolle (Abschnitt «Berechtigungen»). In der Spalte **«Form»** steht «Tabelle» oder «Kartei», bei einer Kartei-Tabelle mit der Zahl ihrer Karteikarten, und in deren Zeile steht statt «Neuer Datensatz» die Schaltfläche «Neue Karteikarte» (Abschnitt «Kartei-Form»). Die Spalte **«Sichten»** nennt die Sichten einer Tabelle in Kartei-Form, und eine Sicht ohne Abfrage-Datei steht dort durchgestrichen. Zwei weitere Aktionen in der Zeile jeder Tabelle, **«Änderungen der Definition»** und **«Felder»**, und die Spalte **«Schema-Stand»** beschreibt der Abschnitt «Felder nachträglich ändern». Die Handgriffe **«Als CSV ausgeben…»** und **«CSV einlesen…»** in der Zeile jeder Tabelle beschreibt der Abschnitt «Daten aus- und einlesen». Im Kopf stehen außerdem die Handgriffe **«Datenbank als Paket ausgeben…»** und **«Paket einlesen…»**. Nach dem Einlesen eines Pakets nennt der Steckbrief-Block die Zeile **«Herkunft»** und der Abschnitt «Felder» das Merkmal **«geliefert»**, und ein unvollständiges Einlesen oder ausstehende Datensätze einer Aktualisierung stehen als Hinweis vor allem anderen (Abschnitt «Datenbank weitergeben»).
 
 **Der Einstellungs-Abschnitt «Datenbank»** steht in der Navigations-Gruppe «Aktueller Bereich» (Datei → Einstellungen… → Aktueller Bereich → Datenbank; bei geöffnetem Buch heißt die Gruppe **Aktuelles Buch**, bei geöffnetem Bücherregal **Aktuelles Bücherregal**). Er zeigt dieselbe Auskunft in Kurzform, also Name und Beschreibung der Datenbank, die Zahl ihrer Tabellen und die Zahl der Fehlerlagen, und trägt eine Option: **«Übersicht beim Öffnen des Bereichs zeigen»**. Ist sie gesetzt, öffnet sich die Übersicht von selbst, sobald der Bereich gebunden wird. Die Option liegt in der Bereichsdatei und reist mit dem Bereichs-Ordner. Dazu kommt das Feld **«Name des Sperr-Ordners»**; es ist im Abschnitt «Sperren» beschrieben.
 
-Dazu führt die Anwendung in der Wurzel des Bereichs die kleine Datei `Area_Database.mdda`. Sie trägt den Zählerstand der Vorgangs-Kennungen, erscheint in keiner Dateiliste und reist mit dem Bereichs-Ordner; an ihr ist nichts zu tun. Fehlt sie, gewinnt die Anwendung den Stand aus den Änderungsbelegen zurück.
+Dazu führt die Anwendung in der Wurzel des Bereichs die kleine Datei `Area_Database.mdda`. Sie trägt den Zählerstand der Vorgangs-Kennungen, erscheint in keiner Dateiliste und reist mit dem Bereichs-Ordner; an ihr ist nichts zu tun. Fehlt sie, gewinnt die Anwendung den Stand aus den Änderungsbelegen zurück. Nach dem Einlesen eines Pakets liegt daneben die Datei `Area_Package.mdda` mit dem gelieferten Stand, gegen den eine spätere Aktualisierung vergleicht; auch an ihr ist nichts zu tun.
 
 ## Fehlerhafte Angaben
 
@@ -1057,6 +1360,8 @@ Trägt eine Tabelle Datensätze, aber keinen oder einen zu niedrigen Hochwassers
 
 Für die Kartei-Form gilt dieselbe weiche Linie. Ein Wert der Angabe `storage` außer `table` und `cards` gilt als `table` und wird mit einem Hinweis gemeldet. Eine Angabe `db-record` ohne brauchbare Kennung macht ein Dokument nicht zur Karteikarte, und ein Datensatz-Block in einer Kartei-Tabelle trägt keine Datensätze; beides meldet die Konsistenz-Prüfung. Für die Angabe `views` gilt dieselbe Linie: Ist sie keine Liste, entfällt sie ganz, und ein Eintrag, der kein Name ist, entfällt allein; beides steht als Hinweis unter den Fehlerlagen. Nennt ein Eintrag eine Datei, die es nicht gibt oder die keine Abfrage-Datei ist, steht ebenfalls ein Hinweis unter den Fehlerlagen, und unter jeder Karteikarte erscheint an der Stelle der Sicht eine Meldung mit ihrem Namen.
 
+Für die Liste `schemaSteps` gilt eine strengere Linie, weil ein Teil einer Folge von Schritten keine Folge ist: Ist sie keine Liste oder trägt sie einen fehlerhaften Eintrag, gilt sie als Ganzes als nicht lesbar. Die Spalte «Schema-Stand» zeigt dann «nicht lesbar», ein Hinweis steht unter den Fehlerlagen, und die Handgriffe im Abschnitt «Felder» weisen ab, bis der Befund behoben ist.
+
 ## Die Datenbank abschalten
 
 Die gesamte Datenbank ist eine [interne Erweiterung](extensions.md) mit dem Namen «Datenbank» in der Kategorie Werkzeuge und lässt sich mit einem Schalter abschalten. Sie setzt die [Eigenschafts-Profile](property-profiles.md) voraus, weil die Gestalt einer Tabellen-Definition über ein internes Profil beschrieben und geprüft wird; solange die Datenbank eingeschaltet ist, lässt sich diese Grundlage deshalb nicht abschalten.
@@ -1073,6 +1378,10 @@ Im Aus-Zustand gilt:
 - Eine beim Beenden geöffnete **Maske** kehrt beim Start nicht zurück. Ihr Eintrag in der Sitzung ruht und bringt sie nach dem Einschalten mit dem nächsten Start zurück (Abschnitt «Nach dem Neustart»).
 - **Rollen, Vorgabe-Rolle und Zuordnung** bleiben bloßes Frontmatter des Steckbriefs, ebenso eine Angabe `editable` an einem Feld: Es gibt keine Auflösung und keine Prüfung, auch nicht beim Speichern einer geänderten Definition.
 - Eine **Tabelle in Kartei-Form** liest die Anwendung nicht mehr als solche: `storage` und `db-record` bleiben bloßes Frontmatter, die Karteikarten gewöhnliche Dokumente. Mit der Übersicht entfällt «Neue Karteikarte», mit der Konsistenz-Prüfung «Als Karteikarte aufnehmen», und die Kommandos «Neue Karteikarte in der aktiven Kartei-Tabelle» und «Aktives Dokument als Karteikarte aufnehmen» verschwinden aus der Kommando-Palette. Beim Speichern einer Karteikarte prüft die Anwendung nichts, das Bereichs-Panel löscht sie mit der gewöhnlichen Rückfrage und kopiert sie wie jede Datei, Sichten erscheinen nicht, und das Kommando «In der Maske öffnen» verschwindet aus der Kommando-Palette.
+- Mit der Übersicht entfallen der Abschnitt **«Felder»** und die Liste **«Änderungen der Definition»**, und die Kommandos der Feld-Handgriffe verschwinden aus der Kommando-Palette. Beim Speichern einer Tabellen-Datei mit geänderter Definition gibt es keine Rückfrage, kein Zurückhalten durch «Automatisch speichern», keinen Änderungsbeleg und keinen Schema-Schritt.
+- Mit der Übersicht entfallen die Handgriffe **«Als CSV ausgeben…»** und **«CSV einlesen…»**, die Kommandos «Tabelle als CSV-Datei ausgeben…» und «CSV-Datei in eine Tabelle einlesen…» verschwinden aus der Kommando-Palette, und die Einträge «Datenbank-Tabelle als CSV…» und «CSV-Datei in Datenbank-Tabelle…» fehlen im Datei-Menü. Das Kommando «Datentabelle als CSV ausgeben…» bleibt, weil es zur [Datentabelle](datatable.md) gehört; es entfällt erst, wenn die Datentabelle selbst abgeschaltet ist.
+- Mit der Übersicht entfällt der Handgriff **«Ablage-Form wechseln…»**, und der Wechsel lässt sich nicht ausführen. Beim Speichern einer Tabellen-Datei mit geänderter Angabe `storage` erkennt und fragt die Anwendung nichts.
+- Mit der Übersicht entfallen die Handgriffe **«Datenbank als Paket ausgeben…»** und **«Paket einlesen…»**, die Zeile «Herkunft» und das Merkmal «geliefert». Die Kommandos «Datenbank als Paket ausgeben…» und «Paket einer Datenbank einlesen…» verschwinden aus der Kommando-Palette, und die Einträge «Datenbank als Paket…» und «Paket einer Datenbank…» fehlen im Datei-Menü. Ausgeben, Einlesen und Aktualisieren lassen sich so nicht ausführen; die Angaben `package` und `origin` und die Datei `Area_Package.mdda` bleiben unberührt.
 - **Geschrieben wird nicht.** Die Anwendung legt keine Datensätze an, ändert und löscht keine, nimmt keine Sperre und erzeugt keinen Änderungsbeleg; auch einen liegengebliebenen Speichervorgang schreibt sie in diesem Zustand nicht zu Ende.
 
 **Die Dateien bleiben unangetastet.** Das Abschalten nimmt die Auslegung, nicht die Daten: Kein Zeichen wird geändert, und das Einschalten bringt alles zurück. Der Bereichs-Index wird dabei einmal neu aufgebaut; in großen Beständen dauert das einen Moment.

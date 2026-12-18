@@ -4616,11 +4616,147 @@
       "hinweis": "4T-002406 (Epic 3E-000266, F7 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): oeffnet die Einzel-Maske des Datensatzes, den das aktive Dokument als Karteikarte traegt; an einem Dokument, das keine Karteikarte ist, nicht verfuegbar (menuefreie Bedingung karteikarte). Belegt durch DB-KAS-05; die Verfuegbarkeit zusaetzlich durch den Paletten-Waechter der Kommando-Verfuegbarkeit."
     },
     {
+      "key": "help.shortcut.databaseAddField",
+      "id": "S-175",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002534 (Epic 3E-000267, F1 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): oeffnet die Uebersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument; die Vorschau und die Bestaetigung folgen dort. DB-SCH-02 belegt den Handgriff im Abschnitt, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand. «Feld hinzufuegen» oeffnet dort zugleich das Formular. Nacharbeit vom 2026-11-05: DB-SCH-06 belegt am gestarteten Programm die Abweisung bei ungespeicherter Tabellen-Datei, vom ungespeicherten Stand im Editor bis zur Meldung mit «Vorschau»; geschrieben wird nichts."
+    },
+    {
+      "key": "help.shortcut.databaseMoveFieldUp",
+      "id": "S-176",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002534 (Epic 3E-000267, F1 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): oeffnet die Uebersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument; die Vorschau und die Bestaetigung folgen dort. DB-SCH-02 belegt den Handgriff im Abschnitt, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseMoveFieldDown",
+      "id": "S-177",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002534 (Epic 3E-000267, F1 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): oeffnet die Uebersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument; die Vorschau und die Bestaetigung folgen dort. DB-SCH-02 belegt den Handgriff im Abschnitt, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseRenameField",
+      "id": "S-178",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002535 (Epic 3E-000267, F1 A, F5 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): oeffnet die Uebersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument und dem Formular «Umbenennen»; die Vorschau mit den Fundstellen und die Bestaetigung folgen dort. DB-SCH-03 belegt den Handgriff im Abschnitt, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseChangeFieldType",
+      "id": "S-181",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002536 (Epic 3E-000267, F1 A, F7 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): öffnet die Übersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument und dem Formular «Typ ändern»; die Vorschau mit der Zahl ungültiger Werte und die Bestätigung folgen dort. DB-SCH-04 belegt den Handgriff im Abschnitt samt Markierung in der Lese-Ansicht, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseDeleteField",
+      "id": "S-182",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002537 (Epic 3E-000267, F1 A, F8 B): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): öffnet die Übersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument und dem Formular «Feld löschen»; die Vorschau mit der Zahl gefüllter Werte und den Verwendungen und die Bestätigung folgen dort. DB-SCH-05 belegt den Handgriff im Abschnitt samt Einzel-Maske und Liste «Änderungen der Definition», datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseSetFieldRequired",
+      "id": "S-183",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js"
+      ],
+      "hinweis": "4T-002538 (Epic 3E-000267, F1 A, F9 A): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): öffnet die Übersicht der Datenbank mit dem Abschnitt «Felder» der Tabelle im aktiven Dokument und dem Formular «Pflicht-Angabe setzen»; die Vorschau mit der Zahl der Datensätze, die dadurch regelwidrig werden, und die Bestätigung folgen dort. DB-SCH-07 belegt den Handgriff im Abschnitt samt Markierung in der Lese-Ansicht und Nachpflege in der Einzel-Maske, datenbank-felder-abschnitt die Registrierung samt Texten und den Aus-Zustand."
+    },
+    {
       "key": "help.shortcut.databaseCheckConsistency",
       "id": "S-156",
       "testart": "e2e",
       "tests": ["test/e2e/funktionen/datenbank-konsistenz.spec.js"],
       "hinweis": "4T-001944 (Epic 3E-000257): Kommando ohne Default-Kuerzel, ohne Menue-Eintrag (Paletten-Weg, belegbar): prueft alle Tabellen der Datenbank auf Widersprueche im Bestand und zeigt das Ergebnis in der Uebersicht. DB-KON-01 zeigt die Aktion in der Uebersicht, die Befund-Liste mit Dublette und Verweis ins Leere, den Sprung in die Maske und das Ausbleiben der Befunde nach der Berichtigung; der Paletten-Weg laeuft ueber denselben Einstieg (pruefeKonsistenzAllerTabellen), gedeckt durch den Paletten-Waechter der Kommando-Verfuegbarkeit. Die Katalog-Zeile der Funktion (help.feature.*) entsteht mit ihrem Matrix-Eintrag im Hilfe- und Handbuch-Task 4T-001946."
+    },
+    {
+      "key": "help.shortcut.databaseExportCsv",
+      "id": "S-184",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/db-austausch-ausgeben.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js"
+      ],
+      "hinweis": "4T-002634 (Epic 3E-000268, F1 A): Kommando ohne Default-Kürzel, mit Menü-Eintrag unter Datei → Weitere Datei-Funktionen → Exportieren (S14, auch ohne geöffnetes Dokument): fragt nach der Tabelle, nach Trennzeichen und Schutz vor Formeln und gibt die Tabelle als CSV-Datei aus. DB-AUS-01 zeigt den Handgriff in der Übersicht bis zur geschriebenen Datei und das Abbrechen; db-austausch-ausgeben trägt den Inhalt beider Ablage-Formen, geteilte und leere Tabelle, Schutz, Feld db-record und ungespeicherte Änderungen; db-austausch-aus-zustand trägt Kommando, Menü-Eintrag und Handgriff im Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseExportPaket",
+      "id": "S-190",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-ausgeben-kanal.test.js",
+        "test/unit/db-paket-dialog.test.js",
+        "test/unit/paket-zusammenstellen.test.js",
+        "test/unit/beleg-platzhalter.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js"
+      ],
+      "hinweis": "4T-002769 und 4T-002770 (Epic 3E-000269, F9 A): Kommando ohne Default-Kürzel, mit Menü-Eintrag unter Datei → Weitere Datei-Funktionen → Exportieren (auch ohne geöffnetes Dokument): Wahl der Daten je Tabelle und der weiteren Dokumente und Bilder, Prüfung vor dem Schreiben mit Bestätigung, Bericht. Wahl der Änderungsbelege in drei Wegen (ohne, mit, mit ersetzten Namen). DB-PAK-01 und DB-PAK-02 zeigen den Handgriff in der Übersicht bis zur geschriebenen Paket-Datei und das Abbrechen, DB-PAK-03 den Weg mit ersetzten Namen; paket-zusammenstellen und beleg-platzhalter tragen die Beleg-Dateien je Variante und die Platzhalter; paket-ausgeben-kanal trägt Zusammenstellen, Kennung und Stand am Kanal; db-paket-dialog trägt Wahl, Bestätigung und Bericht; db-austausch-aus-zustand trägt Kommando, Menü-Eintrag und Handgriff im Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.databaseImportPaket",
+      "id": "S-191",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-einlesen.test.js",
+        "test/unit/paket-einlesen-kanal.test.js",
+        "test/unit/db-paket-import-dialog.test.js",
+        "test/unit/paket-einlese-texte.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js",
+        "test/unit/paket-herkunft.test.js",
+        "test/unit/paket-anker.test.js",
+        "test/unit/renderer/datenbank-felder-herkunft.test.js",
+        "test/unit/paket-aktualisieren-kanal.test.js",
+        "test/unit/db-paket-update-dialog.test.js"
+      ],
+      "hinweis": "4T-002771 (Epic 3E-000269, F9 A): Kommando ohne Default-Kürzel, mit Menü-Eintrag unter Datei → Weitere Datei-Funktionen → Importieren (auch ohne geöffnetes Dokument) und Handgriff «Paket einlesen…» im Kopf der Übersicht eines Bereichs ohne Datenbank: Vorschau mit jeder Datei, den Datensätzen je Tabelle, Rollen samt Vorgabe-Rolle und den Hinweisen der Prüfung, Einlesen in drei Schritten mit den Rollen zuletzt, Marke und Rückweg, Bericht. DB-PAK-04 zeigt das Einlesen in einen leeren Bereich über das Datei-Menü bis zum Bericht, DB-PAK-05 das Abbrechen in der Vorschau; paket-einlesen trägt Vorschau, Regeln des Anlegens, die drei Schritte, Zähler, Rückweg und Marke an echten Paket-Dateien; paket-einlesen-kanal trägt die sechs Kanäle und die Marken in der Übersicht; db-paket-import-dialog trägt Vorschau samt Hinweisen, Einlesen, Abbrechen, Bericht, Abweisungen und die Handgriffe zu den Marken; paket-einlese-texte trägt die Texte des ersten Schritts; db-austausch-aus-zustand trägt Kommando, Menü-Eintrag und Handgriff im Aus-Zustand. 4T-002772 (Herkunft und Anker): DB-PAK-06 zeigt nach dem Einlesen die Zeile zum Paket im Steckbrief der Übersicht, die Kennzeichnung «geliefert» in der Feld-Liste und den Satz zur Herkunft in der Vorschau des Umbenennens; paket-herkunft trägt Leser, Setzen mit Selbstprüfung und den Erhalt der Angabe je Schreibweg; paket-anker trägt Anker-Beleg je Datensatz mit Verkettung, Verdichtung und Übertragung, die Merk-Datei und die Kanäle der Übersicht; datenbank-felder-herkunft trägt Steckbrief-Zeile, Kennzeichnung und Satz in den Vorschauen. 4T-002775 (Aktualisierung über denselben Einstieg): DB-PAK-07 zeigt beim Empfänger mit eigenem Feld das Einlesen eines höheren Stands als Aktualisierung mit Vorschau und Bericht bis zu den neuen Feldern samt eigenem Feld und Datensätzen; paket-aktualisieren-kanal trägt Öffnen als Aktualisierung, Wahl je Meldung, nicht neueren Stand, Erlaubnis mit und ohne Rolle, geänderten Stand, Aus-Zustand, Datenschritt und seine Marken in der Übersicht; db-paket-update-dialog trägt Vorschau samt Wahl, geänderten Stand, Bericht, Abweisungen und die Handgriffe der Datenphase."
+    },
+    {
+      "key": "help.shortcut.databaseImportCsv",
+      "id": "S-185",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/db-austausch-einlesen.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js"
+      ],
+      "hinweis": "4T-002635 (Epic 3E-000268, F1 A, F5 A): Kommando ohne Default-Kürzel, mit Menü-Eintrag unter Datei → Weitere Datei-Funktionen → Importieren (auch ohne geöffnetes Dokument): fragt nach der Tabelle, zeigt den Öffnen-Dialog im Haupt-Prozess, die Vorschau mit Zuordnung, angelegten und abgewiesenen Zeilen je Grund und danach den Bericht mit der Datei der abgewiesenen Zeilen. DB-AUS-02 zeigt Vorschau, Bestätigen, Bericht und die Maske eines eingelesenen Datensatzes, DB-AUS-03 das Abbrechen ohne Schreiben; db-austausch-einlesen trägt beide Ablage-Formen, jede Art der Abweisung, Format-Fehler, Zuordnung, Entschützen, geänderten Stand, gescheiterten Auftrag, Vorgangs-Kennung, Erlaubnis und ungespeicherte Änderungen; db-austausch-aus-zustand trägt Kommando, Menü-Eintrag und Handgriff im Aus-Zustand."
+    },
+    {
+      "key": "help.shortcut.datatableExportCsv",
+      "id": "S-186",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datentabelle-csv.spec.js",
+        "test/unit/datatable-csv-ausgabe.test.js",
+        "test/unit/datatable-csv-aus-zustand.test.js"
+      ],
+      "hinweis": "4T-002639 (Epic 3E-000268, F10 A, F11 A): Kommando ohne Default-Kürzel und ohne Menü-Eintrag, über die Kommando-Palette an der Datentabelle unter der Schreibmarke: fragt nach Trennzeichen und Schutz vor Formeln und gibt die Zeilen als CSV-Datei aus, berechnete Spalten bleiben draußen und werden gemeldet. DT-23 zeigt das Kommando an einer Datentabelle bis zur geschriebenen Datei, das Abbrechen und die Meldung außerhalb einer Datentabelle; datatable-csv-ausgabe trägt Inhalt, berechnete Spalte, Fehler-Zelle, Schutz, Trennzeichen, mehrzeiligen Wert und die strenge Form am Kanal; datatable-csv-aus-zustand trägt den Aus-Zustand der Datentabelle und die Wirkung bei ausgeschalteter Datenbank."
     },
     {
       "key": "help.feature.databaseArea",
@@ -4634,7 +4770,7 @@
       "id": "F-304",
       "testart": "e2e",
       "tests": ["test/e2e/funktionen/datenbank-uebersicht.spec.js"],
-      "hinweis": "4T-001759 (Epic 3E-000253): die Übersichts-Seite der Datenbank-Objekte mit Steckbrief, Tabellen samt Feld-Zahl und den Fehlerlagen im Klartext, dazu ihre drei Zugänge. DB-UEB-01 zeigt den Eintrag im gebauten Ansichtsmenü und im Kontextmenü des Bereichs-Panels, öffnet die Seite über den Kontextmenü-Weg und prüft ihren Inhalt; der zweite Fall zeigt das Ausbleiben des Zugangs in einem Bereich ohne Datenbank, der dritte das Öffnen beim Binden eines Bereichs mit gesetzter Anzeige-Option. Testart e2e, weil Ansichtsmenü und Kontextmenü der Haupt-Prozess je Fenster baut und kein jsdom-Fall sie sieht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001762 entstanden und nennt denselben Prüffall wie die Kürzel-Zeile help.shortcut.databaseOverview."
+      "hinweis": "4T-001759 (Epic 3E-000253): die Übersichts-Seite der Datenbank-Objekte mit Steckbrief, Tabellen samt Feld-Zahl und den Fehlerlagen im Klartext, dazu ihre drei Zugänge. DB-UEB-01 zeigt den Eintrag im gebauten Ansichtsmenü und im Kontextmenü des Bereichs-Panels, öffnet die Seite über den Kontextmenü-Weg und prüft ihren Inhalt; der zweite Fall zeigt das Ausbleiben des Zugangs in einem Bereich ohne Datenbank, der dritte das Öffnen beim Binden eines Bereichs mit gesetzter Anzeige-Option. Testart e2e, weil Ansichtsmenü und Kontextmenü der Haupt-Prozess je Fenster baut und kein jsdom-Fall sie sieht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001762 entstanden und nennt denselben Prüffall wie die Kürzel-Zeile help.shortcut.databaseOverview. Die Prüfdateien und Ablauf-Fälle der Schema-Evolution (Epic 3E-000267, DB-SCH-02 bis DB-SCH-10) stehen seit 4T-002542 an ihren eigenen Katalog-Zeilen F-407 bis F-413."
     },
     {
       "key": "help.feature.databaseChangeLog",
@@ -4647,10 +4783,12 @@
         "test/unit/db-change-verdichtung.test.js",
         "test/unit/begleit-dateien-mitziehen.test.js",
         "test/unit/area-loeschen.test.js",
-        "test/unit/db-sperren-belege-story-raender.test.js"
+        "test/unit/db-sperren-belege-story-raender.test.js",
+        "test/unit/db-definitions-beleg.test.js",
+        "test/e2e/funktionen/datenbank-schema.spec.js"
       ],
       "sichtbarkeit": "entfällt: kein eigenes Bedien-Element; die Beleg-Datei entsteht neben der Tabellen-Datei, und der sichtbare Teil der Belege ist die Ansicht am Datensatz mit ihrer eigenen Katalog-Zeile help.feature.databaseChangeLogView und deren rendernden Prüffall",
-      "hinweis": "4T-001789 bis 4T-001791 und 4T-001800 (Epic 3E-000255): die Änderungsbelege je Tabelle — Format und Verkettung der Belege, der rein anfügende Schreibweg, die Verdichtung an der Doppelschwelle mit ihren beiden je Tabelle übersteuerbaren Grenzen, das Mitziehen der Beleg-Datei beim Umbenennen und Verschieben samt Rücknahme und der Gang in den Papierkorb beim Löschen der Tabellen-Datei. Testart unit, weil jede dieser Zusagen am Format, am Schreibweg oder an einer Datei-Bewegung über einem Temp-Bereich hängt und keine gestartete Anwendung braucht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001793 entstanden und nennt die bereits vorliegenden Prüffälle der vier Umsetzungs-Vorgänge, statt neue zu verlangen. 4T-001794 (Epic-Abschluss): db-sperren-belege-story-raender schließt die Nachweis-Lücken an den Rändern der Stories, darunter die chronologische Segmentierbarkeit der Beleg-Datei (4S-000954 AK10). Geschnitten wird an einer Beleg-Grenze, beide Teile sind für sich gültig, und die Kette jedes Datensatzes bleibt über beide hinweg lückenlos. Die Sperr-Kriterien derselben Datei (4S-000952, 4S-000953) tragen keine eigene Katalog-Zeile und erscheinen deshalb wie die übrigen db-sperr-Prüfdateien in keinem Matrix-Eintrag."
+      "hinweis": "4T-001789 bis 4T-001791 und 4T-001800 (Epic 3E-000255): die Änderungsbelege je Tabelle — Format und Verkettung der Belege, der rein anfügende Schreibweg, die Verdichtung an der Doppelschwelle mit ihren beiden je Tabelle übersteuerbaren Grenzen, das Mitziehen der Beleg-Datei beim Umbenennen und Verschieben samt Rücknahme und der Gang in den Papierkorb beim Löschen der Tabellen-Datei. Testart unit, weil jede dieser Zusagen am Format, am Schreibweg oder an einer Datei-Bewegung über einem Temp-Bereich hängt und keine gestartete Anwendung braucht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001793 entstanden und nennt die bereits vorliegenden Prüffälle der vier Umsetzungs-Vorgänge, statt neue zu verlangen. 4T-001794 (Epic-Abschluss): db-sperren-belege-story-raender schließt die Nachweis-Lücken an den Rändern der Stories, darunter die chronologische Segmentierbarkeit der Beleg-Datei (4S-000954 AK10). Geschnitten wird an einer Beleg-Grenze, beide Teile sind für sich gültig, und die Kette jedes Datensatzes bleibt über beide hinweg lückenlos. Die Sperr-Kriterien derselben Datei (4S-000952, 4S-000953) tragen keine eigene Katalog-Zeile und erscheinen deshalb wie die übrigen db-sperr-Prüfdateien in keinem Matrix-Eintrag. 4T-002400 (Epic 3E-000267): der Beleg der Art definition je Änderung der Tabellen-Definition. db-definitions-beleg trägt Gestalt, Erzeuger, Schreiben in beiden Ablage-Formen und den Kanal der tabellenweiten Lesung; DB-SCH-01 in datenbank-schema.spec.js ändert im Editor eine Beschriftung und speichert, prüft genau einen Beleg an der Tabellen-Datei, keinen bei bloßem Leerraum und keinen an einer Karteikarte, und liest die Zeile in der Liste «Änderungen der Definition» der Übersicht. Die Katalog-Zeile der Liste entsteht mit dem Hilfe- und Handbuch-Task des Epics. 4T-002542: Die Liste «Änderungen der Definition» und der Schema-Stand haben ihre eigene Katalog-Zeile F-412 (help.feature.databaseSchemaSteps); Gestalt und Schreiben des Belegs und DB-SCH-01 bleiben hier."
     },
     {
       "key": "help.feature.databaseChangeLogView",
@@ -5070,15 +5208,272 @@
       "hinweis": "4T-002406 (Epic 3E-000266): der Nachweis von Listen-Maske, Positions-Bereich und Standard-Maske über Kartei-Tabellen, das Klick-Ziel und die beiden Handgriffe. DB-KAS-04 zeigt eine Listen-Maske über «Authors» mit Zähl-Zeile, Aktions-Spalte und drei Zeilen, deren Zeile die Maske öffnet; DB-KAS-05 öffnet über einen Treffer der Suche das Dokument, über «In der Maske öffnen» die Maske und über «Karteikarte öffnen» wieder das Dokument; karteikarte-ansichten.test.js trägt die Weiche auf allen Klick-Wegen und das Kommando, masken-fehlt.test.js den Handgriff, db-datensatz-kanal.test.js den Kanal database:karteikarte, db-liste-kanal.test.js und db-positionsliste-kanal.test.js die Gleichheit der Auskünfte über beide Ablage-Formen. Testart e2e, weil Klick, Kanal und geöffnetes Dokument erst in der laufenden Anwendung zusammenkommen. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002408 entstanden und ergänzt die Kürzel-Zeile S-174 (help.shortcut.databaseOpenInForm)."
     },
     {
+      "key": "help.feature.databaseSchemaAddField",
+      "id": "F-407",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/renderer/datenbank-felder-abschnitt.test.js",
+        "test/unit/db-schema-auftrag.test.js",
+        "test/unit/db-schema-auftrag-plan.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Felder» je Tabellen-Zeile, im Abschnitt «Felder» mit «Feld hinzufügen», «Nach oben» und «Nach unten» und in der Vorschau mit «Ausführen» und «Abbrechen»",
+      "hinweis": "4T-002534 (Epic 3E-000267): der Abschnitt «Felder» der Übersicht mit «Feld hinzufügen», «Nach oben» und «Nach unten», je mit Vorschau und Bestätigung. DB-SCH-02 in datenbank-schema.spec.js fügt in Tabellen- und Kartei-Form ein Feld hinzu, übernimmt einen Vorgabewert mit Zustimmung und verschiebt ein Feld; DB-SCH-06 weist den Handgriff bei einer ungespeicherten Datei ab; datenbank-felder-abschnitt prüft die Bedienung des Abschnitts, db-schema-auftrag und db-schema-auftrag-plan den Schema-Auftrag dahinter. Testart e2e, weil Abschnitt, Vorschau und Ausführung erst in der laufenden Anwendung mit Bereich und Index zusammenkommen. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; Prüfdateien und Fälle standen bis dahin an der Zeile F-304 (help.feature.databaseOverview). Die Kommandos tragen die Kürzel-Zeilen S-175 bis S-177."
+    },
+    {
+      "key": "help.feature.databaseSchemaRenameField",
+      "id": "F-408",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/db-schema-umbenennen.test.js"
+      ],
+      "sichtbarkeit": "sichtbar im Abschnitt «Felder» der Übersicht als Handgriff «Umbenennen» je Feld mit Formular und Vorschau der Fundstellen samt «Mögliche Fundstellen»",
+      "hinweis": "4T-002535 (Epic 3E-000267): «Umbenennen» mit der Vorschau aller Fundstellen und dem Nachziehen, auch allein in der Schreibweise (O14). DB-SCH-03 benennt in Tabellen- und Kartei-Form um; db-schema-umbenennen prüft den Auftrag dahinter samt Masken, Abfrage-Dateien, Listen-Masken, Abfrage-Blöcken, Sichten (O11, O12) und den möglichen Fundstellen der Datei-Abfragen (O13). Testart e2e aus demselben Grund wie F-407. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; Prüfdatei und Fall standen bis dahin an der Zeile F-304. Das Kommando trägt die Kürzel-Zeile S-178."
+    },
+    {
+      "key": "help.feature.databaseSchemaChangeType",
+      "id": "F-409",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/db-schema-typ-wechsel.test.js",
+        "test/unit/db-record-block.test.js"
+      ],
+      "sichtbarkeit": "sichtbar im Abschnitt «Felder» der Übersicht als Handgriff «Typ ändern» je Feld mit Formular, Ziel-Tabelle beim Datensatz-Verweis und Vorschau der ungültigen Werte",
+      "hinweis": "4T-002536 (Epic 3E-000267): der Typ-Wechsel ohne Umschreiben der Werte, mit der Zahl der ungültigen und nicht auflösbaren Werte, den entfallenden Angaben und Beginn oder Ende von Verweis-Prüfung und Lösch-Schutz. DB-SCH-04 wechselt den Typ am gestarteten Programm; db-schema-typ-wechsel prüft den Auftrag, db-record-block die Markierung beim Lesen nach dem Wechsel. Testart e2e aus demselben Grund wie F-407. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; die Prüfdatei stand bis dahin an der Zeile F-304. Das Kommando trägt die Kürzel-Zeile S-181."
+    },
+    {
+      "key": "help.feature.databaseSchemaDeleteField",
+      "id": "F-410",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/db-schema-loeschen.test.js",
+        "test/unit/db-konsistenz-abfrage-felder.test.js"
+      ],
+      "sichtbarkeit": "sichtbar im Abschnitt «Felder» der Übersicht als Handgriff «Löschen» je Feld mit Vorschau der gefüllten Werte, Verwendungen und entfallenden Angaben",
+      "hinweis": "4T-002537 (Epic 3E-000267, F8 B): «Löschen» mit den Werten im Beleg der Definition. DB-SCH-05 löscht ein Feld in der Mitte; db-schema-loeschen prüft den Auftrag in beiden Ablage-Formen, db-konsistenz-abfrage-felder die Meldung der danach ins Leere zeigenden Ausdrücke einer Maske (Nacharbeit vom 2026-11-05). Testart e2e aus demselben Grund wie F-407. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; die Prüfdatei stand bis dahin an der Zeile F-304. Das Kommando trägt die Kürzel-Zeile S-182."
+    },
+    {
+      "key": "help.feature.databaseSchemaRuleImpact",
+      "id": "F-411",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/db-schema-regel-wirkung.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Vorschau jedes Handgriffs im Abschnitt «Felder» als Zahl regelwidrig werdender Datensätze und als Handgriff «Pflicht-Angabe setzen» je Feld",
+      "hinweis": "4T-002538 (Epic 3E-000267, F9 A): die eine Zählung neu regelwidriger Datensätze und «Pflicht-Angabe setzen». DB-SCH-07 setzt die Pflicht-Angabe samt Markierung und Nachpflege; db-schema-regel-wirkung prüft die Zählung je Regel-Art und den Auftrag in beiden Ablage-Formen. Die Zahl in der Rückfrage beim Speichern trägt F-413. Testart e2e aus demselben Grund wie F-407. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; die Prüfdatei stand bis dahin an der Zeile F-304. Das Kommando trägt die Kürzel-Zeile S-183."
+    },
+    {
+      "key": "help.feature.databaseSchemaSteps",
+      "id": "F-412",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema.spec.js",
+        "test/unit/db-schema-schritte.test.js",
+        "test/unit/renderer/datenbank-uebersicht-definitionsbelege.test.js",
+        "test/unit/db-schema-migration.test.js",
+        "test/unit/demo-area.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Spalte «Schema-Stand» der Tabellen-Liste, als Zeile «Schema-Version» im Steckbrief und als Liste «Änderungen der Definition» je Tabelle",
+      "hinweis": "4T-002540 (Epic 3E-000267, F10 A, F12 A) und 4T-002400: Schema-Stand, Schema-Schritte und die Liste «Änderungen der Definition». DB-SCH-08 führt zwei Handgriffe aus und prüft Schema-Stand, Schritte im Dateikopf und Schema-Version; db-schema-schritte prüft Gestalt, Aufzeichnung und Lesen der Schritte, datenbank-uebersicht-definitionsbelege Spalte, Steckbrief-Zeile und Liste, db-schema-migration das Anwenden der Schritte auf eine ältere Kopie (4T-002541, ohne Bedienung), demo-area den aufgezeichneten Schritt der Demo-Tabelle «Staff». Der Beleg selbst gehört zur Zeile F-318 (help.feature.databaseChangeLog). Testart e2e, weil Spalte und Liste in der laufenden Übersicht mit Bereich und Index entstehen. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; die Prüfdateien standen bis dahin an den Zeilen F-304 und F-318."
+    },
+    {
+      "key": "help.feature.databaseSchemaTextChange",
+      "id": "F-413",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-schema-text.spec.js",
+        "test/unit/db-schema-text-erkennung.test.js",
+        "test/unit/db-definitions-rueckfrage.test.js",
+        "test/unit/db-schema-text-ausfuehrung.test.js"
+      ],
+      "sichtbarkeit": "sichtbar als Rückfrage «Definition der Tabelle geändert» beim Speichern, als Vorschau-Fenster «Vorschau der Schema-Änderung» und als Hinweise der Statusleiste",
+      "hinweis": "4T-002539 (Epic 3E-000267, F2 A, F9 A, O6, O16, O17): die Rückfrage beim Speichern einer im Text geänderten Definition, das Zurückhalten im automatischen Speichern, «Als Schema-Änderung ausführen» und der Schema-Schritt ohne Rückfrage. DB-SCH-09 und DB-SCH-10 in datenbank-schema-text.spec.js prüfen Zurückhalten, Rückfrage, ihre Wege und das Ausführen in beiden Ablage-Formen; db-schema-text-erkennung die Erkennung samt «verschiebend» je Ablage-Form, db-definitions-rueckfrage die Rückfrage im Speicher-Kanal, db-schema-text-ausfuehrung Ausführbarkeit, Vorschau, Ausführung und Schritte. Testart e2e, weil Meldungs-Fenster und Speicher-Kanal erst in der laufenden Anwendung zusammenkommen. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-002542 entstanden; Prüfdateien und Fälle standen bis dahin an der Zeile F-304."
+    },
+    {
+      "key": "help.feature.databaseExchangeFormat",
+      "id": "F-424",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/csv-lesen.test.js",
+        "test/unit/csv-erkennung.test.js",
+        "test/unit/csv-schreiben.test.js",
+        "test/unit/csv-schutz.test.js",
+        "test/unit/csv-datei.test.js",
+        "test/unit/list-separator.test.js",
+        "test/unit/db-austausch-ausgeben.test.js",
+        "test/unit/db-austausch-einlesen.test.js"
+      ],
+      "sichtbarkeit": "sichtbar als geschriebene CSV-Datei und im Dialog «Tabelle als CSV-Datei ausgeben» mit «Trennzeichen» und «Schutz vor Formeln»",
+      "hinweis": "4T-002640 (Epic 3E-000268, F13 A) über 4T-002633, 4T-002634 und 4T-002635: das Austausch-Format, also Kopfzeile mit db-record und den Feld-Namen, Werte in der Speicher-Schreibweise, Kennzeichen am Dateianfang, CRLF, Trennzeichen mit Vorgabe nach dem Listentrennzeichen und Schutz vor Formeln in beiden Richtungen. DB-AUS-01 prüft die geschriebene Datei samt Kennzeichen, Kopfzeile, Hochkomma vor einer Formel, ungeschützter negativer Zahl und CRLF, DB-AUS-02 das Einlesen einer Datei samt Umschreiben in die Speicher-Schreibweise; csv-lesen, csv-erkennung, csv-schreiben und csv-schutz tragen Leser, Erkennung, Schreiber und Schutz-Zeichen samt Rundlauf, csv-datei Zeichensatz und Größen-Grenze, list-separator die Auskunft des Betriebssystems, db-austausch-ausgeben und db-austausch-einlesen die Speicher-Schreibweisen beider Ablage-Formen und das Entschützen. Testart e2e, weil Dialog und Datei erst in der laufenden Anwendung mit Bereich und Speichern-Dialog zusammenkommen."
+    },
+    {
+      "key": "help.feature.databaseExportCsv",
+      "id": "F-425",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/db-austausch-ausgeben.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Als CSV ausgeben…» je Tabelle, unter Datei → Weitere Datei-Funktionen → Exportieren und als Bestätigung in der Statusleiste",
+      "hinweis": "4T-002640 (Epic 3E-000268, F13 A) über 4T-002634: das Ausgeben einer Tabelle beider Ablage-Formen. DB-AUS-01 führt die Aktion der Übersicht bis zur geschriebenen Datei und das Abbrechen im Speichern-Dialog; db-austausch-ausgeben trägt Inhalt beider Ablage-Formen, geteilte und leere Tabelle, Schutz, Tabulator, Feld db-record, ungespeicherte Änderungen und die Vorgabe des Trennzeichens; db-austausch-aus-zustand Kommando, Menü-Eintrag und Aktion im Aus-Zustand. Das Kommando trägt die Kürzel-Zeile S-184. Testart e2e aus demselben Grund wie F-424."
+    },
+    {
+      "key": "help.feature.databaseImportCsv",
+      "id": "F-426",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/db-austausch-einlesen.test.js",
+        "test/unit/db-austausch-mehrdeutig.test.js",
+        "test/unit/db-austausch-fehlerbilder.test.js",
+        "test/unit/db-auftrag-prueflauf.test.js",
+        "test/unit/db-schreibweisen.test.js",
+        "test/unit/db-auftrag-kennung-mitgebracht.test.js",
+        "test/unit/db-karteikarte-name.test.js",
+        "test/unit/db-austausch-aus-zustand.test.js",
+        "test/unit/demo-area.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «CSV einlesen…» je Tabelle, unter Datei → Weitere Datei-Funktionen → Importieren, im Dialog «CSV-Datei in eine Tabelle einlesen» mit Vorschau und im «Bericht des Einlesens»",
+      "hinweis": "4T-002640 (Epic 3E-000268, F13 A) über 4T-002635 bis 4T-002637: Vorschau, Abweisung je Zeile mit Grund, Bericht und Sicherung der abgewiesenen Zeilen, Umschreiben landesüblicher Schreibweisen, Übernahme der Kennungen und Namen der Karteikarten. DB-AUS-02 zeigt Vorschau mit Dezimalkomma und deutschem Datum, Bestätigen, Bericht und die Maske eines eingelesenen Datensatzes, DB-AUS-03 das Abbrechen ohne Schreiben, DB-AUS-04 das Einlesen in eine Kartei-Tabelle mit übernommenen Kennungen, DB-AUS-07 die Wahl der Zahlen-Schreibweise bei einer mehrdeutigen Zahl; db-austausch-einlesen trägt jede Art der Abweisung, Format-Fehler, Zuordnung, geänderten Stand und gescheiterten Auftrag, db-austausch-mehrdeutig die Regel der Zahlen-Schreibweise nicht eindeutiger Dateien (4T-002675), db-austausch-fehlerbilder die Fehlerbilder beim Anwenden: unterbrochenes Schreiben mit gesperrtem Vorgang, Fehlschlag vor dem Schreiben mit eigener Lage und neuem Versuch (4T-002688), db-auftrag-prueflauf den Prüf-Lauf ohne Schreiben, db-schreibweisen den Umschreiber, db-auftrag-kennung-mitgebracht und db-karteikarte-name Kennungen und Namen, db-austausch-aus-zustand den Aus-Zustand und die Lauf-Anzeige, demo-area die Beispiel-Datei «Library import sample.csv» der Demo. Das Kommando trägt die Kürzel-Zeile S-185. Testart e2e aus demselben Grund wie F-424."
+    },
+    {
+      "key": "help.feature.databaseStorageSwitch",
+      "id": "F-427",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-austausch.spec.js",
+        "test/unit/db-ablage-form-belege.test.js",
+        "test/unit/db-ablage-form-zaehlung.test.js",
+        "test/unit/db-ablage-form-weg.test.js",
+        "test/unit/db-beleg-kanal.test.js",
+        "test/unit/db-kartei-form.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Ablage-Form wechseln…» je Tabelle mit Meldung vor der Wirkung, als Rückfrage beim Speichern einer Tabellen-Datei mit geänderter Angabe storage und als Befund der Konsistenz-Prüfung",
+      "hinweis": "4T-002640 (Epic 3E-000268, F13 A) über 4T-002638: der Wechsel der Ablage-Form mit Verlust-Meldung, Erhalt der Belege und Befund über zurückgebliebene Karteikarten. DB-AUS-05 zeigt die Aktion mit Verlust-Meldung und den Wechsel, DB-AUS-06 die Rückfrage beim Speichern einer Tabellen-Datei mit geänderter Angabe storage; db-ablage-form-zaehlung trägt die Zählung der Verlust-Arten vor dem Wechsel, db-ablage-form-weg den beschriebenen Weg, die Abweisungen und die Rückfrage im Editor, db-ablage-form-belege den Übertrag der Belege ohne Dopplung, db-beleg-kanal die Beleg-Ansicht der Kartei-Form über beide Orte und db-kartei-form den Befund der zurückgebliebenen Karteikarten. Testart e2e, weil Meldung, Rückfrage und Übersicht erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
+      "key": "help.feature.datatableExportCsv",
+      "id": "F-428",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datentabelle-csv.spec.js",
+        "test/unit/datatable-csv-ausgabe.test.js",
+        "test/unit/datatable-csv-aus-zustand.test.js"
+      ],
+      "sichtbarkeit": "sichtbar als Kommando «Datentabelle als CSV ausgeben…» der Kommando-Palette, im Dialog «Datentabelle als CSV-Datei ausgeben» und als Bestätigung in der Statusleiste mit den ausgelassenen berechneten Spalten",
+      "hinweis": "4T-002640 (Epic 3E-000268, F13 A) über 4T-002639: das Ausgeben einer Datentabelle als CSV-Datei, an der Erweiterung perspective-datatable und nicht an der Datenbank. DT-23 zeigt das Kommando bis zur geschriebenen Datei ohne die berechnete Spalte, das Abbrechen und die Meldung außerhalb einer Datentabelle; datatable-csv-ausgabe trägt Inhalt, berechnete Spalte, Fehler-Zelle, Schutz, Trennzeichen, mehrzeiligen Wert und die strenge Form am Kanal, datatable-csv-aus-zustand den Aus-Zustand der Datentabelle und die Wirkung bei ausgeschalteter Datenbank. Das Kommando trägt die Kürzel-Zeile S-186. Testart e2e, weil Kommando-Palette, Lage der Schreibmarke und Speichern-Dialog erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
+      "key": "help.feature.databasePaketFormat",
+      "id": "F-430",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-beschreibung.test.js",
+        "test/unit/paket-inhalt.test.js",
+        "test/unit/paket-datei.test.js",
+        "test/unit/zip-reader.test.js",
+        "test/unit/paket-positivliste.test.js",
+        "test/unit/paket-steckbrief.test.js"
+      ],
+      "sichtbarkeit": "sichtbar als geschriebene Paket-Datei mit der Endung .em4db und der Beschreibungs-Datei database-package.json, als Kennung und Stand im Steckbrief des Erstellers und in der Vorschau des Einlesens",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002768 und 4T-002769: das Paket-Format, also ZIP-Archiv mit den Dateien der Datenbank unter ihren Pfaden, Beschreibungs-Datei an der Wurzel mit Format, Kennung, Stand, Name, Schema-Version, Zeitpunkt, Programm, Tabellen mit Daten, Form der Änderungsbelege und je Datei Größe und Prüfsumme, dazu Grenzen und zugelassene Endungen. DB-PAK-01 prüft die geschriebene Paket-Datei samt eingetragenem Stand im Steckbrief, DB-PAK-04 das Lesen derselben Datei beim Einlesen; paket-beschreibung trägt Bauen und Lesen der Beschreibung samt Format-Fassung und Form jeder Angabe, paket-inhalt Pfad-Regeln, Grenzen an der Kante und Prüfsummen, paket-datei Schreiben und Lesen auf der Platte samt jeder Abweisung, zip-reader den ZIP-Leser für Archive fremder Herkunft, paket-positivliste die zugelassenen Endungen und paket-steckbrief Lesen und Schreiben von Kennung und Stand. Testart e2e, weil Paket-Datei, Steckbrief und Vorschau erst in der laufenden Anwendung mit Bereich und Dialogen zusammenkommen."
+    },
+    {
+      "key": "help.feature.databaseExportPaket",
+      "id": "F-431",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-zusammenstellen.test.js",
+        "test/unit/db-tabellen-dateien.test.js",
+        "test/unit/paket-tabelle-ohne-daten.test.js",
+        "test/unit/paket-pruefung.test.js",
+        "test/unit/paket-ausgeben-kanal.test.js",
+        "test/unit/paket-ausgeben-geschuetzte-ziele.test.js",
+        "test/unit/db-paket-dialog.test.js",
+        "test/unit/demo-area.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Datenbank als Paket ausgeben…», unter Datei → Weitere Datei-Funktionen → Exportieren, im Dialog «Datenbank als Paket ausgeben» mit «Immer enthalten», «Daten mitgeben» und «Weitere Dokumente und Bilder» und im Bericht «Paket ausgegeben»",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002769 und 4T-002958: das Ausgeben der Datenbank als Paket. DB-PAK-01 führt die Aktion der Übersicht über Dialog und Speichern-Dialog bis zur geschriebenen Paket-Datei, zum Bericht und zum eingetragenen Stand im Steckbrief, DB-PAK-02 das Abbrechen im Speichern-Dialog ohne Schreiben; paket-zusammenstellen trägt das Zusammenstellen in beiden Ablage-Formen samt Betriebs-Dateien, db-tabellen-dateien die Dateien einer Tabelle, paket-tabelle-ohne-daten die Kopf-Datei einer Tabelle ohne Daten, paket-pruefung die Prüfung vor dem Schreiben, paket-ausgeben-kanal die beiden Kanäle an der geschriebenen Datei, paket-ausgeben-geschuetzte-ziele die Abweisung eines Ziels in einem geschützten Ordner, db-paket-dialog den Dialog mit Wahl, Hinweisen und Bericht, demo-area das Paket «Library package.em4db» der Demo, das dem Inhalt der Demo-Datenbank entspricht. Das Kommando trägt die Kürzel-Zeile S-190. Testart e2e, weil Dialog, Speichern-Dialog und Steckbrief erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
+      "key": "help.feature.databasePaketChangeLog",
+      "id": "F-432",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/beleg-platzhalter.test.js",
+        "test/unit/paket-zusammenstellen.test.js",
+        "test/unit/paket-ausgeben-kanal.test.js",
+        "test/unit/db-paket-dialog.test.js"
+      ],
+      "sichtbarkeit": "sichtbar im Dialog «Datenbank als Paket ausgeben» im Abschnitt «Änderungsbelege» mit «ohne Änderungsbelege», «mit Änderungsbelegen» und «mit Änderungsbelegen und ersetzten Namen» und im Bericht mit der Zahl der ersetzten Personen und Rechner",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002770: die Änderungsbelege im Paket, nur auf ausdrückliche Wahl, unverändert oder mit Platzhaltern user-1 und host-1 an der Stelle der Namen, deren Zuordnung nirgends geschrieben wird. DB-PAK-03 zeigt den Weg mit ersetzten Namen, der erst mit dem Haken «Daten mitgeben» wählbar ist, den Bericht mit Variante und Zahl der Platzhalter, die Beleg-Datei mit Platzhaltern im Paket und die unveränderte Datei des Erstellers; beleg-platzhalter trägt das Ersetzen samt Abweisung beschädigter Belege und Namen außerhalb der Zellen und die Selbstprüfung, paket-zusammenstellen und paket-ausgeben-kanal die drei Varianten im Paket, db-paket-dialog Wahl und Hinweise im Dialog. Testart e2e aus demselben Grund wie F-431."
+    },
+    {
+      "key": "help.feature.databaseImportPaket",
+      "id": "F-433",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-einlese-texte.test.js",
+        "test/unit/paket-einlesen.test.js",
+        "test/unit/paket-einlesen-kanal.test.js",
+        "test/unit/db-paket-import-dialog.test.js",
+        "test/unit/demo-area.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Paket einlesen…», unter Datei → Weitere Datei-Funktionen → Importieren, in der Vorschau mit «Diese Dateien werden angelegt», «Datensätze je Tabelle» und «Hinweise der Prüfung», im Bericht «Paket eingelesen» und in den Hinweisen der Übersicht zu einem unterbrochenen Einlesen",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002771: das Einlesen eines Pakets in einen Bereich ohne Datenbank mit Vorschau, Prüfung, Bericht, Abweisungen und Rückweg. DB-PAK-04 führt das Einlesen in einen leeren Bereich über das Datei-Menü bis zum Bericht mit Steckbrief samt Rollen und Tabelle samt Datensätzen, DB-PAK-05 das Abbrechen in der Vorschau über die Aktion der Übersicht eines Bereichs ohne Datenbank; paket-einlese-texte trägt die Texte des ersten Schritts in beiden Ablage-Formen, paket-einlesen das Einlesen an echten Paket-Dateien mit Abweisungen und Rückweg, paket-einlesen-kanal die Kanäle samt Marken der Übersicht, db-paket-import-dialog Vorschau, Bericht und Hinweise der Übersicht, demo-area das Paket der Demo. Das Kommando trägt die Kürzel-Zeile S-191. Testart e2e, weil Öffnen-Dialog, Vorschau und Index des Bereichs erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
+      "key": "help.feature.databasePaketFieldOrigin",
+      "id": "F-434",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-herkunft.test.js",
+        "test/unit/paket-anker.test.js",
+        "test/unit/renderer/datenbank-felder-herkunft.test.js"
+      ],
+      "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Zeile «Herkunft» im Steckbrief, als Kennzeichnung «geliefert» in den Feldern einer Tabelle und als Hinweis in der Vorschau von Umbenennen, Typ-Wechsel und Löschen eines gelieferten Feldes",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002772: die Herkunft gelieferter Felder. DB-PAK-06 zeigt nach dem Einlesen die Zeile «Herkunft» mit Paket, Fassung und Stand, die Kennzeichnung «geliefert» und den Hinweis in der Vorschau des Umbenennens; paket-herkunft trägt die Angabe origin: package an den Feldern beider Ablage-Formen und ihren Erhalt in jedem Schreibweg, paket-anker den Anker-Beleg eines eingelesenen Datensatzes, renderer/datenbank-felder-herkunft Zeile, Kennzeichnung und Hinweis auf der Übersichts-Seite je mit Gegenprobe am eigenen Feld. Testart e2e, weil Übersicht, Index und eingelesener Bereich erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
+      "key": "help.feature.databasePaketUpdate",
+      "id": "F-435",
+      "testart": "e2e",
+      "tests": [
+        "test/e2e/funktionen/datenbank-paket.spec.js",
+        "test/unit/paket-aktualisieren.test.js",
+        "test/unit/paket-aktualisieren-auftrag.test.js",
+        "test/unit/paket-aktualisieren-angaben.test.js",
+        "test/unit/paket-aktualisieren-angaben-auftrag.test.js",
+        "test/unit/paket-aktualisieren-dateien.test.js",
+        "test/unit/paket-aktualisieren-neue-tabellen.test.js",
+        "test/unit/paket-aktualisieren-kanal.test.js",
+        "test/unit/db-paket-update-dialog.test.js"
+      ],
+      "sichtbarkeit": "sichtbar über «Paket einlesen…» als Vorschau «Datenbank aktualisieren» mit der Wahl je Meldung, im Bericht «Datenbank aktualisiert» und in der Übersicht als «Datensätze nachtragen…»",
+      "hinweis": "4T-002776 (Epic 3E-000269, F13 A) über 4T-002773, 4T-002774, 4T-002775 und 4T-002929: das Aktualisieren einer eingelesenen Datenbank mit einem neueren Stand desselben Pakets. DB-PAK-07 führt Ausgeben eines ersten Stands, Einlesen in einem zweiten Fenster, ein eigenes Feld des Empfängers, einen zweiten Stand mit neuem Feld und die Aktualisierung bis zum Bericht; paket-aktualisieren trägt Lage und Einordnung samt Abweisungen, paket-aktualisieren-auftrag den Auftrag des Absichts-Protokolls, paket-aktualisieren-angaben und paket-aktualisieren-angaben-auftrag die Angaben ohne Schema-Schritt samt Rollen, paket-aktualisieren-dateien Masken und Abfrage-Dateien mit Kopie daneben, paket-aktualisieren-neue-tabellen neue Tabellen samt Daten und Nachtragen, paket-aktualisieren-kanal die Kanäle samt Erlaubnis, db-paket-update-dialog Vorschau mit Wahl je Meldung, Bericht und Marke des Datenschritts. Testart e2e, weil Öffnen-Dialog, zwei Bereiche und Vorschau erst in der laufenden Anwendung zusammenkommen."
+    },
+    {
       "key": "help.feature.databaseConsistency",
       "id": "F-328",
       "testart": "e2e",
       "tests": [
         "test/e2e/funktionen/datenbank-konsistenz.spec.js",
-        "test/unit/db-konsistenz-pruefung.test.js"
+        "test/unit/db-konsistenz-pruefung.test.js",
+        "test/unit/db-konsistenz-abfrage-felder.test.js"
       ],
       "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion im Kopf und je Tabellen-Zeile und als Abschnitt «Konsistenz-Prüfung» mit der Befund-Liste",
-      "hinweis": "4T-001944 (Epic 3E-000257): die Konsistenz-Prüfung über den Bestand. DB-KON-01 zeigt die Aktion im Kopf und je Tabellen-Zeile der Übersicht, Zusammenfassung, Zähler je Tabelle und die Befund-Liste mit Schlüssel-Dublette und Verweis ins Leere, den Sprung in die Maske, die Schreibfreiheit und das Ausbleiben der Befunde nach der Berichtigung; db-konsistenz-pruefung.test.js trägt die fünfzehn Befund-Arten, die Robustheit bei unlesbarer Definition und die Messung auf Zuruf. Testart e2e, weil die Kette von der Aktion der Übersicht über den Kanal bis in die Befund-Liste und von dort in die Maske erst in der laufenden Anwendung mit Bereich und Index besteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001946 entstanden und nennt denselben Prüffall wie die Kürzel-Zeile help.shortcut.databaseCheckConsistency."
+      "hinweis": "4T-001944 (Epic 3E-000257): die Konsistenz-Prüfung über den Bestand. DB-KON-01 zeigt die Aktion im Kopf und je Tabellen-Zeile der Übersicht, Zusammenfassung, Zähler je Tabelle und die Befund-Liste mit Schlüssel-Dublette und Verweis ins Leere, den Sprung in die Maske, die Schreibfreiheit und das Ausbleiben der Befunde nach der Berichtigung; db-konsistenz-pruefung.test.js trägt die fünfzehn Befund-Arten, die Robustheit bei unlesbarer Definition und die Messung auf Zuruf. Testart e2e, weil die Kette von der Aktion der Übersicht über den Kanal bis in die Befund-Liste und von dort in die Maske erst in der laufenden Anwendung mit Bereich und Index besteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001946 entstanden und nennt denselben Prüffall wie die Kürzel-Zeile help.shortcut.databaseCheckConsistency. 4T-002533 (Epic 3E-000267, Schritt 4 und 5): der Befund für einen Feld-Namen, den die Tabelle einer Abfrage nicht kennt, in Abfrage-Dateien, Listen-Masken, Abfrage-Blöcken und Sichten; db-konsistenz-abfrage-felder trägt ihn, nachgetragen mit 4T-002542."
     },
     {
       "key": "help.feature.databaseUsage",
@@ -5086,10 +5481,12 @@
       "testart": "e2e",
       "tests": [
         "test/e2e/funktionen/datenbank-konsistenz.spec.js",
-        "test/unit/db-verwendungsnachweis.test.js"
+        "test/unit/db-verwendungsnachweis.test.js",
+        "test/unit/db-verwendung-feld.test.js",
+        "test/unit/db-verwendung-kanal.test.js"
       ],
       "sichtbarkeit": "sichtbar in der Übersicht der Datenbank als Aktion «Verwendung» je Tabellen-Zeile und im Kopf der Einzel-Maske als Aktion «Verwendet von»",
-      "hinweis": "4T-001945 (Epic 3E-000257): der Verwendungsnachweis. DB-KON-02 zeigt die Aktion «Verwendung» je Tabellen-Zeile der Übersicht mit verweisender Tabelle und Spalte und die Lage ohne Verwender, die Aktion «Verwendet von» im Kopf der Maske mit dem verweisenden Datensatz und den Sprung in dessen Maske, alles ohne Schreibzugriff; db-verwendungsnachweis.test.js trägt die Masken-Dateien, den nicht zählenden Prosa-Verweis, Folge-Segment, Schlüssel-Wert und Selbstbezug sowie den Gleichlauf mit dem Lösch-Schutz. Testart e2e, weil beide Aktionen neu eingeführte Bedienelemente sind und die Auskunft erst mit Bereich und Index der laufenden Anwendung entsteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001946 entstanden."
+      "hinweis": "4T-001945 (Epic 3E-000257): der Verwendungsnachweis. DB-KON-02 zeigt die Aktion «Verwendung» je Tabellen-Zeile der Übersicht mit verweisender Tabelle und Spalte und die Lage ohne Verwender, die Aktion «Verwendet von» im Kopf der Maske mit dem verweisenden Datensatz und den Sprung in dessen Maske, alles ohne Schreibzugriff; db-verwendungsnachweis.test.js trägt die Masken-Dateien, den nicht zählenden Prosa-Verweis, Folge-Segment, Schlüssel-Wert und Selbstbezug sowie den Gleichlauf mit dem Lösch-Schutz. Testart e2e, weil beide Aktionen neu eingeführte Bedienelemente sind und die Auskunft erst mit Bereich und Index der laufenden Anwendung entsteht. Die Katalog-Zeile ist im Hilfe- und Handbuch-Task 4T-001946 entstanden. 4T-002533 (Epic 3E-000267): der Nachweis auf Feld-Ebene, den die Vorschau von «Umbenennen» und «Löschen» zeigt; db-verwendung-feld trägt die Stellen samt Sichten und möglichen Fundstellen, db-verwendung-kanal den Kanal database:verwendungFeld, nachgetragen mit 4T-002542."
     },
     {
       "key": "help.feature.queryRecords",

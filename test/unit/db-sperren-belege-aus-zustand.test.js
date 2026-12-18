@@ -65,6 +65,20 @@ import { erzeugeWiederanlauf } from '../../src/main/database/intent-recovery.js'
 // Sie nimmt, bricht und gibt frei; ihr Aus-Zustand steht in Block 3a, ihr
 // Eintrag in der Liste darunter.
 import { bediene } from '../../src/main/database/sperre-bedienung.js';
+// 4T-002400 (Epic 3E-000267): der Beleg einer geänderten Definition beim
+// Speichern. Er nimmt die Sperre der Beleg-Datei, zieht eine Vorgangs-Kennung
+// und fügt einen Beleg an; sein Aus-Zustand steht in Block 3a, sein Eintrag in
+// der Liste darunter.
+import { erzeugeDefinitionsBelegBeimSpeichern } from '../../src/main/database/definitions-beleg.js';
+// 4T-002534 (Epic 3E-000267): der Schema-Auftrag. Er zieht eine Vorgangs-Kennung
+// unter der Zähler-Sperre und schreibt über die Klammer; sein Aus-Zustand steht in
+// Block 3a, sein Eintrag in der Liste darunter.
+import { erzeugeSchemaAuftrag } from '../../src/main/database/schema-auftrag.js';
+// 4T-002771 (Epic 3E-000269): das Einlesen eines Pakets. Es zieht eine
+// Vorgangs-Kennung unter der Zähler-Sperre und schreibt über die Klammer; sein
+// Tor trägt der Kanal. Aus-Zustand in Block 3a, Eintrag in der Liste darunter.
+import { erzeugeEinlesen } from '../../src/main/database/paket-einlesen.js';
+import { registerDatabasePaketImportIpc } from '../../src/main/ipc/database-paket-import.js';
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -635,6 +649,204 @@ describe('Aus-Zustand: die Bedienung der Datensatz-Sperre (4T-001941)', () => {
   });
 });
 
+// 4T-002400 (Epic 3E-000267, F13 A): der eigene Nachweis des Beleg-Schritts beim
+// Speichern, BEVOR er in die Liste darunter eingetragen wird. Er fragt das Tor
+// selbst, fail-closed wie die Schreib-Schnittstelle; nachzuweisen ist, dass bei
+// ausgeschalteter oder fehlender Erweiterung eine geänderte Definition keine
+// Sperre, keine Vorgangs-Kennung und keinen Beleg erzeugt.
+describe('Aus-Zustand: der Beleg einer geänderten Definition beim Speichern (4T-002400)', () => {
+  const GEAENDERT = AUS_TABELLE.replace(
+    '    - name: Name',
+    ['    - name: Name', '      label: Kunde'].join('\n'),
+  );
+
+  function belegeMit(aufbau, tor) {
+    return erzeugeDefinitionsBelegBeimSpeichern({
+      tabellenSicht: () => ({ status: 'ready', meta: { wurzel: aufbau.wurzel } }),
+      sperrVerwaltung: aufbau.sperrVerwaltung,
+      erweiterungAktiv: tor,
+      fsp: aufbau.fsp,
+      ersetzen: aufbau.ersetzen,
+      abstaende: [],
+    });
+  }
+
+  it('nimmt keine Sperre, zieht keine Kennung und schreibt keinen Beleg', async () => {
+    expect(GEAENDERT).not.toBe(AUS_TABELLE);
+    for (const tor of [() => false, undefined]) {
+      const aufbau = ausAufbau();
+      const ergebnis = await belegeMit(
+        aufbau,
+        tor,
+      )({
+        pfad: aufbau.tabellenPfad,
+        alterText: AUS_TABELLE,
+        neuerText: GEAENDERT,
+      });
+      expect(ergebnis).toEqual({ lage: 'ausgeschaltet' });
+      erwarteNichtsGeschehen(aufbau);
+    }
+  });
+
+  it('greift bei eingeschalteter Erweiterung zur Verwaltung (Gegenprobe)', async () => {
+    const aufbau = ausAufbau();
+    aufbau.sperrVerwaltung.mitSperren.mockResolvedValue({ ok: true, nichtGenommen: true });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await belegeMit(
+        aufbau,
+        () => true,
+      )({
+        pfad: aufbau.tabellenPfad,
+        alterText: AUS_TABELLE,
+        neuerText: GEAENDERT,
+      });
+    } finally {
+      warn.mockRestore();
+    }
+    expect(aufbau.sperrVerwaltung.mitSperren).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 4T-002534 (Epic 3E-000267, S1): Der Schema-Auftrag trägt sein Tor selbst,
+// fail-closed; nachzuweisen ist, dass er bei ausgeschalteter oder fehlender
+// Erweiterung weder in Vorschau noch Ausführung liest, sperrt, eine Kennung
+// zieht oder schreibt.
+describe('Aus-Zustand: der Schema-Auftrag (4T-002534)', () => {
+  function schemaMit(aufbau, tor) {
+    return erzeugeSchemaAuftrag({
+      sperrVerwaltung: aufbau.sperrVerwaltung,
+      absichtsProtokoll: aufbau.absichtsProtokoll,
+      wiederanlauf: aufbau.wiederanlauf,
+      erweiterungAktiv: tor,
+      rechteFuer: async () => ({ status: 'ready', rolle: null, rechte: {} }),
+      ungespeichert: () => false,
+      fsp: aufbau.fsp,
+      warteAbstaende: [],
+    });
+  }
+  const AUFTRAG = {
+    tabelle: 'Kunden.md',
+    schritt: { art: 'addField', name: 'Land', typ: 'string', stelle: 1 },
+  };
+
+  it('nimmt keine Sperre, zieht keine Kennung und schreibt nichts', async () => {
+    for (const tor of [() => false, undefined]) {
+      const aufbau = ausAufbau();
+      const schema = schemaMit(aufbau, tor);
+      for (const weg of ['vorschau', 'fuehreAus']) {
+        const ergebnis = await schema[weg](aufbau.wurzel, AUFTRAG);
+        expect(ergebnis).toMatchObject({ ok: false, code: 'schemaErweiterungAus' });
+      }
+      erwarteNichtsGeschehen(aufbau);
+    }
+  });
+
+  it('greift bei eingeschalteter Erweiterung zum Wiederanlauf (Gegenprobe)', async () => {
+    const aufbau = ausAufbau({ tor: () => true });
+    aufbau.fsp.readFile.mockImplementation((p, ...rest) => fs.promises.readFile(p, ...rest));
+    await schemaMit(aufbau, () => true).fuehreAus(aufbau.wurzel, AUFTRAG);
+    expect(aufbau.wiederanlauf.raeumeAuf).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 4T-002771 (Epic 3E-000269): Das Einlesen eines Pakets hat kein eigenes Tor;
+// es trägt der Kanal, über den allein es erreichbar ist. Nachzuweisen ist, dass
+// bei ausgeschalteter oder fehlender Erweiterung kein Kanal des Einlesens den
+// Dialog öffnet, das Paket liest, sperrt, eine Kennung zieht oder schreibt.
+describe('Aus-Zustand: das Einlesen eines Pakets (4T-002771)', () => {
+  function einlesenMit(aufbau, tor) {
+    const naehte = {
+      schreibSchnittstelle: { fuehreAuftragAus: vi.fn() },
+      // Die Zugriffe von `erzeugeMarken`; die Gegenprobe kennt keine Marke.
+      marken: Object.fromEntries(
+        ['legeAn', 'schreibeFort', 'lies', 'entferne', 'laeuft', 'beginne', 'beende', 'laeuftHier']
+          .map((name) => [name, vi.fn()])
+          .concat([['alle', vi.fn(async () => [])]]),
+      ),
+      tabellenSicht: vi.fn(() => ({ status: 'ready', sicht: {} })),
+      trageNach: vi.fn(),
+      liesPaket: vi.fn(async () => ({ ok: false, code: 'test' })),
+      dialog: { showOpenDialog: vi.fn(async () => ({ canceled: false, filePaths: ['x.mdpk'] })) },
+      ensureIndexForDemand: vi.fn(),
+      // 4T-002775: Aktualisierung und ihr Datenschritt hängen an denselben Kanälen.
+      paketAktualisierung: { vorschau: vi.fn(), wende: vi.fn() },
+      paketDaten: { trageDatenNach: vi.fn(), verwirfDaten: vi.fn() },
+    };
+    const einlesen = erzeugeEinlesen({
+      absichtsProtokoll: aufbau.absichtsProtokoll,
+      schreibSchnittstelle: naehte.schreibSchnittstelle,
+      sperrVerwaltung: aufbau.sperrVerwaltung,
+      marken: naehte.marken,
+      tabellenSicht: naehte.tabellenSicht,
+      trageNach: naehte.trageNach,
+      liesPaket: naehte.liesPaket,
+      fsp: aufbau.fsp,
+      warteAbstaende: [],
+    });
+    const kanaele = new Map();
+    registerDatabasePaketImportIpc((k, fn) => kanaele.set(k, fn), {
+      dialog: naehte.dialog,
+      senderWindow: () => ({ id: 'fenster' }),
+      areaRootForEvent: () => aufbau.wurzel,
+      backlinks: { ensureIndexForDemand: naehte.ensureIndexForDemand },
+      paketEinlesen: einlesen,
+      paketAktualisierung: naehte.paketAktualisierung,
+      paketDaten: naehte.paketDaten,
+      ...(tor === undefined ? {} : { datenbankAktiv: tor }),
+      tForWindow: (_fenster, key) => key,
+    });
+    const ereignis = { sender: { id: 1, once: () => {} } };
+    const rufe = (k, params) => kanaele.get(k)(ereignis, params);
+    const spione = [
+      ...Object.values(naehte.schreibSchnittstelle),
+      ...Object.values(naehte.marken),
+      naehte.tabellenSicht,
+      naehte.trageNach,
+      naehte.liesPaket,
+      naehte.dialog.showOpenDialog,
+      naehte.ensureIndexForDemand,
+      ...Object.values(naehte.paketAktualisierung),
+      ...Object.values(naehte.paketDaten),
+    ];
+    return { rufe, kanaele, spione, naehte };
+  }
+  const AUFRUFE = [
+    ['database:paketImportOpen', {}],
+    ['database:paketImportApply', { vorgang: 'v', signatur: 's' }],
+    ['database:paketImportClose', { vorgang: 'v' }],
+    ['database:paketImportRueckweg', { marke: 1 }],
+    ['database:paketImportFortsetzen', { marke: 1 }],
+    ['database:paketImportVerwerfen', { marke: 1 }],
+    // 4T-002775: die Handgriffe zur Marke des Datenschritts einer Aktualisierung.
+    ['database:paketImportFortsetzen', { marke: 1, art: 'daten' }],
+    ['database:paketImportVerwerfen', { marke: 1, art: 'daten' }],
+  ];
+
+  it('öffnet keinen Dialog, liest nichts, nimmt keine Sperre und schreibt nichts', async () => {
+    for (const tor of [() => false, undefined]) {
+      const aufbau = ausAufbau();
+      const k = einlesenMit(aufbau, tor);
+      // Jeder registrierte Kanal ist abgedeckt, auch ein künftig hinzukommender.
+      const namen = [...new Set(AUFRUFE.map(([name]) => name))].sort();
+      expect([...k.kanaele.keys()].sort()).toEqual(namen);
+      for (const [name, params] of AUFRUFE) {
+        expect(await k.rufe(name, params)).toMatchObject({ ok: false, code: 'unavailable' });
+      }
+      for (const spion of k.spione) expect(spion).not.toHaveBeenCalled();
+      erwarteNichtsGeschehen(aufbau);
+    }
+  });
+
+  it('erreicht bei eingeschalteter Erweiterung Dialog und Paket (Gegenprobe)', async () => {
+    const aufbau = ausAufbau({ tor: () => true });
+    const k = einlesenMit(aufbau, () => true);
+    await k.rufe('database:paketImportOpen', {});
+    expect(k.naehte.dialog.showOpenDialog).toHaveBeenCalledTimes(1);
+    expect(k.naehte.liesPaket).toHaveBeenCalledTimes(1);
+  });
+});
+
 // --- Block 3: kein Schreib-Aufrufer ohne nachgewiesenen Aus-Zustand ---------------------
 
 // Die Module, in denen die überwachten Wege DEFINIERT werden oder intern
@@ -710,10 +922,25 @@ const UEBERWACHTE_BEZEICHNER = Object.freeze([
 // 4T-001941 (Epic 3E-000257): Die Bedienung der Datensatz-Sperre nimmt, bricht und
 // gibt frei, im Auftrag der Maske über den Kanal `database:sperre`. Ihr
 // Aus-Zustand steht als eigener Fall in Block 3a; eingetragen wurde sie danach.
+//
+// 4T-002400 (Epic 3E-000267): Der Beleg einer geänderten Definition beim
+// Speichern nimmt die Sperre der Beleg-Datei, zieht eine Vorgangs-Kennung und
+// fügt an. Sein Aus-Zustand steht als eigener Fall in Block 3a; eingetragen
+// wurde er danach.
+//
+// 4T-002771 (Epic 3E-000269): Das Einlesen eines Pakets zieht eine
+// Vorgangs-Kennung unter der Zähler-Sperre und schreibt über die Klammer. Sein
+// Tor trägt der Kanal; der Aus-Zustand steht als eigener Fall in Block 3a,
+// eingetragen wurde es danach.
 const NACHGEWIESENE_AUFRUFER = Object.freeze([
+  'src/main/database/definitions-beleg.js',
   'src/main/database/intent-log.js',
   'src/main/database/intent-recovery.js',
+  // 4T-002771 (Epic 3E-000269): Aus-Zustand in Block 3a, eingetragen danach.
+  'src/main/database/paket-einlesen.js',
   'src/main/database/record-auftrag.js',
+  // 4T-002534 (Epic 3E-000267): Aus-Zustand in Block 3a, eingetragen danach.
+  'src/main/database/schema-auftrag.js',
   'src/main/database/sperre-bedienung.js',
 ]);
 

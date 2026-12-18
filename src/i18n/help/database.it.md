@@ -176,7 +176,7 @@ Le regole sono volutamente brevi, perché il file è un archivio tecnico:
 
 - Una riga che inizia con `|-` in **colonna 0** apre un record. Segue il suo identificatore interno.
 - Una riga che inizia con `| ` in colonna 0 apre una cella. Ogni riga successiva appartiene alla cella corrente, quindi un valore può occupare più righe.
-- Non esiste una **riga di intestazione**. Le celle corrispondono ai campi della definizione, nell'ordine; quell'ordine è il contratto.
+- Non esiste una **riga di intestazione**. Le celle corrispondono ai campi della definizione, nell'ordine; quell'ordine è il contratto. Aggiungere, riordinare ed eliminare un campo portano quindi con sé le celle tramite la sezione «Campi» della panoramica (sezione «Modificare i campi in seguito»).
 - Conta solo la colonna 0. Una riga rientrata è sempre contenuto, anche se sembra un marcatore.
 - Se una riga deve iniziare essa stessa con `|` oppure `!`, viene preceduta da una barra rovesciata: `\| così un valore inizia con una barra`.
 
@@ -474,11 +474,11 @@ Se un arresto anomalo lascia un salvataggio incompiuto, l'applicazione lo porta 
 
 ## Giustificativi di modifica
 
-Chi crea, modifica o elimina un record attraverso l'applicazione lascia una traccia: accanto al file della tabella l'applicazione tiene un secondo file in cui ognuna di queste modifiche compare come **giustificativo di modifica**. Esso risponde alla domanda su chi abbia modificato quale campo, quando e da quale valore a quale valore.
+Chi crea, modifica o elimina un record attraverso l'applicazione lascia una traccia: accanto al file della tabella l'applicazione tiene un secondo file in cui ognuna di queste modifiche compare come **giustificativo di modifica**. Esso risponde alla domanda su chi abbia modificato quale campo, quando e da quale valore a quale valore. Anche ogni modifica della definizione di una tabella lascia un giustificativo (sezione «Modificare i campi in seguito»).
 
 ### Che cosa sono e dove si trovano
 
-Al file di tabella `Clienti.md` corrisponde il file `Clienti.mddl` nella stessa cartella. L'applicazione lo crea e lo estende; non occorre fare nulla per questo, e su di esso non va fatto nulla. In una tabella a schedario, ogni scheda tiene accanto a sé il proprio file di giustificativi (sezione «Forma a schedario»).
+Al file di tabella `Clienti.md` corrisponde il file `Clienti.mddl` nella stessa cartella. L'applicazione lo crea e lo estende; non occorre fare nulla per questo, e su di esso non va fatto nulla. In una tabella a schedario, ogni scheda tiene accanto a sé il proprio file di giustificativi (sezione «Forma a schedario»). Al cambio della forma di archiviazione i giustificativi restano: l'azione trasferisce i giustificativi delle schede nel file dei giustificativi della tabella, e la vista dei giustificativi di un record a schedario mostra anche i suoi giustificativi del periodo come riga di tabella (sezione «Cambiare la forma di archiviazione»).
 
 Cinque proprietà sono da conoscere:
 
@@ -526,7 +526,7 @@ db-table:
 
 ### Il limite, detto con onestà
 
-Una modifica fatta a mano in un editor sul file di tabella non produce **alcun** giustificativo. L'applicazione non la vede nel momento in cui avviene.
+Una modifica fatta a mano in un editor sul blocco di record del file di tabella non produce **alcun** giustificativo. L’applicazione non la vede nel momento in cui avviene. Una definizione modificata, invece, la giustifica anche al salvataggio nell’editor (sezione «Modificare i campi in seguito»).
 
 Quello che fa invece: alla propria scrittura successiva confronta lo stato trovato con quello atteso. Se differiscono, per il momento non salva la nuova modifica, così che la versione attuale possa essere esaminata; se poi viene salvata comunque, un giustificativo del tipo **Modificato dall'esterno** fissa la differenza. Così non scompare nulla senza che lo si noti. Il giustificativo però non indica né il momento né l'autore di quella modifica, perché nessuno dei due è noto.
 
@@ -542,7 +542,7 @@ Viene bloccato il singolo **record**, e proprio nel momento in cui la sua modifi
 
 Nella maschera la modifica comincia con **«Modifica»** oppure con **«Elimina»**, che prende il blocco già prima della sua richiesta di conferma. Finisce al salvataggio, con **«Scarta»**, con **«Ricarica»**, all'annullamento della richiesta di eliminazione, al passaggio a un altro record e alla chiusura della scheda della maschera. Se l'applicazione respinge un salvataggio, il blocco resta, perché la modifica continua. L'apertura della maschera e la creazione di un nuovo record non bloccano nulla. In una maschera elenco la modifica di una riga comincia con «Modifica», il doppio clic o «Elimina» e finisce con «Salva», «Annulla», la risposta alla richiesta di eliminazione e al più tardi quando il documento viene chiuso, la vista cambia o viene mostrato un altro documento aperto; una nuova riga non blocca nulla. Una riga della sezione delle posizioni di una maschera mantiene il suo blocco fino al salvataggio o all'annullamento della maschera.
 
-Se viene modificata la **definizione di una tabella**, per quel tempo è bloccata la definizione, perché una modifica alle colonne tocca tutti i record della tabella.
+Se un’azione della sezione «Campi» della panoramica modifica la **definizione di una tabella**, per quel tempo è bloccata la definizione, perché una modifica alle colonne tocca tutti i record della tabella; nel frattempo l’applicazione respinge le modifiche ai record di questa tabella. Lo stesso vale per «Esegui come modifica dello schema» al salvataggio nell’editor. Il semplice salvataggio di una definizione modificata nell’editor non prende questo blocco.
 
 ### Quando un record è già bloccato
 
@@ -629,11 +629,11 @@ Ogni modifica ai record passa per la via descritta nella sezione «Salvataggio d
 
 ### Controllo al salvataggio della definizione
 
-La definizione è il contenitore `db-table` di un file di tabella e la scheda `db-database`. Se il salvataggio di un file ne cambia la definizione, l'applicazione richiede `define`: su quella tabella per un file di tabella, su tutte le tabelle per la scheda. Ciò vale nel salvataggio nell'editor, per **«Salva con nome…»** su un file esistente o nuovo e per la sostituzione nell'intera area. Se il permesso manca, non si scrive nulla. Al salvataggio compare la finestra di errore **«Errore di scrittura»** con una frase che nomina ruolo e tabella, e il testo resta non salvato nell'editor; la sostituzione nell'intera area riporta il file nel suo resoconto sotto **«Non sostituiti»**.
+La definizione è il contenitore `db-table` di un file di tabella e la scheda `db-database`. Se il salvataggio di un file ne cambia la definizione, l'applicazione richiede `define`: su quella tabella per un file di tabella, su tutte le tabelle per la scheda. Ciò vale nel salvataggio nell'editor, per **«Salva con nome…»** su un file esistente o nuovo e per la sostituzione nell'intera area. Se il permesso manca, non si scrive nulla. Al salvataggio compare la finestra di errore **«Errore di scrittura»** con una frase che nomina ruolo e tabella, e il testo resta non salvato nell'editor; la sostituzione nell'intera area riporta il file nel suo resoconto sotto **«Non sostituiti»**. Ogni azione della sezione «Campi» della panoramica richiede lo stesso permesso (sezione «Modificare i campi in seguito»).
 
 L'applicazione richiede lo stesso permesso prima di rimuovere, spostare o rinominare un file di tabella o la scheda, per qualsiasi via nel programma, per esempio nel pannello dell'area o tramite un workflow: su quella tabella per un file di tabella, su tutte le tabelle per la scheda. Se manca, il file resta invariato e un messaggio ne indica il motivo.
 
-Ciò che non tocca la definizione resta libero: il blocco dei record e il resto del testo del file, così come i file di maschera e di query. Un'altra rientranza o un altro ordine delle indicazioni non conta come modifica, l'ordine dei campi invece sì, perché determina le colonne. Il livello di piena `lastId` lo aggiorna l'applicazione stessa; non conta mai come modifica.
+Ciò che non tocca la definizione resta libero: il blocco dei record e il resto del testo del file, così come i file di maschera e di query. Un'altra rientranza o un altro ordine delle indicazioni non conta come modifica, l'ordine dei campi invece sì, perché determina le colonne. Il livello di piena `lastId` lo aggiorna l'applicazione stessa; non conta mai come modifica. L’elenco dei passi di schema `schemaSteps` conta invece quando viene modificato a mano.
 
 ### Nelle maschere e nella panoramica
 
@@ -658,7 +658,7 @@ Per risolvere, rimuovere le schede in eccesso finché ne resta esattamente una; 
 
 ### Cessione e nomi di accesso nel file
 
-I ruoli fanno parte della definizione e viaggiano con la scheda. L'assegnazione sotto `users` sta nello stesso file: lì i nomi di accesso sono leggibili per chiunque possa aprire il file, e una copia della cartella li porta con sé. L'applicazione non offre una cessione che tralasci l'assegnazione; chi cede un'area ne toglie prima l'assegnazione, se non deve andare con essa. Presso il destinatario un'assegnazione vale solo se il suo nome di accesso coincide esattamente; altrimenti per lui vale il ruolo predefinito o, senza di esso, tutto è permesso.
+I ruoli fanno parte della definizione e viaggiano con la scheda. L'assegnazione sotto `users` sta nello stesso file: lì i nomi di accesso sono leggibili per chiunque possa aprire il file, e una copia della cartella li porta con sé. La cessione come pacchetto tralascia l'assegnazione e cede solo i ruoli e il ruolo predefinito (sezione «Cedere una banca dati»); chi invece copia la cartella dell'area ne toglie prima l'assegnazione, se non deve andare con essa. Presso il destinatario di una copia un'assegnazione vale solo se il suo nome di accesso coincide esattamente; altrimenti per lui vale il ruolo predefinito o, senza di esso, tutto è permesso.
 
 ## Verifica di coerenza
 
@@ -674,11 +674,13 @@ Vengono trovati:
 - un collegamento che non colpisce alcun record, che ne colpisce più di uno o che punta tramite un valore di chiave a una tabella con chiave a più elementi, e una colonna di collegamento la cui tabella di destinazione manca o non è indicata;
 - un valore che non corrisponde al suo tipo, che viola una regola di campo o che manca pur essendo obbligatorio, e un record che viola una regola sotto `checks`;
 - un record con più o meno celle di quanti campi abbia la tabella;
-- in un file di maschera, un campo sconosciuto, un segnaposto sconosciuto, un'espressione non valida di un segnaposto di valore, un marcatore di sezione condizionale senza controparte, una condizione non valida o una tabella sconosciuta, e in una definizione di tabella un'indicazione `form` che non indica alcun file di maschera di questa tabella;
+- in un file di maschera, un campo sconosciuto, anche in un’espressione di un segnaposto di valore o di una condizione, un segnaposto sconosciuto, un'espressione non valida di un segnaposto di valore, un marcatore di sezione condizionale senza controparte, una condizione non valida o una tabella sconosciuta, e in una definizione di tabella un'indicazione `form` che non indica alcun file di maschera di questa tabella;
 - in un file di maschera, inoltre, un percorso che non indica nessun campo di riferimento o nessun campo della tabella di destinazione, e una sezione delle posizioni il cui file di query manca o non porta `editable: true`, le cui posizioni non hanno nessun campo di riferimento o nessuno univoco verso la tabella della maschera, o la cui query non si può completare con la relazione;
 - in un file di query, un'indicazione inutilizzabile nel contenitore `db-query`, un'azione sconosciuta in `allow` e un'indicazione `form` che non indica alcun file di maschera della banca dati; un tale rilievo indica nella colonna «Origine» il file invece di una tabella;
+- in una query sui record, che si trovi in un file di query, in una maschera elenco o in un blocco di query di un documento ordinario, un nome di campo che nessuna tabella della query conosce, con file e riga, e in una vista di una tabella a schedario allo stesso modo un `this.<Name>` sconosciuto; in quel punto il valore resterebbe vuoto, e la ricerca avviene solo con la verifica di tutte le tabelle;
 - nella verifica di tutte le tabelle, un'indicazione inservibile nella scheda sotto `roles`, `defaultRole` o `users`, per esempio un ruolo con una tabella o un'operazione sconosciuta o un'assegnazione a un ruolo che non esiste; la panoramica ne indica il motivo tra le anomalie;
 - in una tabella a schedario, un blocco di record, un documento della cartella senza identificatore o con uno inutilizzabile, un campo di un profilo di proprietà il cui tipo differisce dalla colonna e una seconda tabella a schedario nella stessa cartella; le schede stesse le verifica come record (sezione «Forma a schedario»);
+- in una tabella in forma di tabella, un documento della sua cartella che porta un identificatore, come scheda rimasta indietro, a meno che nella cartella si trovi una tabella a schedario; non conta come record, e il rilievo nomina i due modi per risolvere la situazione;
 - come avviso, una tabella che porta record ma nessun livello di piena `lastId` o uno troppo basso; la prossima creazione si colloca allora sopra l'identificatore più alto esistente e lo innalza;
 - una tabella la cui definizione non si può leggere; i suoi record restano allora non verificati, e la verifica prosegue con le altre tabelle.
 
@@ -688,13 +690,15 @@ La verifica è rapida: con alcune migliaia di record dura alcune decine di milli
 
 ## Utilizzo di tabelle e record
 
-L'**utilizzo** indica chi usa una tabella o un record. Viene letto solo quando lo si chiede, e non viene cambiato nulla.
+L’**utilizzo** indica chi usa una tabella, un record o un campo. Viene letto solo quando lo si chiede, e non viene cambiato nulla.
 
 **Per una tabella** l'azione **«Utilizzo»** compare nella sua riga della panoramica. Sotto «Utilizzato da» indica le tabelle che puntano a questa tabella con una colonna di collegamento, ciascuna con i nomi di quelle colonne, e i file di maschera della tabella. Se nessuno la usa, indica «Non utilizzato».
 
 **Per un record** l'azione **«Utilizzato da»** compare nell'intestazione della sua maschera finché questa è in lettura. Elenca i record che rimandano a esso, ciascuno con tabella, campo, forma di visualizzazione e identificatore; un clic apre la maschera del record che rimanda, e «Indietro» riporta al record mostrato. Per un nuovo record l'azione manca, perché nessuno può rimandare a un record non ancora salvato.
 
 **L'elenco del record è l'anteprima della protezione dall'eliminazione.** Cerca esattamente come la verifica all'eliminazione, anche tramite la forma breve dell'identificatore, tramite il valore di una chiave a un solo elemento e nei file successivi di una tabella. Se un record vi compare, quello mostrato non si può eliminare. Un record che rimanda a se stesso non compare, perché non impedisce la propria eliminazione. Come per la protezione dall'eliminazione conta solo la colonna di collegamento; un collegamento nel testo corrente, per esempio `[[Clienti#^r-00001]]`, non è un utilizzo.
+
+**Per un campo**, l’anteprima di «Rinomina» ed «Elimina» nella sezione «Campi» indica ogni punto che lo cita: le indicazioni della definizione stessa, le colonne di collegamento di altre tabelle che puntano alla tabella tramite una chiave formata da questo campo, le maschere con la loro riga, le maschere elenco, i file di query, i blocchi di query nei documenti ordinari, `this.<Name>` in una vista di una tabella a schedario e i file workflow le cui righe di comando citano il campo (coppie campo-valore dei comandi sui record e i segnaposto `{{record:…}}` e `{{db:…}}`). Un campo con lo stesso nome in un’altra tabella non conta, e nemmeno il testo libero. Le query sui file della cartella di una tabella a schedario compaiono come punti possibili (sezione «Modificare i campi in seguito»).
 
 ## Reperibilità: ricerca e collegamenti
 
@@ -853,7 +857,7 @@ Il meccanismo alla base è lo stesso della [suddivisione di documenti grandi](do
 
 **La forma a schedario è pensata per record con un'identità propria, non per molte righe uniformi.** Si sceglie secondo la natura del record, non secondo la quantità: una persona, un progetto o un cliente a cui appartengono note e allegati riceve una propria scheda; prestiti, registrazioni o misurazioni restano nel blocco di record. Non è un archivio di massa, perché ogni scheda è un file proprio, e l'applicazione legge e verifica ciascuna separatamente.
 
-In questa forma ogni record sta in un documento proprio, la **scheda**. I suoi campi stanno nel frontmatter, e sotto c'è spazio per testo libero, immagini e collegamenti ad allegati come in ogni altro documento. Il file di tabella porta allora solo la definizione.
+In questa forma ogni record sta in un documento proprio, la **scheda**. I suoi campi stanno nel frontmatter, e sotto c'è spazio per testo libero, immagini e collegamenti ad allegati come in ogni altro documento. Il file di tabella porta allora solo la definizione. Come una tabella esistente cambi forma lo descrive la sezione «Cambiare la forma di archiviazione».
 
 ### Il file di tabella di uno schedario
 
@@ -994,6 +998,304 @@ Due azioni portano dal documento alla maschera e ritorno:
 
 Salvare, eliminare, copiare e rinominare nell'applicazione conoscono la scheda. La conoscono anche i workflow: i loro comandi di testo e per i file non modificano i campi di una scheda, la eliminano e la copiano tramite la banca dati e si fermano dove creerebbero o toglierebbero un record aggirando la banca dati (pagina [Workflow](workflows.md), sezione «Comandi di testo e file della banca dati»). Altre vie per cui un documento viene scritto non la conoscono: la sostituzione nell'area, l'aggiunta di voci di diario e di eventi, lo spostamento di capitoli di un libro, l'importazione di un file JSON Canvas e ogni modifica fuori dall'applicazione, come l'eliminazione nel gestore file o la modifica con un altro editor. Ciò che accade a una scheda per queste vie non lo verifica nessuno al momento della modifica, non produce alcun giustificativo, e l'eliminazione avviene senza protezione dall'eliminazione e senza che i suoi giustificativi passino alla tabella. La verifica di coerenza ne trova le conseguenze, per esempio un valore contrario a una regola, un riferimento che non raggiunge più alcun record o un documento senza identificatore. Anche il salvataggio nell'editor dell'applicazione si limita a segnalare e non produce alcun giustificativo; una modifica al frontmatter la nota solo la modifica successiva tramite la banca dati, che allora per ora non salva (sezione «Giustificativi di modifica»).
 
+## Cambiare la forma di archiviazione
+
+Una tabella può passare dalla forma di tabella alla forma a schedario e viceversa. L'azione **«Cambia forma di archiviazione…»** nella riga della tabella nella panoramica della banca dati modifica soltanto l'indicazione `storage` nel file della tabella e scrive un giustificativo di modifica della definizione; non inserisce alcun passo di schema. **Il cambio non sposta alcun record.** I record arrivano nella nuova forma esportando e importando un file CSV (sezione «Esportare e importare dati»), con i loro identificatori precedenti, così i riferimenti da altre tabelle continuano a colpire. L'aggiornamento tramite un pacchetto non cambia mai la forma di archiviazione; se differisce da quella del pacchetto, l'anteprima dell'aggiornamento lo indica (sezione «Cedere una banca dati»).
+
+La strada è la stessa nelle due direzioni:
+
+1. Scegliere **«Cambia forma di archiviazione…»** sulla tabella. La finestra di dialogo **«Cambia forma di archiviazione»** mostra il messaggio descritto più sotto e offre **«Esporta prima la tabella…»**: con esso esportare la tabella come file CSV.
+2. Scegliere **«Cambia»**. Da quel momento i record precedenti non contano più come contenuto della tabella fino all'importazione; **«Annulla»** non cambia nulla.
+3. Scegliere **«Importa CSV…»** sulla tabella e il file esportato, e attivare nell'anteprima la casella **«Riprendere gli identificativi dal file»**. Poiché il file porta la colonna dell'identificatore, l'anteprima propone il punto decimale per i suoi numeri (sottosezione «Notazioni regionali»). Scegliere poi **«Importa»**.
+4. Controllare il risultato: ogni record porta il suo identificatore precedente, e un riferimento da un'altra tabella punta allo stesso record di prima.
+5. Rimuovere i dati della vecchia forma, dopo il passaggio alla forma di tabella le schede rimaste indietro, dopo il passaggio alla forma a schedario il blocco di record del file della tabella. La verifica di coerenza li nomina.
+
+**Il messaggio prima del cambio** indica la direzione e il numero di record che non contano più come contenuto della tabella fino all'importazione. Nel passaggio dalla forma a schedario alla forma di tabella segue, sotto **«Ciò che la forma tabella non conserva va perso all’importazione:»**, il numero di schede per tipo:
+
+- schede con testo libero sotto il frontmatter;
+- schede con ancore di blocco;
+- schede a cui rimanda un documento;
+- schede con collegamenti ad allegati, contati come collegamenti a file che non sono documenti Markdown;
+- schede il cui nome file differisce dalla chiave.
+
+Al posto di un numero compare «non determinabile» per i collegamenti e gli allegati se l'indice dell'area non è pronto, e per il nome file se la tabella non ha una chiave funzionale a un solo elemento. Un campo di riferimento di un altro record non è una perdita, perché nomina l'identificatore. In entrambe le direzioni il messaggio dice inoltre che la cronologia del documento resta con il file a cui appartiene e che i record importati non la portano con sé, e si chiude con la strada nel suo insieme.
+
+**I giustificativi di modifica restano.** Nel passaggio dalla forma a schedario alla forma di tabella l'azione trasferisce i giustificativi di ogni scheda nel file dei giustificativi della tabella, e il messaggio indica il numero di queste schede; dopo l'importazione la vista dei giustificativi di un record mostra anche questi giustificativi. Nel passaggio alla forma a schedario i giustificativi restano nel file dei giustificativi della tabella, e la vista dei giustificativi di un record a schedario mostra, oltre ai giustificativi della sua scheda, anche quelli più vecchi del periodo come riga di tabella.
+
+Il cambio viene **rifiutato** se il suo ruolo non può modificare la definizione della tabella (`define`, sezione «Permessi»), se il file della tabella ha modifiche non salvate in un editor o se le indicazioni di `db-table` non sono scritte come blocco con un'indicazione per riga, o se i giustificativi delle schede non sono leggibili; l'applicazione indica il motivo, e non viene scritto nulla. Se la tabella è cambiata dal messaggio, non si cambia nemmeno, e la finestra di dialogo mostra il messaggio con il nuovo stato.
+
+**Tramite l'editor:** chi modifica a mano l'indicazione `storage` nel frontmatter del file della tabella e salva riceve la domanda **«Definizione della tabella modificata»** con lo stesso messaggio e i pulsanti **«Salva»** e **«Annulla»**. «Annulla» è la scelta predefinita e non salva. Dopo «Salva» viene scritto lo stesso giustificativo della definizione dell'azione; se lo stesso salvataggio modifica anche l'elenco dei campi in modo che dei valori scivolerebbero, segue poi la sua domanda (sezione «Modificare i campi in seguito»). **Per questa via i giustificativi delle schede non vengono trasferiti**; il messaggio lo dice, e restano nei file dei giustificativi delle schede. La sostituzione nell'area non modifica l'indicazione: una tale sostituzione non avviene e figura nel rapporto sotto «Non sostituiti», con il motivo che cambierebbe la forma di archiviazione della tabella e che per questo c'è l'azione nella panoramica della banca dati. Se la stessa sostituzione modifica anche l'elenco dei campi in modo che dei valori scivolerebbero, il rapporto indica il motivo dello spostamento e non quello del cambio.
+
+## Modificare i campi in seguito
+
+I campi di una tabella si possono modificare anche quando contiene già record, senza che un valore scivoli o vada perso in silenzio. Due strade portano a questo: le azioni della sezione **«Campi»** della panoramica della banca dati, che modificano definizione e dati in un unico passaggio, e il salvataggio di una definizione modificata nell’editor, che riconosce la modifica e chiede prima che i valori scivolino.
+
+**Nella forma di tabella rinominare non tocca i dati e riordinare li porta con sé; nella forma a schedario è il contrario.** Nel blocco di record le celle corrispondono in ordine ai campi: aggiungere, riordinare ed eliminare cambiano quindi le celle di ogni record, rinominare nessuna. Una scheda porta ogni valore sotto il nome del suo campo: rinominare ed eliminare scrivono quindi ogni scheda che porta il campo, aggiungere e riordinare nessuna. La stessa azione indica così nell’anteprima file diversi a seconda della forma.
+
+### La sezione «Campi» e l’anteprima
+
+Nella panoramica della banca dati la riga di ogni tabella porta l’azione **«Campi»**. Apre la sezione «Campi della tabella «…»» con una riga per campo, il suo tipo e le azioni **«Sposta su»**, **«Sposta giù»**, **«Rinomina»**, **«Cambia tipo»**, **«Elimina»** e **«Rendi obbligatorio»**; sotto si trova **«Aggiungi campo»**. Le stesse azioni sono disponibili come comandi nella palette dei comandi, per esempio «Rinomina campo»; aprono la sezione per la tabella del documento attivo.
+
+**Ogni azione mostra prima un’anteprima** e scrive solo con **«Esegui»**; «Annulla» lascia tutto com’era. L’anteprima indica il numero dei record interessati, i file che verranno scritti e quanti record esistenti violerebbero con la modifica una regola che finora rispettano; vi si aggiunge ciò che la singola azione indica in particolare. L’esecuzione avviene per intero o per niente, con esattamente un giustificativo e un passo di schema (sottosezioni qui sotto). Finché l’azione è in corso, la definizione è bloccata (sezione «Blocchi»).
+
+Un’azione viene respinta se il proprio ruolo non può modificare la definizione della tabella (`define`, sezione «Permessi»), se uno dei file che scriverebbe porta modifiche non salvate in un editor, se qualcuno sta modificando un record della tabella, oppure se l’elenco dei campi non è scritto come blocco con una voce per riga. Il messaggio indica il motivo, e non viene scritto nulla.
+
+### Aggiungere e riordinare
+
+**«Aggiungi campo»** chiede nome e tipo, la posizione, «All’inizio» o dopo un campo esistente, e facoltativamente etichetta e valore predefinito. Un nome che la tabella porta già in qualsiasi grafia viene respinto. **«Sposta su»** e **«Sposta giù»** spostano un campo di una posizione.
+
+**Un valore predefinito non riempie nulla da sé**, né per un nuovo record né per i record esistenti. Se il nuovo campo ne porta uno e la tabella contiene record, l’anteprima offre di riprenderlo nei record esistenti; senza questa scelta il nuovo campo resta vuoto ovunque.
+
+Un file di maschera progettato mostra ciò che nomina il suo file e non segue né un nuovo campo né un nuovo ordine; la maschera generata di una tabella senza file di maschera proprio mostra ogni campo nella sua posizione.
+
+### Rinominare
+
+**«Rinomina»** chiede il nuovo nome. È consentita anche una modifica della sola grafia, per esempio da `pagine` a `Pagine`; vengono respinti il nome di un altro campo in qualsiasi grafia e il nome invariato. Se una regola, una maschera o una query cita il campo in un’espressione, il nuovo nome deve esservi leggibile come nome di campo, cioè composto di lettere, cifre e trattino basso.
+
+**Ciò che cita il nome, l’applicazione lo porta con sé nello stesso passaggio:** chiave, forma di visualizzazione, regole e condizioni della definizione stessa, segnaposto ed espressioni delle maschere, file di query e maschere elenco, blocchi di query nei documenti ordinari, `this.<Name>` in una vista di una tabella a schedario e, nei file workflow, le righe di comando che citano il campo (coppie campo-valore dei comandi sui record e i segnaposto `{{record:…}}` e `{{db:…}}`). Una riga di comando che cita un nome di tabella portato da più tabelle dell’area resta invariata. L’anteprima indica ciascuno di questi punti con file e riga. Le query su file la cui fonte è la cartella di una tabella a schedario vi compaiono sotto **«Punti possibili»**: leggono il nome come proprietà di un documento, non vengono riscritte e vanno controllate a mano. I file che non è stato possibile leggere l’anteprima li indica a parte. I valori restano invariati.
+
+Se una scheda porta già il nuovo nome come indicazione propria, la rinomina non avviene, e il messaggio indica la scheda. Se uno dei file indicati è cambiato dopo l’anteprima, l’azione viene ugualmente respinta; occorre allora riaprire l’anteprima.
+
+### Cambiare il tipo
+
+**«Cambia tipo»** cambia il tipo di un campo **senza riscrivere alcun valore**. Un valore non valido nel nuovo tipo resta al suo posto, viene segnato alla lettura e non conta nei risultati derivati; l’anteprima indica quanti sono. Le indicazioni del campo che non si adattano al nuovo tipo decadono, e l’anteprima le indica. Viene scritto solo il file di tabella.
+
+Nel passaggio a un **riferimento a un record** occorre indicare la tabella di destinazione, che deve esistere nell’area. L’anteprima indica allora i valori che non trovano alcun record della tabella di destinazione. Con il cambio iniziano per il campo la verifica dei riferimenti e la protezione dall’eliminazione (sezione «Relazioni tra tabelle»); lasciando il riferimento a un record terminano. Un cambio verso lo stesso tipo viene respinto.
+
+### Eliminare
+
+**«Elimina»** toglie un campo insieme ai suoi valori da ogni record. L’anteprima indica il numero di valori compilati, per una tabella a schedario il numero di schede, la perdita della chiave funzionale o della forma di visualizzazione se il campo le porta, le indicazioni della definizione che citano il campo e decadono con esso, e le colonne di collegamento di altre tabelle che puntano alla tabella tramite il valore della chiave.
+
+**Le maschere e le query che citano il campo restano invariate.** L’anteprima le indica, e dopo l’eliminazione la verifica di coerenza segnala ciascuno di questi punti. Il giustificativo della definizione conserva i valori rimossi per record; da esso non si possono ripristinare. L’unico campo di una tabella non si può eliminare.
+
+### Campo obbligatorio e avviso preventivo
+
+**Prima che una modifica abbia effetto, l’anteprima dice chi colpisce:** indica il numero di record esistenti che in seguito violeranno una regola che finora rispettano, contati con le stesse verifiche della lettura e della verifica di coerenza.
+
+**«Rendi obbligatorio»** rende obbligatorio un campo e scrive solo la definizione; nessun record viene modificato. L’anteprima indica quanti record esistenti diventano così non conformi. Questi record vengono segnati alla lettura, e chi ne modifica uno tramite la maschera deve prima inserire il valore mancante. Vengono respinti un campo già obbligatorio e un valore booleano, perché lì una cella vuota significa «no».
+
+### Salvare nell’editor una definizione modificata
+
+Chi modifica l’elenco dei campi di un file di tabella nell’editor e salva riceve la domanda **«Definizione della tabella modificata»** non appena i valori finirebbero poi sotto un altro campo o sotto nessuno, o record esistenti violerebbero poi una regola. Se i valori scivolano dipende dalla forma di archiviazione: nella forma di tabella scivolano non appena una posizione dell’elenco dei campi porta un campo diverso da prima, cioè con ogni ordine cambiato e con un campo inserito o tolto altrove che alla fine; nella forma a schedario solo con una rinomina che cambia più della grafia. Un campo aggiunto o tolto alla fine nella forma di tabella pone la domanda a causa delle regole, perché altrimenti a ogni record mancherebbe una cella o ne avanzerebbe una. La domanda indica le modifiche riconosciute e il numero dei record interessati.
+
+A seconda del caso, la domanda offre queste strade:
+
+- **«Esegui come modifica dello schema»** esegue la modifica come la sezione «Campi» e porta con sé i dati; prima la finestra **«Anteprima della modifica dello schema»** mostra le stesse indicazioni dell’anteprima di quella sezione, con «Esegui» e «Annulla». Questa strada viene offerta solo per esattamente una modifica dell’elenco dei campi, cioè un riordino, una rinomina, una rimozione o un inserimento, se il resto del file è invariato; altrimenti la domanda ne indica il motivo.
+- **«Salva solo il testo»** salva il file senza adattare i dati quando i valori scivolerebbero; non nasce alcun passo di schema.
+- **«Salva»** salva quando sono toccate solo regole; i record interessati vengono poi segnati alla lettura.
+- **«Annulla»** è la scelta predefinita: non viene salvato nulla, e il documento resta aperto con tutte le sue modifiche.
+
+Senza domanda, per esempio con un’etichetta modificata o un campo aggiunto nella forma a schedario, l’applicazione salva e scrive il giustificativo della definizione. **«Salvataggio automatico»** non salva un file di tabella con la definizione modificata, ma chiede nella barra di stato di salvarlo una volta a mano; gli altri file continua a salvarli. «Salva con nome…» chiede allo stesso modo, misurato sullo stato della destinazione. La sostituzione nell’intera area non chiede: una sostituzione che sposterebbe valori non avviene e compare nel resoconto sotto «Non sostituiti».
+
+### Livello dello schema e passi di schema
+
+L’applicazione registra ogni modifica dell’elenco dei campi come **passo di schema**: ogni azione della sezione «Campi», ogni «Esegui come modifica dello schema» e ogni salvataggio nell’editor o sostituzione nell’intera area che aggiunge, riordina, rinomina, cambia di tipo, elimina o rende obbligatorio un campo. I passi stanno numerati nell’elenco `schemaSteps` alla fine del contenitore `db-table`:
+
+```yaml
+db-table:
+  fields:
+    - name: titolo
+    - name: pagine
+      type: number
+  schemaSteps:
+    - n: 1
+      op: renameField
+      from: lunghezza
+      to: pagine
+```
+
+Un passo indica ciò che è avvenuto e viaggia con il file; utente e momento non vi compaiono, ma stanno nel giustificativo. «Salva solo il testo» non registra alcun passo, e nemmeno una modifica di altre indicazioni come un’etichetta o un valore predefinito. Se un passo non si può registrare perché l’elenco è errato, l’applicazione salva comunque, scrive il giustificativo e lo segnala nella barra di stato.
+
+Il numero più alto è il **livello dello schema** della tabella; senza elenco vale 0. La panoramica della banca dati lo indica per tabella nella colonna **«Livello dello schema»**. Separatamente, la scheda porta la **versione dello schema** (sezione «La scheda della banca dati»), un testo dell'autore della banca dati che nessun passo modifica. **All'apertura o alla lettura di un file non viene mai applicato un passo**; l'elenco descrive come è nata la definizione. I suoi passi vengono applicati solo nell'aggiornamento tramite un pacchetto, che porta una copia più vecchia della stessa tabella allo stato del creatore (sezione «Cedere una banca dati»).
+
+### Modifiche della definizione
+
+Ogni modifica della definizione di una tabella lascia esattamente un **giustificativo** nel file di giustificativi del file di tabella, per ogni strada: nella sezione «Campi», al salvataggio nell’editor, con «Salva con nome…» e con la sostituzione nell’intera area. Per una tabella a schedario sta presso il file di tabella, non presso le schede. Un semplice rientro diverso non ne produce alcuno. Se il giustificativo non riesce, ciò che è stato salvato resta salvato, e la barra di stato lo segnala.
+
+L’azione **«Modifiche della definizione»** nella riga di ogni tabella della panoramica mostra questi giustificativi, il più recente per primo, con le colonne Momento, Utente, Tipo, Campo e Portata. Le azioni della sezione «Campi» vi compaiono come «Campo aggiunto», «Campo spostato», «Campo rinominato» con il nome vecchio e quello nuovo, «Campo eliminato» e «Reso obbligatorio»; la portata indica il numero di record adattati o «Solo la definizione», il passo di schema e, a seconda dell’azione, valori predefiniti ripresi, valori non validi o rimossi e record non conformi. L’elenco viene letto al clic; dopo un’altra modifica, un nuovo clic recupera lo stato nuovo.
+
+### Limiti
+
+- Più modifiche dell’elenco dei campi in un unico salvataggio non si possono eseguire come modifica dello schema. Salvata una per volta o tramite la sezione «Campi», ciascuna resta possibile.
+- La tabella di destinazione di un riferimento a un record non si può cambiare con «Cambia tipo», perché il tipo resta lo stesso.
+- Un campo eliminato non si può ripristinare; i suoi valori stanno solo nel giustificativo.
+- Solo l'aggiornamento tramite un pacchetto aggiorna una copia più vecchia di una tabella (sezione «Cedere una banca dati»). Aggiorna definizione, record e giustificativi della tabella tramite i passi di schema e porta le maschere e i file di query del pacchetto nella loro nuova versione; non aggiorna maschere, query, viste e altri documenti propri, e ciò che dopo cita un vecchio nome lo segnala la verifica di coerenza.
+- La rinomina non riscrive le query sui file della cartella di una tabella a schedario.
+- Un campo obbligatorio si può solo impostare tramite la sezione «Campi», non revocare.
+
+## Esportare e importare dati
+
+I record di una tabella si possono esportare in un file CSV e importare da un file CSV. CSV è un semplice formato di testo che i fogli di calcolo aprono e salvano: una riga per record, con i valori divisi da un separatore. Entrambe le direzioni valgono sia per la forma di tabella sia per la forma a schedario.
+
+### Esportare
+
+Nella panoramica della banca dati, la riga di ogni tabella porta l'azione **«Esporta come CSV…»**. Lo stesso fanno il comando **«Esporta tabella come file CSV…»** nella palette dei comandi e la voce **File → Altre funzioni file → Esporta → Tabella di banca dati come CSV…**; questi due chiedono prima la tabella. La finestra di dialogo **«Esporta la tabella come file CSV»** chiede il **separatore**, punto e virgola, virgola o tabulazione, e la casella **«Protezione dalle formule»**. **«Esporta…»** apre la finestra di salvataggio, che propone il nome della tabella con l'estensione `.csv` nella cartella della tabella. Annullare in una delle due finestre non scrive nulla.
+
+Il separatore predefinito è il separatore di elenco del sistema operativo, se è un punto e virgola o una virgola (viene interrogato in Windows; su altri sistemi e con qualsiasi altro carattere vale il punto e virgola nelle regioni con virgola decimale e in Svizzera e nel Liechtenstein, altrimenti la virgola).
+
+**«Protezione dalle formule»** è attiva in partenza. Una cella che inizia con `=`, `+`, `-` o `@`, una tabulazione o un ritorno carrello riceve allora un apostrofo davanti, perché un foglio di calcolo non la esegua come formula. Questo vale per ogni nome di campo della riga d'intestazione, per ogni valore di un campo di testo o di collegamento e per il valore di un altro campo che non è un valore valido del suo tipo. I numeri validi, anche negativi come `-5`, le date, gli orari e i valori booleani restano invariati, come pure l'identificatore e la sua colonna. All'importazione l'applicazione toglie in ogni cella, anche nella riga d'intestazione, un apostrofo che sta davanti a uno di questi caratteri; così un file dell'applicazione ritorna invariato.
+
+**Che cosa contiene il file:** una riga d'intestazione con `db-record` nella prima colonna e poi i nomi dei campi nell'ordine della definizione, e sotto una riga per record con il suo identificatore nella prima colonna. I valori sono nella notazione di archiviazione, così come la tabella li archivia: numeri con punto decimale, una data come `AAAA-MM-GG`, un orario come `HH:MM`, un valore booleano come `x` o vuoto. Un testo su più righe sta tra virgolette con i suoi a capo. I record seguono l'ordine dei loro file, in una tabella a schedario il nome file delle schede; il testo libero di una scheda sotto il suo frontmatter non fa parte del file. Il file viene scritto in UTF-8 con un contrassegno all'inizio.
+
+Se un file della tabella ha modifiche non salvate, l'applicazione chiede: **«Esporta lo stato salvato»** esporta lo stato salvato senza queste modifiche. Una tabella con un campo chiamato `db-record` non si può esportare, perché quel nome appartiene alla colonna dell'identificatore; dopo aver rinominato il campo, funziona.
+
+### Importare
+
+L'azione **«Importa CSV…»** nella riga di una tabella, il comando **«Importa file CSV in una tabella…»** e la voce **File → Altre funzioni file → Importare → File CSV in tabella del database…** importano un file CSV in una tabella; comando e voce di menu chiedono prima la tabella. **Ogni riga accettata diventa un nuovo record**; l'importazione non modifica i record esistenti.
+
+L'importazione viene rifiutata già prima della scelta del file se il suo ruolo non può creare record nella tabella (sezione «Permessi»), se un file della tabella ha modifiche non salvate o se la tabella ha un campo chiamato `db-record`; la barra di stato indica il motivo. Un file oltre 5 MB non viene importato. Vengono letti UTF-8 con o senza contrassegno e UTF-16 con contrassegno; un file che non è UTF-8 valido viene letto come Windows-1252.
+
+**Associazione delle colonne.** La prima riga del file è la riga d'intestazione. Ogni colonna appartiene al campo di cui porta il nome, senza distinguere maiuscole e minuscole né spazi ai margini; l'ordine delle colonne è libero. La colonna `db-record` porta l'identificatore, una colonna senza campo corrispondente viene ignorata, e un campo senza colonna resta vuoto. Se la prima riga non nomina alcun campo, nomina un nome due volte o se le virgolette del file sono difettose, il file non si può importare, e l'anteprima dice perché.
+
+**L'anteprima non scrive nulla.** Dopo la scelta del file la finestra di dialogo **«Importa file CSV in una tabella»** mostra il separatore che l'applicazione ha rilevato nel file, modificabile, l'**«Associazione delle colonne»**, i campi senza colonna e il numero di righe che verrebbero create e rifiutate, per motivo con i primi numeri di riga del file. Ogni riga passa gli stessi controlli di un record salvato dall'applicazione: tipo, indicazione obbligatoria, regole di verifica, chiave funzionale, riferimenti e permesso. Anche una riga con più o meno celle della riga d'intestazione viene rifiutata. Se due righe portano la stessa chiave, vale la prima e la seconda viene rifiutata. Un riferimento può puntare a un'altra riga dello stesso file se questa viene accettata; se viene rifiutata, il riferimento perde il suo bersaglio e anche la sua riga viene rifiutata. **«Annulla»** chiude la finestra di dialogo, e non è stato scritto nulla.
+
+**«Importa»** crea tutte le righe accettate in un unico passaggio, nell'ordine del file e ciascuna con un giustificativo di modifica; si scrive tutto o niente. Se la tabella è cambiata dall'anteprima, non viene importato nulla, e la finestra di dialogo mostra l'anteprima ricreata con una frase in proposito. Durante l'importazione la finestra di dialogo non si può chiudere; con un file vicino al limite di 5 MB occorre fino a un minuto. Se l'importazione fallisce prima di scrivere per un motivo che non dipende dal file, per esempio perché la tabella è bloccata in quel momento o una modifica precedente non è ancora stata scritta del tutto, l'anteprima resta, la finestra di dialogo indica il motivo dopo «Non importato:», e un nuovo tentativo è possibile. Se l'importazione viene interrotta dopo l'inizio della scrittura, «Importa» è disattivato, la finestra di dialogo dice che l'applicazione completa l'operazione da sola al prossimo accesso alla tabella, e «Annulla» diventa «Chiudi»; non importare allora di nuovo, ma controllare in seguito la tabella.
+
+**Il rapporto** compare poi nella stessa finestra di dialogo, **«Rapporto dell’importazione»**: il numero di record creati e di righe rifiutate, per motivo con i primi numeri di riga. **«Salva righe rifiutate…»** scrive le righe rifiutate in un file CSV a sé; viene proposto il nome della fonte con il suffisso `-rifiutate`, accanto a essa. Il file porta la riga d'intestazione della fonte, ogni riga rifiutata nella sua formulazione originale e alla fine le due colonne «Riga» e «Motivo». Dopo la correzione si può importare di nuovo; l'importazione ignora le due colonne aggiuntive perché non nominano alcun campo della tabella.
+
+### Notazioni regionali
+
+Un file proveniente da un foglio di calcolo porta spesso i valori nella notazione della sua regione. L'importazione li porta nella notazione di archiviazione prima del controllo:
+
+- **Numero:** secondo il formato dei numeri del file. Con «Virgola decimale», `1.234,5` diventa `1234.5` e `1,5` diventa `1.5`; con «Punto decimale», `1,234.5` diventa `1234.5`.
+- **Data:** `GG.MM.AAAA` e `G.M.AAAA` diventano `AAAA-MM-GG`, per esempio `5.3.2026` diventa `2026-03-05`.
+- **Orario:** `H:MM` e `H:MM:SS` ricevono lo zero iniziale, per esempio `7:05` diventa `07:05`.
+- **Valore booleano:** senza distinguere maiuscole e minuscole, `ja`, `wahr`, `true`, `yes`, `oui`, `vrai`, `sí`, `verdadero`, `sì`, `vero` e `1` diventano `x`, e `nein`, `falsch`, `false`, `no`, `non`, `faux`, `falso` e `0` diventano il valore vuoto.
+
+Per questi quattro tipi gli spazi ai margini vengono tolti; un testo li conserva.
+
+**L'anteprima determina il formato dei numeri per ogni file** dalle celle di tutti i campi numerici, in quest'ordine. Se il file dà un indizio univoco, vale quello, con l'indicazione «rilevato dal file»: un numero come `1,5` o `0,125` indica la virgola decimale, uno come `1.5` o `0.125` il punto decimale; un numero con zero iniziale non è mai un numero con separatore delle migliaia. Se non dà alcun indizio univoco e porta la colonna dell'identificatore `db-record`, proviene dall'applicazione e viene proposto «Punto decimale», con l'indicazione «file nel formato di scambio dell’applicazione»; se contiene un numero come `1.234`, una riga mostra come viene letto. Se manca la colonna dell'identificatore e il file contiene un numero che dà un valore diverso a seconda del formato, come `1.234`, o se le celle si contraddicono, l'anteprima non propone nulla: la scelta **«Formato dei numeri»** mostra «Scegliere», una riga mostra l'esempio nelle due letture, e **«Importa»** funziona solo dopo la scelta. Altrimenti vale il formato della regione del sistema operativo, con l'indicazione «secondo la regione del sistema operativo», per esempio per un file con soli numeri interi. Con celle contraddittorie compare inoltre un'indicazione sotto la scelta. Un'altra scelta ricrea l'anteprima. Anteprima e rapporto indicano il numero di valori convertiti delle righe create.
+
+**Non vengono riconosciuti** gli anni a due cifre come `05.03.26`, le date con barra come `03/04/2026` e i numeri con segno più, con spazi come separatore delle migliaia, con simbolo di valuta o di percentuale e in notazione esponenziale. Questi valori restano come sono, e la loro riga viene rifiutata se il valore non corrisponde al tipo del campo. Una data convertita viene controllata dopo: `31.02.2026` viene rifiutata.
+
+### Riprendere gli identificativi dal file
+
+Se il file porta una colonna `db-record`, l'anteprima mostra la casella **«Riprendere gli identificativi dal file»**; non è attiva. Senza di essa ogni riga riceve un nuovo identificatore, e la colonna viene ignorata. Con essa ogni riga riceve l'identificatore dal file, con queste eccezioni:
+
+- Un identificatore già portato da un record della tabella rifiuta la sua riga, come pure un identificatore in forma errata e la seconda riga con lo stesso identificatore.
+- Se l'identificatore apparteneva a un record eliminato della tabella, la riga riceve un nuovo identificatore, perché l'identificatore di un record eliminato non viene mai assegnato una seconda volta. L'applicazione lo riconosce dal giustificativo dell'eliminazione tra i giustificativi di modifica della tabella.
+- Una cella vuota della colonna dà alla sua riga un nuovo identificatore.
+
+Il livello di piena `lastId` sale con l'identificatore ripreso più alto, e un nuovo identificatore sta sopra tutti quelli esistenti e ripresi. I record restano nell'ordine del file. Anteprima e rapporto indicano il numero di identificatori ripresi e il numero di righe che ricevono un nuovo identificatore a causa di un record eliminato.
+
+### Importare in una tabella a schedario
+
+In una tabella a schedario ogni riga accettata diventa una nuova scheda nella cartella della tabella. Il suo nome file è il valore della forma di visualizzazione della riga, cioè del campo indicato in `display` o, senza questa indicazione, della chiave funzionale a un solo elemento:
+
+- Le barre e i caratteri non ammessi in un nome file, come `:`, `*`, `?`, `"`, `<`, `>` e `|`, diventano `_`; spazi e punti ai margini vengono tolti.
+- Se il nome è già occupato nella cartella o tra le altre righe dello stesso file, senza distinguere maiuscole e minuscole, viene aggiunto `-2`, `-3` e così via.
+- Se manca la forma di visualizzazione, il valore è vuoto o non dà un nome file valido, la scheda prende il nome del suo identificatore, per esempio `r-00012`.
+
+Anteprima e rapporto indicano ciascuno di questi scostamenti con riga, valore e nome file. La chiave funzionale proviene solo dal file, mai dal nome file.
+
+### Limiti del CSV
+
+- Il file porta i valori nella notazione di archiviazione: numeri con punto decimale, una data come anno-mese-giorno. Se un foglio di calcolo di una regione con virgola decimale apre il file direttamente, può interpretare male questi valori. Affidabile è la sua funzione di importazione di un file di testo o CSV: lì si indicano il separatore e, per le colonne numeriche, il punto come separatore decimale, oppure si importano come testo le colonne interessate.
+- **Ritorno nell'applicazione:** un file proveniente dall'applicazione porta punti decimali. L'esportazione di una tabella porta la colonna dell'identificatore e viene quindi proposta con «Punto decimale». L'esportazione di una tabella dati non la porta; se contiene un numero ambiguo come `1.234`, l'anteprima chiede il formato dei numeri, e la scelta giusta è «Punto decimale».
+- Il file porta solo valori: definizione, regole di verifica, maschere, query e giustificativi di modifica non viaggiano con esso.
+- Un file in un set di caratteri a un byte diverso da Windows-1252 viene comunque letto come Windows-1252, e le lettere accentate possono arrivare errate. Salvare prima un file del genere in UTF-8.
+- L'importazione toglie in ogni file l'apostrofo davanti a `=`, `+`, `-`, `@`, una tabulazione o un ritorno carrello. Un testo di un file di altra provenienza che inizia di proposito con un apostrofo e uno di questi caratteri perde quindi il suo apostrofo.
+- L'applicazione salva in modo uniforme gli a capo all'interno di un valore: un ritorno carrello del file, da solo o prima di un avanzamento di riga, diventa un normale a capo.
+
+## Dalla tabella dati alla tabella di banca dati
+
+Una [tabella dati](datatable.md) in un documento si può trasformare in una tabella di banca dati, per esempio quando i dati crescono o altri file devono rimandare alle sue righe. La strada passa per un file CSV:
+
+1. Posizionare il cursore nella tabella dati e scegliere **«Esporta tabella dati come CSV…»** nella palette dei comandi. Scegliere separatore e protezione come nell'esportazione di una tabella e salvare il file.
+2. Creare un file di tabella i cui campi portino gli stessi nomi delle colonne della tabella dati, cioè gli identificatori di colonna e non le intestazioni proprie (sezione «Il file della tabella»). La panoramica della banca dati esiste solo in un'area di banca dati; se l'area non porta ancora la scheda della banca dati, crearla (sezione «L'area come banca dati»).
+3. Aprire **Visualizza → Panoramica della banca dati**, scegliere **«Importa CSV…»** sulla nuova tabella e selezionare il file salvato.
+4. Controllare l'anteprima: ogni colonna è associata a un campo e nessuna riga viene rifiutata. Se l'anteprima chiede di scegliere il formato dei numeri, scegliere «Punto decimale», perché l'esportazione scrive sempre con il punto decimale. Scegliere poi **«Importa»**.
+5. Controllare il risultato: il rapporto indica i record creati, e il blocco di record del file della tabella mostra ogni riga della tabella dati come record.
+
+I tipi di colonna corrispondono ai tipi di campo così:
+
+| Tipo di colonna della tabella dati | Tipo di campo della tabella di banca dati |
+| --- | --- |
+| `text` | `string`, per testi più lunghi anche `multiline` |
+| `number` | `number` |
+| `date` | `date` |
+| `time` | `time` |
+| `boolean` | `boolean` |
+
+Entrambe archiviano numero, data, orario e valore booleano nella stessa notazione; nel passaggio quindi non si converte nulla. **Le colonne calcolate non vengono portate:** il file non le contiene, e la barra di stato le nomina dopo l'esportazione. Una tabella di banca dati non porta campi calcolati (sezione «Tipi di colonna»); si calcola nelle query sui dati. Restano indietro anche la riga di aggregati e il nome della tabella dati. Una cella il cui testo non corrisponde al tipo di colonna esce con il suo testo; se nemmeno dopo la conversione corrisponde al tipo di campo, l'importazione rifiuta la sua riga con un motivo.
+
+## Cedere una banca dati
+
+Una banca dati si può cedere come **pacchetto**: un unico file con l'estensione `.em4db` che porta le definizioni della banca dati e, a scelta, i suoi dati e altri documenti dell'area. Il destinatario importa il pacchetto in un'area senza banca dati. Se in seguito il creatore esporta uno stato più recente, la stessa importazione porta la banca dati del destinatario a quello stato senza sovrascrivere in silenzio ciò che il destinatario ha modificato nel frattempo. Esportare e importare non richiedono un permesso proprio; aggiornare sì (sottosezione «Aggiornare»).
+
+### Esportare come pacchetto
+
+Nell'intestazione della panoramica della banca dati sta l'azione **«Esporta la banca dati come pacchetto…»**. Il comando omonimo nella palette dei comandi e la voce **File → Altre funzioni file → Esporta → Banca dati come pacchetto…** fanno lo stesso, anche senza documento aperto. Viene esportata la banca dati dell'area aperta; un'area senza scheda o con più di una scheda non si può esportare.
+
+La finestra di dialogo **«Esporta la banca dati come pacchetto»** indica sotto **«Sempre incluso»** ciò che ogni pacchetto porta e offre tre scelte:
+
+- **«Includi i dati»**: un segno di spunta per tabella, più «Tutte» e «Nessuna». Una tabella senza segno di spunta viaggia con la sua definizione e senza record.
+- **«Altri documenti e immagini»**: i documenti e le immagini dell'area che non appartengono alla banca dati. Viaggiano solo i file con il segno di spunta.
+- **«Giustificativi di modifica»**: «senza giustificativi di modifica», «con giustificativi di modifica» o «con giustificativi di modifica e nomi sostituiti» (sottosezione «Giustificativi di modifica e nomi sostituiti»).
+
+La finestra indica inoltre la versione dello schema della scheda, che l'esportazione riprende senza modifiche, e lo **stato** del pacchetto. Alla prima esportazione la banca dati riceve un **identificatore** permanente. L'applicazione inserisce identificatore e stato sotto `package` nella scheda (sezione «La scheda della banca dati»), e ogni esportazione successiva aumenta lo stato di uno, con lo stesso identificatore. Dall'identificatore l'applicazione del destinatario riconosce che un pacchetto appartiene alla sua banca dati, dallo stato se è più recente.
+
+**«Esporta…»** verifica prima ciò che andrebbe nel pacchetto, con la verifica di coerenza (sezione «Verifica di coerenza»). Così emerge anche un riferimento da una tabella con dati a una tabella i cui dati non viaggiano. Se la verifica dà anomalie, la finestra le indica per tabella, con la frase che un destinatario forse non potrà importare il pacchetto, e l'esportazione avviene solo dopo **«Esporta comunque…»**. Poi si apre la finestra di salvataggio, che propone il nome della banca dati con il nuovo stato e l'estensione `.em4db` nella cartella sopra l'area. Annullare in questa finestra non scrive nulla, nemmeno nella scheda.
+
+Viene esportato lo stato salvato. Se un file della banca dati porta modifiche non salvate, la finestra lo dice, e queste mancano nel pacchetto. Solo la scheda va salvata prima, perché l'esportazione vi inserisce identificatore e stato. Se il pacchetto supera un limite del formato di pacchetto, per esempio il numero dei file o la loro dimensione, non viene scritto nulla; aiuta allora scegliere meno documenti, immagini o dati aggiuntivi. Se il file del pacchetto non si può scrivere, lo stato nella scheda è già assegnato, e l'esportazione successiva riceve quello seguente. Il rapporto **«Pacchetto esportato»** indica il file del pacchetto e lo stato, il numero di tabelle con e senza dati, di record, di altri documenti e di immagini.
+
+### Che cosa viaggia con il pacchetto
+
+| Parte | Nel pacchetto |
+| --- | --- |
+| Scheda con ruoli e ruolo predefinito | sempre |
+| Assegnazione dei nomi di accesso sotto `users` | mai |
+| Definizione di ogni tabella con i suoi passi di schema, anche in forma a schedario | sempre |
+| Record di una tabella, in forma a schedario le sue schede | a scelta per tabella |
+| Maschere e file di query della banca dati | sempre |
+| Giustificativi di modifica | a scelta, solo per le tabelle i cui dati viaggiano |
+| Altri documenti e immagini dell'area | a scelta per file |
+| Cartella dei blocchi, `Area_Database.mdda`, `Area_Package.mdda` e gli altri file dell'applicazione nell'area | mai |
+
+La scheda viaggia senza l'assegnazione sotto `users`: i nomi di accesso restano presso il creatore, ruoli e ruolo predefinito viaggiano con essa. Un pacchetto non accoglie altri file che documenti e immagini.
+
+### Importare un pacchetto
+
+L'azione **«Importa pacchetto…»** nell'intestazione della panoramica, il comando **«Importa pacchetto di banca dati…»** e la voce **File → Altre funzioni file → Importare → Pacchetto di banca dati…** importano un pacchetto nell'area aperta. Il comando e la voce di menu sono disponibili anche in un'area senza banca dati; è il caso abituale, perché in un'area trova posto esattamente una banca dati. Se l'area contiene già un'altra banca dati, l'importazione viene respinta. Se la sua scheda porta l'identificatore del pacchetto, l'importazione diventa un aggiornamento (sottosezione «Aggiornare»).
+
+L'anteprima **«Importa pacchetto»** indica la banca dati, la versione dello schema, lo stato del pacchetto e il momento dell'esportazione, la forma dei giustificativi di modifica, i ruoli e il ruolo predefinito, i file che vengono creati e i record per tabella. **Nulla viene scritto prima del clic su «Importa».** Vengono creati solo file nuovi, quelli esistenti restano invariati: se l'area contiene già un file con un nome del pacchetto, non viene importato nulla. Un documento del pacchetto coincide allora con ogni documento con lo stesso nome nell'area, in ogni cartella e senza distinguere maiuscole e minuscole. Solo il file `Area_Database.mdda`, in cui l'applicazione conta le sue operazioni, continua a essere contato se esiste già. L'applicazione suddivide una tabella molto grande in più file; l'anteprima non indica singolarmente i file di continuazione. Se il nome di un file di continuazione è già occupato nell'area, l'importazione si interrompe durante la scrittura, rimuove ciò che ha creato, purché sia invariato, e lascia invariato il file esistente. Vengono respinti allo stesso modo un pacchetto i cui record violano le regole della loro tabella e un file che non è un pacchetto leggibile, per esempio perché è danneggiato o porta una versione più recente del formato di pacchetto. Gli avvisi della verifica che non impediscono l'importazione l'anteprima li indica a parte.
+
+L'assegnazione dei nomi di accesso non arriva: dopo l'importazione nessuno ha un ruolo proprio assegnato, nemmeno chi ha importato. Per tutti vale il ruolo predefinito del pacchetto; se non ne porta alcuno, chiunque può fare tutto. Chi vuole aggiornare in seguito ha bisogno di un ruolo con `define` su tutte le tabelle (sottosezione «Non chiudersi fuori da soli»).
+
+L'importazione avviene in tre passi: prima i file, poi i record, infine i ruoli. Se l'inserimento dei record non riesce, l'applicazione sposta nel cestino i file creati, purché siano invariati. Se un'importazione resta incompleta, per esempio dopo un arresto anomalo o perché non è stato possibile impostare i ruoli, nella panoramica della banca dati compare, prima di ogni altra cosa, un avviso con le azioni corrispondenti **«Annulla importazione»**, **«Imposta i ruoli del pacchetto»** e **«Rimuovi avviso»**. Finché compare, l'area non accetta nessun altro pacchetto. Se mancano solo i ruoli, fino ad allora chiunque può fare tutto nell'area.
+
+### Origine dei campi consegnati
+
+Ogni campo che un pacchetto consegna porta nella definizione l'indicazione `origin: package`; un campo proprio non ne porta alcuna. La panoramica della banca dati indica nel blocco della scheda la riga **«Origine»** con il pacchetto, la versione, lo stato e il momento dell'importazione, e la sezione «Campi» mostra un campo consegnato con il contrassegno **«consegnato»**. L'applicazione annota lo stato consegnato nel file `Area_Package.mdda` nella radice dell'area; rispetto a esso un aggiornamento successivo riconosce ciò che è stato modificato nel frattempo presso il destinatario. Un campo consegnato si modifica come ogni altro; quando lo si rinomina, se ne cambia il tipo o lo si elimina, l'anteprima indica che un aggiornamento successivo del pacchetto segnalerà questa modifica. Ogni record consegnato che porta con sé il proprio identificatore riceve all'importazione un giustificativo di modifica del tipo «Importato dal pacchetto»; ciò che lo precede lo ha portato il pacchetto.
+
+### Aggiornare
+
+Se il creatore esporta uno stato più recente, il destinatario importa il nuovo pacchetto per la stessa via nell'area in cui si trova la banca dati. Poiché la scheda porta l'identificatore del pacchetto, si apre la finestra di dialogo **«Aggiorna la banca dati»**. Indica lo stato del pacchetto e lo stato importato, i campi nuovi e rinominati, le tabelle nuove, le segnalazioni e le altre modifiche. Nulla viene scritto prima del clic su **«Aggiorna»**. **Uno stato più vecchio o uguale non viene importato**, e nemmeno un pacchetto i cui passi di schema non proseguono quelli consegnati prima, perché allora non è un successore dello stato importato.
+
+L'aggiornamento applica i passi di schema aggiunti dallo stato importato, in entrambe le forme di archiviazione e su tutti i record. Vale quanto segue:
+
+- I **campi propri** in una tabella consegnata restano con i loro dati.
+- Le **modifiche proprie** a un campo consegnato non vengono sovrascritte in silenzio. Se il creatore modifica un punto che è stato modificato anche presso il destinatario, o un campo che vi è stato eliminato, nasce una segnalazione.
+- Un **campo che il creatore ha rimosso** resta presso il destinatario, con i suoi dati, come campo proprio.
+- Le **indicazioni senza passo di schema**, come etichetta, valore predefinito, regola di verifica, modificabilità, maschera predefinita e viste, e i **ruoli** seguono una regola: non modificata dal destinatario, arriva la nuova indicazione; modificata solo dal destinatario, resta la sua; modificata da entrambi, decide il destinatario. L'assegnazione dei nomi di accesso resta invariata.
+- Le **maschere e i file di query** non modificati dal destinatario vengono sostituiti dalla nuova versione, e quelli nuovi si aggiungono. Se ne ha rielaborato uno, si sceglie tra **«adottare la nuova versione»**, la scelta predefinita, e **«mantenere la mia versione»**; l'altra versione si trova poi come copia con un numero aggiunto nella stessa cartella. Se si mantiene la propria versione, la prossima consegna la segnala di nuovo. Se una maschera si trova accanto come copia, l'anteprima indica sotto «Maschere predefinite» quale maschera viene registrata come maschera predefinita. Un file che il destinatario ha rimosso non viene ricreato.
+- Una **tabella, una maschera o un file di query che il creatore ha rimosso** resta presso il destinatario con i suoi dati e non viene più aggiornato. I campi di una tale tabella mantengono il contrassegno «consegnato» nella sezione «Campi».
+- **La forma di archiviazione non cambia mai con l'aggiornamento.** Se quella del destinatario differisce da quella del pacchetto, l'anteprima lo indica sotto «Altri avvisi».
+
+**La scelta per segnalazione.** Ogni segnalazione indica la tabella, il campo e l'aspetto interessato, come nome, tipo o obbligatorietà, e sotto **«La sua scelta»** è preimpostato **«non adottare»**: resta lo stato del destinatario. **«adottare»** applica la modifica del creatore, per un campo rinominato dal destinatario al campo con il suo nome; viene offerto solo dove è possibile senza perdita. Per un campo eliminato dal destinatario si può scegliere solo «non adottare». Ciò che non viene adottato lo segnala di nuovo ogni aggiornamento successivo, con l'aggiunta «Già segnalato in precedenza.», finché non viene adottato o il motivo non viene meno. Non viene ripetuta una segnalazione su un campo che il destinatario ha eliminato con un passo di schema. Se il destinatario ha modificato o tolto un campo senza un passo di schema, per esempio a mano nella definizione, la ripetizione può mancare. Per le indicazioni senza passo di schema e per i ruoli l'aggiornamento chiede di nuovo solo quando il creatore modifica ancora lo stesso punto. Nessuna segnalazione ferma l'aggiornamento.
+
+**Nomi di campo uguali.** Se il creatore porta un campo nuovo con un nome che un campo proprio porta già nella stessa tabella, si può scegliere solo «non adottare»: il campo nuovo del creatore non arriva, e il campo proprio resta com'è. L'anteprima e il rapporto indicano il caso.
+
+**I dati arrivano solo con tabelle nuove.** A una tabella già presente l'aggiornamento non aggiunge alcun record del pacchetto; ne adatta i record solo nella misura in cui lo richiede un passo di schema, per esempio quando si rinomina un campo. Una tabella che porta solo lo stato più recente viene creata con i suoi record; per questo il ruolo proprio ha bisogno su di essa del permesso `define`. Se l'inserimento di questi record si interrompe, nella panoramica compare un avviso con l'azione **«Completa i record…»**, che chiede il file del pacchetto dello stesso aggiornamento.
+
+**Il permesso necessario.** Se la scheda porta dei ruoli, l'aggiornamento richiede al ruolo proprio il permesso `define` su tutte le tabelle, altrimenti non scrive nulla; senza ruoli è consentito. Viene respinto anche finché un file della banca dati porta modifiche non salvate o un record o una definizione di una tabella interessata è in modifica. Un aggiornamento agisce per intero o per niente; se si interrompe a metà della scrittura, l'applicazione lo completa al salvataggio successivo o alla successiva apertura dell'area. Il rapporto **«Banca dati aggiornata»** indica i file scritti, i passi di schema applicati per tabella e, per ogni segnalazione, se è stata adottata.
+
+### Giustificativi di modifica e nomi sostituiti
+
+I giustificativi di modifica viaggiano solo a scelta e solo con le tabelle i cui dati viaggiano. **«con giustificativi di modifica»** li cede senza modifiche; nominano le persone e i computer che hanno apportato modifiche. **«con giustificativi di modifica e nomi sostituiti»** mette al posto di ogni nome di una persona o di un computer nelle indicazioni su utente e computer dei giustificativi un segnaposto: due modifiche della stessa persona portano lo stesso segnaposto, e quale nome stia dietro un segnaposto non è registrato da nessuna parte nel pacchetto. I nomi nel contenuto dei campi dei record e nei valori **Prima** e **Dopo** dei giustificativi l'applicazione non li sostituisce; viaggiano senza modifiche. Chi non lo vuole li rimuove prima dell'esportazione o esporta senza giustificativi di modifica e senza i dati interessati. Il rapporto indica il numero di persone e computer sostituiti. Se un nome non si può sostituire con sicurezza, per esempio in un giustificativo danneggiato o perché compare anche nel file dei giustificativi fuori da queste indicazioni e valori, non viene scritto nulla; l'esportazione è allora possibile senza giustificativi di modifica o con giustificativi invariati.
+
+I segnaposto si chiamano `user-1`, `user-2` e così via per le persone e `host-1`, `host-2` e così via per i computer, numerati nell'ordine della loro prima comparsa. Si scrivono allo stesso modo in ogni lingua, e la vista dei giustificativi presso il destinatario li mostra così come sono. L'applicazione assegna la corrispondenza con i nomi di nuovo a ogni esportazione e non la annota da nessuna parte, nemmeno presso il creatore.
+
 ## La scheda della banca dati
 
 Una banca dati si descrive da sé nel contenitore `db-database`, nel frontmatter di un documento proprio:
@@ -1009,9 +1311,10 @@ db-database:
 ```
 
 - **`name`** e **`description`** sono etichette e sono perciò possibili anch'esse come corrispondenza da lingua a testo.
-- **`schemaVersion`** è testo e sta tra virgolette. Senza di esse YAML leggerebbe `1.0` come numero, e la versione `1.0` diventerebbe alla lettura la versione `1`.
+- **`schemaVersion`** è testo e sta tra virgolette. Senza di esse YAML leggerebbe `1.0` come numero, e la versione `1.0` diventerebbe alla lettura la versione `1`. La panoramica la mostra nel blocco della scheda alla riga «Versione dello schema», senza indicazione con «non indicata». È un testo dell’autore della banca dati; i passi di schema di una tabella non la cambiano.
 - **`fallbackLocale`** è la lingua su cui ripiega un'etichetta quando non porta la lingua dell'interfaccia. Senza indicazione vale la prima lingua che compare nella scheda stessa.
 - **`roles`**, **`defaultRole`** e **`users`** portano i ruoli della banca dati, il ruolo predefinito e l'assegnazione dei nomi di accesso; la sezione «Permessi» li descrive. Senza di essi nella banca dati tutto è permesso.
+- **`package`** porta con `id` e `revision` l'identificatore della banca dati come pacchetto e lo stato dell'ultimo pacchetto esportato. L'applicazione li inserisce entrambi all'esportazione (sezione «Cedere una banca dati»); dall'identificatore un destinatario riconosce in seguito l'aggiornamento della sua banca dati.
 
 Ognuna di queste indicazioni può mancare per conto proprio, e nessuna è presupposto per le tabelle: ogni tabella porta da sé la propria definizione e resta pienamente interpretabile anche senza scheda.
 
@@ -1029,11 +1332,11 @@ Un'area di banca dati riceve due cose che un'area ordinaria non ha.
 
 In un'area senza banca dati nessuna di queste vie viene offerta.
 
-Nell'elenco delle tabelle la colonna **«Maschera»** indica il file di maschera di una tabella e resta vuota per la maschera generata. La panoramica porta inoltre quattro azioni: **«Verifica coerenza»** nell'intestazione per tutte le tabelle e, nella riga di ogni tabella, **«Nuovo record»**, **«Verifica»** e **«Utilizzo»**. Ciò che fanno lo descrivono le sezioni «Modificare i record nella maschera», «Verifica di coerenza» e «Utilizzo di tabelle e record». La sezione **«Query»** indica ogni file di query con il suo nome e la sua posizione, la cartella relativa alla radice dell'area, e **«Apri»** lo apre come ogni documento; se l'area non ne contiene, vi compare una frase esplicativa. Tra le anomalie compaiono anche gli avvisi sui file di maschera e di query, indicati con il nome del file. La colonna **«Tipo»** della sezione «Query» distingue una normale «Query» da una «Maschera elenco» e per questa indica le azioni consentite; se non ne consente nessuna, vi si legge «Maschera elenco, sola lettura». Nel blocco della scheda la panoramica indica inoltre il ruolo proprio e, se la scheda porta dei ruoli, anche questi con i loro permessi, e sotto ogni tabella i permessi del ruolo proprio (sezione «Permessi»). La colonna **«Archiviazione»** indica «Tabella» o «Schedario», per una tabella a schedario con il numero delle sue schede, e nella sua riga sta il pulsante «Nuova scheda» invece di «Nuovo record» (sezione «Forma a schedario»). La colonna **«Viste»** indica le viste di una tabella a schedario, e una vista senza file di query vi compare barrata.
+Nell'elenco delle tabelle la colonna **«Maschera»** indica il file di maschera di una tabella e resta vuota per la maschera generata. La panoramica porta inoltre quattro azioni: **«Verifica coerenza»** nell'intestazione per tutte le tabelle e, nella riga di ogni tabella, **«Nuovo record»**, **«Verifica»** e **«Utilizzo»**. Ciò che fanno lo descrivono le sezioni «Modificare i record nella maschera», «Verifica di coerenza» e «Utilizzo di tabelle e record». La sezione **«Query»** indica ogni file di query con il suo nome e la sua posizione, la cartella relativa alla radice dell'area, e **«Apri»** lo apre come ogni documento; se l'area non ne contiene, vi compare una frase esplicativa. Tra le anomalie compaiono anche gli avvisi sui file di maschera e di query, indicati con il nome del file. La colonna **«Tipo»** della sezione «Query» distingue una normale «Query» da una «Maschera elenco» e per questa indica le azioni consentite; se non ne consente nessuna, vi si legge «Maschera elenco, sola lettura». Nel blocco della scheda la panoramica indica inoltre il ruolo proprio e, se la scheda porta dei ruoli, anche questi con i loro permessi, e sotto ogni tabella i permessi del ruolo proprio (sezione «Permessi»). La colonna **«Archiviazione»** indica «Tabella» o «Schedario», per una tabella a schedario con il numero delle sue schede, e nella sua riga sta il pulsante «Nuova scheda» invece di «Nuovo record» (sezione «Forma a schedario»). La colonna **«Viste»** indica le viste di una tabella a schedario, e una vista senza file di query vi compare barrata. Due ulteriori azioni nella riga di ogni tabella, **«Modifiche della definizione»** e **«Campi»**, e la colonna **«Livello dello schema»** le descrive la sezione «Modificare i campi in seguito». Le azioni **«Esporta come CSV…»** e **«Importa CSV…»** nella riga di ogni tabella le descrive la sezione «Esportare e importare dati». L'intestazione porta inoltre le azioni **«Esporta la banca dati come pacchetto…»** e **«Importa pacchetto…»**. Dopo l'importazione di un pacchetto il blocco della scheda indica la riga **«Origine»** e la sezione «Campi» il contrassegno **«consegnato»**, e un'importazione incompleta o record in sospeso di un aggiornamento compaiono come avviso prima di ogni altra cosa (sezione «Cedere una banca dati»).
 
 **La sezione delle impostazioni «Banca dati»** si trova nel gruppo di navigazione «Area corrente» (File → Impostazioni… → Area corrente → Banca dati; con un libro aperto il gruppo si chiama **Libro corrente**, con una libreria aperta **Libreria corrente**). Mostra la stessa informazione in forma breve, cioè nome e descrizione della banca dati, il numero delle sue tabelle e il numero delle anomalie, e porta un'opzione: **«Mostrare il riepilogo all'apertura dell'area»**. Se è attiva, la panoramica si apre da sé non appena l'area viene collegata. L'opzione risiede nel file dell'area e viaggia con la cartella dell'area. Vi si aggiunge il campo **«Nome della cartella dei blocchi»**; è descritto nella sezione «Blocchi».
 
-Inoltre l'applicazione tiene nella radice dell'area il piccolo file `Area_Database.mdda`. Contiene lo stato del contatore dei identificatori di operazione, non compare in alcun elenco di file e viaggia con la cartella dell'area; su di esso non va fatto nulla. Se manca, l'applicazione ricava di nuovo lo stato dai giustificativi di modifica.
+Inoltre l'applicazione tiene nella radice dell'area il piccolo file `Area_Database.mdda`. Contiene lo stato del contatore dei identificatori di operazione, non compare in alcun elenco di file e viaggia con la cartella dell'area; su di esso non va fatto nulla. Se manca, l'applicazione ricava di nuovo lo stato dai giustificativi di modifica. Dopo l'importazione di un pacchetto accanto a esso si trova il file `Area_Package.mdda` con lo stato consegnato, con cui un aggiornamento successivo confronta; anche su di esso non va fatto nulla.
 
 ## Indicazioni difettose
 
@@ -1057,6 +1360,8 @@ Se una tabella porta record ma nessun livello di piena `lastId` o uno troppo bas
 
 La stessa linea morbida vale per la forma a schedario. Un valore dell'indicazione `storage` diverso da `table` e `cards` vale come `table` e viene segnalato con un avviso. Un'indicazione `db-record` senza identificatore utilizzabile non fa di un documento una scheda, e un blocco di record in una tabella a schedario non porta record; la verifica di coerenza segnala entrambi i casi. L'indicazione `views` segue la stessa linea: se non è un elenco, decade per intero, e una voce che non è un nome decade da sola; entrambi i casi compaiono come avviso tra le anomalie. Se una voce nomina un file che non esiste o che non è un file di query, compare ugualmente un avviso tra le anomalie, e sotto ogni scheda compare al posto della vista un messaggio con il suo nome.
 
+Per l’elenco `schemaSteps` vale una linea più rigida, perché una parte di una sequenza di passi non è una sequenza: se non è un elenco o porta una voce errata, vale nel suo insieme come illeggibile. La colonna «Livello dello schema» mostra allora «illeggibile», un avviso compare tra le anomalie, e le azioni della sezione «Campi» vengono respinte finché il rilievo non è corretto.
+
 ## Disattivare la banca dati
 
 L'intera banca dati è un'[estensione interna](extensions.md) denominata «Banca dati», della categoria Strumenti, e si disattiva con un unico interruttore. Richiede i [Profili di proprietà](property-profiles.md), perché la forma di una definizione di tabella viene descritta e verificata tramite un profilo interno; finché la banca dati è attiva, questo prerequisito non può quindi essere disattivato.
@@ -1073,6 +1378,10 @@ Da disattivata vale quanto segue:
 - Una **maschera** aperta alla chiusura non torna all'avvio. La sua voce nella sessione resta in sospeso e la riporta al successivo avvio dopo l'attivazione (sezione «Dopo il riavvio»).
 - **Ruoli, ruolo predefinito e assegnazione** restano semplice frontmatter della scheda, come un'indicazione `editable` su un campo: non c'è né risoluzione né controllo, nemmeno al salvataggio di una definizione modificata.
 - Una **tabella a schedario** non viene più letta come tale: `storage` e `db-record` restano semplice frontmatter, e le schede documenti ordinari. Con la panoramica decade «Nuova scheda», con la verifica di coerenza «Acquisisci come scheda», e i comandi «Nuova scheda nella tabella attiva a schedario» e «Acquisire il documento attivo come scheda» spariscono dalla palette dei comandi. Al salvataggio di una scheda l'applicazione non verifica nulla, il pannello dell'area la elimina con la consueta richiesta di conferma e la copia come ogni file, non compare alcuna vista, e il comando «Apri nella maschera» sparisce dalla palette dei comandi.
+- Con la panoramica decadono la sezione **«Campi»** e l’elenco **«Modifiche della definizione»**, e i comandi delle azioni sui campi scompaiono dalla palette dei comandi. Il salvataggio di un file di tabella con la definizione modificata non comporta né domanda, né trattenuta da «Salvataggio automatico», né giustificativo, né passo di schema.
+- Con la panoramica decadono le azioni **«Esporta come CSV…»** e **«Importa CSV…»**, i comandi «Esporta tabella come file CSV…» e «Importa file CSV in una tabella…» scompaiono dalla palette dei comandi, e le voci «Tabella di banca dati come CSV…» e «File CSV in tabella del database…» mancano nel menu File. Il comando «Esporta tabella dati come CSV…» resta, perché appartiene alla [tabella dati](datatable.md); decade solo quando la tabella dati stessa è disattivata.
+- Con la panoramica decade l'azione **«Cambia forma di archiviazione…»**, e il cambio non si può eseguire. Al salvataggio di un file di tabella con l'indicazione `storage` modificata l'applicazione non rileva nulla e non chiede nulla.
+- Con la panoramica decadono le azioni **«Esporta la banca dati come pacchetto…»** e **«Importa pacchetto…»**, la riga «Origine» e il contrassegno «consegnato». I comandi «Esporta la banca dati come pacchetto…» e «Importa pacchetto di banca dati…» scompaiono dalla palette dei comandi, e le voci «Banca dati come pacchetto…» e «Pacchetto di banca dati…» mancano nel menu File. Esportare, importare e aggiornare non si possono quindi eseguire; le indicazioni `package` e `origin` e il file `Area_Package.mdda` restano intatti.
 - **Non si scrive nulla.** L'applicazione non crea, non modifica e non elimina record, non prende alcun blocco e non produce alcun giustificativo di modifica; finché è disattivata non porta a termine nemmeno un salvataggio rimasto incompiuto.
 
 **I file restano intatti.** La disattivazione toglie l'interpretazione, non i dati: non viene cambiato un solo carattere, e la riattivazione riporta tutto. L'indice dell'area viene allora ricostruito una volta; in fondi estesi ciò richiede un istante.

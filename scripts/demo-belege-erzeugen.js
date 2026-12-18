@@ -33,6 +33,16 @@
 // die Erzeugnisse; die Kopie wird deshalb vor den Aufträgen auf den Stand davor
 // zurückgesetzt (siehe `stelleAusgangsStandHer`).
 //
+// **4T-002542 (Epic 3E-000267, H3): ein aufgezeichneter Schema-Schritt.** Nach
+// den drei Datensatz-Aufträgen benennt der Schema-Auftrag der Anwendung in
+// `Staff.md` das Feld `joined` in `since` um, über denselben Weg wie der
+// Abschnitt «Felder» der Übersicht (Sperren, Klammer, Nachweis über die Sicht
+// des Index, Schritt-Eintrag, Definitions-Beleg). Der neue Name ist der heutige
+// Name des Feldes; Definition, Datensätze, Masken, Abfragen und Texte der Demo
+// bleiben damit unverändert wahr, hinzu kommen allein der Schritt im Dateikopf
+// von `Staff.md`, die Beleg-Datei `Staff.mddl` und der höhere Zählerstand. Der
+// Ausgangs-Stand der Kopie trägt deshalb `joined` und keinen Schritt.
+//
 // Aufruf: node scripts/demo-belege-erzeugen.js [--pruefen]
 //
 // Ohne Aufrufer in der Anwendung und ohne Electron.
@@ -45,7 +55,15 @@ const { erzeugeSperrVerwaltung } = require('../src/main/database/lock-lifecycle.
 const { erzeugeAbsichtsProtokoll } = require('../src/main/database/intent-log.js');
 const { erzeugeWiederanlauf } = require('../src/main/database/intent-recovery.js');
 const { erzeugeSchreibSchnittstelle } = require('../src/main/database/record-auftrag.js');
-const { leseBelegDatei } = require('../src/main/database/change-log.js');
+const {
+  leseBelegDatei,
+  definitionsBelegeDerTabelle,
+} = require('../src/main/database/change-log.js');
+// 4T-002542: Schema-Auftrag und Schritt-Eintrag wie in `app/wiring-schema.js`,
+// Rechte-Funktion wie in `app/wiring.js`.
+const { erzeugeSchemaAuftrag } = require('../src/main/database/schema-auftrag.js');
+const { trageSchemaSchrittEin } = require('../src/main/database/schema-schritt-eintrag.js');
+const { erzeugeRechteFuer } = require('../src/main/database/record-regel-berechtigung.js');
 const { VORGANGS_DATEI_NAME } = require('../src/main/database/vorgangs-kennung.js');
 const { createAreaConfig } = require('../src/main/area/area-config.js');
 const mddStore = require('../src/main/documents/mdd-store.js');
@@ -63,8 +81,33 @@ const ARBEITS_ORDNER = path.join(REPO, 'Tests', '4T-001826');
 const TABELLE = 'Library.md';
 const BELEG_DATEI = 'Library.mddl';
 
-// Die drei Dateien, die zurückgelegt werden; nichts sonst.
-const ERZEUGNISSE = Object.freeze([TABELLE, BELEG_DATEI, VORGANGS_DATEI_NAME]);
+// 4T-002542: die Tabelle mit dem aufgezeichneten Schema-Schritt.
+const SCHEMA_TABELLE = 'Staff.md';
+const SCHEMA_BELEG_DATEI = 'Staff.mddl';
+const SCHEMA_SCHRITT = Object.freeze({
+  zeitpunkt: '2026-09-22T10:00:00Z',
+  alterName: 'joined',
+  neuerName: 'since',
+});
+// Der Schritt, wie ihn der Schema-Auftrag ans Ende des Behälters `db-table`
+// schreibt; die Wache des Ausgangs-Stands erkennt ihn daran.
+const SCHEMA_SCHRITT_TEXT = [
+  '  schemaSteps:',
+  '    - n: 1',
+  '      op: renameField',
+  `      from: ${SCHEMA_SCHRITT.alterName}`,
+  `      to: ${SCHEMA_SCHRITT.neuerName}`,
+  '',
+].join('\n');
+
+// Die Dateien, die zurückgelegt werden; nichts sonst.
+const ERZEUGNISSE = Object.freeze([
+  TABELLE,
+  BELEG_DATEI,
+  VORGANGS_DATEI_NAME,
+  SCHEMA_TABELLE,
+  SCHEMA_BELEG_DATEI,
+]);
 
 // Die Herkunft des ausgelieferten Demo-Belegs, englisch wie der übrige
 // Demo-Bereich (Entscheidung der Sitzung vom 2026-09-23).
@@ -179,8 +222,9 @@ function kopiereBaum(quelle, ziel) {
  * abweichen und keine sonst.
  */
 async function stelleAusgangsStandHer() {
-  for (const name of [BELEG_DATEI, VORGANGS_DATEI_NAME])
+  for (const name of [BELEG_DATEI, VORGANGS_DATEI_NAME, SCHEMA_BELEG_DATEI])
     fs.rmSync(path.join(ARBEITS_ORDNER, name), { force: true });
+  stelleSchemaAusgangHer();
 
   const pfad = path.join(ARBEITS_ORDNER, TABELLE);
   const bestand = await leseTabellenBestand(fs.promises, pfad, TABELLE);
@@ -219,6 +263,37 @@ async function stelleAusgangsStandHer() {
   schritt(`Ausgangs-Stand: ${operationen.length} Zellen der Kopie zurückgesetzt.`);
 }
 
+/**
+ * 4T-002542: Setzt `Staff.md` der Kopie auf den Stand vor dem Schema-Schritt:
+ * das Feld heißt `joined`, und der Behälter trägt keinen Schritt. Allein in der
+ * Kopie, aus demselben Grund wie oben. Die Wache ist streng: Der Schritt steht
+ * entweder genau so da, wie der Schema-Auftrag ihn schreibt (nach einem Lauf),
+ * oder gar nicht (Erstlauf); die Feld-Zeile `since` steht genau einmal da, und
+ * danach weicht der Text allein in dieser Zeile und dem Schritt ab.
+ */
+function stelleSchemaAusgangHer() {
+  const pfad = path.join(ARBEITS_ORDNER, SCHEMA_TABELLE);
+  const vorher = fs.readFileSync(pfad, 'utf8');
+  if (vorher.includes('\r')) brichAb(`${SCHEMA_TABELLE} trägt unerwartete Zeilenenden.`);
+  const schritte = vorher.split(SCHEMA_SCHRITT_TEXT).length - 1;
+  if (schritte > 1) brichAb(`${SCHEMA_TABELLE} trägt den Schema-Schritt mehrfach.`);
+  if (schritte === 0 && vorher.includes('schemaSteps'))
+    brichAb(`${SCHEMA_TABELLE} trägt einen unbekannten Schema-Schritt.`);
+  const ohneSchritt = vorher.replace(SCHEMA_SCHRITT_TEXT, '');
+  const neueZeile = `    - name: ${SCHEMA_SCHRITT.neuerName}\n`;
+  if (ohneSchritt.split(neueZeile).length !== 2)
+    brichAb(`${SCHEMA_TABELLE}: Feld-Zeile «${SCHEMA_SCHRITT.neuerName}» nicht genau einmal.`);
+  const ausgang = ohneSchritt.replace(neueZeile, `    - name: ${SCHEMA_SCHRITT.alterName}\n`);
+  const a = ohneSchritt.split('\n');
+  const b = ausgang.split('\n');
+  if (a.length !== b.length || a.filter((zeile, i) => zeile !== b[i]).length !== 1)
+    brichAb(`${SCHEMA_TABELLE}: Ausgangs-Stand weicht in mehr als einer Zeile ab.`);
+  fs.writeFileSync(pfad, ausgang, 'utf8');
+  schritt(
+    `Ausgangs-Stand: ${SCHEMA_TABELLE} mit Feld «${SCHEMA_SCHRITT.alterName}», ohne Schema-Schritt.`,
+  );
+}
+
 // --- Die produktive Zusammensetzung ------------------------------------------------------
 
 // Dieselbe Zusammensetzung wie in `src/main/app/wiring.js`: eine
@@ -242,24 +317,42 @@ function baueSchnittstelle(uhr) {
     erweiterungAktiv,
     laeuft: (vorgang) => absichtsProtokoll.laeuft(vorgang),
   });
-  return erzeugeSchreibSchnittstelle({
+  const jetzt = () => {
+    if (typeof uhr.zeitpunkt !== 'string') brichAb('Zeitpunkt ohne laufenden Auftrag erfragt.');
+    return uhr.zeitpunkt;
+  };
+  const herkunft = () => ({ benutzer: DEMO_BENUTZER, rechner: DEMO_RECHNER });
+  const schnittstelle = erzeugeSchreibSchnittstelle({
     sperrVerwaltung,
     absichtsProtokoll,
     wiederanlauf,
     erweiterungAktiv,
-    jetzt: () => {
-      if (typeof uhr.zeitpunkt !== 'string') brichAb('Zeitpunkt ohne laufenden Auftrag erfragt.');
-      return uhr.zeitpunkt;
-    },
-    herkunft: () => ({ benutzer: DEMO_BENUTZER, rechner: DEMO_RECHNER }),
+    jetzt,
+    herkunft,
   });
+  // 4T-002542: Der Schema-Auftrag mit DERSELBEN Verwaltung, Klammer und
+  // demselben Wiederanlauf, wie `app/wiring-schema.js` ihn baut. Sicht und Rechte kommen
+  // aus dem Index der Kopie; ungespeichert ist dort keine Datei, weil kein
+  // Editor offen ist.
+  const schemaAuftragMit = (tabellenSicht) =>
+    erzeugeSchemaAuftrag({
+      sperrVerwaltung,
+      absichtsProtokoll,
+      wiederanlauf,
+      erweiterungAktiv,
+      rechteFuer: erzeugeRechteFuer({ tabellenSicht, fsp: fs.promises, herkunft }),
+      tabellenSicht,
+      ungespeichert: () => false,
+      trageSchrittEin: trageSchemaSchrittEin,
+      jetzt,
+      herkunft,
+    });
+  return { schnittstelle, schemaAuftragMit };
 }
 
 // --- Die drei Aufträge -------------------------------------------------------------------
 
-async function fahreAuftraege() {
-  const uhr = { zeitpunkt: null };
-  const schnittstelle = baueSchnittstelle(uhr);
+async function fahreAuftraege(uhr, schnittstelle) {
   for (const [index, auftrag] of AUFTRAEGE.entries()) {
     uhr.zeitpunkt = auftrag.zeitpunkt;
     const ergebnis = await schnittstelle.fuehreAuftragAus(ARBEITS_ORDNER, {
@@ -284,6 +377,60 @@ async function fahreAuftraege() {
       brichAb(`Auftrag ${nummer} (${auftrag.id}): kein Beleg geschrieben.`);
     schritt(`Auftrag ${nummer}: ${auftrag.id}, Vorgang ${ergebnis.vorgang}, Beleg geschrieben.`);
   }
+}
+
+// 4T-002542: der Schema-Schritt an `Staff.md`, nach den drei Aufträgen und
+// damit mit der nächsten Vorgangs-Kennung. Die Sicht des Bereichs kommt aus dem
+// Index der Kopie, wie in der Anwendung; geladen wird er erst hier, damit das
+// bloße Laden des Skripts (Prüffall der Kopier-Funktion) keinen Index braucht.
+async function fahreSchemaAuftrag(uhr, schemaAuftragMit) {
+  const backlinks = require('../src/main/backlinks.js');
+  const anker = path.join(ARBEITS_ORDNER, 'Library Database.md');
+  let stand = backlinks.backlinksFor(anker);
+  const wurzel = backlinks.rootForActiveFile(anker);
+  for (let i = 0; i < 1000 && stand.status === 'indexing'; i++) {
+    await new Promise((fertig) => setTimeout(fertig, 10));
+    stand = backlinks.backlinksFor(anker);
+  }
+  try {
+    if (stand.status !== 'ready') brichAb(`Index der Kopie nicht bereit: ${stand.status}`);
+    const tabellenSicht = (bereichsWurzel) =>
+      backlinks.datenbankSicht(null, bereichsWurzel, { ohnePuffer: true });
+    uhr.zeitpunkt = SCHEMA_SCHRITT.zeitpunkt;
+    const ergebnis = await schemaAuftragMit(tabellenSicht).fuehreAus(ARBEITS_ORDNER, {
+      tabelle: SCHEMA_TABELLE,
+      schritt: {
+        art: 'renameField',
+        name: SCHEMA_SCHRITT.alterName,
+        neuerName: SCHEMA_SCHRITT.neuerName,
+      },
+    });
+    uhr.zeitpunkt = null;
+    const nummer = AUFTRAEGE.length + 1;
+    if (!ergebnis || ergebnis.ok !== true)
+      brichAb(`Schema-Auftrag an ${SCHEMA_TABELLE} nicht ok: ${JSON.stringify(ergebnis)}`);
+    if (ergebnis.vorgang !== nummer)
+      brichAb(`Schema-Auftrag: Vorgang ${ergebnis.vorgang} statt ${nummer}.`);
+    const text = fs.readFileSync(path.join(ARBEITS_ORDNER, SCHEMA_TABELLE), 'utf8');
+    if (!text.includes(SCHEMA_SCHRITT_TEXT))
+      brichAb('Schema-Schritt nicht wie erwartet eingetragen.');
+    schritt(
+      `Schema-Auftrag: ${SCHEMA_TABELLE}, Vorgang ${ergebnis.vorgang}, Schritt 1 eingetragen.`,
+    );
+  } finally {
+    if (wurzel) backlinks.releaseRoot(wurzel);
+  }
+}
+
+// Der Definitions-Beleg des Schema-Schritts, gelesen über denselben Leser wie
+// die Liste «Änderungen der Definition».
+async function pruefeSchemaBeleg() {
+  const gelesen = await definitionsBelegeDerTabelle(path.join(ARBEITS_ORDNER, SCHEMA_TABELLE));
+  if (!gelesen || gelesen.ok === false) brichAb(`Beleg-Datei ${SCHEMA_BELEG_DATEI} nicht lesbar.`);
+  const belege = gelesen.belege || [];
+  if (belege.length !== 1 || (gelesen.befunde || []).length > 0)
+    brichAb(`${SCHEMA_BELEG_DATEI} trägt ${belege.length} statt eines Belegs oder Befunde.`);
+  schritt(`Definitions-Beleg: ${SCHEMA_BELEG_DATEI} trägt einen Beleg.`);
 }
 
 // Die Verkettung je geändertem Datensatz, gelesen über denselben Weg wie jeder
@@ -389,8 +536,12 @@ async function haupt() {
   ziehKopie();
   schritt(`Kopie gezogen: src/demo/ nach ${path.relative(REPO, ARBEITS_ORDNER)}/.`);
   await stelleAusgangsStandHer();
-  await fahreAuftraege();
+  const uhr = { zeitpunkt: null };
+  const { schnittstelle, schemaAuftragMit } = baueSchnittstelle(uhr);
+  await fahreAuftraege(uhr, schnittstelle);
   await pruefeBelege();
+  await fahreSchemaAuftrag(uhr, schemaAuftragMit);
+  await pruefeSchemaBeleg();
   pruefeHinterlassenschaften();
   if (pruefen) vergleiche();
   else legeZurueck();
@@ -401,15 +552,14 @@ async function haupt() {
 module.exports = { kopiereBaum };
 
 if (require.main === module) {
+  // 4T-002542: Ausdrückliches Ende, weil der Index der Kopie nach seiner Freigabe
+  // noch Zeitgeber hält, die den Prozess sonst eine Minute offen hielten.
   haupt().then(
-    () => {
-      process.exitCode = 0;
-    },
+    () => process.exit(0),
     (err) => {
       const text =
         err instanceof Abbruch ? err.message : err && err.stack ? err.stack : String(err);
-      process.stderr.write(`FEHLER: ${text}\n`);
-      process.exitCode = 1;
+      process.stderr.write(`FEHLER: ${text}\n`, () => process.exit(1));
     },
   );
 }

@@ -58,6 +58,9 @@ const HINWEIS_META = {
   // 4T-001507: Wertebereich, Vorgabewert und typ-eigene Angaben. Codes und
   // Ortsbezug wie in der Profil-Diagnose, weil es dasselbe Format ist (E19).
   values: { key: 'values', expected: 'list' },
+  // 4T-002772 (E2): Die Herkunfts-Angabe trägt einen anderen Wert als
+  // `package`; das Feld gilt als eigenes.
+  herkunftUnbekannt: { key: 'origin', expected: 'package' },
   default: { key: 'default', expected: null }, // expected: der erklärte Typ
   defaultOutsideValues: { key: 'default', expected: null }, // expected: der Wertebereich
   options: { key: 'options', expected: 'object' },
@@ -230,6 +233,12 @@ const HINWEIS_META = {
   viewsEntry: { key: 'views', expected: 'query-file-name' }, // name: der geschriebene Eintrag
   viewDateiUnbekannt: { key: 'views', expected: null }, // name: die Angabe
   viewKeineAbfrage: { key: 'views', expected: null }, // name: die Angabe
+  // 4T-002540 (Epic 3E-000267, F10 A): Die Schema-Schritte `schemaSteps` der
+  // Tabellen-Definition, am Behälter (`index` -1) mit dem Schlüssel ihrer Angabe.
+  // Die Folge ist benannt: Die Liste gilt als Ganzes als unbrauchbar, der
+  // Schema-Stand ist nicht bestimmbar, und die übrige Definition bleibt.
+  schemaSteps: { key: 'schemaSteps', expected: 'list' },
+  schemaStepsEntry: { key: 'schemaSteps', expected: null }, // name: die Position, expected: die Arten
   // 4T-002387 (Epic 3E-000265, F3 A): Die Angabe `db-record` im Dateikopf einer
   // Karteikarte trägt keine Kennung in der Schreibweise der Tabellen-Form
   // (`karteikarte.js`). Er hängt an der Angabe selbst (`index` -1), `name` ist

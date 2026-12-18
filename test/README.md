@@ -71,6 +71,22 @@ privaten Arbeitsablagen gehören nicht hinein (Wächter-Befund der Auslieferung
   Bereich nennt und das Material eine Einzeldatei ist (seit dem 2026-10-25;
   Anlass war eine Anleitung, die das Öffnen «in einem Bereich» verlangte und
   sechs lose Dateien vorlegte).
+- Ändert ein Kommando der Anleitung eine Angabe im Kopf eines Dokuments, trifft
+  es allein diese Zeile, nie jede Fundstelle der Datei: ein Suchmuster mit
+  Zeilenanfang, Einrückung und Zeilenende, höchstens eine Ersetzung, und die
+  Kontrolle mit demselben Anker. Die Ausgabe, die die Anleitung ankündigt, ist
+  vorher an einer Kopie des Materials nachgesehen. Vorlage für die PowerShell
+  der Prüfmaschine (`$p` ist der Pfad des Dokuments):
+
+  ```powershell
+  $t = [IO.File]::ReadAllText($p)
+  [IO.File]::WriteAllText($p, [regex]::new('(?m)^  defaultRole: librarian(?=\r?$)').Replace($t, '  defaultRole: assistant', 1))
+  Select-String -Path $p -Pattern '^  defaultRole: ' | ForEach-Object Line
+  ```
+
+  Seit dem 2026-12-13 (von der Steuerung entschieden am 2026-12-12); Anlass war
+  eine Anleitung, deren Ersetzen auch den Fließtext traf und deren Kontrolle
+  zwei Zeilen statt einer zeigte.
 
 **Material für Sicht-Prüfungen muss deutlich sichtbar sein.**
 Test-Material ist Teil der Prüf-Schnittstelle. Ein technisch korrektes,
@@ -1961,6 +1977,30 @@ gefahren oder als offen an den nächsten Durchlauf übergeben. Das ist ein
 Prosa-Prüfschritt (Register-Klasse L7, als solcher benannt): Welche Tore ein
 Zwang berührt, ist Beurteilung; maschinell ist allein die Zuordnungs-Messung.
 
+**Die Aufrufe des Hooks nach Wirkung** (Übersicht; maßgeblich ist die
+Hook-Datei `.githooks/pre-commit`, die Einzelheiten je Schritt stehen in den
+Absätzen darunter; die Leitdatei nennt im Punkt «Pro Commit» nur die drei
+Wirkungs-Arten und verweist hierher). **Sperrend, in dieser Reihenfolge:**
+`node scripts/mandat.js --gate` (bewusst zuerst, weil es das billigste Gate
+ist und den grundsätzlich falschen Commit abweist, bevor Format und Lint
+laufen), `node scripts/lint-erzeugte-sichten.js --gestagt`,
+`npm run format:check`, `npm run lint`,
+`PM_LINT_SOURCE=index node scripts/lint-pm-dokumente.js`. **Sperrend bei
+Befund, nur für gestagte Dateien ihrer Art, in dieser Reihenfolge nach dem
+PM-Linter:** `node scripts/zuordnung-pruefen.js`,
+`node scripts/lint-e2e-browser-rumpf.js --gestagt`,
+`node scripts/budget-gestagt.js`, `node scripts/lint-doku-landkarte.js --gestagt`,
+`node scripts/pruefdatei-register.js --gestagt`,
+`node scripts/metadaten-block.js --gestagt`; «nicht messbar» sperrt nicht.
+**Hinweise ohne Sperr-Wirkung**, im Hook zwischen dem Wächter der erzeugten
+Überblicke und dem Format-Check: `node scripts/frische.js --warnung-pm`,
+`node scripts/lint-datei-groessen.js --warnung`,
+`node scripts/gate-auswahl.js --gestagt --warnung`,
+`node scripts/e2e-laufstand.js --gestagt`. Dass dieser Absatz jeden Aufruf
+des Hooks nennt, je Gruppe in der Reihenfolge des Hooks, prüft
+`node scripts/lint-hook-beschreibung.js`; die Zuordnung zur Gruppe prüft er
+nicht.
+
 **Lokal, pro Commit.** Der versionierte Hook unter `.githooks/pre-commit`
 führt nacheinander die sperrenden Schritte aus und verweigert den Commit,
 sobald einer rot ist: zuerst das Mandats-Gate (`node scripts/mandat.js
@@ -2031,11 +2071,12 @@ dasselbe schon der PM-Linter davor (Regel C9), der Schritt ist dort die
 zweite Linie. Für Anforderungs-Dateien ist er die einzige Sperre am
 Commit-Tor, weil der Anforderungs-Linter (Regel C10) nur in der Suite läuft;
 eine solche Datei fiel bisher erst im Queue-Lauf auf.
-Dazu seit dem 2026-10-10 ein weiterer Hinweis ohne Sperr-Wirkung vor den
-sperrenden Schritten: `node scripts/gate-auswahl.js --gestagt --warnung`
+Dazu seit dem 2026-10-10 ein weiterer Hinweis ohne Sperr-Wirkung nach dem
+Mandats-Gate und dem Wächter der erzeugten Überblicke, vor dem Format-Check:
+`node scripts/gate-auswahl.js --gestagt --warnung`
 nennt gestagte Pfade ohne Muster in der Änderungsklassen-Karte, für die die
 Queue sonst stumm die vollen Gates führe. Die vollständige Beschreibung
-nach Wirkung trägt die Anforderung «Schnelle Gates vor jedem Commit»; für
+nach Wirkung steht im Absatz «Die Aufrufe des Hooks nach Wirkung» oben; für
 den Wortlaut ist die Hook-Datei maßgeblich. Gemessen am 2026-09-22: rund
 25 Sekunden je Commit, rund 29 mit einer neu zu messenden gestagten
 Unit-Prüfdatei. Einmalige Aktivierung pro Klon:
@@ -2075,7 +2116,8 @@ Commit selbst der Nachzug ist. Eine selbst geänderte Datei außerhalb des
 Schreibbereichs wird weiterhin abgewiesen. Format-Check und Lint messen wie
 immer den ganzen Arbeitsbaum, der PM-Linter den Index.
 
-**Zwei nicht blockierende Hinweise laufen davor** (PO-Staffelung vom
+**Zwei nicht blockierende Hinweise laufen nach dem Mandats-Gate und dem
+Wächter der erzeugten Überblicke, vor dem Format-Check** (PO-Staffelung vom
 2026-08-20, erweitert am 2026-08-26): die Rückstands-Warnung
 (`scripts/frische.js --warnung-pm`) und seit 4T-001194 der
 Datei-Größen-Hinweis (`scripts/lint-datei-groessen.js --warnung`). Beide
@@ -2766,8 +2808,9 @@ mit der Vereinigung der Prüfdateien aller berührten Klassen; ohne bekannte
 Klassen fährt er die vollständige Ablauf-Suite als Gate `e2e`. **Nachweis
 am selben Stand:** Nach dem grünen Lauf befragt das Gate die Lauf-Spur
 (`scripts/e2e-laufstand.js`), die je Prüfdatei Inhalts-Hash, Ergebnis und
-den Produkt-Stand des Laufs führt (Baum-Hash von `src`, nur bei sauberem
-`src` und unbewegtem `HEAD` belegbar). Fehlt für eine Prüfdatei des
+den Produkt-Stand des Laufs führt (Baum-Hash von `src`). Belegbar ist er nur, wenn sich seit dem
+Beginn des Laufs nichts geändert hat, was er geprüft hat, siehe
+[«Was einen Ablauf-Lauf entwertet»](#was-einen-ablauf-lauf-entwertet). Fehlt für eine Prüfdatei des
 Ablauf-Anteils ein grüner Lauf mit ihrem jetzigen Inhalt am jetzigen
 Produkt-Stand, endet das Gate rot mit Rückgabewert 1, nennt die Dateien
 samt Grund (nie gelaufen, rot, Inhalt geändert, Stand abweichend, Stand
@@ -2970,12 +3013,12 @@ Das Werkzeug fährt **die Gates `e2e` und `ausschnitt`**; ein anderes Gate, mehr
 
 **Woher der Lauf seine Dateien liest, ist nicht überall dasselbe** (seit dem 2026-08-31, Vorgang zum Rechner-Unterschied weiter unten). Die Punkte gelten dem Container, der letzte Punkt dem Lauf in der Maschine:
 
-- Das **E2E-Gate** (`e2e`), das **Unit-Gate** (`test`), das **Sammel-Gate** (`alle`) und seit dem 2026-10-14 das Gate **`ausschnitt`** laufen aus einer **Kopie im Container-Dateisystem**. Sie entsteht je Lauf neu, ohne `node_modules`, `releases`, `dist`, `test-results`, `playwright-report` und seit dem 2026-11-21 ohne den nicht versionierten Ordner `Tests` der obersten Ebene (manuelles Test-Material, mitunter Gigabytes und Pfade über 260 Zeichen, von keinem automatischen Prüffall vorausgesetzt; `4T-002787`), mit dem Git-Verzeichnis; `node_modules` hängt als dasselbe Volume auch unter dem Pfad der Kopie. Bevor ein Gate startet, prüft der Lauf die Kopie auf die Bäume, die seine Wächter lesen, also `src`, `test`, `scripts`, `docs`, `web`, `Projektmanagement` und das Git-Verzeichnis, und bricht ab, statt gegen einen halben Baum zu prüfen. Nach dem Lauf wandert der Maschinen-Bericht jedes Gates zurück in den Arbeitsbaum, für `test`, `alle` und `ausschnitt` also `test-berichte/unit.json` und für `e2e` die Datei `test-berichte/e2e.json`, dazu die Rot-Belege, auch nach einem roten Lauf. Seit dem 2026-11-25 nimmt das Werkzeug nach dem Gate `e2e` einen frisch zurückgekommenen Bericht gleich nach dem Rückweg in die Lauf-Spur auf, sofern sich der Arbeitsbaum seit dem Start des Laufs nicht bewegt hat; sonst meldet es, dass der Nachweis nicht aufgenommen wurde, und warum (`4T-002858`).
+- Das **E2E-Gate** (`e2e`), das **Unit-Gate** (`test`), das **Sammel-Gate** (`alle`) und seit dem 2026-10-14 das Gate **`ausschnitt`** laufen aus einer **Kopie im Container-Dateisystem**. Sie entsteht je Lauf neu, ohne `node_modules`, `releases`, `dist`, `test-results`, `playwright-report` und seit dem 2026-11-21 ohne den nicht versionierten Ordner `Tests` der obersten Ebene (manuelles Test-Material, mitunter Gigabytes und Pfade über 260 Zeichen, von keinem automatischen Prüffall vorausgesetzt; `4T-002787`), mit dem Git-Verzeichnis; `node_modules` hängt als dasselbe Volume auch unter dem Pfad der Kopie. Bevor ein Gate startet, prüft der Lauf die Kopie auf die Bäume, die seine Wächter lesen, also `src`, `test`, `scripts`, `docs`, `web`, `Projektmanagement` und das Git-Verzeichnis, und bricht ab, statt gegen einen halben Baum zu prüfen. Nach dem Lauf wandert der Maschinen-Bericht jedes Gates zurück in den Arbeitsbaum, für `test`, `alle` und `ausschnitt` also `test-berichte/unit.json` und für `e2e` die Datei `test-berichte/e2e.json`, dazu die Rot-Belege, auch nach einem roten Lauf. Seit dem 2026-11-25 nimmt das Werkzeug nach dem Gate `e2e` einen frisch zurückgekommenen Bericht gleich nach dem Rückweg in die Lauf-Spur auf, sofern sich seit dem Beginn des Laufs nichts geändert hat, was er geprüft hat ([«Was einen Ablauf-Lauf entwertet»](#was-einen-ablauf-lauf-entwertet)); sonst meldet es, dass der Nachweis nicht aufgenommen wurde, und warum (`4T-002858`).
 - **Das Unit-Gate ist erst seit dem 2026-09-20 dabei** (`4T-001837`). Bis dahin blieb es auf dem Arbeitsbaum, weil seine Bestands-Wächter ihn samt Git-Verzeichnis nur einmal lesen und eine Kopie dort kein Gewinn gewesen wäre. Diese Rechnung hat das Wachstum des Webseiten-Baus gekippt: Seine vier Bau-Prüfdateien rissen im Container ihre Zeitgrenze, während dieselbe Suite unter Windows grün blieb. Damit war die Schwelle des Absatzes «Die Zeitgrenzen bleiben plattform-einheitlich» erreicht, und dessen Antwort darauf ist genau dieser Weg.
 - **Das Sammel-Gate steht aus einem eigenen Grund dabei.** Es fällt im Container als ein einziger Aufruf und hat deshalb genau einen Arbeitsordner; stünde es nicht in der Menge, liefe das Unit-Gate wieder über die Brücke, sobald jemand die Release-Abnahme mit `alle` fährt statt mit `test`. Format und Lint messen denselben Datei-Bestand, gleich aus welchem Baum sie ihn lesen.
 - **Einzeln gefahren bleiben `format:check` und `lint` auf dem Arbeitsbaum.** Sie lesen wenig und gewönnen nichts, und eine Kopie für sie allein wäre teurer als der Lauf.
 - `--ohne-kopie` stellt den alten Weg her, für alle Gates gleichermaßen. Er ist der schnellere, wenn **ein einzelner** Fall nachzuprüfen ist, weil die Kopie dann teurer wäre als der Fall selbst, und er ist der Ausweg, falls die Kopie einmal nicht trägt.
-- **Der Windows-Ablauf-Lauf in der Maschine liest immer aus einer Kopie** (seit dem 2026-10-26). Sie entsteht je Lauf neu auf der zurückgesetzten Maschine, ohne dieselben sechs Ordner wie beim Container (`node_modules`, `releases`, `dist`, `test-results`, `playwright-report` und `Tests`, jeweils nur auf der obersten Ebene) und zusätzlich ohne die lokalen Zugangs-Dateien `*.lokal.json` im Wurzelverzeichnis, weil die Platte der Maschine anders als der Container bestehen bleibt; das Git-Verzeichnis kommt mit. Vor dem Gate prüft der Lauf die Kopie auf `package.json`, `playwright.config.js`, `src`, `test`, `scripts`, `docs`, `web`, `Projektmanagement` und das Git-Verzeichnis und bricht ab, statt gegen einen halben Baum zu prüfen. Nach dem Lauf kommen `test-berichte/e2e.json` und die Rot-Belege dieses Laufs zurück in den Arbeitsbaum, auch nach einem roten Lauf; das Protokoll meldet, ob der Bericht frisch angekommen ist. Seit dem 2026-11-25 nimmt das Werkzeug einen frisch zurückgekommenen Bericht gleich nach dem Rückweg in die Lauf-Spur auf, sofern sich der Arbeitsbaum seit dem Start des Laufs nicht bewegt hat; sonst meldet es, dass der Nachweis nicht aufgenommen wurde, und warum; ein Lauf gegen die gebaute Programmdatei wird nie aufgenommen (`4T-002858`). Einen Weg ohne Kopie gibt es hier nicht.
+- **Der Windows-Ablauf-Lauf in der Maschine liest immer aus einer Kopie** (seit dem 2026-10-26). Sie entsteht je Lauf neu auf der zurückgesetzten Maschine, ohne dieselben sechs Ordner wie beim Container (`node_modules`, `releases`, `dist`, `test-results`, `playwright-report` und `Tests`, jeweils nur auf der obersten Ebene) und zusätzlich ohne die lokalen Zugangs-Dateien `*.lokal.json` im Wurzelverzeichnis, weil die Platte der Maschine anders als der Container bestehen bleibt; das Git-Verzeichnis kommt mit. Vor dem Gate prüft der Lauf die Kopie auf `package.json`, `playwright.config.js`, `src`, `test`, `scripts`, `docs`, `web`, `Projektmanagement` und das Git-Verzeichnis und bricht ab, statt gegen einen halben Baum zu prüfen. Nach dem Lauf kommen `test-berichte/e2e.json` und die Rot-Belege dieses Laufs zurück in den Arbeitsbaum, auch nach einem roten Lauf; das Protokoll meldet, ob der Bericht frisch angekommen ist. Seit dem 2026-11-25 nimmt das Werkzeug einen frisch zurückgekommenen Bericht gleich nach dem Rückweg in die Lauf-Spur auf, sofern sich seit dem Beginn des Laufs nichts geändert hat, was er geprüft hat ([«Was einen Ablauf-Lauf entwertet»](#was-einen-ablauf-lauf-entwertet)); sonst meldet es, dass der Nachweis nicht aufgenommen wurde, und warum; ein Lauf gegen die gebaute Programmdatei wird nie aufgenommen (`4T-002858`). Einen Weg ohne Kopie gibt es hier nicht.
 
 Wer die Aufteilung ändert, ändert den Prüfstand einer Release-Abnahme; `test/unit/test-linux-docker.test.js` und `test/unit/test-windows-vm.test.js` halten sie deshalb fest.
 
@@ -2993,6 +3036,42 @@ Wer die Aufteilung ändert, ändert den Prüfstand einer Release-Abnahme; `test/
   - **Der Diagramm-Schritt des Webseiten-Baus** (`npm run web:build`, Auslieferung) fährt unter Windows außerhalb der Prüfmaschine seinen Kindprozess `node scripts/web-mermaid.js --rendere` im Prüfstand-Abbild, den Arbeitsbaum und das `node_modules`-Volume des Prüfstands nur lesend eingehängt; das Diagramm-Bündel entsteht vorher am Rechner. Der Webseiten-Bau braucht unter Windows deshalb den Container-Dienst. Ist er nicht erreichbar, endet der Bau mit Meldung samt Handgriff; einen Rückfall auf den Browser am Rechner gibt es nicht. Größenordnung am 2026-11-21: 20 Diagramme in rund 7 s, davon rund 2 s Container-Start.
   - **Passt das `node_modules`-Volume nicht mehr zum Stand** (etwa nach einem Playwright-Sprung), scheitert der Diagramm-Schritt mit der Ursache aus dem Container; ein Lauf von `node scripts/test-linux-docker.js test` bringt das Volume auf Stand, weil der Diagramm-Schritt selbst nichts installiert.
 
+### Was einen Ablauf-Lauf entwertet
+
+Seit dem 2026-12-15 (`4T-003174`) vergleicht die Lauf-Spur den Stand beim Beginn
+eines Ablauf-Laufs mit allem, was seither kam: mit jedem Commit, auf dem `HEAD`
+stand, mit dem ungesicherten Arbeitsbaum und mit den Änderungszeiten der Dateien.
+Regel und Bestände stehen in `scripts/e2e-laufstand-beginn.js`.
+
+- **Der ganze Lauf gilt nicht**, wenn sich `src`, eine der beiden Paket-Dateien,
+  die Playwright-Konfiguration, ein Helfer unter `test/e2e`, ein Testdokument
+  unter `test/fixtures`, `addon_examples`, `build` oder ein über die Import-Kette
+  erreichtes Skript geändert hat. Das gilt auch, wenn die Änderung zurückgenommen
+  ist: Eine Rot-Probe am Programm während des Laufs entwertet ihn.
+- **Nur die eine Prüfdatei** gilt als nicht gelaufen, wenn sich allein sie
+  geändert hat. Bindet sie dabei ein Skript neu ein oder aus, das keine andere
+  Prüfdatei erreicht, ändert sich das Prüf-Umfeld, und der ganze Lauf gilt nicht.
+- **Unschädlich** ist eine Sicherung, die keinen dieser Bestände berührt, etwa an
+  Vorgangs-Dateien.
+- **Auch nach der Aufnahme** bleibt der Nachweis an dieselben Bestände gebunden.
+  Weichen sie am Gate vom Stand des Laufs ab, meldet es «Stand abweichend» (`src`)
+  oder «Prüf-Umfeld abweichend» (alles Übrige), und der Lauf wird wiederholt. Ein
+  Eintrag von vor dem 2026-12-15 führt das Prüf-Umfeld nicht und gilt deshalb nicht.
+- **Rot geht vor grün**, wenn offen ist, welcher von zwei Läufen der spätere war.
+  Ein rotes Ergebnis wird nie stillschweigend verworfen.
+- **Vor einem Lauf, der als Nachweis dienen soll, ist der Arbeitsbaum sauber.**
+  Was beim Beginn ungesichert ist, weisen die Prüfstände ab.
+- **Nimmt ein Prüfstand seinen Bericht nicht selbst auf**, etwa nach einem Abbruch,
+  bekommt der Bericht keinen Stand mehr: Er stammt aus einem fremden Ordner, und
+  sein Beginn an der Uhr des Rechners ist unbekannt. Der Lauf wird wiederholt.
+- **Nicht erkannt** werden drei Fälle: eine Datei, die Git ignoriert; eine
+  unversionierte Datei, die nach dem Beginn entsteht und vor der Aufnahme wieder
+  verschwindet; eine versionierte Datei, die in dieser Zeit umbenannt und
+  zurückbenannt wird. Während eines Nachweis-Laufs bleibt der Arbeitsbaum deshalb
+  unberührt.
+
+Von Hand wird die Lauf-Spur nie geändert.
+
 ### Abgeschirmte Wege je Schritt
 
 Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners die Anwendung, eine Ablauf-Prüfung, einen Browser oder ein anderes Werkzeug, das ein Fenster öffnet oder Maus und Tastatur berührt (Regel «Nichts am Bildschirm des Rechners» in der [Leitdatei](../CLAUDE.md#automatisierte-tests), Abschnitt «Automatisierte Tests», Anforderung `4S-001237`). Die Tafel sagt je Schritt, welcher abgeschirmte Weg ihn trägt; Stand 2026-12-13. Wer einen Weg baut oder ändert, zieht die Tafel im selben Vorgang nach.
@@ -3003,7 +3082,7 @@ Keine Sitzung und kein Hilfsagent startet am Bildschirm eines Arbeitsrechners di
 | Einzelne Ablauf-Prüfdatei unter Windows | `node scripts/test-windows-vm.js e2e --nur <muster>`, mehrere Muster in einem Lauf mit je einem eigenen `--nur` | besteht |
 | Ablauf-Suite oder einzelne Ablauf-Prüfdatei unter Linux | `node scripts/test-linux-docker.js e2e`, mit `--nur <muster>` für einen Fall | besteht |
 | Ausschnitt eines Vorhabens unter Linux (Abschluss-Test am Epic-Tor) | `node scripts/test-linux-docker.js ausschnitt`; den Ablauf-Nachweis prüft der Container nicht | besteht |
-| Ablauf-Anteil des Ausschnitts unter Windows mit Nachweis (Abschluss-Test eines Vorhabens) | Teil-Ablauf in der Prüfmaschine (`node scripts/test-windows-vm.js ausschnitt`, mit `--basis <ref>` wie am Gate), der nur die Ablauf-Prüfdateien des Ausschnitts fährt, danach `node scripts/gate-lauf.js ausschnitt` am Rechner mit derselben Basis, das den Nachweis aus der Lauf-Spur liest; die Prüfmaschine hat den Bericht dieses Laufs dort schon nach dem Rückweg aufgenommen, ein weiterer Ablauf-Lauf dazwischen verdrängt ihn deshalb nicht mehr, solange er andere Prüfdateien fährt. Fährt er eine Prüfdatei des Ausschnitts erneut, gilt für sie sein Eintrag, auf einem anderen Zweig oder nach einer Bewegung von HEAD also ein fremder oder fehlender Stand; der Produkt-Stand darf sich zwischen beiden nicht ändern | besteht, belegt am 2026-11-25 auf SC-027 mit einem Teil-Ablauf aus einer Prüfdatei (Wanduhr 1:46 vom Punkt «pakete» aus, 3:48 mit `npm ci`); bewegt sich HEAD während des Laufs, nimmt das Werkzeug den Nachweis nicht auf und warnt. Erkennt das Gate den Lauf nicht an, ist der Schritt angehalten und wird gemeldet |
+| Ablauf-Anteil des Ausschnitts unter Windows mit Nachweis (Abschluss-Test eines Vorhabens) | Teil-Ablauf in der Prüfmaschine (`node scripts/test-windows-vm.js ausschnitt`, mit `--basis <ref>` wie am Gate), der nur die Ablauf-Prüfdateien des Ausschnitts fährt, danach `node scripts/gate-lauf.js ausschnitt` am Rechner mit derselben Basis, das den Nachweis aus der Lauf-Spur liest; die Prüfmaschine hat den Bericht dieses Laufs dort schon nach dem Rückweg aufgenommen, ein weiterer Ablauf-Lauf dazwischen verdrängt ihn deshalb nicht mehr, solange er andere Prüfdateien fährt. Fährt er eine Prüfdatei des Ausschnitts erneut, gilt für sie sein Eintrag, auf einem anderen Zweig oder nach einer Änderung am Prüfgegenstand also ein fremder oder fehlender Stand; der Produkt-Stand darf sich zwischen beiden nicht ändern | besteht, belegt am 2026-11-25 auf SC-027 mit einem Teil-Ablauf aus einer Prüfdatei (Wanduhr 1:46 vom Punkt «pakete» aus, 3:48 mit `npm ci`); ändert sich während des Laufs, was er prüft, nimmt das Werkzeug den Nachweis nicht auf und warnt; eine Sicherung ohne Berührung damit schadet seit dem 2026-12-15 nicht mehr. Erkennt das Gate den Lauf nicht an, ist der Schritt angehalten und wird gemeldet |
 | Prüfung gegen die gebaute Windows-Programmdatei und Start-Test nach dem Bau | `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur test/e2e/smoke` für den Start-Test oder mit einem anderen Muster für eine Bestätigungs-Messung; ohne `--nur` die ganze Ablauf-Suite gegen den Bau | besteht unter Windows, im Betrieb belegt am 2026-11-25 mit dem Start-Test (9 von 9 Fällen gegen die gebaute `EM4me.exe`, Lauf rund acht Minuten); das Werkzeug verweigert den Lauf bei geändertem Programm-Code oder einem Bau, der älter ist als der Quellstand. Zugelassen sind allein die drei Versions-Dateien, die die Release-Vorbereitung bis zum Release-Commit offen lässt (`package.json`, `package-lock.json`, `src/shared/build-info.json`), und nur als Änderung, die gegenüber `HEAD` allein Version und Build-Nummer berührt (in `package-lock.json` die Version des Kopfs und des eigenen Pakets); eine weitere Änderung in diesen Dateien, etwa eine neue Abhängigkeit, weist das Werkzeug ab. Die Passungs-Zeile vermerkt die zugelassenen Dateien dann statt «Produkt-Code sauber». Unter Linux und für die Portable-Hülle gibt es keinen Weg; dort ist der Schritt angehalten, und ob ein Release ohne ihn in die Abnahme geht, entscheidet der Steuerungs-Bereich je Release. Die Abnahme an der gebauten Programmdatei selbst ist nicht berührt |
 | Abnahme der Linux-Pakete (AppImage und Installationspaket) wie ein Anwender | Container `em4me-nachweis` der Linux-Prüfumgebung über `node scripts/abnahme-linux.js` (Kommandos und Schritt-Sprache wie `scripts/abnahme-maschine.js`); das Werkzeug arbeitet nur über `docker exec` mit Bildschirm-Abzug und Tasten-Eingabe im Container, startet keinen Browser und bricht den Beginn ab, wenn der Container einen Port an eine andere Adresse als `127.0.0.1` bindet | besteht, belegt am 2026-11-28 auf SC-028 mit 1.162.1: AppImage gestartet, Dokument gespeichert, Installationspaket mit `sudo apt install` installiert, Start über Anwendungsmenü und Terminal, Speichern, Export nach HTML und PDF; `beginnen` entfernt das Paket wieder. Den Bericht-Kopf «im Container der Linux-Prüfumgebung» und die Sperren hält `test/unit/abnahme-linux.test.js` fest |
 | Sichtprüfung einer erzeugten Markdown-Datei in EM4me (etwa der Datei «Abarbeitung» im Arbeitsgedächtnis) | Abnahme-Auftrag an die Abnahme-Sitzung; die Datei kommt mit `node scripts/abnahme-maschine.js datei-hinein --quelle <pfad> --pruefsumme <sha256>` in die Windows-Prüfmaschine, ohne `--ziel <pfad in der Maschine>` nach `C:\abnahme` | besteht im Werkzeug, seit dem 2026-12-12 für diesen Schritt vorgesehen (von der Steuerung entschieden), erster Auftrag angelegt am 2026-12-13. Die Maschine beginnt jede Abnahme auf dem Punkt «sauber», und die Anleitung nutzt das Arbeitsgedächtnis am Ablage-Ort nicht; an seine Stelle tritt das Material des Auftrags: Die erzeugte Datei reist mit `--material` als `material.zip` im Abnahme-Auftrag, kommt mit `datei-hinein` samt Prüfsumme nach `C:\abnahme` und wird dort nach `C:\abnahme\material` entpackt. Angezeigt wird sie mit der Programmdatei des Auftrags, gestartet aus `C:\abnahme`, nie mit einer in der Maschine installierten Fassung |

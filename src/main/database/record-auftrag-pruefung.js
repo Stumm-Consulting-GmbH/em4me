@@ -37,6 +37,7 @@ const {
   ART_LOESCHEN,
 } = require('../../shared/database/record-write.js');
 const { kennungFuer, nummerAus } = require('../../shared/database/record-identity.js');
+const { einheitlicheUmbrueche } = require('../../shared/database/record-block.js');
 
 // --- Der Katalog der Lagen (B5, AK12) --------------------------------------------------
 
@@ -255,7 +256,13 @@ function leseAnweisung(roh, position) {
       const text = alsZellText(wert);
       if (text === null)
         return { ok: false, befund: befund(LAGEN.form, { ...stelle, tabelle, id, feld: name }) };
-      werte[name] = text;
+      // 4T-002688 (Epic 3E-000268, Teil D): Zeilenumbrüche auf den Zeilenvorschub
+      // vereinheitlicht, in beiden Ablage-Formen und für jeden Aufrufer. Ein
+      // einzelner Wagenrücklauf beendete sonst beim Zeichnen den Datensatz-Block,
+      // und Auftrag, Beleg und gespeicherter Wert trügen verschiedene Werte.
+      // Die Erwartung bleibt, wie sie ist: Sie wird mit dem gelesenen Stand
+      // verglichen, und der trägt einen Wagenrücklauf mitten in einer Zeile weiter.
+      werte[name] = einheitlicheUmbrueche(text);
     }
   }
 
@@ -317,6 +324,11 @@ function leseAnweisung(roh, position) {
 // deren übrige Felder und Freitext aus der Vorlage (Pfad wie bei `aufnehmen`)
 // stammen. Die Kennung zieht die Schnittstelle, die Beleg-Kette der Vorlage geht
 // nicht mit.
+//
+// 4T-002637 (Epic 3E-000268, F8 A): Die vierte Form `{ nameAusKennung: true }`
+// legt eine neue Datei an wie `{ name }`, deren Name die Kennung der Anweisung
+// ist, mitgebracht oder beim Planen gezogen. Ihr Wert ist der Wahrheitswert
+// `true` und nichts anderes; die übrigen Formen bleiben unverändert.
 const KARTEIKARTEN_FORMEN = Object.freeze([['name'], ['aufnehmen'], ['name', 'vorlage']]);
 
 function leseKarteikarte(roh, stelle) {
@@ -324,6 +336,10 @@ function leseKarteikarte(roh, stelle) {
   if (angabe === undefined || angabe === null) return { ok: true, karteikarte: null };
   const form = { ok: false, befund: befund(LAGEN.form, { ...stelle, feld: 'karteikarte' }) };
   if (roh.art !== ART_ANLEGEN || !istEinfachesObjekt(angabe)) return form;
+  if (Object.keys(angabe).length === 1 && Object.hasOwn(angabe, 'nameAusKennung'))
+    return angabe.nameAusKennung === true
+      ? { ok: true, karteikarte: { nameAusKennung: true } }
+      : form;
   const namen = Object.keys(angabe).sort();
   const passend = KARTEIKARTEN_FORMEN.some(
     (f) => f.length === namen.length && f.every((n, i) => n === namen[i]),
@@ -411,7 +427,8 @@ function pruefeAuftragForm(auftrag) {
     if (gelesen.ok) anweisungen.push(gelesen.anweisung);
     else lagen.push(gelesen.befund);
   });
-  lagen.push(...mehrfachGenannte(anweisungen));
+  // 4T-002635: angefügt ohne Spreizen, weil die Zahl der Lagen mit dem Auftrag wächst.
+  for (const lage of mehrfachGenannte(anweisungen)) lagen.push(lage);
   // Alle Form-Befunde auf einmal, aus demselben Grund wie bei Typ und Pflicht:
   // Ein Aufrufer soll seinen Auftrag in einem Zug in Ordnung bringen können.
   if (lagen.length > 0) return { ok: false, lagen };

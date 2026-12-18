@@ -23,6 +23,8 @@ import {
   bufferTextFor,
   existingWikiTargets,
   graphFor,
+  hatUngespeichertenStand,
+  ungespeichertePfadeUnter,
   tagAutocompleteSuggestions,
   clearAllBufferOverlays,
   clearBufferOverlay,
@@ -501,6 +503,55 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
       setPlatformForTests(undefined);
     }
     clearBufferOverlay(quelle);
+  });
+
+  // 4T-003066 (Epic 3E-000269, Auflage der Abnahme 002): Seit 4T-002812 meldet
+  // jedes geöffnete Dokument seinen Stand, auch unverändert. «Ein Puffer liegt
+  // vor» heißt darum nicht mehr «ungespeichert»; Ausgeben, Feld hinzufügen und
+  // Aktualisieren sperrten sonst schon bei einem bloß geöffneten Dokument.
+  it('4T-003066: ungespeichert ist nur ein geänderter Stand, nicht ein geöffnetes Dokument', async () => {
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    const willkommen = write(root, '00 Welcome.md', '# Willkommen\n');
+    const notiz = write(root, 'Unter/Notiz.md', '# Notiz\n');
+    await indexFor(start);
+
+    // Unverändert geöffnet: lesbar, aber nicht ungespeichert.
+    setBufferOverlay(willkommen, '# Willkommen\n', 7, false);
+    expect(bufferTextFor(willkommen)).toBe('# Willkommen\n');
+    expect(hatUngespeichertenStand(willkommen)).toBe(false);
+    expect(ungespeichertePfadeUnter(root)).toEqual([]);
+
+    // Geändert: ungespeichert, und nur dieser Pfad unter der Wurzel.
+    setBufferOverlay(notiz, '# Notiz geändert\n', 7, true);
+    expect(hatUngespeichertenStand(notiz)).toBe(true);
+    expect(ungespeichertePfadeUnter(root)).toEqual([notiz]);
+
+    // Ein zweites Fenster meldet dieselbe Datei danach unverändert: Der geänderte
+    // Stand des ersten Fensters gilt weiter.
+    setBufferOverlay(notiz, '# Notiz\n', 9, false);
+    expect(hatUngespeichertenStand(notiz)).toBe(true);
+    // Das erste Fenster speichert (meldet unverändert): nichts mehr ungespeichert.
+    setBufferOverlay(notiz, '# Notiz geändert\n', 7, false);
+    expect(hatUngespeichertenStand(notiz)).toBe(false);
+    expect(ungespeichertePfadeUnter(root)).toEqual([]);
+
+    // Abweichende Schreibweise unter Windows: dieselbe Regel.
+    setBufferOverlay(willkommen, '# Willkommen, geändert\n', 7, true);
+    try {
+      setPlatformForTests('win32');
+      expect(hatUngespeichertenStand(path.join(root, '00 welcome.md'))).toBe(true);
+    } finally {
+      setPlatformForTests(undefined);
+    }
+    // Eine andere Wurzel sieht den Stand nicht; Unfug ergibt «nein».
+    expect(ungespeichertePfadeUnter(path.join(root, 'Unter'))).toEqual([]);
+    expect(hatUngespeichertenStand('')).toBe(false);
+    expect(hatUngespeichertenStand(null)).toBe(false);
+    // Nach der Rücknahme ist nichts mehr ungespeichert.
+    clearBufferOverlay(willkommen, 7);
+    expect(hatUngespeichertenStand(willkommen)).toBe(false);
+    clearBufferOverlay(notiz);
   });
 
   // Zusammenbau des Funktions-Release (Zweitblick Runde 2, Befund Z5): Schreibt

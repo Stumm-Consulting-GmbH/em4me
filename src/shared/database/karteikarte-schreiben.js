@@ -40,11 +40,13 @@ const { ART_ANLEGEN, ART_AENDERN } = require('./record-write.js');
 const KARTEIKARTE_SCHREIBEN_CODES = Object.freeze({
   dateikopfUnlesbar: 'karteikarteDateikopfUnlesbar',
   operationUnbekannt: 'karteikarteOperationUnbekannt',
+  // 4T-002535: Der Dateikopf trägt den neuen Namen schon als andere Angabe.
+  nameVorhanden: 'karteikarteNameVorhanden',
 });
 
 // Eine Zeile in Spalte 0 mit Schlüssel und Doppelpunkt; der Schlüssel darf in
-// Anführungszeichen stehen.
-const SCHLUESSEL_ZEILE = /^(?:"([^"]*)"|'([^']*)'|([^\s#'"-][^:]*?))\s*:(?:\s|$)/;
+// Anführungszeichen stehen, darin auch maskierte Zeichen (4T-003237).
+const SCHLUESSEL_ZEILE = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#'"-][^:]*?))\s*:(?:\s|$)/;
 
 function zeilenendeVon(text) {
   return /\r\n/.test(text) ? '\r\n' : '\n';
@@ -53,6 +55,26 @@ function zeilenendeVon(text) {
 // Gehört eine Zeile zum Wert der Angabe davor (eingerückt oder Listen-Strich)?
 function istFortsetzung(zeile) {
   return /^[ \t]/.test(zeile) || /^-(\s|$)/.test(zeile);
+}
+
+// Der Name, den der Parser aus einem geschriebenen Schlüssel liest; null, wenn er
+// ihn nicht als genau einen Schlüssel liest.
+function gelesenerSchluessel(schreibweise) {
+  const gelesen = extractFrontmatter(`---\n${schreibweise}: x\n---\n`);
+  if (gelesen.parseError || !gelesen.data) return null;
+  const namen = Object.keys(gelesen.data);
+  return namen.length === 1 && gelesen.data[namen[0]] === 'x' ? namen[0] : null;
+}
+
+// 4T-003237: Der Feld-Name hinter einem Treffer, entmaskiert. Roh verglichen fände
+// das Ändern einen Namen wie `3" #x` nicht wieder und hängte ihn ein zweites Mal
+// an; ein doppelter Schlüssel macht den Dateikopf unlesbar.
+function nameDesTreffers(treffer, roh) {
+  if (treffer[3] !== undefined) return treffer[3];
+  if (treffer[2] !== undefined) return treffer[2].replace(/''/g, "'");
+  if (!treffer[1].includes('\\')) return treffer[1];
+  const gelesen = gelesenerSchluessel(roh);
+  return gelesen === null ? treffer[1] : gelesen;
 }
 
 /**
@@ -70,9 +92,9 @@ function angabenDer(zeilen) {
       i += 1;
       continue;
     }
-    const name = [treffer[1], treffer[2], treffer[3]].find((teil) => teil !== undefined);
     // Der Schlüssel, wie er geschrieben steht, samt Anführungszeichen.
     const roh = treffer[0].replace(/\s*:\s?$/, '');
+    const name = nameDesTreffers(treffer, roh);
     let bis = i + 1;
     let j = i + 1;
     while (j < zeilen.length) {
@@ -132,7 +154,9 @@ function ersetzeDateikopfAngaben(text, aenderungen) {
   const eol = zeilenendeVon(quelle);
   const kopf = extractFrontmatter(quelle);
   if (kopf.raw === null) {
-    const zeilen = aenderungen.map((a) => angabeZeile(a.name, a.schreibweise));
+    const zeilen = aenderungen.map((a) =>
+      angabeZeile(schluesselSchreibweise(a.name), a.schreibweise),
+    );
     return { ok: true, text: ['---', ...zeilen, '---'].join(eol) + eol + quelle };
   }
   if (kopf.parseError || kopf.data === null)
@@ -152,7 +176,11 @@ function ersetzeDateikopfAngaben(text, aenderungen) {
     const klein = aenderung.name.toLowerCase();
     const treffer = angaben.filter((a) => a.name.toLowerCase() === klein).pop();
     if (treffer) ersetzungen.push({ treffer, aenderung });
-    else anzufuegen.push(angabeZeile(aenderung.name, aenderung.schreibweise));
+    // Nacharbeit aus dem Sicherheits-Review vom 2026-11-07: Ein neuer Schlüssel
+    // steht geschützt wie beim Umbenennen, damit ein Name mit Doppelpunkt, `#` oder
+    // Anführungszeichen den Dateikopf nicht aufbricht.
+    else
+      anzufuegen.push(angabeZeile(schluesselSchreibweise(aenderung.name), aenderung.schreibweise));
   }
   ersetzungen.sort((a, b) => b.treffer.von - a.treffer.von);
   for (const { treffer, aenderung } of ersetzungen) {
@@ -175,6 +203,108 @@ function ersetzeDateikopfAngaben(text, aenderungen) {
   return { ok: true, text: quelle.slice(0, anfang) + neuerKopf + quelle.slice(ende) };
 }
 
+// Ein Schlüssel ohne Anführungszeichen, wo er so gelesen wird, sonst in doppelten
+// Anführungszeichen nach JSON, das gültiges YAML ist. Buchstaben und Ziffern aller
+// Schriften tragen (Umlaute und ß in Feld-Namen bleiben ohne Anführungszeichen);
+// die Gegenprobe am Parser entscheidet, nicht die Liste allein.
+function schluesselSchreibweise(name) {
+  const s = String(name);
+  if (/^[\p{L}_][\p{L}\p{N}_.-]*$/u.test(s) && gelesenerSchluessel(s) === s) return s;
+  return JSON.stringify(s);
+}
+
+// 4T-003237: Der Schlüssel einer neuen Karteikarte. Ohne Anführungszeichen steht
+// jeder Name, den Parser und Zeilen-Suche so wiederfinden, auch mit Leerzeichen
+// oder Klammern, wie ihn frühere Fassungen schreiben und ändern; nur die übrigen
+// werden geschützt.
+function neuerSchluessel(name) {
+  const s = String(name);
+  const treffer = /[\r\n]/.test(s) ? null : SCHLUESSEL_ZEILE.exec(`${s}: x`);
+  return treffer && treffer[3] === s && gelesenerSchluessel(s) === s
+    ? s
+    : schluesselSchreibweise(s);
+}
+
+/**
+ * 4T-002535 (Epic 3E-000267, F6 A): Benennt eine Angabe des Dateikopfs um.
+ *
+ * Umgeschrieben wird allein der Schlüssel der Zeile mit dem alten Namen (Vergleich
+ * ohne Rücksicht auf die Schreibung; bei doppelter Angabe die spätere, wie beim
+ * Lesen); der neue Name steht, wie er eingegeben wurde. Wert, Fortsetzungs-Zeilen,
+ * übrige Angaben und Freitext bleiben zeichengleich. Trägt der Dateikopf die
+ * Angabe nicht, bleibt der Text unberührt (`geaendert: false`). Trägt er den
+ * neuen Namen schon als andere Angabe, wird abgewiesen: Beim Lesen verdeckte
+ * sonst die eine Angabe die andere.
+ *
+ * @param {string} text Der Text der Karteikarte.
+ * @param {string} alterName Der bisherige Feld-Name.
+ * @param {string} neuerName Der neue Feld-Name.
+ * @returns {{ok: true, text: string, geaendert: boolean}|{ok: false, code: string}}
+ */
+function benenneDateikopfAngabeUm(text, alterName, neuerName) {
+  const quelle = String(text == null ? '' : text);
+  const kopf = extractFrontmatter(quelle);
+  if (kopf.raw === null) return { ok: true, text: quelle, geaendert: false };
+  if (kopf.parseError || kopf.data === null)
+    return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.dateikopfUnlesbar };
+  const anfang = quelle.indexOf('\n') + 1;
+  const ende = anfang + kopf.yamlText.length;
+  const zeilen = kopf.yamlText === '' ? [] : kopf.yamlText.split('\n');
+  const angaben = angabenDer(zeilen.map((z) => (z.endsWith('\r') ? z.slice(0, -1) : z)));
+  const alt = String(alterName).toLowerCase();
+  const neu = String(neuerName).toLowerCase();
+  const treffer = angaben.filter((a) => a.name.toLowerCase() === alt).pop();
+  if (!treffer) return { ok: true, text: quelle, geaendert: false };
+  if (alt !== neu && angaben.some((a) => a.name.toLowerCase() === neu))
+    return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.nameVorhanden };
+  const zeile = zeilen[treffer.von];
+  zeilen[treffer.von] = schluesselSchreibweise(neuerName) + zeile.slice(treffer.roh.length);
+  return {
+    ok: true,
+    text: quelle.slice(0, anfang) + zeilen.join('\n') + quelle.slice(ende),
+    geaendert: true,
+  };
+}
+
+/**
+ * 4T-002537 (Epic 3E-000267, F8 B): Entfernt eine Angabe aus dem Dateikopf.
+ *
+ * Entfernt werden allein die Zeilen der Angabe (Vergleich ohne Rücksicht auf die
+ * Schreibung), auch eine Angabe über mehrere Zeilen vollständig. Nennt der
+ * Dateikopf den Schlüssel in mehreren Schreibungen, entfallen alle Stellen, weil
+ * sonst beim Lesen die übrige an die Stelle der entfernten träte; ein wörtlich
+ * doppelter Schlüssel macht den Dateikopf unlesbar und wird abgewiesen. Übrige Angaben, Freitext und
+ * Zeilenenden bleiben zeichengleich. Trägt der Dateikopf die Angabe nicht, bleibt
+ * der Text unberührt (`geaendert: false`).
+ *
+ * @param {string} text Der Text der Karteikarte.
+ * @param {string} name Der Feld-Name.
+ * @returns {{ok: true, text: string, geaendert: boolean}|{ok: false, code: string}}
+ */
+function entferneDateikopfAngabe(text, name) {
+  const quelle = String(text == null ? '' : text);
+  const kopf = extractFrontmatter(quelle);
+  if (kopf.raw === null) return { ok: true, text: quelle, geaendert: false };
+  if (kopf.parseError || kopf.data === null)
+    return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.dateikopfUnlesbar };
+  const anfang = quelle.indexOf('\n') + 1;
+  const ende = anfang + kopf.yamlText.length;
+  const zeilen = kopf.yamlText === '' ? [] : kopf.yamlText.split('\n');
+  const angaben = angabenDer(zeilen.map((z) => (z.endsWith('\r') ? z.slice(0, -1) : z)));
+  const klein = String(name).toLowerCase();
+  const treffer = angaben.filter((a) => a.name.toLowerCase() === klein);
+  if (treffer.length === 0) return { ok: true, text: quelle, geaendert: false };
+  for (const t of treffer.reverse()) zeilen.splice(t.von, t.bis - t.von);
+  // Die letzte Zeile des Dateikopfs trägt kein Zeilenende; es gehört zum Zaun.
+  if (zeilen.length > 0) zeilen[zeilen.length - 1] = zeilen[zeilen.length - 1].replace(/\r$/, '');
+  const rest = quelle.slice(ende);
+  const neu =
+    zeilen.length > 0
+      ? quelle.slice(0, anfang) + zeilen.join('\n') + rest
+      : quelle.slice(0, anfang) + rest.replace(/^\r?\n/, '');
+  return { ok: true, text: neu, geaendert: true };
+}
+
 // Die Feld-Zeilen einer Operation: je genannter Zelle ihr Feld und ihr Wert.
 function aenderungenDer(felder, zellen, nurGeaenderte) {
   const aenderungen = [];
@@ -188,14 +318,15 @@ function aenderungenDer(felder, zellen, nurGeaenderte) {
 }
 
 // Ein neues Dokument: Kennung, danach jedes Feld der Tabelle, leer oder mit
-// seinem Wert.
+// seinem Wert. Ungeschützt machte ein Feld-Name wie `Preis: netto` den Dateikopf
+// unlesbar, und der Datensatz fehlte in der Tabelle (4T-003237).
 function neueKarteikarte(id, felder, zellen) {
   const zeilen = [angabeZeile(DB_RECORD_KEY, id)];
   felder.forEach((feld, i) => {
     const type = (feld && feld.type) || DB_DEFAULT_COLUMN_TYPE;
     const text = zellen[i] === undefined ? '' : zellen[i];
     const schreibweise = text === '' ? '' : wertSchreibweise(type, text);
-    zeilen.push(angabeZeile(feld.name, schreibweise));
+    zeilen.push(angabeZeile(neuerSchluessel(feld.name), schreibweise));
   });
   return ['---', ...zeilen, '---', ''].join('\n');
 }
@@ -254,5 +385,7 @@ module.exports = {
   KARTEIKARTE_SCHREIBEN_CODES,
   wertSchreibweise,
   ersetzeDateikopfAngaben,
+  benenneDateikopfAngabeUm,
+  entferneDateikopfAngabe,
   schreibeKarteikarte,
 };

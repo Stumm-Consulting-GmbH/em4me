@@ -28,6 +28,13 @@ const { parseListAngaben } = require('../../shared/database/list-angaben.js');
 // 4T-002253 (Epic 3E-000262, S6): der Positions-Bereich einer Masken-Datei.
 const { POSITIONS_HINWEISE, pruefePositionsBereich } = require('./positions-auskunft.js');
 const { KONSISTENZ_BEFUNDE, befund } = require('./konsistenz-befunde.js');
+// 4T-002537 (Nacharbeit): die Feld-Namen in den Ausdrücken der Masken.
+const {
+  ROLLEN,
+  maskenPlatzhalter,
+  zeileUndSpalte,
+} = require('../../shared/database/feld-stellen.js');
+const { feldUnbekanntPruefer } = require('./konsistenz-pruefung-abfrage-felder.js');
 
 // --- Masken-Dateien ------------------------------------------------------------------------
 
@@ -94,6 +101,9 @@ async function pruefeMaske({ lauf, sicht, fsp, pfad, nurKopf, wurzel, cache }) {
       wert: hint.name,
     });
   });
+  // 4T-002537: in die Befunde der Zerlegung nach Zeilen eingereiht (stabil).
+  befunde.push(...(await ausdrucksBefunde({ lauf, sicht, wurzel, stelle, fm, versatz, befunde })));
+  befunde.sort((a, b) => a.zeile - b.zeile);
   // 4T-002253: je Positions-Bereich dieselbe Auflösung wie in der Maske.
   for (const segment of listenSegmente(zerlegt.segmente)) {
     const p = { fsp, wurzel, sicht, cache, datei: segment.datei, by: segment.by, kopfPfad: kopf };
@@ -104,6 +114,37 @@ async function pruefeMaske({ lauf, sicht, fsp, pfad, nurKopf, wurzel, cache }) {
       );
   }
   return { kopf, zuordnung, befunde };
+}
+
+// 4T-002537 (Nacharbeit vom 2026-11-05): Ein Feld-Name in einem Ausdruck von
+// `value` oder `when`, den die Tabelle der Maske nach der Pfad-Regel der
+// Auswertung nicht kennt, ist derselbe Befund wie ein unbekannter Platzhalter
+// `field`: Die Stelle zeigt danach ins Leere (Wert «fehlend», Bereich verborgen).
+// Die Stellen liest `maskenPlatzhalter`, das Urteil fällt wie für die Abfragen
+// (`feldUnbekanntPruefer`). Ein Name mit unbekanntem Kopf meldet die Zerlegung
+// schon als `maskePfadUnbekannt`; die Namensräume `record.`, `this.` und `file.`
+// meinen kein Feld der Tabelle. Je Zeile und Name ein Befund.
+const NAMENSRAEUME = ['record.', 'this.', 'file.'];
+async function ausdrucksBefunde({ lauf, sicht, wurzel, stelle, fm, versatz, befunde }) {
+  const unbekannt = feldUnbekanntPruefer({ lauf, wurzel, sicht });
+  const gemeldet = new Set(
+    befunde
+      .filter((b) => b.feld || b.wert)
+      .map((b) => `${b.zeile}\n${String(b.feld || b.wert).toLowerCase()}`),
+  );
+  const neu = [];
+  for (const p of maskenPlatzhalter(fm.body)) {
+    for (const b of p.bezuege || []) {
+      const klein = b.name.toLowerCase();
+      if (b.rolle !== ROLLEN.ausdruck || NAMENSRAEUME.some((r) => klein.startsWith(r))) continue;
+      const zeile = zeileUndSpalte(fm.body, b.pos).zeile + versatz;
+      const schluessel = `${zeile}\n${klein}`;
+      if (gemeldet.has(schluessel) || !(await unbekannt(b.name, stelle.pfad))) continue;
+      gemeldet.add(schluessel);
+      neu.push(befund(KONSISTENZ_BEFUNDE.maskeFeldUnbekannt, { ...stelle, zeile, feld: b.name }));
+    }
+  }
+  return neu;
 }
 
 // 4T-002253: Die Segmente `liste` eines Körpers, auch in Bereichen.

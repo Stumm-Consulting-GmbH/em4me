@@ -302,7 +302,9 @@ describe('Speichern über den Baustein (4T-002875)', () => {
         readDiskState: async (p) => {
           aufrufe += 1;
           const stand = await echt.readDiskState(p);
-          if (aufrufe === 1) fs.writeFileSync(ziel, 'fremd\n', 'utf8');
+          // Zug 3E-000406: Der erste Aufruf ist der Vorlauf der Rückfrage zur
+          // Tabellen-Definition, vor der Reihe; der zweite ist der erste Versuch.
+          if (aufrufe === 2) fs.writeFileSync(ziel, 'fremd\n', 'utf8');
           return stand;
         },
       }),
@@ -312,7 +314,7 @@ describe('Speichern über den Baustein (4T-002875)', () => {
     const r = await k.speichereUnter(ziel, 'eigen\n');
 
     expect(r).toMatchObject({ ok: true, path: ziel });
-    expect(aufrufe).toBe(2);
+    expect(aufrufe).toBe(3);
     expect(lies(ziel)).toBe('eigen\n');
     // Der eingeschobene Stand liegt in der Historie, nicht der zuerst gelesene.
     expect(k.historie).toEqual([['fremd\n', 'eigen\n']]);
@@ -328,7 +330,8 @@ describe('Speichern über den Baustein (4T-002875)', () => {
         readDiskState: async (p) => {
           aufrufe += 1;
           const stand = await echt.readDiskState(p);
-          fs.writeFileSync(ziel, `fremd ${aufrufe}\n`, 'utf8');
+          // Der erste Aufruf ist der Vorlauf der Rückfrage (Zug 3E-000406).
+          if (aufrufe > 1) fs.writeFileSync(ziel, `fremd ${aufrufe - 1}\n`, 'utf8');
           return stand;
         },
       }),
@@ -337,7 +340,7 @@ describe('Speichern über den Baustein (4T-002875)', () => {
 
     const r = await k.speichereUnter(ziel, 'eigen\n');
 
-    expect(aufrufe).toBe(3);
+    expect(aufrufe).toBe(4);
     expect(r).toMatchObject({ ok: false, reason: 'collision', code: 'collision', pfad: ziel });
     expect(lies(ziel)).toBe('fremd 3\n');
     expect(k.historie).toEqual([]);

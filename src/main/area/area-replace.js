@@ -66,6 +66,7 @@ const {
   inDerReihe,
   ersetzeVerglichen,
   mitErneutemVersuch,
+  urteileDefinitionVorab,
   mitBegleitdatei,
 } = require('../documents/schreib-reihe');
 const { isInsideArea } = require('./area-path');
@@ -130,6 +131,8 @@ function kommentarSchutz(roh, ziel, tag) {
  * @param {object} deps Abhängigkeiten aus der Verdrahtung.
  * @param {Function} deps.resolveHistoryFor Auflösung der Historisierungs-Schaltung.
  * @param {Function} deps.recordMddOnSave Protokollierung einer Speicherung.
+ * @param {Function} [deps.definitionsRueckfrage] Rückfrage bei geänderter Definition (4T-002539).
+ * @param {Function} [deps.definitionsBeleg] Beleg einer geänderten Definition (4T-002539).
  * @returns {{ersetzeImBereich: Function}} Der Lauf über einen Bereich.
  */
 // 4T-001671: Ist der frisch gelesene Text derselbe Stand, auf dem die
@@ -163,7 +166,7 @@ function createAreaReplace(deps) {
   // 4T-002878: Der Schutz der Definition läuft über die Einhänge-Stelle des
   // Bausteins (4T-002906), je Schreibvorgang genau einmal; der eigene Aufruf
   // aus 4T-002310 ist entfallen.
-  const { resolveHistoryFor, recordMddOnSave } = deps;
+  const { resolveHistoryFor, recordMddOnSave, definitionsRueckfrage, definitionsBeleg } = deps;
 
   // Ein Ziel. Liefert die Zeile, die im Ergebnis erscheint:
   //   { art: 'geaendert', anzahl }  geschrieben
@@ -190,14 +193,83 @@ function createAreaReplace(deps) {
     // dieser einen Datei, nicht im Platz aller Dateien des Laufs: Jede Datei
     // wird für sich ersetzt, und ein Platz über den ganzen Lauf hielte jeden
     // anderen Schreibweg dieser Dateien für die Dauer des Laufs an.
+    let ausgang;
     try {
       // Mit dem Platz der Begleitdatei (Sicherung und Historie, `mitBegleitdatei`).
-      return await inDerReihe(mitBegleitdatei(abs), () =>
+      ausgang = await inDerReihe(mitBegleitdatei(abs), () =>
         durchlaufImPlatz(lauf, ziel, abs, offsets, bezug),
       );
     } catch (err) {
       return { art: 'fehler', grund: 'schreiben', detail: meldung(err) };
     }
+    // 4T-002539 (Epic 3E-000267, F2 A, E10.1), Zug 3E-000406 beim Nachzug auf
+    // 1.164.0: Eine geänderte Definition bekommt ihren Beleg wie beim Speichern
+    // im Editor, über denselben Erzeuger, und erst nach dem Verlassen der Reihe.
+    // Der Beleg zieht seine Vorgangs-Kennung über den Baustein (Platz der
+    // Zähler-Datei); aus dem Platz dieser Datei heraus wäre das ein
+    // Wiedereintritt. Die Beleg-Datei selbst wird angefügt. Er ändert den
+    // Ausgang nie: Die Datei ist geschrieben.
+    if (ausgang.beleg) await belege(abs, ausgang.beleg);
+    return ausgang.zeile;
+  }
+
+  async function belege(abs, auftrag) {
+    if (typeof definitionsBeleg !== 'function') return;
+    try {
+      const beleg = await definitionsBeleg({ pfad: abs, ...auftrag });
+      if (beleg && beleg.lage === 'fehlgeschlagen')
+        console.warn('Bereichs-Ersetzen: Beleg der Definition nicht geschrieben:', abs, beleg.code);
+    } catch (err) {
+      console.warn('Bereichs-Ersetzen: Beleg der Definition nicht möglich:', abs, meldung(err));
+    }
+  }
+
+  // 4T-002539 (Epic 3E-000267, F2 A): Dieser Weg kann nicht je Datei fragen.
+  // Eine Ersetzung, nach der vorhandene Werte bei einem anderen Feld oder bei
+  // keinem stünden, wird nicht ausgeführt und mit eigenem Grund gemeldet; eine
+  // nicht verschiebende wird geschrieben und wie beim Speichern belegt.
+  // Teil B (E-F, E-E): Sie bekommt ihre Schema-Schritte wie das Speichern, in
+  // den Text mit seinen Zeilen-Enden; der Beleg entsteht aus dem Stand davor.
+  // Zug 3E-000406 beim Nachzug auf 1.164.0: Die Rückfrage öffnet hier keinen
+  // Dialog und schreibt nichts; sie läuft deshalb in der Planung im Platz, auf
+  // dem gelesenen Stand, und jeder erneute Versuch wiederholt sie auf dem
+  // frischen Stand. Hält sie an, gilt eine Abweisung des eingehängten Schutzes
+  // vor ihrem Grund, wie vor dem Nachzug, als der Schutz vor ihr lief.
+  async function mitRueckfrage(lauf, abs, plan) {
+    const p = { ...plan, geschrieben: plan.neuStand, schritte: undefined, regelwidrig: undefined };
+    if (typeof definitionsRueckfrage !== 'function') return p;
+    const lage = await definitionsRueckfrage({
+      pfad: abs,
+      bereichsWurzel: lauf.wurzel,
+      alterText: plan.vorStand,
+      neuerText: plan.neuStand,
+      ohneFrage: true,
+      schreibText: plan.neu,
+    });
+    if (lage.lage === 'verschiebend' || lage.lage === 'ablageForm') {
+      const abweisung = await urteileDefinitionVorab({
+        pfad: abs,
+        alterText: plan.roh,
+        neuerText: plan.neu,
+        bereichsWurzel: lauf.wurzel,
+      });
+      if (abweisung) return { ok: false, zeile: zeileFuerAusgang(abweisung) };
+      // 4T-002638: Ein Wechsel der Ablage-Form wird ebenso nicht ersetzt, mit eigenem Grund.
+      const grund =
+        lage.lage === 'verschiebend' ? 'definitionVerschiebend' : 'definitionAblageForm';
+      return { ok: false, zeile: { art: 'fehler', grund } };
+    }
+    if (typeof lage.text === 'string' && Array.isArray(lage.schritte)) {
+      p.neu = lage.text;
+      p.geschrieben = normalisiere(lage.text);
+      p.schritte = lage.schritte;
+      // N4: die Zahl der dadurch regelwidrigen Datensätze für den Umfang des Belegs.
+      p.regelwidrig = lage.regelwidrig;
+    }
+    // Nacharbeit Zweitblick (Runde 1): Ließ sich kein Schritt eintragen, wird ohne
+    // Schritt geschrieben und der Bericht sagt es an der Datei, wie beim Speichern.
+    p.ohneSchritt = lage.ohneSchritt === true;
+    return p;
   }
 
   // 4T-002878: Lesen, Planen und Schreiben einer Datei mit erneutem Versuch
@@ -219,12 +291,13 @@ function createAreaReplace(deps) {
           return { fehler: err };
         }
       },
-      planen: (stand) => {
-        plan = planeErsetzung(lauf, ziel, offsets, bezug, stand);
+      planen: async (stand) => {
+        const roh = planeErsetzung(lauf, ziel, offsets, bezug, stand);
+        plan = roh.ok === false ? roh : await mitRueckfrage(lauf, abs, roh);
         return plan;
       },
       schreiben: async (p) => {
-        historisiert = await historisierungFuer(owner, abs, p.neuStand);
+        historisiert = await historisierungFuer(owner, abs, p.geschrieben);
         // Die Zwangs-Sicherung (E3) läuft im Baustein nach Vergleich und Urteil
         // des Definitions-Schutzes und vor dem Schreiben: Eine abgewiesene
         // Datei wird so weder gesichert noch geschrieben. Der Vor-Stand kommt
@@ -241,7 +314,7 @@ function createAreaReplace(deps) {
         });
       },
     });
-    if (ausgang && ausgang.zeile) return ausgang.zeile;
+    if (ausgang && ausgang.zeile) return { zeile: ausgang.zeile };
     if (ausgang && ausgang.ok === true) {
       // Bei eingeschalteter Historisierung kommt der reguläre Eintrag dazu. Er
       // liegt hinter dem Schreiben wie überall sonst (Schreib-Reihenfolge der
@@ -249,10 +322,19 @@ function createAreaReplace(deps) {
       // der Sicherung verlustfrei: Der Vor-Stand steht dort bereits, dieses
       // Paket trägt den Schritt von ihm zum neuen Inhalt nach. Die Begleitdatei
       // teilt den Platz ihres Dokuments und wird im gehaltenen Platz geschrieben.
-      if (historisiert) await recordMddOnSave(owner, abs, plan.vorStand, plan.neuStand);
-      return { art: 'geaendert', anzahl: plan.anzahl };
+      if (historisiert) await recordMddOnSave(owner, abs, plan.vorStand, plan.geschrieben);
+      const zeile = { art: 'geaendert', anzahl: plan.anzahl };
+      if (plan.ohneSchritt) zeile.ohneSchritt = true;
+      const beleg = {
+        bereichsWurzel: lauf.wurzel,
+        alterText: plan.vorStand,
+        neuerText: plan.neuStand,
+        schritte: plan.schritte,
+        regelwidrig: plan.regelwidrig,
+      };
+      return { zeile, beleg };
     }
-    return zeileFuerAusgang(ausgang);
+    return { zeile: zeileFuerAusgang(ausgang) };
   }
 
   // Die Zwangs-Sicherung. Erst ihr Gelingen gibt das Schreiben frei.
@@ -293,7 +375,9 @@ function createAreaReplace(deps) {
    *   Text). Mit `ersetzungen` (4T-002003) ersetzt je Offset der Text an
    *   derselben Listen-Stelle statt `auftrag.ersetzung`.
    * @param {object|null} auftrag.owner Fenster der Anfrage (für die Historie).
-   * @returns {Promise<{geaendert: Array, fehlgeschlagen: Array, veraendert: Array}>}
+   * @returns {Promise<{geaendert: Array, fehlgeschlagen: Array, veraendert: Array}>} Eine
+   *   geänderte Datei trägt `ohneSchritt`, wenn ihre Definition ohne Schema-Schritt
+   *   geschrieben wurde.
    */
   async function ersetzeImBereich(wurzel, auftrag = {}) {
     const ergebnis = { geaendert: [], fehlgeschlagen: [], veraendert: [] };
@@ -342,7 +426,9 @@ function createAreaReplace(deps) {
     for (const ziel of dateien) {
       const zeile = await ersetzeInDatei(lauf, ziel);
       if (zeile.art === 'geaendert') {
-        ergebnis.geaendert.push({ pfad: ziel.pfad, anzahl: zeile.anzahl });
+        const eintrag = { pfad: ziel.pfad, anzahl: zeile.anzahl };
+        if (zeile.ohneSchritt) eintrag.ohneSchritt = true;
+        ergebnis.geaendert.push(eintrag);
       } else if (zeile.art === 'veraendert') {
         ergebnis.veraendert.push(ziel.pfad);
       } else if (zeile.art === 'fehler') {

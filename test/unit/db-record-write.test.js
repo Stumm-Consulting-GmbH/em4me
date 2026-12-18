@@ -821,3 +821,78 @@ describe('Datensatz-Schreibweg: der Trennabstand wird nicht verdoppelt (4T-00182
     expect(text).toBe(mehrzeilig);
   });
 });
+
+// 4T-002635 (Epic 3E-000268, Nachtrag): Ein großer Auftrag, wie ihn das Einlesen
+// einer CSV-Datei an der Größen-Grenze bildet. Bis dahin spreizte der Schreibweg
+// die Zeilen aller neuen Datensätze als Argumente in einen Aufruf und brach mit
+// «Maximum call stack size exceeded» ab. Viele Felder statt vieler Datensätze,
+// damit der Fall dieselbe Zahl an Zeilen (über 250 000) in kurzer Zeit erreicht.
+describe('Datensatz-Schreibweg: großer Auftrag (4T-002635)', () => {
+  it('legt Datensätze mit zusammen über 250 000 Zeilen an, ohne am Stapel zu scheitern', () => {
+    const felder = Array.from({ length: 100 }, (_, i) => ({ name: `f${i}` }));
+    const anzahl = 2500;
+    const kennung = (i) => `r-${String(i).padStart(5, '0')}`;
+    const operationen = [];
+    for (let i = 3; i < anzahl + 3; i += 1) {
+      const zellen = felder.map((_, j) => `W${i}-${j}`);
+      operationen.push({ art: ART_ANLEGEN, id: kennung(i), zellen });
+    }
+    const ergebnis = schreibeDatensaetze(kopfDatei(ZWEI), felder, operationen);
+    expect(ergebnis.ok).toBe(true);
+    expect(ergebnis.ergebnisse).toHaveLength(anzahl);
+    const zeilen = ergebnis.text.split('\n');
+    const letztes = ergebnis.ergebnisse[anzahl - 1];
+    expect(zeilen[letztes.zeile]).toBe(`|- id="${kennung(anzahl + 2)}"`);
+    expect(zeilen[letztes.zeile + 100]).toBe(`| W${anzahl + 2}-99`);
+    expect(ergebnis.text.endsWith('Prosa nach dem Block.\n')).toBe(true);
+  });
+});
+
+// 4T-002635 (zweiter Nachtrag): Die wartenden neuen Datensätze stehen in einer
+// Karte nach Kennung statt in einer Suche je Operation. Die Fälle schreiben fest,
+// dass Anlegen, Ändern und Löschen im selben Lauf sich verhalten wie zuvor.
+describe('Datensatz-Schreibweg: neue Datensätze im selben Lauf (4T-002635)', () => {
+  it('Anlegen und Löschen desselben neuen Datensatzes: nichts entsteht, die Zeile bleibt null', () => {
+    const vorher = kopfDatei(ZWEI);
+    const ergebnis = schreibeDatensaetze(vorher, FELDER, [
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Cora', 'Chur', '1'] },
+      { art: ART_LOESCHEN, id: 'r-00003' },
+    ]);
+    expect(ergebnis.ok).toBe(true);
+    expect(ergebnis.text).toBe(vorher);
+    expect(ergebnis.ergebnisse.map((e) => e.zeile)).toEqual([null, null]);
+  });
+
+  it('nach dem Löschen im selben Lauf lässt sich dieselbe Kennung wieder anlegen', () => {
+    const ergebnis = schreibeDatensaetze(kopfDatei(ZWEI), FELDER, [
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Cora', 'Chur', '1'] },
+      { art: ART_LOESCHEN, id: 'r-00003' },
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Dora', 'Davos', '2'] },
+    ]);
+    expect(ergebnis.ok).toBe(true);
+    expect(zellenVon(ergebnis.text, 'r-00003')).toEqual(['Dora', 'Davos', '2']);
+  });
+
+  it('Ändern eines gerade angelegten Datensatzes', () => {
+    // Dünn besetzt wie im Vertrag: Eine nicht genannte Zelle bleibt stehen.
+    const geaenderteZellen = [];
+    geaenderteZellen[1] = 'Zug';
+    const ergebnis = schreibeDatensaetze(kopfDatei(ZWEI), FELDER, [
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Cora', 'Chur', '1'] },
+      { art: ART_AENDERN, id: 'r-00003', zellen: geaenderteZellen },
+    ]);
+    expect(ergebnis.ok).toBe(true);
+    expect(zellenVon(ergebnis.text, 'r-00003')).toEqual(['Cora', 'Zug', '1']);
+    const [angelegt, geaendert] = ergebnis.ergebnisse;
+    expect(geaendert.zeile).toBe(angelegt.zeile);
+  });
+
+  it('zwei Anlegen mit derselben Kennung: abgewiesen wie bisher', () => {
+    const ergebnis = schreibeDatensaetze(kopfDatei(ZWEI), FELDER, [
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Cora'] },
+      { art: ART_ANLEGEN, id: 'r-00003', zellen: ['Dora'] },
+    ]);
+    expect(ergebnis.ok).toBe(false);
+    expect(ergebnis.code).toBe('bereitsVorhanden');
+  });
+});

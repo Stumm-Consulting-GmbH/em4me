@@ -25,6 +25,8 @@
 //   - `mitErneutemVersuch({ lesen, planen, schreiben, versuche })` für die
 //     mechanischen Wege (Konzept, Kapitel 3).
 //   - `schluesselFuer(pfad)` liefert den Schlüssel der Reihe.
+//   - `urteileDefinitionVorab(frage)` fragt den eingehängten Definitions-Schutz
+//     ohne Platz und ohne Schreiben (Abschnitt «Definitions-Schutz»).
 //
 // **Ausgänge** (Feld `reason` bei `ok: false`): `conflict` (der Stand weicht
 // vom gelesenen ab), `busy` (die kurze Schreib-Sperre ist nach ihrer Wartezeit
@@ -734,6 +736,31 @@ function setzeDefinitionsPruefung(pruefung) {
 }
 
 /**
+ * Vorab-Urteil des eingehängten Definitions-Schutzes, ohne Platz und ohne
+ * Schreiben. Es nimmt selbst keinen Platz und darf deshalb außerhalb der Reihe
+ * (Speichern, Speichern unter) wie in einem gehaltenen Platz laufen (Planung
+ * des Ersetzens im Bereich).
+ *
+ * Zug 3E-000406, Nachzug auf 1.164.0: Ein Weg, der den Anwender zu einer
+ * geänderten Tabellen-Definition fragt, fragt vor dem Eintritt in die Reihe
+ * (Abschnitt «Kein Dialog in der Reihe» oben). Weist der Schutz die Änderung ab, soll er gar
+ * nicht erst fragen (Akzeptanzkriterium 5 der Story zur Rückfrage); dazu dient
+ * dieses Urteil derselben Einhängung. Es ersetzt das Urteil beim Schreiben
+ * nicht: Maßgeblich bleibt die Prüfung in `ersetzeVerglichen` gegen den Stand,
+ * der in der Reihe vorgefunden wird.
+ *
+ * @param {{pfad: string, alterText: string|null, neuerText: string,
+ *   bereichsWurzel?: string|null}} frage
+ * @returns {Promise<null|{ok: false, reason: 'definitionAbgewiesen', urteil: object}>}
+ */
+async function urteileDefinitionVorab({ pfad, alterText = null, neuerText, bereichsWurzel } = {}) {
+  pruefePfad(pfad, 'urteileDefinitionVorab');
+  pruefeInhalt(neuerText, 'urteileDefinitionVorab');
+  pruefeWurzel(bereichsWurzel, 'urteileDefinitionVorab');
+  return urteileDefinition(definitionsPruefung, pfad, neuerText, alterText, bereichsWurzel);
+}
+
+/**
  * Setzt die Fassung der kurzen Schreib-Sperre; `null` setzt die leere Fassung.
  *
  * @param {{nimmSperren: (pfade: string[], opts: {wartezeitMs: number})
@@ -784,6 +811,7 @@ module.exports = {
   nimmSperrenImPlatz,
   mitErneutemVersuch,
   setzeDefinitionsPruefung,
+  urteileDefinitionVorab,
   setzeSperrFassung,
   _tafelGroesse,
   _vorgaengeAm,

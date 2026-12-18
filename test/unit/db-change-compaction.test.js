@@ -36,6 +36,11 @@ import {
   pruefeVerkettung,
 } from '../../src/shared/database/change-record.js';
 import { ABLAGE_SCHWELLE } from '../../src/shared/document-split-punkte.js';
+// 4T-002537: der Beleg einer Löschung, gebaut vom gemeinsamen Erzeuger.
+import {
+  baueDefinitionsBeleg,
+  deuteDefinitionsBeleg,
+} from '../../src/main/database/definitions-beleg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -266,6 +271,43 @@ describe('Verdichtung: Auswahl der Datensätze (4T-001791, AK1)', () => {
     // Die jüngsten Belege des verdichteten Datensatzes bleiben ebenso
     // zeichengleich; verändert wird allein die Spanne.
     expect(bloecke(neu, 'r-00001').slice(1)).toEqual(bloecke(text, 'r-00001').slice(-1));
+  });
+  it('lässt den Beleg einer Löschung samt seiner Werte unberührt (4T-002537, AK5, F8 B)', () => {
+    // Ein gelöschtes Feld «Ort»: Die Werte der Datensätze stehen im Beleg der
+    // Definition, auch für einen Datensatz, dessen Belege verdichtet werden.
+    const { beleg: loeschung } = baueDefinitionsBeleg({
+      eintraege: [{ name: 'Ort', alt: '2: {"name":"Ort"}', neu: null }],
+      vorgang: '50',
+      zeitpunkt: zeitpunkt(50),
+      herkunft: HERKUNFT,
+      datensaetze: 2,
+      entfernt: 2,
+      entfernteWerte: [
+        { kennung: 'r-00001', feld: 'Ort', wert: 'w9' },
+        {
+          kennung: 'r-00002',
+          feld: 'Ort',
+          wert: 'mehrzeilig\nzweite Zeile',
+        },
+      ],
+    });
+    const text = alsText(kette('r-00001', 10), loeschung, kette('r-00002', 3, 100));
+    const { veraendert, text: neuText } = verdichte(text, { maxPerRecord: 4 });
+    const definition = (x) => leseBelege(x).belege.filter((b) => b.art === 'definition');
+
+    expect(veraendert).toBe(true);
+    expect(definition(neuText).map(anfuegeText)).toEqual([anfuegeText(loeschung)]);
+    expect(deuteDefinitionsBeleg(definition(neuText)[0])).toMatchObject({
+      entfernt: 2,
+      werte: [
+        { kennung: 'r-00001', feld: 'Ort', wert: 'w9' },
+        {
+          kennung: 'r-00002',
+          feld: 'Ort',
+          wert: 'mehrzeilig\nzweite Zeile',
+        },
+      ],
+    });
   });
 });
 

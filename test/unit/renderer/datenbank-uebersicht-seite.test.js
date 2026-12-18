@@ -97,7 +97,8 @@ describe('Übersichts-Seite der Datenbank: Steckbrief und Tabellen (4T-001759)',
     const werte = [...container.querySelectorAll('.db-overview-row-value')].map(
       (e) => e.textContent,
     );
-    expect(werte).toEqual(['ohne Namen', 'ohne Beschreibung']);
+    // 4T-002540 (F12 A): Die Schema-Version steht als dritte Zeile, als Text des Autors.
+    expect(werte).toEqual(['ohne Namen', 'ohne Beschreibung', '1']);
   });
 
   it('löst eine Beschriftung in der Sprache des Anwenders auf (AK1)', async () => {
@@ -220,9 +221,10 @@ describe('Übersichts-Seite der Datenbank: Ablage-Form (4T-002386)', () => {
     const koepfe = [
       ...container.querySelectorAll('.db-overview-table:not(.db-overview-queries) th'),
     ];
-    // 4T-002407: die Sichten als Spalte hinter der Maske.
+    // 4T-002407: die Sichten als Spalte hinter der Maske. 4T-002540: der
+    // Schema-Stand hinter den Feldern.
     const kopfTexte = koepfe.map((e) => e.textContent);
-    expect(kopfTexte).toEqual(['Tabelle', 'Form', 'Felder', 'Maske', 'Sichten', '']);
+    expect(kopfTexte.join('|')).toBe('Tabelle|Form|Felder|Schema-Stand|Maske|Sichten|');
     const zellen = [...container.querySelectorAll('.db-overview-table-storage')];
     expect(zellen.map((e) => e.textContent)).toEqual([
       'Tabelle',

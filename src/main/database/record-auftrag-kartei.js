@@ -54,7 +54,7 @@ const { isInsideArea, sanitizeNewFileName } = require('../area/area-path.js');
 const { MD_EXTENSION_RE } = require('../documents/document-parts-io.js');
 const { LAGEN, ART_ANLEGEN, befund } = require('./record-auftrag-pruefung.js');
 // 4T-002389 (Schritt 4): die Übertragung der Belege vor dem Löschen (4T-002390).
-const { baueBelegUebertragung } = require('./change-log.js');
+const { baueBelegUebertragung, zaehleBelegeDerTabelle } = require('./change-log.js');
 
 function alsText(fehler) {
   return fehler && fehler.message ? fehler.message : String(fehler);
@@ -92,7 +92,12 @@ async function leseKarteikarten(fsp, kopfPfad, definition) {
   const ordner = path.dirname(kopfPfad);
   let eintraege;
   try {
-    eintraege = await fs.readdir(ordner, { withFileTypes: true });
+    // 4T-002771 (E3): Ein Zugriff mit eigenem Verzeichnis-Zugang (die Prüfung
+    // eines Paket-Inhalts im Speicher) liefert das Verzeichnis selbst.
+    eintraege =
+      fsp && typeof fsp.liesVerzeichnis === 'function'
+        ? await fsp.liesVerzeichnis(ordner, { withFileTypes: true })
+        : await fs.readdir(ordner, { withFileTypes: true });
   } catch (err) {
     return { ok: false, grund: alsText(err) };
   }
@@ -172,6 +177,9 @@ async function ergaenzeKarteiWerte(anweisungen, definitionen, bereichsWurzel, fs
       lagen.push(befund(LAGEN.karteiNameFehlt, stelle));
       continue;
     }
+    // 4T-002637 (F8 A): Der Name entsteht erst beim Planen aus der Kennung; der
+    // Schlüssel wird hier nicht gesetzt, weil die Kennung noch fehlen kann.
+    if (angabe.nameAusKennung === true) continue;
     if (angabe.name !== undefined) {
       const feld = schluesselFeld(gelesen.definition);
       if (feld !== null && !hatWert(anweisung.werte, feld)) anweisung.werte[feld] = angabe.name;
@@ -233,7 +241,10 @@ async function karteikarteDerVorlage(angabe, tabelle, { bereichsWurzel, fsp, tab
 async function neueDatei(schritt, bereichsWurzel, fsp) {
   const { anweisung, bestand } = schritt;
   const stelle = { position: anweisung.position, tabelle: anweisung.tabelle };
-  const name = anweisung.karteikarte.name;
+  // 4T-002637 (F8 A): Bei `{ nameAusKennung }` ist der Name die Kennung des
+  // Schritts, mitgebracht oder in `loeseSchritte` gezogen.
+  const name =
+    anweisung.karteikarte.nameAusKennung === true ? schritt.id : anweisung.karteikarte.name;
   const dateiname = sanitizeNewFileName(name);
   // Der Name ist zugleich der Wert des Schlüssels; er wird nicht still
   // beschnitten und trägt keine Endung, damit Datei und Wert dasselbe nennen.
@@ -327,10 +338,11 @@ async function loeseKarteiZiele(schritte, bereichsWurzel, fsp) {
       continue;
     }
     if (anweisung.art !== ART_ANLEGEN) continue;
-    const gefunden =
-      anweisung.karteikarte.name !== undefined
-        ? await neueDatei(schritt, bereichsWurzel, fsp)
-        : await aufzunehmendeDatei(schritt, bereichsWurzel, fsp);
+    const neu =
+      anweisung.karteikarte.name !== undefined || anweisung.karteikarte.nameAusKennung === true;
+    const gefunden = neu
+      ? await neueDatei(schritt, bereichsWurzel, fsp)
+      : await aufzunehmendeDatei(schritt, bereichsWurzel, fsp);
     if (gefunden.lage) {
       lagen.push(gefunden.lage);
       continue;
@@ -418,9 +430,79 @@ async function bindeKarteiLoeschungen(plan, fsp) {
   return [];
 }
 
+/**
+ * Der Übertrag der Belege aller Karteikarten einer Tabelle an die Beleg-Datei
+ * ihrer Tabellen-Datei, als Einträge eines Schreib-Plans (4T-002638, Schritt 7).
+ *
+ * Für den Wechsel der Ablage-Form aus der Kartei-Form: Je Karteikarte bildet
+ * die zweite Form von `baueBelegUebertragung` (ohne Lösch-Beleg, ohne
+ * Entsorgen) den Anfüge-Text der Belege, die die Tabellen-Datei noch nicht
+ * trägt. Die Beleg-Datei der Tabelle wird dafür einmal gelesen und gezählt.
+ * Geschrieben wird hier nichts; die Einträge haben die Gestalt von
+ * `plan.belege` der Klammer (`intent-log.js`), und Vorgangs- und
+ * Datensatz-Kennung jedes Eintrags sind die, an denen der Wiederanlauf ihn als
+ * angefügt erkennt. Eine Karteikarte ohne neue Belege bekommt keinen Eintrag.
+ *
+ * Der Aufrufer ruft das unter der Sperre der Beleg-Datei der Tabelle und mit
+ * dem unter ihr gelesenen Bestand, damit Zählung und Anfügen denselben Stand
+ * sehen.
+ *
+ * @param {object} bestand Ergebnis von `leseTabellenBestand` einer Tabelle in
+ *   Kartei-Form; seine Karteikarten sind die Dateien mit `karteikarte: true`.
+ * @param {object} fsp Dateizugriff.
+ * @returns {Promise<{ok: true, belege: Array<object>, karteikarten: number,
+ *   uebertragen: number}|{ok: false, lage: object}>} `karteikarten` zählt die
+ *   Karteikarten mit mindestens einem übertragenen Beleg, `uebertragen` die Belege.
+ */
+async function planeBelegUebertragung(bestand, fsp) {
+  const gezaehlt = await zaehleBelegeDerTabelle(bestand.pfad, { fsp });
+  if (!gezaehlt.ok)
+    return {
+      ok: false,
+      lage: befund(LAGEN.belegFehlgeschlagen, { tabelle: bestand.tabelle, grund: gezaehlt.code }),
+    };
+  const belege = [];
+  let uebertragen = 0;
+  for (const datei of bestand.dateien) {
+    if (datei.karteikarte !== true) continue;
+    for (const kennung of datei.records.keys()) {
+      const gebaut = await baueBelegUebertragung(
+        {
+          karteikartePfad: datei.pfad,
+          tabellenPfad: bestand.pfad,
+          kennung,
+          ohneLoeschen: true,
+          vorhanden: gezaehlt.zahl,
+        },
+        { fsp },
+      );
+      if (!gebaut.ok)
+        return {
+          ok: false,
+          lage: befund(LAGEN.belegFehlgeschlagen, {
+            tabelle: bestand.tabelle,
+            id: kennung,
+            grund: gebaut.code,
+          }),
+        };
+      if (gebaut.text === '') continue;
+      uebertragen += gebaut.anzahl;
+      belege.push({
+        tabellenPfad: bestand.pfad,
+        bezugsPfad: bestand.pfad,
+        tabelle: bestand.tabelle,
+        angaben: gebaut.angaben,
+        text: gebaut.text,
+      });
+    }
+  }
+  return { ok: true, belege, karteikarten: belege.length, uebertragen };
+}
+
 module.exports = {
   leseKarteikarten,
   ergaenzeKarteiWerte,
   loeseKarteiZiele,
   bindeKarteiLoeschungen,
+  planeBelegUebertragung,
 };

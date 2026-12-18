@@ -39,7 +39,12 @@ const MAIN = fs.readFileSync(path.join(REPO, 'src', 'main', 'main.js'), 'utf8');
 // der Zusammenführung des Funktions-Releases am 2026-11-25 dazu die drei Kanäle
 // des Zuges 3E-000410 (journals:uebertrageAufgaben, lesePosition:lesen,
 // lesePosition:merken); seit 4T-002889 dazu area:eingriffPruefen, erklärt.
-const REGISTERED_COUNT = 295;
+// Auf dem Zug-Zweig 3E-000406 seit 4T-002957 dazu die 15 Kanäle der Gruppen
+// database-schema, database-csv-export, database-csv-import und
+// datatable-csv-export.
+// Auf dem Epic-Zweig 3E-000269 seit 4T-002958 dazu die acht Kanäle der Gruppen
+// database-paket-export und database-paket-import.
+const REGISTERED_COUNT = 318;
 // Obergrenze der Übergangs-Liste: ihre Länge am 2026-11-21 (163). Sie darf nur
 // sinken; 4T-002649 hat theme:setPref und workflow:setFolder erklärt,
 // 4T-002650 settings:get, settings:set und drei Add-on-Kanäle (Art `keys`).
@@ -47,7 +52,20 @@ const REGISTERED_COUNT = 295;
 // Zuges 3E-000410 erhöht (journals:uebertrageAufgaben, lesePosition:lesen,
 // lesePosition:merken); ihre Erklärung gehört zu Stufe 2 (3E-000417), danach
 // sinkt die Grenze wieder.
-const NOT_YET_DECLARED_LIMIT = 159;
+// Auf dem Zug-Zweig 3E-000406 seit 4T-002957 um zehn höher als im Hauptstand:
+// Acht Kanäle des Zuges nehmen eine Tabellen-Angabe über den Bereichs-Index
+// (G1, Beleg test/unit/db-kanaele-tabellen-angabe-grenze.test.js), zwei
+// schreiben an ein Ziel aus einem Speichern-Dialog des Hauptprozesses (GD);
+// beides kann die Form einer Erklärung heute für keinen Kanal ausdrücken
+// (Antwort 2 der Steuerung an SC-028 C vom 2026-11-27). Beim Release des
+// Zuges mit der Stufe 2 (3E-000417) abzugleichen.
+// Auf dem Epic-Zweig 3E-000269 seit 4T-002958 um einen weiteren höher: Der
+// Kanal database:exportPaket (G1) nimmt relative Pfade der Wahl, die der
+// Hauptprozess gegen die Wahl-Liste aus dem Bereichs-Index prüft (Beleg: Prüffall
+// «kein Pfad außerhalb der Liste» in test/unit/paket-ausgeben-kanal.test.js), und
+// wählt sein Ziel im Speichern-Dialog (Antwort 10 der Steuerung an SC-028 C vom
+// 2026-11-28). Beim Release des Zuges mit der Grenzprüfung Stufe 2 abzugleichen.
+const NOT_YET_DECLARED_LIMIT = 170;
 
 // 4T-002650: die Kanäle mit einer Erklärung der Art `keys`.
 const KEY_CHANNELS = {

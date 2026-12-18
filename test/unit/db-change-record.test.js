@@ -177,8 +177,18 @@ describe('Änderungsbeleg: Aufbau und Notation (4T-001790, AK1 bis AK4)', () => 
   // 4T-001791 (Epic 3E-000255, E10.10): Die Liste ist um die sechste Art
   // gewachsen. Die fünf Anlässe stehen unverändert voran; `merged` ist kein
   // Anlass, sondern die Marke des verdichteten Belegs.
-  it('kennt genau die sechs Arten und weist jede andere ab', () => {
-    expect(BELEG_ARTEN).toEqual(['create', 'update', 'delete', 'definition', 'external', 'merged']);
+  // 4T-002772 (Epic 3E-000269, E6): die siebte Art, der Anker eines
+  // eingelesenen Datensatzes.
+  it('kennt genau die sieben Arten und weist jede andere ab', () => {
+    expect(BELEG_ARTEN).toEqual([
+      'create',
+      'update',
+      'delete',
+      'definition',
+      'external',
+      'merged',
+      'anchor',
+    ]);
     expect(() => beleg({ art: 'insert' })).toThrow(/unbekannte Art/);
   });
 

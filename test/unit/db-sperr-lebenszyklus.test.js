@@ -507,9 +507,13 @@ describe('Frist: vier Stunden, und niemand entfernt selbsttätig (4T-001788, AK5
     // 4T-001941 (Epic 3E-000257, B4): Die Sperr-Bedienung reicht die Frist als
     // Wert an die Maske weiter, die sie im Satz «Halter unbekannt» nennt; auch
     // sie importiert und legt nichts fest.
+    // 4T-002771 (Epic 3E-000269): Die Marke eines Einlesens gilt als lebend,
+    // solange sie jünger als die Frist ist; auch sie importiert und legt nichts
+    // fest.
     expect(FRIST_STELLEN).toEqual([
       'src/main/database/intent-recovery.js',
       'src/main/database/lock-lifecycle.js',
+      'src/main/database/paket-einlesen-marke.js',
       'src/main/database/sperre-bedienung.js',
     ]);
     expect(FRIST_STELLEN.filter((rel) => /const SPERR_FRIST_MS\s*=/.test(quelltext(rel)))).toEqual([

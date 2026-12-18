@@ -14,6 +14,9 @@
 // einer Karteikarte (`karteikarte-schreiben.js`), zeilenweise und ohne
 // Dateizugriff; den Weg durch die Schreib-Schnittstelle prüft
 // `db-kartei-schreibweg.test.js`.
+//
+// 4T-002535 (Epic 3E-000267, F6 A): dazu das Umbenennen einer Angabe im
+// Dateikopf; den Weg durch den Schema-Auftrag prüft `db-schema-umbenennen.test.js`.
 import { describe, it, expect } from 'vitest';
 
 import {
@@ -35,8 +38,11 @@ import {
   KARTEIKARTE_SCHREIBEN_CODES,
   wertSchreibweise,
   ersetzeDateikopfAngaben,
+  benenneDateikopfAngabeUm,
+  entferneDateikopfAngabe,
   schreibeKarteikarte,
 } from '../../src/shared/database/karteikarte-schreiben.js';
+import { ART_ANLEGEN, ART_AENDERN } from '../../src/shared/database/record-write.js';
 
 const TABELLE = '/bereich/Autoren/Autoren.md';
 
@@ -484,5 +490,231 @@ describe('Karteikarte: Dateikopf zeilenweise schreiben (4T-002389)', () => {
     expect(
       schreibeKarteikarte({ text: dokument }, felder, [{ art: 'delete', id: 'r-1', zellen: [] }]),
     ).toEqual({ ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.operationUnbekannt });
+  });
+});
+
+describe('Karteikarte: Angabe im Dateikopf umbenennen (4T-002535, F6 A)', () => {
+  const KARTE = [
+    '---',
+    'db-record: r-00001',
+    'name: Umberto Eco',
+    'born: 1932-01-05 # Geburtstag',
+    'tags: [autor, born]',
+    '---',
+    '',
+    '# Umberto Eco',
+    '',
+    'Freitext nennt born und born: 1932.',
+    '',
+  ].join('\n');
+
+  it('schreibt allein den Schlüssel der Zeile um; Wert, Kommentar, übrige Angaben und Freitext bleiben', () => {
+    const um = benenneDateikopfAngabeUm(KARTE, 'born', 'birthDate');
+    expect(um).toMatchObject({ ok: true, geaendert: true });
+    expect(um.text).toBe(KARTE.replace('born: 1932-01-05 #', 'birthDate: 1932-01-05 #'));
+    expect(extractFrontmatter(um.text).data.birthDate).toBeDefined();
+  });
+
+  it('findet den alten Namen ohne Rücksicht auf die Schreibung und schreibt den neuen wie eingegeben', () => {
+    const um = benenneDateikopfAngabeUm(KARTE.replace('born:', 'Born:'), 'BORN', 'BirthDate');
+    expect(um.text).toContain('\nBirthDate: 1932-01-05 # Geburtstag\n');
+  });
+
+  it('setzt einen Namen, der ohne Anführungszeichen nicht trägt, in Anführungszeichen', () => {
+    const um = benenneDateikopfAngabeUm(KARTE, 'born', 'geboren am');
+    expect(um.text).toContain('\n"geboren am": 1932-01-05 # Geburtstag\n');
+    expect(extractFrontmatter(um.text).data['geboren am']).toBeDefined();
+  });
+
+  it('lässt eine Karteikarte ohne die Angabe zeichengleich und meldet sie als nicht geändert', () => {
+    const ohne = KARTE.replace('born: 1932-01-05 # Geburtstag\n', '');
+    expect(benenneDateikopfAngabeUm(ohne, 'born', 'birthDate')).toEqual({
+      ok: true,
+      text: ohne,
+      geaendert: false,
+    });
+  });
+
+  it('weist ab, wenn der Dateikopf den neuen Namen schon als andere Angabe trägt', () => {
+    expect(benenneDateikopfAngabeUm(KARTE, 'born', 'Tags')).toEqual({
+      ok: false,
+      code: KARTEIKARTE_SCHREIBEN_CODES.nameVorhanden,
+    });
+  });
+
+  it('erhält Zeilenenden CRLF und weist einen unlesbaren Dateikopf ab', () => {
+    const crlf = KARTE.split('\n').join('\r\n');
+    const um = benenneDateikopfAngabeUm(crlf, 'born', 'birthDate');
+    expect(um.text).toBe(crlf.replace('born: 1932', 'birthDate: 1932'));
+    // Eine doppelte Angabe macht den Dateikopf unlesbar; geschrieben wird dann nicht.
+    const doppelt = KARTE.replace('tags:', 'born: 1900\ntags:');
+    expect(benenneDateikopfAngabeUm(doppelt, 'born', 'birthDate')).toEqual({
+      ok: false,
+      code: KARTEIKARTE_SCHREIBEN_CODES.dateikopfUnlesbar,
+    });
+  });
+});
+
+describe('Karteikarte: Angabe im Dateikopf entfernen (4T-002537, F8 B)', () => {
+  const KARTE = [
+    '---',
+    'db-record: r-00001',
+    'name: Umberto Eco',
+    'bio: |',
+    '  Semiotiker',
+    '',
+    '  und Romancier',
+    'born: 1932-01-05 # Geburtstag',
+    'tags: [autor, born]',
+    '---',
+    '',
+    '# Umberto Eco',
+    '',
+    'Freitext nennt born: 1932 und bio: lang.',
+    '',
+  ].join('\n');
+
+  it('entfernt allein die Zeile der Angabe; übrige Angaben und Freitext bleiben zeichengleich', () => {
+    const weg = entferneDateikopfAngabe(KARTE, 'Born');
+    expect(weg).toEqual({
+      ok: true,
+      text: KARTE.replace('born: 1932-01-05 # Geburtstag\n', ''),
+      geaendert: true,
+    });
+    expect(extractFrontmatter(weg.text).data).not.toHaveProperty('born');
+  });
+
+  it('entfernt eine Angabe über mehrere Zeilen vollständig', () => {
+    const weg = entferneDateikopfAngabe(KARTE, 'bio');
+    expect(weg.text).toBe(KARTE.replace('bio: |\n  Semiotiker\n\n  und Romancier\n', ''));
+    expect(extractFrontmatter(weg.text).data).toEqual({
+      'db-record': 'r-00001',
+      name: 'Umberto Eco',
+      born: '1932-01-05',
+      tags: ['autor', 'born'],
+    });
+  });
+
+  it('entfernt die letzte Angabe ohne doppeltes Zeilenende und erhält CRLF', () => {
+    const crlf = KARTE.split('\n').join('\r\n');
+    const weg = entferneDateikopfAngabe(crlf, 'tags');
+    expect(weg.text).toBe(crlf.replace('\r\ntags: [autor, born]', ''));
+    expect(extractFrontmatter(weg.text).parseError).toBeFalsy();
+  });
+
+  it('lässt eine Karteikarte ohne die Angabe zeichengleich und weist einen unlesbaren Dateikopf ab', () => {
+    expect(entferneDateikopfAngabe(KARTE, 'isbn')).toEqual({
+      ok: true,
+      text: KARTE,
+      geaendert: false,
+    });
+    const doppelt = KARTE.replace('tags:', 'born: 1900\ntags:');
+    expect(entferneDateikopfAngabe(doppelt, 'born')).toEqual({
+      ok: false,
+      code: KARTEIKARTE_SCHREIBEN_CODES.dateikopfUnlesbar,
+    });
+  });
+});
+
+// Nacharbeit aus dem Sicherheits-Review vom 2026-11-07: Ein neuer Schlüssel steht
+// geschützt wie beim Umbenennen; ein gewöhnlicher Name bleibt ohne Anführungszeichen.
+describe('Karteikarte schreiben: geschützter neuer Schlüssel (Sicherheits-Review 2026-11-07)', () => {
+  it.each(['a: b', 'Nr #1', 'Mein Feld', '"zitiert"', "'einfach'", '- strich'])(
+    'liest einen neuen Schlüssel %j genau so, wie er übergeben wurde',
+    (name) => {
+      for (const text of ['---\ndb-record: r-00001\nalt: 1\n---\n\nFreitext.\n', 'Freitext.\n']) {
+        const gebaut = ersetzeDateikopfAngaben(text, [{ name, schreibweise: 'wert' }]);
+        expect(gebaut.ok).toBe(true);
+        const gelesen = extractFrontmatter(gebaut.text);
+        expect(gelesen.parseError, name).toBeFalsy();
+        const vorher = extractFrontmatter(text).data || {};
+        expect(gelesen.data).toEqual({ ...vorher, [name]: 'wert' });
+      }
+    },
+  );
+
+  it('schreibt einen gewöhnlichen neuen Schlüssel weiter ohne Anführungszeichen', () => {
+    const gebaut = ersetzeDateikopfAngaben('---\nalt: 1\n---\n', [
+      { name: 'status', schreibweise: 'aktiv' },
+    ]);
+    expect(gebaut.text).toBe('---\nalt: 1\nstatus: aktiv\n---\n');
+  });
+
+  it('lässt einen Namen mit Umlaut oder ß ohne Anführungszeichen, neu wie umbenannt', () => {
+    const gebaut = ersetzeDateikopfAngaben('---\nalt: 1\n---\n', [
+      { name: 'Straße', schreibweise: 'Musterweg 1' },
+      { name: 'Größe', schreibweise: '3' },
+    ]);
+    expect(gebaut.text).toBe('---\nalt: 1\nStraße: Musterweg 1\nGröße: 3\n---\n');
+    expect(extractFrontmatter(gebaut.text).data).toEqual({
+      alt: 1,
+      Straße: 'Musterweg 1',
+      Größe: 3,
+    });
+    const um = benenneDateikopfAngabeUm(gebaut.text, 'alt', 'Zähler');
+    expect(um.text).toContain('\nZähler: 1\n');
+  });
+});
+
+describe('Feld-Namen mit Sonderzeichen: anlegen, dann ändern, umbenennen, entfernen (4T-003237)', () => {
+  const karte = (feld) => {
+    const fields = [{ name: 'titel' }, { name: feld }];
+    const schreibe = (text, art, wert) => {
+      const r = schreibeKarteikarte({ text }, fields, [
+        { art, id: 'r-00001', zellen: ['Tisch', wert] },
+      ]);
+      expect(r.ok).toBe(true);
+      return r.text;
+    };
+    const werte = (text) =>
+      karteikartenWerte(extractFrontmatter(text).data, { fields }).map((w) => w.text);
+    return { schreibe, werte };
+  };
+
+  // Je Name, ob er in Anführungszeichen steht. Ungeschützt bleibt, was auch die
+  // Fassung 1.165.1 in der Datei wiederfindet.
+  it.each([
+    ['Preis: netto', true],
+    ['Nr #1', true],
+    ['"a"', true],
+    ['Maß: 3" #x', true],
+    ['a"b: c\\d', true],
+    ['["x"]', true],
+    ['a:b', true],
+    ['-a', true],
+    ['Zoll "Z"', false],
+    ['3" Rohr', false],
+    ['Pfad\\Ziel', false],
+    ["d'Or", false],
+    ['Größe (cm)', false],
+    ['ort', false],
+  ])('Feld «%s» (geschützt: %s)', (feld, geschuetzt) => {
+    const { schreibe, werte } = karte(feld);
+    const neu = schreibe(null, ART_ANLEGEN, 'eins');
+    expect(werte(neu)).toEqual(['Tisch', 'eins']);
+    expect(neu).toContain(`\n${geschuetzt ? JSON.stringify(feld) : feld}: eins\n`);
+
+    // Das Ändern trifft die Zeile der Neuanlage und hängt keine zweite an.
+    const geaendert = schreibe(neu, ART_AENDERN, 'zwei');
+    expect(werte(geaendert)).toEqual(['Tisch', 'zwei']);
+    expect(geaendert.split('\n')).toHaveLength(neu.split('\n').length);
+
+    const umbenannt = benenneDateikopfAngabeUm(neu, feld, 'neu');
+    expect(umbenannt).toMatchObject({ ok: true, geaendert: true });
+    expect(umbenannt.text).toContain('\nneu: eins\n');
+    const zurueck = benenneDateikopfAngabeUm(umbenannt.text, 'neu', feld);
+    expect(werte(zurueck.text)).toEqual(['Tisch', 'eins']);
+
+    const entfernt = entferneDateikopfAngabe(neu, feld);
+    expect(entfernt).toMatchObject({ ok: true, geaendert: true });
+    expect(entfernt.text).not.toContain('eins');
+  });
+
+  it('ein von Hand in einfachen Anführungszeichen geschriebener Name wird gefunden', () => {
+    const { schreibe, werte } = karte("it's: x");
+    const text = "---\ndb-record: r-00001\ntitel: Tisch\n'it''s: x': eins\n---\n";
+    expect(werte(text)).toEqual(['Tisch', 'eins']);
+    const geaendert = schreibe(text, ART_AENDERN, 'zwei');
+    expect(geaendert).toBe(text.replace('eins', 'zwei'));
   });
 });

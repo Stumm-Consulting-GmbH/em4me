@@ -112,6 +112,9 @@ Una cartella di file Markdown può essere al tempo stesso una banca dati, e non 
 - **I grandi insiemi restano una sola tabella**: da circa 0,7 MB in poi l'applicazione distribuisce i record al salvataggio su più file affiancati, senza che alcun collegamento ne risenta.
 - **Curare i record nella maschera**: creare, modificare ed eliminare in una maschera generata dalla definizione o impaginata da sé, con valori calcolati, sezioni condizionali e collegamenti tra maschere, uno per uno o in un elenco modificabile, intestazione e posizioni insieme; con blocco, giustificativo di modifica e le regole della tabella, a richiesta con ruoli che separano la cura dei dati dalla modifica della definizione; verifica di coerenza e vista degli utilizzi per la diagnosi.
 - **Valutare i record**: elenchi e tabelle su una tabella, con percorsi attraverso i riferimenti e gerarchie su un numero qualsiasi di livelli, in forma di albero se lo desideri, e panoramiche con una riga per gruppo, ad esempio libri e pagine per autore.
+- **Una banca dati cresce con l’uso**: i campi si possono aggiungere, rinominare, cambiare di tipo ed eliminare in seguito senza che i valori esistenti scivolino, e ogni modifica della definizione è giustificata.
+- **I dati entrano ed escono**: una tabella si può esportare come file CSV e riempire con nuovi record da un file CSV, per esempio nello scambio con un foglio di calcolo; prima dell’importazione un’anteprima mostra che cosa viene accettato e che cosa viene rifiutato.
+- **Una banca dati si può cedere ad altri**: tabelle, maschere e interrogazioni viaggiano in un unico file verso un altro utente, a richiesta insieme ai record, e un pacchetto successivo porta nuovi campi, maschere e interrogazioni senza che vadano persi i record e i campi propri di quell’utente.
 
 In dettaglio: [Banca dati](database.md).
 

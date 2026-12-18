@@ -34,6 +34,7 @@ import {
   VORGANGS_SCHEMA_VERSION,
   VORGANG_CODES,
   gewinneStandWieder,
+  hebeVorgangMindestensAuf,
   leseVorgangsDatei,
   vorgangsDateiPfad,
   zieheVorgang,
@@ -617,6 +618,108 @@ describe('Vorgangs-Kennung: gemerktes Fehlen der Zähler-Datei (4T-001964)', () 
 
     expect(gezogen).toMatchObject({ ok: true, vorgang: 13, wiedergewonnen: true });
     expect(inhaltDer(wurzel)[SEKTION_VORGAENGE][ANGABE_LETZTER]).toBe(13);
+  });
+});
+
+// --- 4T-002771 (E1 Punkt 2): den Zähler heben ---------------------------------------------
+
+describe('Vorgangs-Kennung: das Heben beim Einlesen eines Pakets (4T-002771)', () => {
+  it('hebt eine bestehende, niedrigere Zähler-Datei auf den Mindestwert', async () => {
+    const wurzel = bereich();
+    schreibeZaehlerDatei(wurzel, {
+      schemaVersion: VORGANGS_SCHEMA_VERSION,
+      [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 3, fremd: 'bleibt' },
+      eigeneSektion: { a: 1 },
+    });
+
+    const gehoben = await hebeVorgangMindestensAuf(wurzel, 17, { mitSperre: durchreichend });
+    const gezogen = await zieheVorgang(wurzel, { mitSperre: durchreichend });
+
+    expect(gehoben).toMatchObject({ ok: true, stand: 17, gehoben: true, wiedergewonnen: false });
+    // Die nächste Kennung liegt über der höchsten mitgebrachten.
+    expect(gezogen).toMatchObject({ ok: true, vorgang: 18 });
+    // Unbekannte Angaben und Sektionen überleben das Heben.
+    expect(inhaltDer(wurzel)).toEqual({
+      schemaVersion: VORGANGS_SCHEMA_VERSION,
+      [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 18, fremd: 'bleibt' },
+      eigeneSektion: { a: 1 },
+    });
+  });
+
+  it('schreibt nicht, wenn der Stand schon darüber liegt, und senkt nie', async () => {
+    const wurzel = bereich();
+    schreibeZaehlerDatei(wurzel, {
+      schemaVersion: VORGANGS_SCHEMA_VERSION,
+      [SEKTION_VORGAENGE]: { [ANGABE_LETZTER]: 40 },
+    });
+    const ersetzen = vi.fn(async () => ({ ok: true }));
+
+    const gleich = await hebeVorgangMindestensAuf(wurzel, 40, {
+      mitSperre: durchreichend,
+      ersetzen,
+    });
+    const darunter = await hebeVorgangMindestensAuf(wurzel, 7, {
+      mitSperre: durchreichend,
+      ersetzen,
+    });
+
+    expect(gleich).toMatchObject({ ok: true, stand: 40, gehoben: false });
+    expect(darunter).toMatchObject({ ok: true, stand: 40, gehoben: false });
+    expect(ersetzen).not.toHaveBeenCalled();
+  });
+
+  it('legt die fehlende Datei mit dem höheren Wert aus Wiedergewinnung und Mindestwert an', async () => {
+    const hoeherImBestand = bereich();
+    await belegMit(hoeherImBestand, 'Kunden.md', 25);
+    const hoeherMitgebracht = bereich();
+    await belegMit(hoeherMitgebracht, 'Kunden.md', 4);
+
+    const a = await hebeVorgangMindestensAuf(hoeherImBestand, 9, { mitSperre: durchreichend });
+    const b = await hebeVorgangMindestensAuf(hoeherMitgebracht, 9, { mitSperre: durchreichend });
+
+    expect(a).toMatchObject({ ok: true, stand: 25, gehoben: true, wiedergewonnen: true });
+    expect(b).toMatchObject({ ok: true, stand: 9, gehoben: true, wiedergewonnen: true });
+    expect(inhaltDer(hoeherImBestand)[SEKTION_VORGAENGE][ANGABE_LETZTER]).toBe(25);
+    expect(inhaltDer(hoeherMitgebracht)[SEKTION_VORGAENGE][ANGABE_LETZTER]).toBe(9);
+  });
+
+  it('verweigert ohne Sperr-Naht und mit unbrauchbarem Mindestwert, bevor gelesen wird', async () => {
+    const wurzel = bereich();
+
+    const ohne = await hebeVorgangMindestensAuf(wurzel, 5, {});
+    const negativ = await hebeVorgangMindestensAuf(wurzel, -1, { mitSperre: durchreichend });
+    const text = await hebeVorgangMindestensAuf(wurzel, '5', { mitSperre: durchreichend });
+
+    expect(ohne).toMatchObject({ ok: false, code: VORGANG_CODES.ohneSperre });
+    expect(negativ).toMatchObject({ ok: false, code: VORGANG_CODES.mindestens });
+    expect(text).toMatchObject({ ok: false, code: VORGANG_CODES.mindestens });
+    expect(fs.existsSync(vorgangsDateiPfad(wurzel))).toBe(false);
+  });
+
+  it('läuft unter der echten Zähler-Sperre und meldet die belegte', async () => {
+    const wurzel = bereich();
+    const verwaltung = echteVerwaltung();
+    const mitSperre = verwaltung.zaehlerSperreFuer(wurzel);
+
+    const gehoben = await hebeVorgangMindestensAuf(wurzel, 3, { mitSperre });
+    const belegt = await hebeVorgangMindestensAuf(wurzel, 3, {
+      mitSperre: async () => ({ nichtGenommen: true, konflikt: { pid: 1 } }),
+    });
+    await verwaltung.gibAllesFrei();
+
+    expect(gehoben).toMatchObject({ ok: true, stand: 3, gehoben: true });
+    expect(belegt).toMatchObject({ ok: false, code: VORGANG_CODES.gesperrt });
+  });
+
+  it('lässt eine Datei einer neueren Fassung unberührt', async () => {
+    const wurzel = bereich();
+    const neuer = { schemaVersion: VORGANGS_SCHEMA_VERSION + 1, [SEKTION_VORGAENGE]: {} };
+    schreibeZaehlerDatei(wurzel, neuer);
+
+    const gehoben = await hebeVorgangMindestensAuf(wurzel, 5, { mitSperre: durchreichend });
+
+    expect(gehoben).toMatchObject({ ok: false, code: VORGANG_CODES.schemaVersion });
+    expect(inhaltDer(wurzel)).toEqual(neuer);
   });
 });
 

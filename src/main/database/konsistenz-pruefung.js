@@ -77,8 +77,11 @@ const {
 const {
   karteiBefunde,
   karteikartenBefunde,
+  zurueckgebliebeneKarteikarten,
   vorlagenPruefer,
 } = require('./konsistenz-pruefung-kartei.js');
+// 4T-002533 (Schritt 4): die unbekannten Feld-Namen in Abfragen.
+const { abfrageFeldBefunde } = require('./konsistenz-pruefung-abfrage-felder.js');
 
 // Dieselbe Kennung zweimal in einer Datei oder in zwei Dateien: ein Befund je
 // Kennung, an der Datei ihres ersten Vorkommens.
@@ -130,11 +133,18 @@ async function pruefeTabelle(lauf, sicht, karten, kopf, kartei) {
     befunde.push(...(await pruefeDatensatz(kontext, liste[n], stellen[n])));
     if (dubletten.has(n)) befunde.push(dubletten.get(n));
   }
-  const stelleVon = (id) => stellen[liste.findIndex((eintrag) => eintrag.id === id)];
+  // 4T-002854: die Stelle je Kennung aus einer Karte, einmal aufgebaut, statt
+  // je Dublette in der ganzen Liste gesucht; das war quadratisch. Es gilt wie
+  // zuvor das erste Vorkommen.
+  const stelleJeKennung = new Map();
+  for (let n = 0; n < liste.length; n++)
+    if (!stelleJeKennung.has(liste[n].id)) stelleJeKennung.set(liste[n].id, stellen[n]);
+  const stelleVon = (id) => stelleJeKennung.get(id);
   // 4T-002389: Bei einer Kartei-Tabelle meldet die Kennungs-Dublette die
   // Prüfung der Karteikarten, je Fundstelle (`karteikartenBefunde`).
+  // 4T-002854: angefügt ohne Spreizen; je doppelter Kennung ein Befund.
   if (!istKarteiForm(definition))
-    befunde.push(...kennungsDubletten(bestand, dateienJeKennung, stelleVon));
+    for (const b of kennungsDubletten(bestand, dateienJeKennung, stelleVon)) befunde.push(b);
   // 4T-002288: Hinweis, kein Schaden; die nächste Neuanlage hebt den Stand an.
   const ueber = identitaet.kennungUeberStand(bestand.lastId, dateienJeKennung.keys());
   const standStelle = { ...kopfStelle, datei: kopf, kennungen: [ueber] };
@@ -144,7 +154,12 @@ async function pruefeTabelle(lauf, sicht, karten, kopf, kartei) {
   // `liste` ihre Karteikarten, die wie Datensätze geprüft werden.
   befunde.push(...karteiBefunde(ziel, kopfStelle));
   // 4T-002387: die Karteikarten im Ordner der Kartei-Tabelle.
-  befunde.push(...(await karteikartenBefunde(ziel, kopfStelle, { lauf, sicht, ...kartei })));
+  // 4T-002854: angefügt ohne Spreizen; die Befunde wachsen mit den Karteikarten.
+  for (const b of await karteikartenBefunde(ziel, kopfStelle, { lauf, sicht, ...kartei }))
+    befunde.push(b);
+  // 4T-002638 (Schritt 8): Karteikarten im Ordner einer Tabelle in Tabellen-Form.
+  const umgebung = { lauf, sicht, ...kartei };
+  for (const b of await zurueckgebliebeneKarteikarten(ziel, kopfStelle, umgebung)) befunde.push(b);
   return { form: definition.form, datensaetze: liste.length, befunde };
 }
 
@@ -214,7 +229,9 @@ async function pruefeKonsistenz({
     };
     tabellen.push(zeile);
     zeileJeKopf.set(pathCompareKey(kopf), zeile);
-    befunde.push(...ergebnis.befunde);
+    // 4T-002854: angefügt ohne Spreizen; die Befunde einer Tabelle wachsen mit
+    // ihren Datensätzen.
+    for (const b of ergebnis.befunde) befunde.push(b);
   }
 
   const zuordnungen = [];
@@ -240,6 +257,12 @@ async function pruefeKonsistenz({
   if (nurKopf === null)
     for (const pfad of dateienMit(sicht, 'query'))
       befunde.push(...(await pruefeAbfrage({ fsp, pfad, zuordnungen })));
+  // 4T-002533: die Feld-Namen der Abfragen in allen Dokumenten, ebenso nur bei
+  // allen, weil auch ihre Tabelle erst aus der Abfrage folgt.
+  // 4T-002854: angefügt ohne Spreizen; die Befunde wachsen mit den Dokumenten
+  // des Bereichs.
+  if (nurKopf === null)
+    for (const b of await abfrageFeldBefunde({ lauf, fsp, wurzel, sicht })) befunde.push(b);
   // 4T-002307: die Rollen des Steckbriefs, wie die Abfrage-Dateien nur bei allen.
   if (nurKopf === null)
     for (const angaben of await katalog.rollenBefundeDerSicht({ sicht, fsp }))

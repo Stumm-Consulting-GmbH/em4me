@@ -235,18 +235,24 @@ const BUNDLED_PAGES = MANUAL_PAGES.filter((p) => p.source === 'bundled').map((p)
 const ALL_LANGS = LOCALE_CODES;
 
 test.describe('HB-09: Themen-Seiten laden linter-sauber (fünf Sprachen)', () => {
-  test('alle gebündelten Seiten in jeder Sprache: Inhalt da, keine Linter-Marker', async () => {
-    test.setTimeout(300000);
-    const { app, page, userData } = await launchApp();
-    try {
-      await setLanguage(page, 'de');
-      for (const lang of ALL_LANGS) {
-        await page.locator('#lang-select').selectOption(lang);
+  // 3E-000269 (Review): Messung in der Prüfmaschine am 2026-12-03: 6 min 10 s
+  // für alle fünf Sprachen in einem Fall, einmal 23 s bis zur Hauptüberschrift
+  // der Seite «Mathematik und Diagramme». Nach der Regel «Wiedervorlage bei
+  // halber Zeitgrenze» (test/README.md) werden die Kosten je Fall gesenkt statt
+  // die Grenze gehoben: je Sprache ein eigener Fall mit eigenem Programmstart.
+  // Bei rund 74 s je Sprache liegt der Fall bei rund 31 Prozent seiner Grenze
+  // von 240 s, die Wartezeit von 23 s bei rund 46 Prozent der 50 s.
+  for (const lang of ALL_LANGS) {
+    test(`alle gebündelten Seiten in der Sprache ${lang}: Inhalt da, keine Linter-Marker`, async () => {
+      test.setTimeout(240000);
+      const { app, page, userData } = await launchApp();
+      try {
+        await setLanguage(page, lang);
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
         for (const pageId of BUNDLED_PAGES) {
           await openManualPage(page, pageId);
           const body = page.locator(SEL.markdownBody0);
-          await expect(body.locator('h1').first()).toBeVisible();
+          await expect(body.locator('h1').first()).toBeVisible({ timeout: 50000 });
           // Kein Lade-Fehlertext (manual.loadError, sprachuebergreifend
           // an den Kern-Woertern erkennbar).
           await expect(body).not.toContainText(
@@ -263,11 +269,11 @@ test.describe('HB-09: Themen-Seiten laden linter-sauber (fünf Sprachen)', () =>
           await page.locator(SEL.viewBtn('rendered')).click();
           await page.locator(SEL.activeTab0).locator('.tab-close').click();
         }
+      } finally {
+        await closeApp(app, userData);
       }
-    } finally {
-      await closeApp(app, userData);
-    }
-  });
+    });
+  }
 });
 
 // 4T-000215: Sprachwechsel bei offenem Tab — Titel und Inhalt wechseln in

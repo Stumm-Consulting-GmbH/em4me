@@ -166,5 +166,17 @@
   "command.kanban.toggleRelativeDates": "Termine relativ anzeigen ein-/ausschalten",
   "command.kanban.boardSettings": "Einstellungen dieser Tafel…",
   "command.chart.insert": "Diagramm zu dieser Tabelle einfügen",
-  "command.chart.edit": "Diagramm bearbeiten"
+  "command.chart.edit": "Diagramm bearbeiten",
+  "command.datatable.exportCsv": "Datentabelle als CSV ausgeben…",
+  "command.database.addField": "Feld hinzufügen",
+  "command.database.moveFieldUp": "Feld nach oben",
+  "command.database.moveFieldDown": "Feld nach unten",
+  "command.database.renameField": "Feld umbenennen",
+  "command.database.changeFieldType": "Typ eines Feldes ändern",
+  "command.database.deleteField": "Feld löschen",
+  "command.database.setFieldRequired": "Pflicht-Angabe setzen",
+  "command.database.exportCsv": "Tabelle als CSV-Datei ausgeben…",
+  "command.database.importCsv": "CSV-Datei in eine Tabelle einlesen…",
+  "command.database.exportPaket": "Datenbank als Paket ausgeben…",
+  "command.database.importPaket": "Paket einer Datenbank einlesen…"
 }

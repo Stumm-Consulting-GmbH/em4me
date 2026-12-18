@@ -196,6 +196,29 @@ function buildMenu(win, state, actions) {
     return cleaned.length > 0 ? { label: t(labelKey), submenu: cleaned } : null;
   };
 
+  // 4T-002634 (Epic 3E-000268, S14): Das Untermenü «Exportieren» war allein an
+  // ein geöffnetes Dokument gebunden. Die Ausgabe einer Tabelle fragt selbst
+  // nach der Tabelle und ist bei eingeschalteter Datenbank auch ohne Dokument
+  // erreichbar; die übrigen Einträge behalten ihre Bindung, jetzt je Eintrag
+  // (nurMitDokument), und die Tabellen-Ausgabe steht nach ihnen.
+  const exportDokument = !!(state && state.hasActiveTab) && !systemTab;
+  const tabellenAusgabe = unless('database.exportCsv', {
+    label: t('menu.file.exportDatabaseCsv'),
+    accelerator: acc('database.exportCsv'),
+    enabled: avail('database.exportCsv'),
+    click: send('menu:databaseExportCsv'),
+  });
+  // 4T-002769 (Epic 3E-000269, F9 A): die Ausgabe der Datenbank als Paket, wie
+  // die Tabellen-Ausgabe ohne geöffnetes Dokument erreichbar und nach ihr.
+  const paketAusgabe = unless('database.exportPaket', {
+    label: t('menu.file.exportDatabasePaket'),
+    accelerator: acc('database.exportPaket'),
+    enabled: avail('database.exportPaket'),
+    click: send('menu:databaseExportPaket'),
+  });
+  const datenbankAusgabeFrei = [tabellenAusgabe, paketAusgabe].some((i) => !!(i && i.enabled));
+  const nurMitDokument = (item) => ({ ...item, enabled: item.enabled && exportDokument });
+
   // 4T-000568 (Epic 3E-000104): Panel-Untermenue aus der vom Renderer
   // gemeldeten, sortierten Liste ([{ id, visible }]). Fallback vor dem
   // ersten Report eines frischen Fensters: Modell-Reihenfolge, alle
@@ -471,7 +494,7 @@ function buildMenu(win, state, actions) {
             // Tab durch inline HTML-Tabellen und speichert das Ergebnis ueber
             // einen Save-As-Dialog (Vorbelegung '<basename>-portable.md').
             label: t('menu.file.export'),
-            enabled: !!(state && state.hasActiveTab) && !systemTab,
+            enabled: exportDokument || datenbankAusgabeFrei,
             // 4T-001805 (Epic 3E-000292): compactSubmenu, weil der zweite
             // Eintrag an der Erweiterung der Flaeche haengt und mit ihr
             // verschwindet — ein null in der Liste kaeme sonst bis zu Electron.
@@ -552,7 +575,9 @@ function buildMenu(win, state, actions) {
                 enabled: avail('file.exportJsonCanvas'),
                 click: send('menu:exportJsonCanvas'),
               }),
-            ]),
+            ])
+              .map(nurMitDokument)
+              .concat(tabellenAusgabe || [], paketAusgabe || []),
           },
           // 4T-001806 (Epic 3E-000292, Entscheidung F2 des Product Owners vom
           // 2026-09-19): das neue Untermenue «Importieren», unmittelbar NACH
@@ -570,6 +595,22 @@ function buildMenu(win, state, actions) {
               accelerator: acc('file.importJsonCanvas'),
               enabled: avail('file.importJsonCanvas'),
               click: send('menu:importJsonCanvas'),
+            }),
+            // 4T-002635 (Epic 3E-000268, F1 A): Einlesen einer CSV-Datei in eine
+            // Tabelle; fragt selbst nach der Tabelle, ohne geöffnetes Dokument.
+            unless('database.importCsv', {
+              label: t('menu.file.importDatabaseCsv'),
+              accelerator: acc('database.importCsv'),
+              enabled: avail('database.importCsv'),
+              click: send('menu:databaseImportCsv'),
+            }),
+            // 4T-002771 (Epic 3E-000269, E7): Einlesen eines Pakets, hinter dem
+            // CSV-Einlesen und mit dessen Verfügbarkeit, ohne geöffnetes Dokument.
+            unless('database.importPaket', {
+              label: t('menu.file.importDatabasePaket'),
+              accelerator: acc('database.importPaket'),
+              enabled: avail('database.importPaket'),
+              click: send('menu:databaseImportPaket'),
             }),
           ]),
         ]),

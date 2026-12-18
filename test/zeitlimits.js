@@ -119,6 +119,14 @@ export const VOLLBAU_ZEITLIMIT = 120000;
 // Tests erzeugt, also das am schwersten zu deutende Fehlerbild.
 export const AUFRAEUM_ZEITLIMIT = 60000;
 
+// Mess-Fälle, die nur auf Verlangen laufen (über eine Umgebungsvariable) und
+// nie in der gewöhnlichen Suite: Sie messen die Dauer eines Wegs an seiner
+// Größen-Grenze. Das Limit ist eine weite Obergrenze und kein Ziel; die
+// gemessene Dauer steht in der Ausgabe des Falls und im Vorgang. Belegt am
+// Mess-Fall des Einlesens einer CSV-Datei nahe 5 MB (4T-002635): Vorschau und
+// Schreiben zusammen rund 50 bis 65 s, je nach Stand des Schreibwegs.
+export const MESSFALL_ZEITLIMIT = 600000;
+
 // Warten auf echte Meldungen des Betriebssystems über Datei-Änderungen
 // (4T-002829, Epic 3E-000446): Die gemeinsame Bereichs-Beobachtung sammelt
 // Meldungen 50 ms und meldet eine Datei erst nach 200 ms ohne Änderung; ein

@@ -9,6 +9,12 @@
 // steht ein Fall «abgewiesen» und, wo der Weg ohne Fenster-Verwaltung zu Ende
 // läuft, die Gegenprobe «frei».
 //
+// 4T-002957 (Zug 3E-000406): Dazu kommen die drei CSV-Speicherwege der
+// Datenbank: das Ausgeben einer Tabelle und einer Datentabelle und das Sichern
+// der abgewiesenen Zeilen beim Einlesen. Die Schreib-Schnittstelle des
+// Einlesens ist dort eine Attrappe, die alles erlaubt; geprüft wird allein das
+// Ziel des Speichern-Dialogs.
+//
 // Dazu der Wächter: Jede Stelle in `src/main`, die einen Datei-Dialog öffnet,
 // steht in der Tafel unten, entweder als geprüfter Weg oder mit dem Grund,
 // warum sie selbst nichts schreibt. Ein neuer Dialog ändert die Zahl der
@@ -36,6 +42,9 @@ const { registerCanvasImportIpc } = require('../../src/main/ipc/canvas-import.js
 const { registerLocalesIpc } = require('../../src/main/ipc/locales.js');
 const { createBookApps } = require('../../src/main/books/book-apps.js');
 const { createShelfApps } = require('../../src/main/books/shelf-apps.js');
+const { registerDatabaseCsvExportIpc } = require('../../src/main/ipc/database-csv-export.js');
+const { registerDatatableCsvExportIpc } = require('../../src/main/ipc/datatable-csv-export.js');
+const { registerDatabaseCsvImportIpc } = require('../../src/main/ipc/database-csv-import.js');
 
 const DE = {
   ...require('../../src/i18n/fragments/de/area.json'),
@@ -394,6 +403,146 @@ describe.each([
   });
 });
 
+// --- database:exportCsv und datatable:exportCsv (4T-002957) -----------------------------
+
+// Ein Bereich außerhalb der geschützten Ordner mit einer Tabelle.
+const BEREICH = path.join(OUTSIDE, 'Bereich');
+const TABELLE = path.join(BEREICH, 'Library.md');
+fs.mkdirSync(BEREICH, { recursive: true });
+fs.writeFileSync(
+  TABELLE,
+  [
+    '---',
+    'db-table:',
+    '  lastId: 1',
+    '  fields:',
+    '    - name: Titel',
+    '---',
+    '',
+    '```perspective-records',
+    '|- id="r-00001"',
+    '| Erste',
+    '```',
+    '',
+  ].join('\n'),
+);
+
+function csvDeps(d) {
+  const sicht = { dbKindsPerFile: new Map([[TABELLE, ['table']]]) };
+  return {
+    app: { getSystemLocale: () => 'de-DE' },
+    leseListentrennzeichen: () => ';',
+    dialog: d,
+    senderWindow: () => null,
+    areaRootForEvent: () => BEREICH,
+    backlinks: {
+      ensureIndexForDemand: () => {},
+      datenbankSicht: () => ({ sicht }),
+      hatUngespeichertenStand: () => false,
+    },
+    isMarkdownPath: (p) => /\.md$/i.test(p),
+    datenbankAktiv: () => true,
+    tForWindow: t,
+    MAX_EMBED_BYTES: 1024 * 1024,
+    checkTarget: pruefung(),
+  };
+}
+
+function csvAusgabe(d, kanal) {
+  const handlers = new Map();
+  const handle = (k, fn) => handlers.set(k, fn);
+  const deps = csvDeps(d);
+  registerDatabaseCsvExportIpc(handle, deps);
+  registerDatatableCsvExportIpc(handle, deps);
+  const params =
+    kanal === 'database:exportCsv'
+      ? { tabelle: 'Library.md', trennzeichen: ';', schutz: true }
+      : {
+          zeilen: [['Name'], ['Anna']],
+          typen: ['text'],
+          name: 'Ausgabe.csv',
+          trennzeichen: ';',
+          schutz: true,
+        };
+  return () => handlers.get(kanal)({ sender: { id: 1 } }, params);
+}
+
+// Zweiter Vorschlag wie bei «Speichern unter» (Review-Befund Z3): mit Bereich
+// dessen Wurzel, ohne Bereich der Benutzerordner.
+describe.each([
+  ['database:exportCsv', 'Library.csv', BEREICH],
+  ['datatable:exportCsv', 'Ausgabe.csv', os.homedir()],
+])('%s (4T-002957)', (kanal, name, ausweich) => {
+  it.each(GESCHUETZT)('weist ein Ziel im %s ab und öffnet den Dialog erneut', async (_n, ort) => {
+    const ziel = path.join(ort, name);
+    const d = dialogMit([ziel]);
+    const ergebnis = await csvAusgabe(d, kanal)();
+    expect(ergebnis).toEqual({ ok: false, canceled: true });
+    expect(d.aufrufe).toHaveLength(2);
+    expect(d.aufrufe[1].defaultPath).toBe(path.join(ausweich, name));
+    erwarteSchutzMeldung(d, ziel);
+    expect(fs.existsSync(ziel)).toBe(false);
+  });
+
+  it('schreibt nach der Abweisung am frei gewählten Ort', async () => {
+    const frei = path.join(OUTSIDE, name);
+    const d = dialogMit([path.join(PROGRAM, name), frei]);
+    const ergebnis = await csvAusgabe(d, kanal)();
+    expect(ergebnis).toMatchObject({ ok: true, datei: name });
+    expect(fs.existsSync(frei)).toBe(true);
+    expect(fs.existsSync(path.join(PROGRAM, name))).toBe(false);
+  });
+});
+
+// --- database:csvImportSaveRejected (4T-002957) -----------------------------------------
+
+// Eine Quelle mit einer angenommenen und einer abgewiesenen Zeile (Zellen-Zahl).
+const QUELLE = path.join(OUTSIDE, 'Einlesen.csv');
+fs.writeFileSync(QUELLE, 'Titel\r\nNeu\r\nA;B;C\r\n');
+
+// Öffnen und Planen, danach das Sichern der abgewiesenen Zeilen. Der Dialog
+// liefert zuerst die Quelle, danach die Ziele des Speicherns.
+async function abgewieseneSichern(d) {
+  const handlers = new Map();
+  registerDatabaseCsvImportIpc((k, fn) => handlers.set(k, fn), {
+    ...csvDeps(d),
+    schreibSchnittstelle: { pruefeAnlegen: async () => null, pruefeAuftrag: async () => null },
+    leseDezimalzeichen: () => '.',
+  });
+  const ruf = (k, p) => handlers.get(k)({ sender: { id: 1 } }, p);
+  const offen = await ruf('database:csvImportOpen', { tabelle: 'Library.md' });
+  expect(offen.ok, JSON.stringify(offen)).toBe(true);
+  const plan = await ruf('database:csvImportPlan', {
+    vorgang: offen.vorgang,
+    trennzeichen: ';',
+    angaben: {},
+  });
+  expect(plan.ok, JSON.stringify(plan)).toBe(true);
+  expect(plan.plan.abgewiesen).toBeGreaterThan(0);
+  return ruf('database:csvImportSaveRejected', { vorgang: offen.vorgang });
+}
+
+describe('database:csvImportSaveRejected (4T-002957)', () => {
+  it.each(GESCHUETZT)('weist ein Ziel im %s ab und öffnet den Dialog erneut', async (_n, ort) => {
+    const ziel = path.join(ort, 'Abgewiesen.csv');
+    const d = dialogMit([QUELLE, ziel]);
+    expect(await abgewieseneSichern(d)).toEqual({ ok: false, canceled: true });
+    // Öffnen, Speichern, erneutes Speichern in der Bereichs-Wurzel (Review-Befund Z3).
+    expect(d.aufrufe).toHaveLength(3);
+    expect(d.aufrufe[2].defaultPath).toBe(path.join(BEREICH, 'Abgewiesen.csv'));
+    erwarteSchutzMeldung(d, ziel);
+    expect(fs.existsSync(ziel)).toBe(false);
+  });
+
+  it('sichert nach der Abweisung am frei gewählten Ort', async () => {
+    const frei = path.join(OUTSIDE, 'Abgewiesen.csv');
+    const d = dialogMit([QUELLE, path.join(PROGRAM, 'Abgewiesen.csv'), frei]);
+    expect(await abgewieseneSichern(d)).toMatchObject({ ok: true, datei: 'Abgewiesen.csv' });
+    expect(fs.existsSync(frei)).toBe(true);
+    expect(fs.existsSync(path.join(PROGRAM, 'Abgewiesen.csv'))).toBe(false);
+  });
+});
+
 // --- Text der Meldung je Grund (Review-Befund Z4) ----------------------------------------
 
 describe('Meldung je Grund der Abweisung (Review-Befund Z4)', () => {
@@ -450,6 +599,14 @@ const DIALOG_STELLEN = {
     ['books:reassignChapterDialog', LESEN],
   ],
   'src/main/ipc/canvas-import.js': [['canvas:importJsonCanvas', 'geprueft']],
+  'src/main/ipc/database-csv-export.js': [['database:exportCsv', 'geprueft']],
+  'src/main/ipc/database-csv-import.js': [
+    ['database:csvImportOpen', LESEN],
+    ['database:csvImportSaveRejected', 'geprueft'],
+  ],
+  'src/main/ipc/database-paket-export.js': [['database:exportPaket', 'geprueft']],
+  'src/main/ipc/database-paket-import.js': [['database:paketImportOpen', LESEN]],
+  'src/main/ipc/datatable-csv-export.js': [['datatable:exportCsv', 'geprueft']],
   'src/main/ipc/dialogs.js': [
     ['pdf:chooseTarget', FOLGE],
     ['pptx:chooseTarget', FOLGE],

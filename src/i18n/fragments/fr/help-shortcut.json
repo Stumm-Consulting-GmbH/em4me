@@ -155,6 +155,7 @@
   "help.shortcut.insertPerspectiveTable": "Insérer un tableau Perspective",
   "help.shortcut.chartInsert": "Insérer, via une boîte de dialogue, un graphique pour la table de données sous le curseur ou pour la table de données cliquée (en mode édition)",
   "help.shortcut.chartEdit": "Modifier le graphique sélectionné via la même boîte de dialogue ; il est sélectionné lorsque le curseur se trouve dans son bloc ou qu’il a été cliqué (en mode édition)",
+  "help.shortcut.datatableExportCsv": "Exporter la table de données sous le curseur en fichier CSV ; les colonnes calculées sont exclues",
   "help.shortcut.insertCallout": "Insérer un encadré",
   "help.shortcut.insertHorizontalRule": "Insérer une ligne horizontale",
   "help.shortcut.insertCodeBlock": "Insérer un bloc de code",
@@ -192,5 +193,16 @@
   "help.shortcut.presentationExportHtml": "Exporter les diapositives dans un dossier avec une page HTML par diapositive, à parcourir avec les touches et les boutons",
   "help.shortcut.presentationExportPptx": "Exporter les diapositives en fichier PowerPoint, une image par diapositive et les notes de l’orateur dans le champ des notes",
   "help.shortcut.presentationExportImages": "Exporter les diapositives dans un dossier avec une image PNG par diapositive, en double résolution",
-  "help.shortcut.presentationGestaltung": "Régler les couleurs et la police de cette présentation par-dessus le thème choisi, les enregistrer comme thème personnel ou copier les valeurs d’un thème personnel dans le fichier"
+  "help.shortcut.presentationGestaltung": "Régler les couleurs et la police de cette présentation par-dessus le thème choisi, les enregistrer comme thème personnel ou copier les valeurs d’un thème personnel dans le fichier",
+  "help.shortcut.databaseAddField": "Ouvrir la section « Champs » de la table du document actif avec le formulaire d’un nouveau champ",
+  "help.shortcut.databaseMoveFieldUp": "Ouvrir la section « Champs » de la table du document actif pour monter un champ",
+  "help.shortcut.databaseMoveFieldDown": "Ouvrir la section « Champs » de la table du document actif pour descendre un champ",
+  "help.shortcut.databaseRenameField": "Ouvrir la section « Champs » de la table du document actif avec le formulaire de renommage d’un champ",
+  "help.shortcut.databaseChangeFieldType": "Ouvrir la section « Champs » de la table du document actif avec le formulaire pour changer le type d’un champ",
+  "help.shortcut.databaseDeleteField": "Ouvrir la section « Champs » de la table du document actif avec le formulaire pour supprimer un champ",
+  "help.shortcut.databaseSetFieldRequired": "Ouvrir la section « Champs » de la table du document actif avec le formulaire pour rendre un champ obligatoire",
+  "help.shortcut.databaseExportCsv": "Choisir une table de la base de données et exporter ses enregistrements en fichier CSV",
+  "help.shortcut.databaseImportCsv": "Choisir une table de la base de données et y importer un fichier CSV après un aperçu",
+  "help.shortcut.databaseExportPaket": "Exporter la base de données de la zone avec les données, documents et images choisis en fichier de paquet",
+  "help.shortcut.databaseImportPaket": "Importer un paquet de base de données dans une zone sans base de données après un aperçu"
 }

@@ -540,12 +540,47 @@ describe('Regel-Werk: die Verdrahtung reicht die Naht genau einmal herein (4T-00
     expect(VERDRAHTUNG).toContain('fsp: frischerDateizugriff,');
     // 4T-002310: dieselbe Rechte-Funktion an Naht, Schnittstelle und Schutz der
     // Definition, über die Sicht des gespeicherten Stands ohne Puffer.
-    expect(VERDRAHTUNG.match(/^\s*rechteFuer,$/gm)).toHaveLength(3);
+    // 4T-002534 (Epic 3E-000267, S3): dazu der Schema-Auftrag, also vier Stellen.
+    expect(VERDRAHTUNG.match(/^\s*rechteFuer,$/gm)).toHaveLength(4);
     expect(VERDRAHTUNG).toContain(
       'tabellenSicht: (bereichsWurzel) => gespeicherteSicht(null, bereichsWurzel),',
     );
     expect(VERDRAHTUNG).toContain(
       'backlinks.datenbankSicht(pfad, bereichsWurzel, { ohnePuffer: true })',
     );
+  });
+});
+
+// 4T-002635 (Epic 3E-000268, zweiter Nachtrag): Eine Regel mit sehr vielen
+// Befunden, wie sie das Einlesen einer großen CSV-Datei bildet. Die Naht
+// spreizte die Befunde einer Regel als Argumente in einen Aufruf und sprengte
+// den Stapel. Auf Funktions-Ebene, mit einem Regel-Modul als Attrappe.
+describe('Prüf-Naht: sehr viele Befunde einer Regel (4T-002635)', () => {
+  it('reicht 200 000 Befunde und 200 000 Ersetzungen in ihrer Reihenfolge durch', async () => {
+    const anzahl = 200000;
+    const befunde = [];
+    const ersetzungen = [];
+    for (let i = 0; i < anzahl; i += 1) {
+      befunde.push(regelBefund(REGEL_LAGEN.schluesselDoppelt, { position: i }));
+      ersetzungen.push({ position: i, feld: 'K', wert: `w${i}` });
+    }
+    const naht = erzeugePruefNaht({
+      regeln: [{ name: 'viele', pruefe: () => ({ befunde, ersetzungen }) }],
+    });
+    const ergebnis = await naht({
+      bereichsWurzel: os.tmpdir(),
+      anweisungen: [],
+      schritte: [],
+      bestaende: [],
+    });
+    expect(ergebnis.befunde).toHaveLength(anzahl);
+    expect(ergebnis.befunde[anzahl - 1].position).toBe(anzahl - 1);
+    expect(ergebnis.ersetzungen).toHaveLength(anzahl);
+    expect(ergebnis.ersetzungen[anzahl - 1]).toEqual({
+      position: anzahl - 1,
+      feld: 'K',
+      wert: `w${anzahl - 1}`,
+      regel: 'viele',
+    });
   });
 });

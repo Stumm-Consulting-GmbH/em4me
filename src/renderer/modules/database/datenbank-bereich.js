@@ -92,6 +92,14 @@ export async function datenbankAuskunft() {
       // 4T-002308: die eigene Rolle samt Anmeldename, ohne Auskunft null.
       eigeneRolle:
         antwort.eigeneRolle && typeof antwort.eigeneRolle === 'object' ? antwort.eigeneRolle : null,
+      // 4T-002771 (E5): die Marken eines liegengebliebenen Einlesens, nur wenn eine liegt.
+      ...(Array.isArray(antwort.einlesen) && antwort.einlesen.length > 0
+        ? { einlesen: antwort.einlesen }
+        : {}),
+      // 4T-002772 (E7): das eingelesene Paket aus der Merk-Datei, nur wenn eines
+      // vermerkt ist, und der Hinweis auf eine unlesbare Merk-Datei.
+      ...(antwort.paket && typeof antwort.paket === 'object' ? { paket: antwort.paket } : {}),
+      ...(antwort.paketUnlesbar === true ? { paketUnlesbar: true } : {}),
     };
     if (stand.status === 'ready') {
       auskunft = stand;

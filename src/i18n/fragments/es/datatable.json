@@ -40,5 +40,18 @@
   "datatable.filter.all": "todos",
   "datatable.filter.yes": "sí",
   "datatable.filter.no": "no",
-  "datatable.filterCount": "{shown} de {total} filas"
+  "datatable.filterCount": "{shown} de {total} filas",
+  "datatable.csvExport.title": "Exportar tabla de datos como archivo CSV",
+  "datatable.csvExport.protectHint": "Los nombres de columna y los valores de las columnas de texto que una hoja de cálculo ejecutaría como fórmula reciben un apóstrofo delante, igual que los valores no válidos de otras columnas. Los números, fechas, horas y valores lógicos válidos no cambian.",
+  "datatable.csvExport.filterCsv": "Archivo CSV",
+  "datatable.csvExport.defaultName": "Tabla de datos",
+  "datatable.csvExport.noTable": "Aquí no hay ninguna tabla de datos. Coloque el cursor en una tabla de datos; no se ha escrito nada.",
+  "datatable.csvExport.unclosed": "La tabla de datos no está cerrada y no se puede exportar. No se ha escrito nada.",
+  "datatable.csvExport.noColumns": "La tabla de datos no tiene ninguna columna guardada que se pueda exportar. No se ha escrito nada.",
+  "datatable.csvExport.done.one": "1 fila exportada a «{datei}».",
+  "datatable.csvExport.done.other": "{n} filas exportadas a «{datei}».",
+  "datatable.csvExport.computedOmitted": "Las columnas calculadas no están en el archivo: {spalten}.",
+  "datatable.csvExport.error.unavailable": "La tabla de datos no se puede exportar. No se ha escrito nada.",
+  "datatable.csvExport.error.csvZuGross": "La tabla de datos es demasiado grande para un archivo CSV. No se ha escrito nada.",
+  "datatable.csvExport.error.csvNichtSchreibbar": "No se ha podido escribir el archivo CSV. Compruebe la ubicación y el permiso de escritura."
 }

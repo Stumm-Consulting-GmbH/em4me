@@ -22,9 +22,13 @@ import {
   serializeRecordBlock,
   fenceLaengeFuer,
   baueRecordFence,
+  einheitlicheUmbrueche,
 } from '../../src/shared/database/record-block.js';
+import { renderMarkdown } from '../../src/shared/markdown/markdown.js';
 import { CELL_ERRORS } from '../../src/shared/database/record-values.js';
 import { parseTableDefinition } from '../../src/shared/database/table-definition.js';
+import { extractFrontmatter } from '../../src/shared/markdown/frontmatter.js';
+import { wechsleTypImText } from '../../src/main/database/schema-typ-wechsel-plan.js';
 
 // Drei Felder in fester Reihenfolge; die Reihenfolge IST der Vertrag (E3.3).
 const FELDER = [{ name: 'name' }, { name: 'ort' }, { name: 'menge' }];
@@ -522,5 +526,92 @@ describe('Datensatz-Block: die Zaun-Regel der Leser (4T-001833, B4)', () => {
     expect(schliesstZaun('    ````', vier)).toBe(false);
     expect(schliesstZaun('Text', vier)).toBe(false);
     expect(schliesstZaun('````', null)).toBe(false);
+  });
+});
+
+// 4T-002536 (Epic 3E-000267, F7 A, AK5): Nach einem Typ-Wechsel liest der Block
+// denselben Text im neuen Typ. Ein ungültiger Wert ist markiert, behält seinen
+// Text und trägt den Wert null, fällt also aus abgeleiteten Ergebnissen; die
+// Datensatz-Zeilen schreibt der Wechsel nicht.
+describe('Datensatz-Block: Markierung nach einem Typ-Wechsel (4T-002536, AK5)', () => {
+  const TEXT = [
+    '---',
+    'db-table:',
+    '  fields:',
+    '    - name: title',
+    '    - name: acquired',
+    '---',
+    '',
+  ].join('\n');
+  const RUMPF = '|- id="r-00001"\n| Rose\n| 2019-03-14\n\n|- id="r-00002"\n| Solaris\n| 1999';
+
+  it('markiert den im neuen Typ ungültigen Wert und lässt jeden Text zeichengleich', () => {
+    const vorher = parseRecordBlock(
+      RUMPF,
+      parseTableDefinition(extractFrontmatter(TEXT).data).fields,
+    );
+    expect(vorher.records.map((r) => r.cells[1].error)).toEqual([null, null]);
+    const um = wechsleTypImText(TEXT, { feld: 'acquired', neu: 'number', ziel: null });
+    expect(um.ok).toBe(true);
+    const { records, hints } = parseRecordBlock(RUMPF, um.definition.fields);
+    expect(
+      records.map((r) => [r.cells[1].text.trim(), r.cells[1].value, r.cells[1].error]),
+    ).toEqual([
+      ['2019-03-14', null, CELL_ERRORS.number],
+      ['1999', 1999, null],
+    ]);
+    expect(hints).toEqual([]);
+    // Der Trennabstand gehört zum Text der Zelle; der Rundlauf belegt das Zeichengleiche.
+    expect(rundlauf(RUMPF, um.definition.fields)).toBe(RUMPF);
+  });
+});
+
+// 4T-002688 (Epic 3E-000268, Teil D, AK8): Ein einzelner Wagenrücklauf ist für
+// den Markdown-Renderer ein Zeilenende. Stand dahinter eine Zaun-Zeile, schloss
+// sie beim Zeichnen den Block, und der Rest des Werts erschien als
+// Dokument-Inhalt samt Einbettung und Bild.
+describe('Datensatz-Block: Wagenrücklauf im Wert (4T-002688, AK8)', () => {
+  const WERT = 'a\r```\nSiehe ![[Geheim]] und ![b](bild.png)';
+  const ZWEI = [{ name: 'nummer' }, { name: 'titel' }];
+  const datensatz = (text) => [{ id: 'r-00001', cells: [{ text: 'K-1' }, { text }] }];
+
+  it('der Wert bleibt Zeile für Zeile im Block, die Zaun-Zeile ist maskiert', () => {
+    const rumpf = serializeRecordBlock(datensatz(WERT), []);
+    expect(rumpf).toBe(
+      ['|- id="r-00001"', '| K-1', '| a', '\\```', 'Siehe ![[Geheim]] und ![b](bild.png)'].join(
+        '\n',
+      ),
+    );
+    expect(rumpf).not.toContain('\r');
+    // Der eigene Leser liefert den Wert mit Zeilenvorschub an der Stelle des Wagenrücklaufs.
+    const { records } = parseRecordBlock(rumpf, ZWEI);
+    expect(records[0].cells[1].text).toBe(WERT.replace('\r', '\n'));
+  });
+
+  it('die gezeichnete Datei trägt weder Einbettung noch Bild', () => {
+    const kopf = ['---', 'db-table:', '  fields:', '    - name: nummer', '    - name: titel'];
+    const dok = [...kopf, '---', '', baueRecordFence(datensatz(WERT), []), '', 'Ende', ''];
+    const html = renderMarkdown(dok.join('\n'), {});
+    // Die Zellen zeichnet die Tabellen-Ansicht als Text; jede Einbettung und jedes
+    // Bild in der Zeichnung stammte damit aus einem Ausbruch aus dem Block.
+    expect(html).toContain('perspective-records');
+    expect(html).not.toContain('wiki-embed');
+    expect(html).not.toContain('<img');
+  });
+
+  it('Wagenrücklauf am Ende und vor einem Zeilenvorschub bleiben stehen (Windows-Zeilenenden)', () => {
+    const rumpf = serializeRecordBlock(datensatz('x\r\ny\r'), []);
+    expect(rumpf).toBe('|- id="r-00001"\n| K-1\n| x\r\ny\r');
+    // Rundlauf der Zell-Zeilen eines Rumpfs mit Windows-Zeilenenden, unverändert
+    // gereicht. Die Marker-Zeile baut der Serialisierer aus ihren Angaben neu; ihren
+    // Wagenrücklauf setzt der Schreibweg wieder an (`mitWagen` in record-write.js).
+    const crlf = '|- id="r-00001"\n| K-1\r\n| x\r\ny\r\n\r\n|- id="r-00002"\n| K-2\r\n| z\r';
+    expect(rundlauf(crlf, ZWEI)).toBe(crlf);
+  });
+
+  it('die Vereinheitlichung am Eingang macht jeden Umbruch zum Zeilenvorschub', () => {
+    expect(einheitlicheUmbrueche('a\r\nb\rc\nd\r')).toBe('a\nb\nc\nd\n');
+    expect(einheitlicheUmbrueche(WERT)).toBe(WERT.replace('\r', '\n'));
+    expect(einheitlicheUmbrueche('ohne')).toBe('ohne');
   });
 });

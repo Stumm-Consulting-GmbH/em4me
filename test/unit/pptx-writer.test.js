@@ -433,17 +433,16 @@ describe('Fehlerfälle', () => {
 });
 
 describe('Prozessneutral, ohne Abhängigkeit (AK6)', () => {
+  // Pfade relativ zu src/shared/: Der ZIP-Schreiber liegt seit 4T-002768 im
+  // Ordner archive/, der Container und seine Vorlagen in presentation/.
   const quelle = (name) =>
-    readFileSync(
-      fileURLToPath(new URL(`../../src/shared/presentation/${name}`, import.meta.url)),
-      'utf8',
-    );
+    readFileSync(fileURLToPath(new URL(`../../src/shared/${name}`, import.meta.url)), 'utf8');
 
   it.each([
-    ['zip-writer.js', []],
-    ['pptx-templates.js', []],
-    ['pptx-writer.js', ['./pptx-templates', './zip-writer']],
-  ])('%s lädt nur die Nachbar-Module und greift auf nichts Prozess-Eigenes zu', (name, erlaubt) => {
+    ['archive/zip-writer.js', []],
+    ['presentation/pptx-templates.js', []],
+    ['presentation/pptx-writer.js', ['../archive/zip-writer', './pptx-templates']],
+  ])('%s lädt nur seine Bausteine und greift auf nichts Prozess-Eigenes zu', (name, erlaubt) => {
     const text = quelle(name)
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');

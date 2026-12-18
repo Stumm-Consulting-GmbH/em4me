@@ -194,6 +194,26 @@ const NACH_DER_MESSUNG = new Set([
   'database.adoptCard',
   // 4T-002406 (Epic 3E-000266): «In der Maske öffnen», aus demselben Grund.
   'database.openInForm',
+  // 4T-002534 (Epic 3E-000267): die Handgriffe des Abschnitts «Felder», aus demselben Grund.
+  'database.addField',
+  'database.moveFieldUp',
+  'database.moveFieldDown',
+  // 4T-002535 (Epic 3E-000267): «Feld umbenennen», aus demselben Grund.
+  'database.renameField',
+  // 4T-002536 (Epic 3E-000267): «Typ eines Feldes ändern», aus demselben Grund.
+  'database.changeFieldType',
+  // 4T-002537 (Epic 3E-000267): «Feld löschen», aus demselben Grund.
+  'database.deleteField',
+  // 4T-002538 (Epic 3E-000267): «Pflicht-Angabe setzen», aus demselben Grund.
+  'database.setFieldRequired',
+  // 4T-002634 (Epic 3E-000268): «Tabelle als CSV-Datei ausgeben», aus demselben Grund.
+  'database.exportCsv',
+  // 4T-002635 (Epic 3E-000268): «CSV-Datei in eine Tabelle einlesen», aus demselben Grund.
+  'database.importCsv',
+  // 4T-002769 (Epic 3E-000269): «Datenbank als Paket ausgeben», aus demselben Grund.
+  'database.exportPaket',
+  // 4T-002771 (Epic 3E-000269): «Paket einer Datenbank einlesen», aus demselben Grund.
+  'database.importPaket',
   'view.modeCanvas',
   'canvas.addCard',
   'canvas.addShape',
@@ -276,6 +296,10 @@ const NACH_DER_MESSUNG = new Set([
   // kennt. Ihre Regel misst der eigene Block am Ende dieser Datei.
   'chart.insert',
   'chart.edit',
+  // 4T-002639 (Epic 3E-000268): «Datentabelle als CSV ausgeben», aus demselben
+  // Grund; es trägt die Bedingung fileTab und meldet außerhalb einer
+  // Datentabelle selbst.
+  'datatable.exportCsv',
   // 4T-001874 (Epic 3E-000323): «Datum umrechnen», aus demselben Grund — es
   // entsteht lange nach der Erhebung und trägt die neue Bedingung
   // bereichUndKalender, die die eingefrorene alte Logik nicht kennt.

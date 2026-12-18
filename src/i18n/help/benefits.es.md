@@ -112,6 +112,9 @@ Una carpeta de archivos Markdown puede ser al mismo tiempo una base de datos, y 
 - **Los grandes conjuntos siguen siendo una sola tabla**: a partir de unos 0,7 MB, la aplicación reparte los registros al guardar entre varios archivos contiguos, sin que ningún enlace se vea afectado.
 - **Cuidar los registros en el formulario**: crear, modificar y eliminar en un formulario generado a partir de la definición o diseñado por uno mismo, con valores calculados, secciones condicionales y enlaces entre formularios, uno a uno o en una lista editable, cabecera y posiciones juntas; con bloqueo, justificante de cambio y las reglas de la tabla, si se desea con roles que separan el cuidado de los datos de la modificación de la definición; comprobación de coherencia y vista de usos para el diagnóstico.
 - **Evaluar los registros**: listas y tablas sobre una tabla, con rutas a través de referencias y jerarquías a lo largo de cualquier número de niveles, en forma de árbol si lo deseas, y vistas de conjunto con una fila por grupo, por ejemplo libros y páginas por autor.
+- **Una base de datos crece con el uso**: los campos se pueden añadir, renombrar, cambiar de tipo y eliminar a posteriori sin que los valores existentes se desplacen, y cada cambio de la definición queda justificado.
+- **Los datos entran y salen**: una tabla se puede exportar como archivo CSV y llenar con registros nuevos desde un archivo CSV, por ejemplo en el intercambio con una hoja de cálculo; antes de la importación, una vista previa muestra qué se acepta y qué se rechaza.
+- **Una base de datos se puede entregar a otros**: las tablas, los formularios y las consultas viajan en un único archivo a otro usuario, si se desea junto con los registros, y un paquete posterior aporta campos, formularios y consultas nuevos sin que se pierdan los registros y campos propios de ese usuario.
 
 En detalle: [Base de datos](database.md).
 

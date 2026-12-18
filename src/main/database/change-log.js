@@ -47,6 +47,7 @@ const { frischerDateizugriff } = require('../documents/frisch-lesen.js');
 
 const { MDDL_EXT, companionPathFor } = require('../../shared/markdown-data-family.js');
 const {
+  ART_DEFINITION,
   ART_DELETE,
   anfuegeText,
   baueBeleg,
@@ -63,6 +64,8 @@ const {
   loeseGrenzen,
   verdichte,
 } = require('../../shared/database/change-compaction.js');
+// 4T-002638: die Kennung der Karteikarte in der Schreibweise der Belege.
+const { kennungFuer, nummerAus } = require('../../shared/database/record-identity.js');
 // 4T-002874 (Epic 3E-000451, Weg W15): Die Verdichtung schreibt über den
 // Baustein der Reihe je Datei, Vergleich und Schreiben im Platz der Beleg-Datei.
 const { inDerReihe, ersetzeVerglichen } = require('../documents/schreib-reihe.js');
@@ -236,6 +239,89 @@ async function belegeDesDatensatzes(tabellenPfad, kennung, deps) {
 }
 
 /**
+ * Die Belege eines Datensatzes einer Kartei-Tabelle aus beiden Orten: aus der
+ * Beleg-Datei seiner Karteikarte und, unter derselben Kennung, aus der
+ * Beleg-Datei der Tabellen-Datei (4T-002638, Schritt 6).
+ *
+ * **Warum beide Orte.** Nach dem Wechsel der Ablage-Form von der Tabellen-Form
+ * in die Kartei-Form und dem Einlesen mit übernommenen Kennungen trägt die neue
+ * Karteikarte eine eigene, neue Beleg-Datei; die älteren Belege des Datensatzes
+ * stehen weiter in der Beleg-Datei der Tabellen-Datei. Ebenso stehen dort die
+ * Belege einer Karteikarte, die gelöscht und mit derselben Kennung neu angelegt
+ * wurde.
+ *
+ * **Zusammengeführt wird allein für die Anzeige**, nach Zeitpunkt; bei gleichem
+ * Zeitpunkt steht der Beleg der Tabellen-Datei vorn, weil er der ältere Ort ist.
+ * Ein Beleg ohne lesbaren Zeitpunkt behält seinen Platz in seiner Datei. Die
+ * Verkettung wird **je Datei** geprüft (`pruefeVerkettung`), weil sie die
+ * Reihenfolge des Anfügens voraussetzt (F6), und die gibt es nur innerhalb einer
+ * Datei; ein Zeitpunkt ist Auskunft und kein Sortier-Schlüssel. Die Positionen
+ * der Lücken zeigen danach auf die zusammengeführte Liste, die die Ansicht hat.
+ *
+ * @param {string} karteikartePfad Pfad der Karteikarte.
+ * @param {string} tabellenPfad Pfad der Tabellen-Datei.
+ * @param {string} kennung Interne Kennung des Datensatzes.
+ * @param {{fsp?: object}} [deps]
+ * @returns {Promise<object>} Gestalt wie `belegeDesDatensatzes`, ohne `pfad`.
+ */
+async function belegeDesDatensatzesBeiderOrte(karteikartePfad, tabellenPfad, kennung, deps) {
+  const karte = await belegeDesDatensatzes(karteikartePfad, kennung, deps);
+  if (!karte.ok) return karte;
+  const tabelle = await belegeDesDatensatzes(tabellenPfad, kennung, deps);
+  if (!tabelle.ok) return tabelle;
+  const quellen = [tabelle, karte];
+  const stellen = quellen.map(() => []);
+  const belege = [];
+  const zeiger = [0, 0];
+  const schluessel = (b) =>
+    b && typeof b.zeitpunkt === 'string' && !b.beschaedigt ? b.zeitpunkt : null;
+  while (zeiger[0] < tabelle.belege.length || zeiger[1] < karte.belege.length) {
+    const kopf = quellen.map((q, i) =>
+      zeiger[i] < q.belege.length ? q.belege[zeiger[i]] : undefined,
+    );
+    let wahl;
+    if (kopf[0] === undefined) wahl = 1;
+    else if (kopf[1] === undefined) wahl = 0;
+    else if (schluessel(kopf[0]) === null) wahl = 0;
+    else if (schluessel(kopf[1]) === null) wahl = 1;
+    else wahl = schluessel(kopf[1]) < schluessel(kopf[0]) ? 1 : 0;
+    stellen[wahl].push(belege.length);
+    belege.push(kopf[wahl]);
+    zeiger[wahl] += 1;
+  }
+  const luecken = [];
+  quellen.forEach((q, i) => {
+    for (const luecke of q.verkettung.luecken)
+      luecken.push({ ...luecke, position: stellen[i][luecke.position] });
+  });
+  luecken.sort((a, b) => a.position - b.position);
+  const befunde = [];
+  for (const q of quellen) for (const befund of q.befunde) befunde.push(befund);
+  return { ok: true, belege, befunde, verkettung: { lueckenlos: luecken.length === 0, luecken } };
+}
+
+/**
+ * Die Definitions-Belege einer Tabelle, in Datei-Reihenfolge (4T-002400, F12 A).
+ *
+ * Die tabellenweite Lesung, die der Leseweg je Datensatz nicht hat: Ein
+ * Definitions-Beleg trägt keine Datensatz-Kennung und fiele dort immer heraus.
+ * Gelesen wird die Beleg-Datei der **Tabellen-Datei**, in beiden Ablage-Formen
+ * (E10.16); beschädigte Belege bleiben außen vor, weil ihre Art nicht gedeutet
+ * ist, und stehen weiterhin in den Befunden.
+ *
+ * @param {string} tabellenPfad Pfad der Tabellen-Datei (Kopf-Datei).
+ * @param {{fsp?: object}} [deps]
+ * @returns {Promise<{ok: true, pfad: string, belege: object[], befunde: object[]}
+ *   |{ok: false, code: string, error: string}>}
+ */
+async function definitionsBelegeDerTabelle(tabellenPfad, deps) {
+  const gelesen = await leseBelegDatei(tabellenPfad, deps);
+  if (!gelesen.ok) return gelesen;
+  const belege = gelesen.belege.filter((b) => b && !b.beschaedigt && b.art === ART_DEFINITION);
+  return { ok: true, pfad: gelesen.pfad, belege, befunde: gelesen.befunde };
+}
+
+/**
  * Verdichtet die Beleg-Datei einer Tabelle, wenn die Doppelschwelle es verlangt.
  *
  * **Die Sperre ist eine Pflicht-Naht und wird nicht selbst genommen** (Bauplan
@@ -365,6 +451,9 @@ const UEBERTRAGUNG_CODES = Object.freeze({
   pfad: 'uebertragungPfadFehlt',
   loeschBeleg: 'uebertragungLoeschBelegUngueltig',
   fremdeKennung: 'uebertragungFremdeKennung',
+  // 4T-002638: Die Form ohne Löschen bekommt die Kennung der Karteikarte vom
+  // Aufrufer statt aus dem Lösch-Beleg; fehlt sie, wird nicht gebildet.
+  kennung: 'uebertragungKennungFehlt',
   lesen: 'uebertragungLesenFehlgeschlagen',
   anfuegen: 'uebertragungAnfuegenFehlgeschlagen',
 });
@@ -390,6 +479,8 @@ const UEBERTRAGUNG_CODES = Object.freeze({
  *
  * @param {{karteikartePfad: string, tabellenPfad: string, loeschBeleg: string}} angaben
  *   `loeschBeleg` ist der fertige Anfüge-Text genau eines Belegs der Art `delete`.
+ *   4T-002638: Mit `ohneLoeschen: true` gilt die zweite Form
+ *   (`baueUebertragungOhneLoeschen`, unten) mit `kennung` statt `loeschBeleg`.
  * @param {{fsp?: object}} [deps]
  * @returns {Promise<{ok: true, pfad: string, text: string, anzahl: number,
  *   zuEntsorgen: string[]}|{ok: false, code: string, error: string}>} `anzahl`
@@ -402,6 +493,9 @@ async function baueBelegUebertragung(angaben, deps) {
     return fehlschlag(UEBERTRAGUNG_CODES.pfad, 'Kein Pfad der Karteikarte übergeben.');
   if (typeof tabellenPfad !== 'string' || tabellenPfad === '')
     return fehlschlag(UEBERTRAGUNG_CODES.pfad, 'Kein Pfad der Tabellen-Datei übergeben.');
+  // 4T-002638 (Schritt 7): die zweite Form, ohne Löschen. Die Form mit
+  // Lösch-Beleg darunter bleibt unverändert.
+  if (a.ohneLoeschen === true) return baueUebertragungOhneLoeschen(a, deps);
   // Kein Text ist ein unbrauchbarer Lösch-Beleg und wird als solcher gemeldet.
   if (typeof loeschBeleg !== 'string')
     return fehlschlag(UEBERTRAGUNG_CODES.loeschBeleg, 'Kein Lösch-Beleg übergeben.');
@@ -467,6 +561,188 @@ async function uebertrageBelegeVorLoeschung(angaben, deps) {
   return { ok: true, pfad: gebaut.pfad, anzahl: gebaut.anzahl, zuEntsorgen: gebaut.zuEntsorgen };
 }
 
+// --- Übertragung ohne Löschen (4T-002638, Schritt 7) -----------------------------------
+
+// Schlüssel eines Belegs aus Vorgangs- und Datensatz-Kennung, wie ihn der
+// Wiederanlauf an einem angefügten Beleg erkennt (`intent-recovery.js`).
+function belegSchluessel(beleg) {
+  return `${beleg.vorgang === null ? '' : String(beleg.vorgang)}/${beleg.id === null ? '' : beleg.id}`;
+}
+
+/**
+ * Zählt die Belege der Beleg-Datei einer Tabellen-Datei je Vorgangs- und
+ * Datensatz-Kennung, beschädigte eingeschlossen: Ein übertragener beschädigter
+ * Beleg steht dort ebenso beschädigt und darf beim zweiten Lauf nicht erneut
+ * kommen.
+ *
+ * @param {string} tabellenPfad
+ * @param {{fsp?: object}} [deps]
+ * @returns {Promise<{ok: true, zahl: Map<string, number>}|{ok: false, code: string, error: string}>}
+ */
+async function zaehleBelegeDerTabelle(tabellenPfad, deps) {
+  const gelesen = await leseBelegDatei(tabellenPfad, deps);
+  if (!gelesen.ok) return fehlschlag(UEBERTRAGUNG_CODES.lesen, gelesen.error);
+  const zahl = new Map();
+  for (const beleg of gelesen.belege) {
+    const schluessel = belegSchluessel(beleg);
+    zahl.set(schluessel, (zahl.get(schluessel) || 0) + 1);
+  }
+  INTAKT_DER_ZAEHLUNG.set(zahl, intakteJeSchluessel(gelesen.belege));
+  return { ok: true, zahl };
+}
+
+// Der Text eines Belegs in seiner Datei, vom Marker bis vor den nächsten Beleg,
+// ohne die trennenden Leerzeilen am Schluss (Muster `leerSuffix` der Verdichtung).
+function belegAbschnitt(zeilen, belege, index) {
+  const von = belege[index].zeile;
+  let bis = index + 1 < belege.length ? belege[index + 1].zeile - 1 : zeilen.length - 1;
+  while (bis > von && zeilen[bis] === '') bis -= 1;
+  return zeilen.slice(von, bis + 1).join('\n');
+}
+
+/**
+ * Die zweite Form von `baueBelegUebertragung`: die Belege einer Karteikarte an
+ * die Beleg-Datei ihrer Tabelle, **ohne** Löschen (4T-002638, Schritt 7).
+ *
+ * Beim Wechsel der Ablage-Form aus der Kartei-Form gehen die Belege aller
+ * Karteikarten an die Tabellen-Datei; die Karteikarten und ihre Beleg-Dateien
+ * bleiben liegen. Deshalb kein Lösch-Beleg und nichts zum Entsorgen.
+ *
+ * **Wiederholbar ohne Dopplung.** Anders als die Form mit Lösch-Beleg liest
+ * diese die Ziel-Datei, beim Bilden und nicht beim Anfügen: Ein Beleg, den die
+ * Beleg-Datei der Tabelle unter derselben Vorgangs- und Datensatz-Kennung schon
+ * trägt, wird übergangen. Gezählt wird wie im Wiederanlauf, weil ein Vorgang
+ * zwei Belege desselben Datensatzes tragen kann; stehen dort k Belege eines
+ * Schlüssels, entfallen die ersten k der Karteikarte. Ein zweiter Lauf fügt
+ * damit nichts an.
+ *
+ * **Übertragen wird der Text je Beleg**, Zeichen für Zeichen, auch ein
+ * beschädigter; jeder in der Gestalt des Anfüge-Texts (Leerzeile, Beleg,
+ * Zeilenende). Text vor dem ersten Beleg der Datei ist kein Beleg und bleibt
+ * in der Beleg-Datei der Karteikarte.
+ *
+ * @param {{karteikartePfad: string, tabellenPfad: string, kennung: string,
+ *   vorhanden?: Map<string, number>}} a `vorhanden` ist die Zählung aus
+ *   `zaehleBelegeDerTabelle`, damit eine Tabelle mit vielen Karteikarten ihre
+ *   Beleg-Datei einmal liest; sie wird nicht verändert. Ohne sie liest die Form
+ *   selbst.
+ * @param {{fsp?: object}} [deps]
+ * @returns {Promise<{ok: true, pfad: string, text: string, anzahl: number,
+ *   uebergangen: number, angaben: {vorgang: string|null, id: string,
+ *   erwartet?: number}|null}
+ *   |{ok: false, code: string, error: string}>} `text` ist leer, wenn nichts
+ *   anzufügen ist; `angaben` sind dann null, sonst Vorgangs- und
+ *   Datensatz-Kennung des letzten unbeschädigten übertragenen Belegs, an denen
+ *   der Wiederanlauf den Eintrag als angefügt erkennt; `erwartet` ist die Zahl
+ *   der intakten Belege dieses Schlüssels nach dem Anfügen (4T-002688).
+ */
+async function baueUebertragungOhneLoeschen(a, deps) {
+  const nummer = nummerAus(a.kennung);
+  if (nummer === null)
+    return fehlschlag(UEBERTRAGUNG_CODES.kennung, 'Keine Kennung der Karteikarte übergeben.');
+  const id = kennungFuer(nummer);
+  let vorhanden = a.vorhanden instanceof Map ? a.vorhanden : null;
+  // 4T-002688: Eine gereichte Zählung ohne vermerkte intakte Belege (nicht aus
+  // `zaehleBelegeDerTabelle`) wird durch eine eigene ersetzt.
+  if (vorhanden === null || !INTAKT_DER_ZAEHLUNG.has(vorhanden)) {
+    const gezaehlt = await zaehleBelegeDerTabelle(a.tabellenPfad, deps);
+    if (!gezaehlt.ok) return gezaehlt;
+    vorhanden = gezaehlt.zahl;
+  }
+
+  const { fsp } = nahtstellen(deps);
+  let inhalt = '';
+  try {
+    inhalt = String(await fsp.readFile(belegPfadFuer(a.karteikartePfad), 'utf8'));
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') return fehlschlag(UEBERTRAGUNG_CODES.lesen, alsText(err));
+  }
+  const { belege } = leseBelege(inhalt);
+  if (belege.some((b) => !b.beschaedigt && b.id !== id))
+    return fehlschlag(
+      UEBERTRAGUNG_CODES.fremdeKennung,
+      'Die Beleg-Datei nennt eine andere Kennung.',
+    );
+
+  const rest = new Map();
+  const zeilen = inhalt.split('\n');
+  const teile = [];
+  const angefuegt = [];
+  let uebergangen = 0;
+  belege.forEach((beleg, index) => {
+    const schluessel = belegSchluessel(beleg);
+    const schon = rest.has(schluessel) ? rest.get(schluessel) : vorhanden.get(schluessel) || 0;
+    if (schon > 0) {
+      rest.set(schluessel, schon - 1);
+      uebergangen += 1;
+      return;
+    }
+    rest.set(schluessel, 0);
+    teile.push(`\n${belegAbschnitt(zeilen, belege, index)}\n`);
+    angefuegt.push(beleg);
+  });
+  return {
+    ok: true,
+    pfad: belegPfadFuer(a.tabellenPfad),
+    text: teile.join(''),
+    anzahl: teile.length,
+    uebergangen,
+    angaben: erkennungsAngaben(angefuegt, INTAKT_DER_ZAEHLUNG.get(vorhanden), id),
+  };
+}
+
+// Die Angaben, an denen der Wiederanlauf den Eintrag als angefügt erkennt
+// (`fuegeRestAn` in `intent-recovery.js`): Vorgangs- und Datensatz-Kennung des
+// letzten intakten angefügten Belegs und `erwartet`, die Zahl der intakten
+// Belege dieses Schlüssels, die NACH dem Anfügen in der Beleg-Datei der Tabelle
+// stehen (vorhandene plus angefügte). Gezählt wird mit dem Schlüssel des
+// Wiederanlaufs (`erkennungsSchluessel`), damit beide Seiten dasselbe zählen.
+//
+// 4T-002688: Der Vergleich mit der Zahl im Anfüge-Text allein trennte «vorher»
+// von «nachher» nicht, wenn die Tabelle schon Belege desselben Schlüssels trug;
+// der Wiederanlauf hielt den Eintrag dann vor dem Anfügen für angefügt.
+// Ohne intakten angefügten Beleg wie bisher der erste angefügte, ohne `erwartet`.
+function erkennungsAngaben(angefuegt, intakt, id) {
+  if (angefuegt.length === 0) return null;
+  const letzter = [...angefuegt].reverse().find((beleg) => !beleg.beschaedigt);
+  if (!letzter) return { vorgang: angefuegt[0].vorgang, id };
+  const schluessel = erkennungsSchluessel(letzter.vorgang, id);
+  const imText = angefuegt.filter(
+    (b) => !b.beschaedigt && erkennungsSchluessel(b.vorgang, b.id) === schluessel,
+  ).length;
+  return { vorgang: letzter.vorgang, id, erwartet: (intakt.get(schluessel) || 0) + imText };
+}
+
+/**
+ * Der Vergleichs-Schlüssel eines Belegs im Wiederanlauf: Vorgangs- und
+ * Datensatz-Kennung; die Kennung in beiden Schreibweisen (`r-7`, `r-00007`)
+ * ergibt denselben Schlüssel.
+ *
+ * @param {*} vorgang Vorgangs-Kennung des Belegs.
+ * @param {*} id Datensatz-Kennung des Belegs.
+ * @returns {string}
+ */
+function erkennungsSchluessel(vorgang, id) {
+  const nummer = typeof id === 'string' ? nummerAus(id) : null;
+  const kennung = nummer !== null ? String(nummer) : id == null ? '' : String(id);
+  return `${String(vorgang)}/${kennung}`;
+}
+
+// Die intakten Belege einer Beleg-Datei je Schlüssel des Wiederanlaufs, zur
+// Zählung aus `zaehleBelegeDerTabelle` vermerkt; ein Aufrufer, der die Zählung
+// selbst reicht, bekommt sie so ohne zweites Lesen.
+const INTAKT_DER_ZAEHLUNG = new WeakMap();
+
+function intakteJeSchluessel(belege) {
+  const intakt = new Map();
+  for (const beleg of belege) {
+    if (beleg.beschaedigt) continue;
+    const schluessel = erkennungsSchluessel(beleg.vorgang, beleg.id);
+    intakt.set(schluessel, (intakt.get(schluessel) || 0) + 1);
+  }
+  return intakt;
+}
+
 function fehlschlag(code, error) {
   return { ok: false, code, error };
 }
@@ -480,8 +756,12 @@ module.exports = {
   schreibeBeleg,
   leseBelegDatei,
   belegeDesDatensatzes,
+  belegeDesDatensatzesBeiderOrte,
+  definitionsBelegeDerTabelle,
   verdichteBeiBedarf,
   baueBelegUebertragung,
   uebertrageBelegeVorLoeschung,
+  zaehleBelegeDerTabelle,
+  erkennungsSchluessel,
   _drosselLeeren,
 };

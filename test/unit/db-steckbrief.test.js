@@ -361,3 +361,16 @@ describe('Steckbrief: Rollen (4T-002307)', () => {
     expect(ergebnis).not.toHaveProperty('users');
   });
 });
+
+// 4T-002540 (Epic 3E-000267, F10 A; Story AK6): Die Schema-Version bleibt der Text
+// des Autors und wird nicht ausgewertet; der Schema-Stand gehört zur Tabelle und
+// nicht zum Steckbrief. Dass ein Schema-Auftrag den Steckbrief nicht schreibt,
+// belegt `db-schema-schritte.test.js`.
+describe('Steckbrief: Schema-Version neben dem Schema-Stand (4T-002540)', () => {
+  it('liest die Schema-Version unverändert als Text und führt keinen Schema-Stand', () => {
+    const ergebnis = lies({ name: 'Library', schemaVersion: '1.0' });
+    expect(ergebnis.schemaVersion).toBe('1.0');
+    expect(ergebnis).not.toHaveProperty('schemaStand');
+    expect(ergebnis).not.toHaveProperty('schemaSteps');
+  });
+});

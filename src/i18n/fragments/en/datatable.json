@@ -40,5 +40,18 @@
   "datatable.filter.all": "all",
   "datatable.filter.yes": "yes",
   "datatable.filter.no": "no",
-  "datatable.filterCount": "{shown} of {total} rows"
+  "datatable.filterCount": "{shown} of {total} rows",
+  "datatable.csvExport.title": "Export datatable as CSV file",
+  "datatable.csvExport.protectHint": "Column names and values in text columns that a spreadsheet would run as a formula get a leading apostrophe, as do invalid values of other columns. Valid numbers, dates, times and true/false values stay unchanged.",
+  "datatable.csvExport.filterCsv": "CSV file",
+  "datatable.csvExport.defaultName": "Datatable",
+  "datatable.csvExport.noTable": "There is no datatable here. Place the cursor in a datatable; nothing was written.",
+  "datatable.csvExport.unclosed": "The datatable is not closed and cannot be exported. Nothing was written.",
+  "datatable.csvExport.noColumns": "The datatable has no stored column that could be exported. Nothing was written.",
+  "datatable.csvExport.done.one": "1 row exported to “{datei}”.",
+  "datatable.csvExport.done.other": "{n} rows exported to “{datei}”.",
+  "datatable.csvExport.computedOmitted": "Computed columns are not in the file: {spalten}.",
+  "datatable.csvExport.error.unavailable": "The datatable cannot be exported. Nothing was written.",
+  "datatable.csvExport.error.csvZuGross": "The datatable is too large for a CSV file. Nothing was written.",
+  "datatable.csvExport.error.csvNichtSchreibbar": "The CSV file could not be written. Check the location and write permission."
 }

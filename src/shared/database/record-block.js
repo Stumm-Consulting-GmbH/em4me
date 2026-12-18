@@ -489,6 +489,28 @@ function zellenNachFeldern(record, fields) {
 
 // --- Serialisierer ---------------------------------------------------------------------
 
+// 4T-002688 (Epic 3E-000268, Teil D): Ein Wagenrücklauf ist für den
+// Markdown-Renderer ein Zeilenende, für den Serialisierer bis dahin nicht. Ein
+// Wert wie `a\r` + Zaun-Zeile schloss deshalb beim Zeichnen den Block, und der
+// Rest des Werts erschien als Dokument-Inhalt samt Einbettung und Bild.
+//
+// Die Vereinheitlichung am Eingang der Schreib-Schnittstelle: die Folge
+// Wagenrücklauf und Zeilenvorschub sowie jeder einzelne Wagenrücklauf werden je
+// zu einem Zeilenvorschub. Sie steht hier, beim Format, weil sie dessen Regel
+// über Zeilen ist; `record-auftrag-pruefung.js` bindet sie ein.
+function einheitlicheUmbrueche(text) {
+  return String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+}
+
+// 4T-002688: Die zweite Sicherung im Serialisierer, für jeden Schreibweg, der
+// nicht über die Schreib-Schnittstelle läuft. Ein Wagenrücklauf im Inneren eines
+// Zell-Texts, auf den weder ein Zeilenvorschub noch das Ende des Texts folgt,
+// wird als Zeilenumbruch geschrieben; die Zeile dahinter läuft durch die
+// Maskierung wie jede Fortsetzungs-Zeile. Ein Wagenrücklauf vor einem
+// Zeilenvorschub oder am Ende bleibt stehen: Aufrufer, die rohen Text einer
+// Datei mit Windows-Zeilenenden durchreichen, schreiben ihn zeichengleich zurück.
+const EINZELNER_WAGEN_RE = /\r(?!\n|$)/g;
+
 // Schreibt den Rumpf der Fence in kanonischer Form.
 //
 // **Kanonisch heißt idempotent, nicht spuren-treu:** Ein Block in kanonischer
@@ -504,7 +526,8 @@ function serializeRecordBlock(records, vorspann) {
     zeilen.push(angaben ? `${RECORD_MARKER} ${angaben}` : RECORD_MARKER);
     for (const zeile of (record && record.vorspann) || []) zeilen.push(maskiereZeile(zeile));
     for (const cell of (record && record.cells) || []) {
-      const text = String(cell && cell.text != null ? cell.text : '');
+      const roh = String(cell && cell.text != null ? cell.text : '');
+      const text = roh.replace(EINZELNER_WAGEN_RE, '\n');
       const [erste, ...weitere] = text.split('\n');
       zeilen.push(erste === '' ? CELL_MARKER : `${CELL_MARKER} ${erste}`);
       for (const w of weitere) zeilen.push(maskiereZeile(w));
@@ -570,6 +593,8 @@ module.exports = {
   parseRecordBlock,
   zellenNachFeldern,
   serializeRecordBlock,
+  // 4T-002688: die Vereinheitlichung der Zeilenumbrüche am Eingang der Schreib-Schnittstelle.
+  einheitlicheUmbrueche,
   fenceLaengeFuer,
   baueRecordFence,
 };

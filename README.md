@@ -128,7 +128,9 @@ Downloads, screenshots, manual and roadmap: **[em4me.ch](https://em4me.ch)**
   follows references from one record to another, walks hierarchies such as an
   organisation chart across any number of levels and shows them as a tree,
   and groups, counts and totals the records, for instance books and pages per
-  author.
+  author. Fields can be changed after a table already holds records, tables can
+  be exported to and filled from CSV files, and a whole database can be passed
+  on as a single package file.
 - **Journals from day to year** — daily, weekly, monthly, quarterly and
   yearly entries from your own folder and naming scheme, with built-in
   navigation through the periods. Open tasks of the last entry move on to

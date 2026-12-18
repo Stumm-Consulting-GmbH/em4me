@@ -28,6 +28,12 @@ const DIALOG_WEGE = Object.freeze({
   'canvas:importJsonCanvas': 'src/main/ipc/canvas-import.js',
   'locales:saveTemplate': 'src/main/ipc/locales.js',
   'locales:updateDialog': 'src/main/ipc/locales.js',
+  // 4T-002957 (Zug 3E-000406): die drei CSV-Speicherwege der Datenbank.
+  'database:exportCsv': 'src/main/ipc/database-csv-export.js',
+  'database:csvImportSaveRejected': 'src/main/ipc/database-csv-import.js',
+  'datatable:exportCsv': 'src/main/ipc/datatable-csv-export.js',
+  // 4T-002958 (Epic 3E-000269): das Ausgeben einer Datenbank als Paket.
+  'database:exportPaket': 'src/main/ipc/database-paket-export.js',
 });
 
 // Die Texte je Art, ausgeschrieben, damit eine Suche nach dem Schlüssel sie findet.

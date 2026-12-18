@@ -16,6 +16,7 @@ import {
 } from '../app/app-state.js';
 import {
   clearIndexOverlayFor,
+  flushIndexOverlay,
   paneEditors,
   syncEditorForPane,
   updateWindowTitle,
@@ -39,6 +40,9 @@ import { verwirfKarteiBefunde } from '../database/karteikarte-befunde.js';
 // Umgebung von hier (Registrierung am Modul-Ende), weil das Modul selbst weder
 // die Pipeline noch den Zustand importieren darf (Begründung dort).
 import { initKarteikartenSichten } from '../database/karteikarte-sichten.js';
+// Nacharbeit 4T-002534: die Meldung ungespeicherter Stände vor einem Schema-Auftrag.
+import { initFelderAbschnitt } from '../database/felder-abschnitt.js';
+import { setzePufferMeldung } from '../database/unsaved-buffers.js';
 import { activeTabOfPane } from './pane-lookup.js';
 import { renderTags } from '../editor/autocomplete-help.js';
 // 4T-002251: Freigabe verwaister Sperren der Listen-Maske beim Neuzeichnen.
@@ -298,6 +302,8 @@ export async function reloadFile(filePath, opts = {}) {
       // das automatische Speichern nimmt diesen Reiter wieder auf, und eine
       // frueher getroffene Vorentscheidung ist gegenstandslos.
       tab.saveConflict = false;
+      // 4T-002539: ebenso die im Hintergrund zurückgehaltene Definition.
+      tab.definitionPending = false;
       tab.foreignOverride = null;
       verwirfKarteiBefunde(filePath);
       // 4T-001292 (Epic 3E-000224): Der Nur-Lese-Zustand eines geteilten Dokuments
@@ -370,3 +376,16 @@ initKarteikartenSichten({
   aktivesDokument: (paneIdx) => activeTabOfPane(state.panes, paneIdx),
   oeffne: (pfad) => openInPane(state.activePaneIndex, [pfad], { inheritGroup: true }),
 });
+
+// Nacharbeit 4T-002534 (Befund aus DB-SCH-06 vom 2026-11-05): Vor jedem
+// Schema-Auftrag meldet der Abschnitt «Felder» die ausstehenden Puffer-Stände
+// aller geänderten Reiter sofort, wie ein Workflow vor einem Inhalts-Schritt.
+// 4T-002638: Dasselbe vor dem Wechsel der Ablage-Form einer Tabelle.
+const meldePuffer = () =>
+  Promise.all(
+    state.panes.flatMap((pane) =>
+      pane.tabs.filter((tab) => tab.dirty && tab.path).map((tab) => flushIndexOverlay(tab)),
+    ),
+  );
+initFelderAbschnitt({ meldePuffer });
+setzePufferMeldung(meldePuffer);

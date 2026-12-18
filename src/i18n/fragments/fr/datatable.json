@@ -40,5 +40,18 @@
   "datatable.filter.all": "tous",
   "datatable.filter.yes": "oui",
   "datatable.filter.no": "non",
-  "datatable.filterCount": "{shown} sur {total} lignes"
+  "datatable.filterCount": "{shown} sur {total} lignes",
+  "datatable.csvExport.title": "Exporter la table de données en fichier CSV",
+  "datatable.csvExport.protectHint": "Les noms de colonne et les valeurs des colonnes de texte qu’un tableur exécuterait comme formule reçoivent une apostrophe en tête, de même que les valeurs non valides des autres colonnes. Les nombres, dates, heures et valeurs booléennes valides restent inchangés.",
+  "datatable.csvExport.filterCsv": "Fichier CSV",
+  "datatable.csvExport.defaultName": "Table de données",
+  "datatable.csvExport.noTable": "Il n’y a pas de table de données ici. Placez le curseur dans une table de données ; rien n’a été écrit.",
+  "datatable.csvExport.unclosed": "La table de données n’est pas fermée et ne peut pas être exportée. Rien n’a été écrit.",
+  "datatable.csvExport.noColumns": "La table de données n’a aucune colonne enregistrée à exporter. Rien n’a été écrit.",
+  "datatable.csvExport.done.one": "1 ligne exportée dans « {datei} ».",
+  "datatable.csvExport.done.other": "{n} lignes exportées dans « {datei} ».",
+  "datatable.csvExport.computedOmitted": "Les colonnes calculées ne figurent pas dans le fichier : {spalten}.",
+  "datatable.csvExport.error.unavailable": "La table de données ne peut pas être exportée. Rien n’a été écrit.",
+  "datatable.csvExport.error.csvZuGross": "La table de données est trop volumineuse pour un fichier CSV. Rien n’a été écrit.",
+  "datatable.csvExport.error.csvNichtSchreibbar": "Le fichier CSV n’a pas pu être écrit. Vérifiez l’emplacement et le droit d’écriture."
 }

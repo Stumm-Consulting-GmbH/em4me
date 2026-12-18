@@ -43,6 +43,7 @@ import { localTimestamp } from '../time-format.js';
 // Format-Modul und nicht als Zeichenketten hierher: Wer sie abschreibt, hat
 // beim nächsten Zusatz eine zweite Wahrheit.
 import {
+  ART_ANCHOR,
   ART_EXTERNAL,
   ART_MERGED,
   LUECKE_BESCHAEDIGT,
@@ -316,6 +317,13 @@ function belegEintrag(beleg) {
   }
   if (beleg.art === ART_EXTERNAL) {
     eintrag.appendChild(el('p', 'db-changelog-external', t('database.changeLog.external.note')));
+  }
+  // 4T-002772 (E6): Der Anker ist ein eigener Eintrag mit seinem Satz; davor
+  // steht die mitgebrachte Geschichte, danach die des Empfängers.
+  if (beleg.art === ART_ANCHOR) {
+    const stand = beleg.anker && beleg.anker.stand != null ? String(beleg.anker.stand) : '';
+    const satz = t('database.changeLog.anchor.note').replace('{revision}', stand);
+    eintrag.appendChild(el('p', 'db-changelog-anchor', satz));
   }
   zeichneVerdichtung(eintrag, beleg);
   zeichneFelder(eintrag, beleg);

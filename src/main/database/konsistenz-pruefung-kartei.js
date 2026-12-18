@@ -25,6 +25,13 @@
 // der Hinweis auf ein Profil-Feld hinzu, das ein Feld der Tabelle mit einem
 // anderen Typ führt; die Datenbank liest auch dann nach der Tabelle.
 //
+// **Der Befund aus 4T-002638 (Schritt 8):** das Gegenstück in der anderen
+// Richtung. Im Ordner einer Tabelle in Tabellen-Form liegt ein Dokument, das
+// eine Karteikarte dieser Tabelle wäre, stünde sie in der Kartei-Form; etwa
+// nach dem Wechsel der Ablage-Form, bis die alten Karteikarten entfernt sind.
+// Erkannt wird mit derselben Funktion und demselben Vorlagen-Ausschluss wie die
+// Karteikarten einer Kartei-Tabelle.
+//
 // Electron-frei und ohne Zustand; gelesen wird allein über `readFile` des
 // hereingereichten Dateizugriffs. Die Prüfung schreibt nichts.
 'use strict';
@@ -193,4 +200,56 @@ async function karteikartenBefunde(ziel, kopfStelle, { lauf, sicht, istVorlage, 
   return befunde;
 }
 
-module.exports = { karteiBefunde, karteikartenBefunde, vorlagenPruefer };
+/**
+ * Die zurückgebliebenen Karteikarten im Ordner einer Tabelle in Tabellen-Form
+ * (4T-002638, Schritt 8).
+ *
+ * Kein Befund für eine Tabelle in Kartei-Form, für die Tabellen-Datei selbst,
+ * für Vorlagen und für Dokumente ohne brauchbare Kennung; ebenso keiner, wenn
+ * im Ordner eine Kartei-Tabelle liegt, denn dann sind es deren Karteikarten.
+ *
+ * @param {object} ziel Ergebnis von `bestandFuer` mit `ok: true`.
+ * @param {{tabelle: string, pfad: string}} kopfStelle Tabelle und Kopf-Datei.
+ * @param {{lauf: object, sicht: object, istVorlage: Function|null}} umgebung Wie
+ *   bei `karteikartenBefunde`.
+ * @returns {Promise<Array<object>>} Je Karteikarte ein Befund mit `datei`, `wert`
+ *   (Datei-Name) und `id` (Kennung), nach Pfad geordnet.
+ */
+async function zurueckgebliebeneKarteikarten(ziel, kopfStelle, { lauf, sicht, istVorlage }) {
+  if (istKarteiForm(ziel.definition)) return [];
+  const kopf = kopfStelle.pfad;
+  const kandidaten = Array.from((sicht.files || new Map()).keys())
+    .filter((p) => imOrdnerDerTabelle(p, kopf))
+    .sort();
+  if (kandidaten.length === 0) return [];
+  if ((await andereKarteiTabellen(lauf, sicht, kopf)).length > 0) return [];
+  const befunde = [];
+  for (const pfad of kandidaten) {
+    const dokument = await dokumentVon(lauf.fsp, pfad);
+    if (dokument === null || dokument.frontmatter === null) continue;
+    const art = karteikartenArt({
+      pfad,
+      frontmatter: dokument.frontmatter,
+      tabellenPfad: kopf,
+      istVorlage,
+    });
+    if (art.art !== KARTEIKARTEN_ARTEN.karteikarte) continue;
+    befunde.push(
+      befund(KONSISTENZ_BEFUNDE.karteikarteZurueckgeblieben, {
+        ...kopfStelle,
+        pfad: null,
+        datei: pfad,
+        wert: path.basename(pfad, path.extname(pfad)),
+        id: art.kennung,
+      }),
+    );
+  }
+  return befunde;
+}
+
+module.exports = {
+  karteiBefunde,
+  karteikartenBefunde,
+  zurueckgebliebeneKarteikarten,
+  vorlagenPruefer,
+};

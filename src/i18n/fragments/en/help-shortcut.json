@@ -155,6 +155,7 @@
   "help.shortcut.insertPerspectiveTable": "Insert a Perspective table",
   "help.shortcut.chartInsert": "Insert a chart for the data table at the cursor or for the clicked data table, via a dialog (in edit mode)",
   "help.shortcut.chartEdit": "Change the selected chart through the same dialog; a chart is selected when the cursor is in its block or it has been clicked (in edit mode)",
+  "help.shortcut.datatableExportCsv": "Export the datatable at the cursor as a CSV file; computed columns are left out",
   "help.shortcut.insertCallout": "Insert a callout",
   "help.shortcut.insertHorizontalRule": "Insert a horizontal rule",
   "help.shortcut.insertCodeBlock": "Insert a code block",
@@ -192,5 +193,16 @@
   "help.shortcut.presentationExportHtml": "Export the slides as a folder with one HTML page per slide, browsable with keys and buttons",
   "help.shortcut.presentationExportPptx": "Export the slides as a PowerPoint file, one image per slide and the speaker notes in the notes field",
   "help.shortcut.presentationExportImages": "Export the slides as a folder with one PNG image per slide, at double resolution",
-  "help.shortcut.presentationGestaltung": "Set the colours and font of this presentation on top of the chosen theme, save them as a custom theme or copy the values of a custom theme into the file"
+  "help.shortcut.presentationGestaltung": "Set the colours and font of this presentation on top of the chosen theme, save them as a custom theme or copy the values of a custom theme into the file",
+  "help.shortcut.databaseAddField": "Open the “Fields” section of the table in the active document with the form for a new field",
+  "help.shortcut.databaseMoveFieldUp": "Open the “Fields” section of the table in the active document to move a field up",
+  "help.shortcut.databaseMoveFieldDown": "Open the “Fields” section of the table in the active document to move a field down",
+  "help.shortcut.databaseRenameField": "Open the “Fields” section of the table in the active document with the form for renaming a field",
+  "help.shortcut.databaseChangeFieldType": "Open the “Fields” section of the table in the active document with the form for changing the type of a field",
+  "help.shortcut.databaseDeleteField": "Open the “Fields” section of the table in the active document with the form for deleting a field",
+  "help.shortcut.databaseSetFieldRequired": "Open the “Fields” section of the table in the active document with the form for making a field required",
+  "help.shortcut.databaseExportCsv": "Choose a table of the database and export its records as a CSV file",
+  "help.shortcut.databaseImportCsv": "Choose a table of the database and import a CSV file into it after a preview",
+  "help.shortcut.databaseExportPaket": "Export the database of the area with chosen data, documents and images as a package file",
+  "help.shortcut.databaseImportPaket": "Import a database package into an area without a database after a preview"
 }

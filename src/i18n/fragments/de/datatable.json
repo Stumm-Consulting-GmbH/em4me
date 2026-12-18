@@ -40,5 +40,18 @@
   "datatable.filter.all": "alle",
   "datatable.filter.yes": "ja",
   "datatable.filter.no": "nein",
-  "datatable.filterCount": "{shown} von {total} Zeilen"
+  "datatable.filterCount": "{shown} von {total} Zeilen",
+  "datatable.csvExport.title": "Datentabelle als CSV-Datei ausgeben",
+  "datatable.csvExport.protectHint": "Spalten-Namen und Werte in Text-Spalten, die eine Tabellenkalkulation als Formel ausführen würde, bekommen ein Hochkomma voran, ebenso ungültige Werte anderer Spalten. Gültige Zahlen, Daten, Uhrzeiten und Wahrheitswerte bleiben unverändert.",
+  "datatable.csvExport.filterCsv": "CSV-Datei",
+  "datatable.csvExport.defaultName": "Datentabelle",
+  "datatable.csvExport.noTable": "Hier steht keine Datentabelle. Die Schreibmarke in eine Datentabelle setzen; es wurde nichts geschrieben.",
+  "datatable.csvExport.unclosed": "Die Datentabelle ist nicht geschlossen und lässt sich nicht ausgeben. Es wurde nichts geschrieben.",
+  "datatable.csvExport.noColumns": "Die Datentabelle hat keine gespeicherte Spalte, die sich ausgeben ließe. Es wurde nichts geschrieben.",
+  "datatable.csvExport.done.one": "1 Zeile in «{datei}» ausgegeben.",
+  "datatable.csvExport.done.other": "{n} Zeilen in «{datei}» ausgegeben.",
+  "datatable.csvExport.computedOmitted": "Berechnete Spalten fehlen in der Datei: {spalten}.",
+  "datatable.csvExport.error.unavailable": "Die Datentabelle lässt sich nicht ausgeben. Es wurde nichts geschrieben.",
+  "datatable.csvExport.error.csvZuGross": "Die Datentabelle ist für eine CSV-Datei zu groß. Es wurde nichts geschrieben.",
+  "datatable.csvExport.error.csvNichtSchreibbar": "Die CSV-Datei ließ sich nicht schreiben. Ort und Schreibrecht prüfen."
 }

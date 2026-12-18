@@ -276,6 +276,10 @@ const HELP_FEATURE_GROUPS = [
       'help.feature.datatable',
       'help.feature.datatableGrid',
       'help.feature.datatableView',
+      // 4T-002640 (Epic 3E-000268, F13 A): das Ausgeben als CSV-Datei hinter den
+      // Ansichts-Funktionen der Datentabelle, weil es an ihr hängt und nicht an
+      // der Datenbank.
+      'help.feature.datatableExportCsv',
       // 4T-002019 (Epic 3E-000192): Diagramm zu einer Datentabelle direkt hinter
       // der Datentabelle, seiner einzigen Quelle.
       'help.feature.chart',
@@ -511,6 +515,37 @@ const HELP_FEATURE_GROUPS = [
       'help.feature.databaseCardDocumentPaths',
       'help.feature.databaseCardViews',
       'help.feature.databaseCardMasks',
+      // 4T-002542 (Epic 3E-000267, F14 A): die sieben Zeilen der Schema-Evolution
+      // hinter der Kartei-Form und vor dem Schalter, in der Folge der Handgriffe im
+      // Abschnitt «Felder»: hinzufügen und umsortieren, umbenennen, Typ, löschen,
+      // Vorab-Meldung, dann Schema-Stand samt Liste und zuletzt der Text-Weg.
+      'help.feature.databaseSchemaAddField',
+      'help.feature.databaseSchemaRenameField',
+      'help.feature.databaseSchemaChangeType',
+      'help.feature.databaseSchemaDeleteField',
+      'help.feature.databaseSchemaRuleImpact',
+      'help.feature.databaseSchemaSteps',
+      'help.feature.databaseSchemaTextChange',
+      // 4T-002640 (Epic 3E-000268, F13 A): die vier Zeilen des Daten-Austauschs
+      // hinter der Schema-Evolution und vor dem Schalter, in der Folge des
+      // beschriebenen Wegs: erst das Format, dann Ausgeben und Einlesen und
+      // zuletzt der Wechsel der Ablage-Form, der beide voraussetzt. Die Zeile
+      // der Datentabelle steht bei der Datentabelle.
+      'help.feature.databaseExchangeFormat',
+      'help.feature.databaseExportCsv',
+      'help.feature.databaseImportCsv',
+      'help.feature.databaseStorageSwitch',
+      // 4T-002776 (Epic 3E-000269, F13 A): die sechs Zeilen der Weitergabe als
+      // Paket hinter dem Daten-Austausch und vor dem Schalter, in der Folge des
+      // beschriebenen Wegs: erst das Format, dann Ausgeben samt Änderungsbelegen,
+      // Einlesen, die Herkunft gelieferter Felder und zuletzt das Aktualisieren,
+      // das ein eingelesenes Paket voraussetzt.
+      'help.feature.databasePaketFormat',
+      'help.feature.databaseExportPaket',
+      'help.feature.databasePaketChangeLog',
+      'help.feature.databaseImportPaket',
+      'help.feature.databasePaketFieldOrigin',
+      'help.feature.databasePaketUpdate',
       'help.feature.databaseExtension',
     ],
   },

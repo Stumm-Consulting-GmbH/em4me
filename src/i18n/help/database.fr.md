@@ -176,7 +176,7 @@ Les règles sont volontairement brèves, car le fichier est un stockage techniqu
 
 - Une ligne commençant par `|-` en **colonne 0** ouvre un enregistrement. Son identifiant interne suit.
 - Une ligne commençant par `| ` en colonne 0 ouvre une cellule. Toute ligne suivante appartient à la cellule en cours, une valeur peut donc s'étendre sur plusieurs lignes.
-- Il n'y a **pas de ligne d'en-tête**. Les cellules correspondent aux champs de la définition, dans l'ordre ; cet ordre est le contrat.
+- Il n'y a **pas de ligne d'en-tête**. Les cellules correspondent aux champs de la définition, dans l'ordre ; cet ordre est le contrat. Ajouter, réordonner et supprimer un champ entraînent donc les cellules par la section « Champs » de la vue d’ensemble (section « Modifier les champs après coup »).
 - Seule la colonne 0 compte. Une ligne indentée est toujours du contenu, même si elle ressemble à un marqueur.
 - Si une ligne doit elle-même commencer par `|` ou `!`, elle est précédée d'une barre oblique inverse : `\| voici comment une valeur commence par une barre`.
 
@@ -474,11 +474,11 @@ Si un plantage laisse une sauvegarde inachevée, l'application la mène à son t
 
 ## Justificatifs de modification
 
-Qui crée, modifie ou supprime un enregistrement par l'application laisse une trace : à côté du fichier de table, l'application tient un second fichier dans lequel chacune de ces modifications figure comme **justificatif de modification**. Il répond à la question de savoir qui a modifié quel champ, quand, et de quelle valeur vers quelle valeur.
+Qui crée, modifie ou supprime un enregistrement par l'application laisse une trace : à côté du fichier de table, l'application tient un second fichier dans lequel chacune de ces modifications figure comme **justificatif de modification**. Il répond à la question de savoir qui a modifié quel champ, quand, et de quelle valeur vers quelle valeur. Chaque modification de la définition d’une table laisse elle aussi un justificatif (section « Modifier les champs après coup »).
 
 ### Ce qu'ils sont et où ils se trouvent
 
-Au fichier de table `Clients.md` correspond le fichier `Clients.mddl` dans le même dossier. L'application le crée et le complète ; vous n'avez rien à faire pour cela, et vous ne devez rien y faire. Pour une table en fichier de fiches, chaque fiche tient son propre fichier de justificatifs à côté d'elle (section « Forme en fichier de fiches »).
+Au fichier de table `Clients.md` correspond le fichier `Clients.mddl` dans le même dossier. L'application le crée et le complète ; vous n'avez rien à faire pour cela, et vous ne devez rien y faire. Pour une table en fichier de fiches, chaque fiche tient son propre fichier de justificatifs à côté d'elle (section « Forme en fichier de fiches »). Lors d'un changement de la forme de stockage, les justificatifs sont conservés : l'action transfère les justificatifs des fiches dans le fichier des justificatifs de la table, et la vue des justificatifs d'un enregistrement en fichier de fiches montre aussi ses justificatifs de l'époque où il était une ligne de table (section « Changer la forme de stockage »).
 
 Cinq propriétés sont à connaître :
 
@@ -526,7 +526,7 @@ db-table:
 
 ### La limite, nommée honnêtement
 
-Une modification que vous faites à la main dans un éditeur sur le fichier de table ne produit **aucun** justificatif. L'application ne la voit pas au moment où elle se produit.
+Une modification que vous faites à la main dans un éditeur sur le bloc d’enregistrements du fichier de table ne produit **aucun** justificatif. L’application ne la voit pas au moment où elle se produit. Une définition modifiée, en revanche, elle la justifie aussi à l’enregistrement dans l’éditeur (section « Modifier les champs après coup »).
 
 Ce qu'elle fait à la place : lors de sa propre écriture suivante, elle compare l'état trouvé à l'état attendu. S'ils diffèrent, elle ne sauvegarde pas encore la nouvelle modification, afin que la version actuelle puisse être consultée ; si la modification est tout de même sauvegardée ensuite, un justificatif de la nature **Modifié de l'extérieur** retient la différence. Ainsi, rien ne disparaît sans être remarqué. Le justificatif n'indique cependant ni le moment ni l'auteur de cette modification, car ni l'un ni l'autre n'est connu.
 
@@ -542,7 +542,7 @@ Ce qui est verrouillé, c'est l'**enregistrement** isolé, et cela au moment mê
 
 Dans le formulaire, la modification commence avec **« Modifier »** ou avec **« Supprimer »**, qui prend le verrou dès avant sa question de confirmation. Elle s'achève à l'enregistrement, avec **« Abandonner »**, avec **« Recharger »**, à l'annulation de la question de suppression, au passage à un autre enregistrement et à la fermeture de l'onglet du formulaire. Si l'application refuse un enregistrement, le verrou demeure, car la modification continue. L'ouverture du formulaire et la création d'un nouvel enregistrement ne verrouillent rien. Dans un formulaire de liste, la modification d'une ligne commence avec « Modifier », le double-clic ou « Supprimer » et s'achève avec « Enregistrer », « Annuler », la réponse à la question de suppression et au plus tard quand le document est fermé, que la vue change ou qu'un autre document ouvert est affiché ; une nouvelle ligne ne verrouille rien. Une ligne de la section des positions d'un formulaire garde son verrou jusqu'à l'enregistrement ou l'abandon du formulaire.
 
-Lorsque la **définition d'une table** est modifiée, la définition est verrouillée pendant ce temps, car une modification des colonnes touche tous les enregistrements de la table.
+Lorsqu’une action de la section « Champs » de la vue d’ensemble modifie la **définition d’une table**, la définition est verrouillée pendant ce temps, car une modification des colonnes touche tous les enregistrements de la table ; pendant ce temps, l’application refuse les modifications d’enregistrements de cette table. Il en va de même pour « Exécuter comme modification de schéma » à l’enregistrement dans l’éditeur. Le simple enregistrement d’une définition modifiée dans l’éditeur ne prend pas ce verrou.
 
 ### Lorsqu'un enregistrement est déjà verrouillé
 
@@ -629,11 +629,11 @@ Toute modification d'enregistrements passe par la voie que décrit la section «
 
 ### Contrôle à la sauvegarde de la définition
 
-La définition est le conteneur `db-table` d'un fichier de table et la fiche d'identité `db-database`. Si la sauvegarde d'un fichier modifie sa définition, l'application exige `define` : sur cette table pour un fichier de table, sur toutes les tables pour la fiche d'identité. Cela vaut pour la sauvegarde dans l'éditeur, pour **« Enregistrer sous… »** vers un fichier existant ou nouveau et pour le remplacement dans toute la zone. Si l'autorisation manque, rien n'est écrit. À la sauvegarde apparaît la boîte de dialogue d'erreur **« Erreur d'écriture »** avec une phrase qui nomme le rôle et la table, et le texte reste non enregistré dans l'éditeur ; le remplacement dans toute la zone mentionne le fichier dans son rapport sous **« Non remplacés »**.
+La définition est le conteneur `db-table` d'un fichier de table et la fiche d'identité `db-database`. Si la sauvegarde d'un fichier modifie sa définition, l'application exige `define` : sur cette table pour un fichier de table, sur toutes les tables pour la fiche d'identité. Cela vaut pour la sauvegarde dans l'éditeur, pour **« Enregistrer sous… »** vers un fichier existant ou nouveau et pour le remplacement dans toute la zone. Si l'autorisation manque, rien n'est écrit. À la sauvegarde apparaît la boîte de dialogue d'erreur **« Erreur d'écriture »** avec une phrase qui nomme le rôle et la table, et le texte reste non enregistré dans l'éditeur ; le remplacement dans toute la zone mentionne le fichier dans son rapport sous **« Non remplacés »**. Chaque action de la section « Champs » de la vue d’ensemble exige la même autorisation (section « Modifier les champs après coup »).
 
 L'application exige la même permission avant de supprimer, déplacer ou renommer un fichier de table ou la fiche d'identité, par toutes les voies du programme, par exemple dans le panneau de zone ou par un workflow : sur cette table pour un fichier de table, sur toutes les tables pour la fiche d'identité. Si elle manque, le fichier reste inchangé, et un message en indique la raison.
 
-Ce qui ne touche pas la définition reste libre : le bloc d'enregistrements et le reste du texte du fichier, ainsi que les fichiers de formulaire et de requête. Une autre indentation ou un autre ordre des indications ne compte pas comme modification, l'ordre des champs en revanche oui, car il détermine les colonnes. Le niveau de crue `lastId` est tenu à jour par l'application elle-même ; il ne compte jamais comme modification.
+Ce qui ne touche pas la définition reste libre : le bloc d'enregistrements et le reste du texte du fichier, ainsi que les fichiers de formulaire et de requête. Une autre indentation ou un autre ordre des indications ne compte pas comme modification, l'ordre des champs en revanche oui, car il détermine les colonnes. Le niveau de crue `lastId` est tenu à jour par l'application elle-même ; il ne compte jamais comme modification. La liste des étapes de schéma `schemaSteps` compte en revanche lorsqu’elle est modifiée à la main.
 
 ### Dans les formulaires et la vue d'ensemble
 
@@ -658,7 +658,7 @@ Pour résoudre la situation, supprimez les fiches d'identité en trop jusqu'à c
 
 ### Transmission et noms de connexion dans le fichier
 
-Les rôles font partie de la définition et voyagent avec la fiche d'identité. L'attribution sous `users` figure dans le même fichier : les noms de connexion y sont lisibles par quiconque peut ouvrir le fichier, et une copie du dossier les emporte. L'application ne propose pas de transmission qui laisse l'attribution de côté ; qui transmet une zone en retire l'attribution au préalable si elle ne doit pas suivre. Chez le destinataire, une attribution ne s'applique que si son nom de connexion correspond exactement ; sinon, le rôle par défaut s'applique à lui ou, à défaut, tout est permis.
+Les rôles font partie de la définition et voyagent avec la fiche d'identité. L'attribution sous `users` figure dans le même fichier : les noms de connexion y sont lisibles par quiconque peut ouvrir le fichier, et une copie du dossier les emporte. La transmission en paquet laisse l'attribution de côté et ne transmet que les rôles et le rôle par défaut (section « Transmettre une base de données ») ; qui copie plutôt le dossier de la zone en retire l'attribution au préalable si elle ne doit pas suivre. Chez le destinataire d'une copie, une attribution ne s'applique que si son nom de connexion correspond exactement ; sinon, le rôle par défaut s'applique à lui ou, à défaut, tout est permis.
 
 ## Contrôle de cohérence
 
@@ -674,11 +674,13 @@ Sont trouvés :
 - un lien qui ne touche aucun enregistrement, qui en touche plusieurs ou qui pointe par une valeur de clé vers une table à clé à plusieurs éléments, et une colonne de lien dont la table cible manque ou n'est pas indiquée ;
 - une valeur qui ne correspond pas à son type, qui enfreint une règle de champ ou qui manque alors qu'elle est obligatoire, et un enregistrement qui enfreint une règle sous `checks` ;
 - un enregistrement avec plus ou moins de cellules que la table n'a de champs ;
-- dans un fichier de formulaire, un champ inconnu, un espace réservé inconnu, une expression invalide d'un espace réservé de valeur, un marqueur de section conditionnelle sans pendant, une condition invalide ou une table inconnue, et dans une définition de table une indication `form` qui ne nomme aucun fichier de formulaire de cette table ;
+- dans un fichier de formulaire, un champ inconnu, y compris dans une expression d’un espace réservé de valeur ou d’une condition, un espace réservé inconnu, une expression invalide d'un espace réservé de valeur, un marqueur de section conditionnelle sans pendant, une condition invalide ou une table inconnue, et dans une définition de table une indication `form` qui ne nomme aucun fichier de formulaire de cette table ;
 - dans un fichier de formulaire, en outre, un chemin qui ne nomme aucun champ de référence ou aucun champ de la table cible, et une section des positions dont le fichier de requête manque ou ne porte pas `editable: true`, dont les positions n'ont aucun champ de référence ou aucun champ univoque vers la table du formulaire, ou dont la requête ne peut pas être complétée par la relation ;
 - dans un fichier de requête, une indication inutilisable dans le conteneur `db-query`, une action inconnue dans `allow` et une indication `form` qui ne nomme aucun fichier de formulaire de la base de données ; un tel constat nomme le fichier au lieu d'une table dans la colonne « Source » ;
+- dans une requête sur les enregistrements, qu’elle se trouve dans un fichier de requête, un formulaire de liste ou un bloc de requête d’un document ordinaire, un nom de champ qu’aucune table de la requête ne connaît, avec fichier et ligne, et dans une vue d’une table en fichier de fiches de même un `this.<Name>` inconnu ; la valeur resterait vide à cet endroit, et la recherche n’a lieu que lors du contrôle de toutes les tables ;
 - lors du contrôle de toutes les tables, une indication inutilisable dans la fiche d'identité sous `roles`, `defaultRole` ou `users`, par exemple un rôle avec une table ou une opération inconnue ou une attribution à un rôle qui n'existe pas ; la vue d'ensemble en nomme la raison parmi les anomalies ;
 - dans une table en fichier de fiches, un bloc d'enregistrements, un document du dossier sans identifiant ou avec un identifiant inutilisable, un champ d'un profil de propriétés dont le type diffère de la colonne et une seconde table en fichier de fiches dans le même dossier ; les fiches elles-mêmes, il les contrôle comme des enregistrements (section « Forme en fichier de fiches ») ;
+- dans une table en forme de table, un document de son dossier qui porte un identifiant, comme fiche restée en arrière, sauf si une table en fichier de fiches se trouve dans le dossier ; il ne compte pas comme enregistrement, et l'anomalie nomme les deux façons de résoudre la situation ;
 - comme remarque, une table qui porte des enregistrements mais aucun niveau de crue `lastId` ou un niveau trop bas ; la prochaine création se place alors au-dessus du plus grand identifiant existant et le relève ;
 - une table dont la définition est illisible ; ses enregistrements restent alors non contrôlés, et le contrôle se poursuit avec les autres tables.
 
@@ -688,13 +690,15 @@ Le contrôle est rapide : avec quelques milliers d'enregistrements, il dure quel
 
 ## Utilisation des tables et des enregistrements
 
-L'**utilisation** indique qui se sert d'une table ou d'un enregistrement. Elle n'est lue que lorsque vous la demandez, et rien n'est modifié.
+L’**utilisation** indique qui se sert d’une table, d’un enregistrement ou d’un champ. Elle n’est lue que lorsque vous la demandez, et rien n’est modifié.
 
 **Pour une table**, l'action **« Utilisation »** figure dans sa ligne de la vue d'ensemble. Sous « Utilisé par », elle nomme les tables qui pointent vers cette table par une colonne de lien, chacune avec les noms de ces colonnes, ainsi que les fichiers de formulaire de la table. Si personne ne s'en sert, elle indique « Non utilisé ».
 
 **Pour un enregistrement**, l'action **« Utilisé par »** figure dans l'en-tête de son formulaire tant que celui-ci est en lecture. Elle liste les enregistrements qui renvoient à lui, chacun avec la table, le champ, la forme d'affichage et l'identifiant ; un clic ouvre le formulaire de l'enregistrement qui renvoie, et « Retour » ramène à l'enregistrement affiché. Pour un nouvel enregistrement, l'action manque, car personne ne peut renvoyer à un enregistrement pas encore enregistré.
 
 **La liste de l'enregistrement est l'aperçu de la protection contre la suppression.** Elle cherche exactement comme le contrôle lors de la suppression, y compris par la forme courte de l'identifiant, par la valeur d'une clé à un seul élément et dans les fichiers suivants d'une table. Si un enregistrement y figure, celui qui est affiché ne peut pas être supprimé. Un enregistrement qui renvoie à lui-même n'apparaît pas, car il n'empêche pas sa propre suppression. Comme pour la protection contre la suppression, seule la colonne de lien compte ; un lien dans le texte courant, par exemple `[[Clients#^r-00001]]`, n'est pas une utilisation.
+
+**Pour un champ**, l’aperçu de « Renommer » et « Supprimer » dans la section « Champs » indique chaque emplacement qui le cite : les indications de la définition elle-même, les colonnes de lien d’autres tables qui pointent vers la table par une clé formée de ce champ, les formulaires avec leur ligne, les formulaires de liste, les fichiers de requête, les blocs de requête dans les documents ordinaires, `this.<Name>` dans une vue d’une table en fichier de fiches et les fichiers de workflow dont les lignes de commande citent le champ (paires champ-valeur des commandes d’enregistrement et espaces réservés `{{record:…}}` et `{{db:…}}`). Un champ du même nom dans une autre table ne compte pas, pas plus que le texte libre. Les requêtes sur les fichiers du dossier d’une table en fichier de fiches figurent comme emplacements possibles (section « Modifier les champs après coup »).
 
 ## Trouvabilité : recherche et liens
 
@@ -853,7 +857,7 @@ Le mécanisme sous-jacent est le même que pour la [division des grands document
 
 **La forme en fichier de fiches est destinée aux enregistrements dotés d'une identité propre, non à de nombreuses lignes uniformes.** On la choisit selon la nature de l'enregistrement, non selon la quantité : une personne, un projet ou un client auquel se rattachent des notes et des pièces jointes reçoit sa propre fiche ; les prêts, les écritures ou les mesures restent dans le bloc d'enregistrements. Ce n'est pas un stockage de masse, car chaque fiche est un fichier propre, et l'application lit et contrôle chacune séparément.
 
-Dans cette forme, chaque enregistrement figure dans un document propre, la **fiche**. Ses champs se trouvent dans le frontmatter, et en dessous il y a de la place pour du texte libre, des images et des liens vers des pièces jointes comme dans tout autre document. Le fichier de table ne porte alors que la définition.
+Dans cette forme, chaque enregistrement figure dans un document propre, la **fiche**. Ses champs se trouvent dans le frontmatter, et en dessous il y a de la place pour du texte libre, des images et des liens vers des pièces jointes comme dans tout autre document. Le fichier de table ne porte alors que la définition. La manière dont une table existante change de forme est décrite dans la section « Changer la forme de stockage ».
 
 ### Le fichier de table d'un fichier de fiches
 
@@ -994,6 +998,304 @@ Deux actions mènent du document au formulaire et retour :
 
 L'enregistrement, la suppression, la copie et le renommage dans l'application connaissent la fiche. Les workflows la connaissent aussi : leurs commandes de texte et de fichier ne modifient pas les champs d'une fiche, la suppriment et la copient par la base de données et s'arrêtent là où elles créeraient ou retireraient un enregistrement en contournant la base de données (page [Workflows](workflows.md), section « Commandes de texte et fichiers de la base de données »). D'autres voies par lesquelles un document est écrit ne la connaissent pas : le remplacement dans la zone, l'ajout d'entrées de journal et d'événements, le déplacement des chapitres d'un livre, l'importation d'un fichier JSON Canvas et toute modification hors de l'application, comme la suppression dans le gestionnaire de fichiers ou l'édition avec un autre éditeur. Ce qui arrive à une fiche par ces voies, personne ne le contrôle au moment de la modification, cela ne produit aucun justificatif, et la suppression a lieu sans protection contre la suppression et sans que ses justificatifs aillent à la table. Le contrôle de cohérence en trouve les conséquences, par exemple une valeur contraire à une règle, une référence qui n'atteint plus d'enregistrement ou un document sans identifiant. L'enregistrement dans l'éditeur de l'application, lui aussi, ne fait que signaler et ne produit aucun justificatif ; une modification du frontmatter n'est remarquée que par la prochaine modification par la base de données, qui n'enregistre alors pas pour l'instant (section « Justificatifs de modification »).
 
+## Changer la forme de stockage
+
+Une table peut passer de la forme de table à la forme en fichier de fiches et inversement. L'action **« Changer la forme de stockage… »** dans la ligne de la table de la vue d'ensemble de la base de données modifie uniquement l'indication `storage` dans le fichier de table et écrit un justificatif de modification de la définition ; elle n'inscrit aucune étape de schéma. **Le changement ne déplace aucun enregistrement.** Les enregistrements arrivent dans la nouvelle forme par l'export et l'import d'un fichier CSV (section « Exporter et importer des données »), avec leurs identifiants antérieurs, de sorte que les références depuis d'autres tables continuent d'aboutir. La mise à jour par un paquet ne change jamais la forme de stockage ; si elle diffère de celle du paquet, l'aperçu de la mise à jour le nomme (section « Transmettre une base de données »).
+
+Le chemin est le même dans les deux sens :
+
+1. Choisissez **« Changer la forme de stockage… »** à la table. La boîte de dialogue **« Changer la forme de stockage »** montre le message décrit plus bas et propose **« Exporter d’abord la table… »** : exportez ainsi la table dans un fichier CSV.
+2. Choisissez **« Changer »**. Dès lors, les enregistrements antérieurs ne comptent plus comme contenu de la table jusqu'à l'importation ; **« Annuler »** ne modifie rien.
+3. Choisissez **« Importer un CSV… »** à la table et le fichier exporté, et cochez dans l'aperçu la case **« Reprendre les identifiants du fichier »**. Comme le fichier porte la colonne d'identifiant, l'aperçu propose le point décimal pour ses nombres (sous-section « Notations régionales »). Choisissez ensuite **« Importer »**.
+4. Vérifiez le résultat : chaque enregistrement porte son identifiant antérieur, et une référence depuis une autre table pointe vers le même enregistrement qu'auparavant.
+5. Supprimez les données de l'ancienne forme, après le passage à la forme de table les fiches restées en arrière, après le passage à la forme en fichier de fiches le bloc d'enregistrements du fichier de table. Le contrôle de cohérence les nomme.
+
+**Le message avant le changement** indique le sens et le nombre d'enregistrements qui ne comptent plus comme contenu de la table jusqu'à l'importation. Lors du passage de la forme en fichier de fiches à la forme de table suit, sous **« Ce que la forme table ne conserve pas est perdu à l’importation : »**, le nombre de fiches par catégorie :
+
+- fiches avec du texte libre sous le frontmatter ;
+- fiches avec des ancres de bloc ;
+- fiches vers lesquelles pointe un document ;
+- fiches avec des liens vers des pièces jointes, comptés comme liens vers des fichiers qui ne sont pas des documents Markdown ;
+- fiches dont le nom de fichier diffère de la clé.
+
+À la place d'un nombre figure « impossible à déterminer » pour les liens et les pièces jointes si l'index de la zone n'est pas prêt, et pour le nom de fichier si la table n'a pas de clé fonctionnelle à un seul élément. Un champ de référence d'un autre enregistrement n'est pas une perte, car il nomme l'identifiant. Dans les deux sens, le message dit en outre que l'historique du document reste avec le fichier auquel il appartient et que les enregistrements importés ne l'apportent pas, et il se termine par le chemin dans son ensemble.
+
+**Les justificatifs de modification sont conservés.** Lors du passage de la forme en fichier de fiches à la forme de table, l'action transfère les justificatifs de chaque fiche dans le fichier des justificatifs de la table, et le message indique le nombre de ces fiches ; après l'importation, la vue des justificatifs d'un enregistrement montre aussi ces justificatifs. Lors du passage à la forme en fichier de fiches, les justificatifs restent dans le fichier des justificatifs de la table, et la vue des justificatifs d'un enregistrement en fichier de fiches montre, outre les justificatifs de sa fiche, aussi les plus anciens de l'époque où il était une ligne de table.
+
+Le changement est **refusé** si votre rôle ne peut pas modifier la définition de la table (`define`, section « Autorisations »), si le fichier de table contient des modifications non enregistrées dans un éditeur ou si les indications de `db-table` ne sont pas écrites en bloc avec une indication par ligne, ou si les justificatifs des fiches ne peuvent pas être lus ; l'application en donne la raison, et rien n'est écrit. Si la table a changé depuis le message, rien n'est changé non plus, et la boîte de dialogue montre le message avec le nouvel état.
+
+**Par l'éditeur :** qui modifie à la main l'indication `storage` dans le frontmatter du fichier de table et enregistre reçoit la question **« Définition de la table modifiée »** avec le même message et les boutons **« Enregistrer »** et **« Annuler »**. « Annuler » est le choix par défaut et n'enregistre pas. Après « Enregistrer », le même justificatif de la définition est écrit qu'avec l'action ; si le même enregistrement modifie aussi la liste des champs de sorte que des valeurs glisseraient, la question correspondante suit (section « Modifier les champs après coup »). **Par cette voie, les justificatifs des fiches ne sont pas transférés** ; le message le dit, et ils restent dans les fichiers des justificatifs des fiches. Le remplacement dans la zone ne modifie pas l'indication : un tel remplacement n'a pas lieu et figure dans le rapport sous « Non remplacés », avec pour motif qu'il changerait la forme de stockage de la table et que l'action de la vue d'ensemble de la base de données est prévue pour cela. Si le même remplacement modifie aussi la liste des champs de sorte que des valeurs glisseraient, le rapport indique le motif du décalage et non celui du changement.
+
+## Modifier les champs après coup
+
+Les champs d’une table peuvent être modifiés même lorsqu’elle contient déjà des enregistrements, sans qu’une valeur glisse ou se perde en silence. Deux chemins y mènent : les actions de la section **« Champs »** de la vue d’ensemble de la base de données, qui modifient la définition et les données d’un seul tenant, et l’enregistrement d’une définition modifiée dans l’éditeur, qui reconnaît la modification et pose une question avant que des valeurs glissent.
+
+**Dans la forme de table, renommer ne touche pas les données et réordonner les entraîne ; dans la forme en fichier de fiches, c’est l’inverse.** Dans le bloc d’enregistrements, les cellules correspondent dans l’ordre aux champs : ajouter, réordonner et supprimer modifient donc les cellules de chaque enregistrement, renommer aucune. Une fiche porte chaque valeur sous le nom de son champ : renommer et supprimer écrivent donc chaque fiche qui porte le champ, ajouter et réordonner aucune. La même action nomme ainsi dans l’aperçu d’autres fichiers selon la forme.
+
+### La section « Champs » et l’aperçu
+
+Dans la vue d’ensemble de la base de données, la ligne de chaque table porte l’action **« Champs »**. Elle ouvre la section « Champs de la table « … » » avec une ligne par champ, son type et les actions **« Monter »**, **« Descendre »**, **« Renommer »**, **« Changer le type »**, **« Supprimer »** et **« Rendre obligatoire »** ; en dessous figure **« Ajouter un champ »**. Les mêmes actions existent comme commandes dans la palette de commandes, par exemple « Renommer le champ » ; elles ouvrent la section pour la table du document actif.
+
+**Chaque action montre d’abord un aperçu** et n’écrit qu’avec **« Exécuter »** ; « Annuler » laisse tout en l’état. L’aperçu indique le nombre d’enregistrements concernés, les fichiers qui seront écrits et combien d’enregistrements existants enfreindraient du fait de la modification une règle qu’ils respectent jusqu’ici ; s’y ajoute ce que l’action indique en particulier. L’exécution a lieu entièrement ou pas du tout, avec exactement un justificatif et une étape de schéma (sous-sections ci-dessous). Tant que l’action s’exécute, la définition est verrouillée (section « Verrous »).
+
+Une action est refusée si votre rôle ne peut pas modifier la définition de la table (`define`, section « Autorisations »), si l’un des fichiers qu’elle écrirait porte des modifications non enregistrées dans un éditeur, si quelqu’un modifie en ce moment un enregistrement de la table, ou si la liste des champs n’est pas écrite comme bloc avec une entrée par ligne. Le message nomme la raison, et rien n’est écrit.
+
+### Ajouter et réordonner
+
+**« Ajouter un champ »** demande le nom et le type, l’emplacement, « Au début » ou après un champ existant, et en option le libellé et la valeur par défaut. Un nom que la table porte déjà dans une écriture quelconque est refusé. **« Monter »** et **« Descendre »** déplacent un champ d’une position.
+
+**Une valeur par défaut ne remplit rien d’elle-même**, ni pour un nouvel enregistrement ni pour les enregistrements existants. Si le nouveau champ en porte une et que la table contient des enregistrements, l’aperçu propose de la reprendre dans les enregistrements existants ; sans ce choix, le nouveau champ reste vide partout.
+
+Un fichier de formulaire conçu montre ce que nomme son fichier et ne suit ni un nouveau champ ni un nouvel ordre ; le formulaire généré d’une table sans fichier de formulaire propre montre chaque champ à sa place.
+
+### Renommer
+
+**« Renommer »** demande le nouveau nom. Une modification de la seule écriture est permise aussi, par exemple de `pages` à `Pages` ; sont refusés le nom d’un autre champ dans toute écriture et le nom inchangé. Si une règle, un formulaire ou une requête cite le champ dans une expression, le nouveau nom doit y être lisible comme nom de champ, c’est-à-dire se composer de lettres, de chiffres et du trait de soulignement.
+
+**Ce qui cite le nom, l’application l’entraîne dans le même mouvement :** clé, forme d’affichage, règles et conditions de la définition elle-même, espaces réservés et expressions des formulaires, fichiers de requête et formulaires de liste, blocs de requête dans les documents ordinaires, `this.<Name>` dans une vue d’une table en fichier de fiches et, dans les fichiers de workflow, les lignes de commande qui citent le champ (paires champ-valeur des commandes d’enregistrement et espaces réservés `{{record:…}}` et `{{db:…}}`). Une ligne de commande qui cite un nom de table porté par plusieurs tables de l’espace reste inchangée. L’aperçu indique chacun de ces emplacements avec fichier et ligne. Les requêtes sur des fichiers dont la source est le dossier d’une table en fichier de fiches y figurent sous **« Emplacements possibles »** : elles lisent le nom comme propriété d’un document, ne sont pas réécrites et sont à vérifier à la main. Les fichiers qui n’ont pas pu être lus, l’aperçu les nomme à part. Les valeurs restent inchangées.
+
+Si une fiche porte déjà le nouveau nom comme indication propre, le renommage n’a pas lieu, et le message nomme la fiche. Si l’un des fichiers nommés a changé depuis l’aperçu, l’action est également refusée ; il faut alors rouvrir l’aperçu.
+
+### Changer le type
+
+**« Changer le type »** change le type d’un champ **sans réécrire aucune valeur**. Une valeur invalide dans le nouveau type reste en place, est marquée à la lecture et ne compte pas dans les résultats dérivés ; l’aperçu indique combien il y en a. Les indications du champ qui ne conviennent pas au nouveau type disparaissent, et l’aperçu les nomme. Seul le fichier de table est écrit.
+
+Lors du passage à un **lien vers un enregistrement**, la table cible doit être indiquée, et elle doit exister dans la zone. L’aperçu indique alors les valeurs qui ne trouvent aucun enregistrement de la table cible. Avec le changement commencent pour le champ le contrôle des liens et la protection contre la suppression (section « Relations entre tables ») ; lorsqu’on quitte le lien vers un enregistrement, ils prennent fin. Un changement vers le même type est refusé.
+
+### Supprimer
+
+**« Supprimer »** retire un champ avec ses valeurs de chaque enregistrement. L’aperçu indique le nombre de valeurs remplies, pour une table en fichier de fiches le nombre de fiches, la disparition de la clé fonctionnelle ou de la forme d’affichage si le champ les porte, les indications de la définition qui citent le champ et disparaissent avec lui, et les colonnes de lien d’autres tables qui pointent vers la table par la valeur de clé.
+
+**Les formulaires et requêtes qui citent le champ restent inchangés.** L’aperçu les nomme, et après la suppression le contrôle de cohérence signale chacun de ces emplacements. Le justificatif de la définition conserve les valeurs retirées par enregistrement ; elles ne peuvent pas être restaurées à partir de lui. Le seul champ d’une table ne peut pas être supprimé.
+
+### Champ obligatoire et avis préalable
+
+**Avant qu’une modification prenne effet, l’aperçu dit qui elle touche :** il indique le nombre d’enregistrements existants qui enfreindront ensuite une règle qu’ils respectent jusqu’ici, comptés avec les mêmes contrôles qu’à la lecture et dans le contrôle de cohérence.
+
+**« Rendre obligatoire »** rend un champ obligatoire et n’écrit que la définition ; aucun enregistrement n’est modifié. L’aperçu indique combien d’enregistrements existants deviennent ainsi non conformes. Ces enregistrements sont marqués à la lecture, et qui modifie l’un d’eux par le formulaire doit d’abord saisir la valeur manquante. Sont refusés un champ déjà obligatoire et une valeur booléenne, car une cellule vide y signifie « non ».
+
+### Enregistrer une définition modifiée dans l’éditeur
+
+Qui modifie la liste des champs d’un fichier de table dans l’éditeur et enregistre reçoit la question **« Définition de la table modifiée »** dès que des valeurs se trouveraient ensuite sous un autre champ ou sous aucun, ou que des enregistrements existants enfreindraient ensuite une règle. Que des valeurs glissent dépend de la forme de stockage : dans la forme de table, elles glissent dès qu’une position de la liste des champs porte un autre champ qu’avant, donc à chaque ordre modifié et pour un champ inséré ou retiré ailleurs qu’à la fin ; dans la forme en fichier de fiches, seulement lors d’un renommage qui change plus que l’écriture. Un champ ajouté ou retiré à la fin dans la forme de table pose la question à cause des règles, car il manquerait sinon une cellule à chaque enregistrement ou il en aurait une de trop. La question indique les modifications reconnues et le nombre d’enregistrements concernés.
+
+Selon le cas, la question propose ces chemins :
+
+- **« Exécuter comme modification de schéma »** exécute la modification comme la section « Champs » et entraîne les données ; auparavant la fenêtre **« Aperçu de la modification de schéma »** montre les mêmes indications que l’aperçu de cette section, avec « Exécuter » et « Annuler ». Ce chemin n’est proposé que pour exactement une modification de la liste des champs, soit un réordonnancement, un renommage, un retrait ou une insertion, si le reste du fichier est inchangé ; sinon la question en nomme la raison.
+- **« Enregistrer seulement le texte »** enregistre le fichier sans adapter les données lorsque des valeurs glisseraient ; aucune étape de schéma n’en résulte.
+- **« Enregistrer »** enregistre lorsque seules des règles sont touchées ; les enregistrements concernés sont ensuite marqués à la lecture.
+- **« Annuler »** est le choix par défaut : rien n’est enregistré, et le document reste ouvert avec toutes ses modifications.
+
+Sans question, par exemple pour un libellé modifié ou un champ ajouté dans la forme en fichier de fiches, l’application enregistre et écrit le justificatif de la définition. **« Enregistrement automatique »** n’enregistre pas un fichier de table à la définition modifiée, mais demande dans la barre d’état de l’enregistrer une fois à la main ; il continue d’enregistrer les autres fichiers. « Enregistrer sous… » pose la même question, mesurée à l’état de la cible. Le remplacement dans toute la zone ne pose pas de question : un remplacement qui déplacerait des valeurs n’a pas lieu et figure dans le rapport sous « Non remplacés ».
+
+### Niveau du schéma et étapes de schéma
+
+L’application enregistre chaque modification de la liste des champs comme **étape de schéma** : chaque action de la section « Champs », chaque « Exécuter comme modification de schéma » et chaque enregistrement dans l’éditeur ou remplacement dans toute la zone qui ajoute, réordonne, renomme, change le type de, supprime ou rend obligatoire un champ. Les étapes figurent numérotées dans la liste `schemaSteps` à la fin du conteneur `db-table` :
+
+```yaml
+db-table:
+  fields:
+    - name: titre
+    - name: pages
+      type: number
+  schemaSteps:
+    - n: 1
+      op: renameField
+      from: longueur
+      to: pages
+```
+
+Une étape nomme ce qui s’est passé et voyage avec le fichier ; l’utilisateur et le moment n’y figurent pas, mais dans le justificatif. « Enregistrer seulement le texte » n’inscrit aucune étape, pas plus qu’une modification d’autres indications comme un libellé ou une valeur par défaut. Si une étape ne peut pas être inscrite parce que la liste est erronée, l’application enregistre quand même, écrit le justificatif et le signale dans la barre d’état.
+
+Le numéro le plus élevé est le **niveau du schéma** de la table ; sans liste, il vaut 0. La vue d'ensemble de la base de données l'indique par table dans la colonne **« Niveau du schéma »**. Séparément, la fiche d'identité porte la **version du schéma** (section « La fiche d'identité de la base de données »), un texte de l'auteur de la base de données qu'aucune étape ne modifie. **L'ouverture ou la lecture d'un fichier n'applique jamais une étape** ; la liste décrit comment la définition est née. Ses étapes ne sont appliquées que lors de la mise à jour par un paquet, qui met une copie plus ancienne de la même table à l'état du créateur (section « Transmettre une base de données »).
+
+### Modifications de la définition
+
+Chaque modification de la définition d’une table laisse exactement un **justificatif** dans le fichier de justificatifs du fichier de table, par tous les chemins : dans la section « Champs », à l’enregistrement dans l’éditeur, avec « Enregistrer sous… » et avec le remplacement dans toute la zone. Pour une table en fichier de fiches, il figure au fichier de table, pas aux fiches. Une simple indentation différente n’en produit aucun. Si le justificatif échoue, ce qui a été enregistré le reste, et la barre d’état le signale.
+
+L’action **« Modifications de la définition »** dans la ligne de chaque table de la vue d’ensemble montre ces justificatifs, le plus récent en premier, avec les colonnes Moment, Utilisateur, Type, Champ et Portée. Les actions de la section « Champs » y apparaissent comme « Champ ajouté », « Champ déplacé », « Champ renommé » avec l’ancien et le nouveau nom, « Champ supprimé » et « Rendu obligatoire » ; la portée indique le nombre d’enregistrements adaptés ou « Définition seule », l’étape de schéma et, selon l’action, les valeurs par défaut reprises, les valeurs invalides ou retirées et les enregistrements non conformes. La liste est lue au clic ; après une autre modification, un nouveau clic va chercher le nouvel état.
+
+### Limites
+
+- Plusieurs modifications de la liste des champs dans un seul enregistrement ne peuvent pas être exécutées comme modification de schéma. Enregistrée une à une ou par la section « Champs », chacune reste possible.
+- La table cible d’un lien vers un enregistrement ne peut pas être changée par « Changer le type », car le type reste le même.
+- Un champ supprimé ne peut pas être restauré ; ses valeurs ne figurent que dans le justificatif.
+- Seule la mise à jour par un paquet met une copie plus ancienne d'une table à jour (section « Transmettre une base de données »). Elle met à jour la définition, les enregistrements et les justificatifs de la table par les étapes de schéma et apporte les formulaires et fichiers de requête du paquet dans leur nouvelle version ; elle ne met pas à jour vos propres formulaires, requêtes, vues et autres documents, et ce qui cite ensuite un ancien nom, le contrôle de cohérence le signale.
+- Le renommage ne réécrit pas les requêtes sur les fichiers du dossier d’une table en fichier de fiches.
+- Un champ obligatoire ne peut être que défini par la section « Champs », pas levé.
+
+## Exporter et importer des données
+
+Les enregistrements d'une table peuvent être exportés dans un fichier CSV et importés depuis un fichier CSV. CSV est un format texte simple que les tableurs ouvrent et enregistrent : une ligne par enregistrement, les valeurs séparées par un séparateur. Les deux sens valent pour la forme de table comme pour la forme en fichier de fiches.
+
+### Exporter
+
+Dans la vue d'ensemble de la base de données, la ligne de chaque table porte l'action **« Exporter en CSV… »**. La commande **« Exporter une table en fichier CSV… »** de la palette de commandes et l'entrée **Fichier → Autres fonctions de fichier → Exporter → Table de base de données en CSV…** font de même ; ces deux-là demandent d'abord la table. La boîte de dialogue **« Exporter la table en fichier CSV »** demande le **séparateur**, point-virgule, virgule ou tabulation, et la case **« Protection contre les formules »**. **« Exporter… »** ouvre la fenêtre d'enregistrement, qui propose le nom de la table avec l'extension `.csv` dans le dossier de la table. Annuler dans l'une des deux fenêtres n'écrit rien.
+
+Le séparateur par défaut est le séparateur de liste du système d'exploitation s'il s'agit d'un point-virgule ou d'une virgule (il est interrogé sous Windows ; sur les autres systèmes et pour tout autre caractère, le point-virgule s'applique dans les régions à virgule décimale ainsi qu'en Suisse et au Liechtenstein, sinon la virgule).
+
+**« Protection contre les formules »** est cochée par défaut. Une cellule qui commence par `=`, `+`, `-` ou `@`, une tabulation ou un retour chariot reçoit alors une apostrophe en tête, afin qu'un tableur ne l'exécute pas comme formule. Cela vaut pour chaque nom de champ de la ligne d'en-tête, pour chaque valeur d'un champ de texte ou de lien et pour la valeur d'un autre champ qui n'est pas une valeur valide de son type. Les nombres valides, y compris négatifs comme `-5`, les dates, les heures et les valeurs booléennes restent inchangés, de même que l'identifiant et sa colonne. À l'importation, l'application retire dans chaque cellule, y compris dans la ligne d'en-tête, une apostrophe placée devant l'un de ces caractères ; un fichier de l'application revient ainsi inchangé.
+
+**Contenu du fichier :** une ligne d'en-tête avec `db-record` dans la première colonne, suivi des noms des champs dans l'ordre de la définition, puis une ligne par enregistrement avec son identifiant dans la première colonne. Les valeurs figurent dans la notation de stockage, telles que la table les stocke : nombres avec point décimal, date en `AAAA-MM-JJ`, heure en `HH:MM`, valeur booléenne en `x` ou vide. Un texte sur plusieurs lignes figure entre guillemets avec ses retours à la ligne. Les enregistrements suivent l'ordre de leurs fichiers, dans une table en fichier de fiches le nom de fichier des fiches ; le texte libre d'une fiche sous son frontmatter ne fait pas partie du fichier. Le fichier est écrit en UTF-8 avec une marque en tête.
+
+Si un fichier de la table contient des modifications non enregistrées, l'application pose la question : **« Exporter l’état enregistré »** exporte l'état enregistré sans ces modifications. Une table dotée d'un champ nommé `db-record` ne peut pas être exportée, car ce nom appartient à la colonne d'identifiant ; une fois le champ renommé, l'export fonctionne.
+
+### Importer
+
+L'action **« Importer un CSV… »** dans la ligne d'une table, la commande **« Importer un fichier CSV dans une table… »** et l'entrée **Fichier → Autres fonctions de fichier → Importer → Fichier CSV dans une table de base de données…** importent un fichier CSV dans une table ; la commande et l'entrée de menu demandent d'abord la table. **Chaque ligne acceptée devient un nouvel enregistrement** ; l'importation ne modifie pas les enregistrements existants.
+
+L'importation est refusée avant même le choix du fichier si votre rôle ne peut pas créer d'enregistrements dans la table (section « Autorisations »), si un fichier de la table contient des modifications non enregistrées ou si la table possède un champ nommé `db-record` ; la barre d'état en donne la raison. Un fichier de plus de 5 Mo n'est pas importé. Sont lus l'UTF-8 avec ou sans marque et l'UTF-16 avec marque ; un fichier qui n'est pas en UTF-8 valide est lu comme Windows-1252.
+
+**Correspondance des colonnes.** La première ligne du fichier est la ligne d'en-tête. Chaque colonne appartient au champ dont elle porte le nom, sans tenir compte des majuscules et minuscules ni des espaces en bordure ; l'ordre des colonnes est libre. La colonne `db-record` porte l'identifiant, une colonne sans champ correspondant est ignorée, et un champ sans colonne reste vide. Si la première ligne ne nomme aucun champ, nomme un nom deux fois ou si les guillemets du fichier sont incorrects, le fichier ne peut pas être importé, et l'aperçu en dit la raison.
+
+**L'aperçu n'écrit rien.** Après le choix du fichier, la boîte de dialogue **« Importer un fichier CSV dans une table »** montre le séparateur que l'application a détecté dans le fichier, modifiable, la **« Correspondance des colonnes »**, les champs sans colonne et le nombre de lignes qui seraient créées et refusées, par motif avec les premiers numéros de ligne du fichier. Chaque ligne passe les mêmes contrôles qu'un enregistrement enregistré par l'application : type, indication obligatoire, règles de contrôle, clé fonctionnelle, références et autorisation. Une ligne avec plus ou moins de cellules que la ligne d'en-tête est également refusée. Si deux lignes portent la même clé, la première compte et la seconde est refusée. Une référence peut pointer vers une autre ligne du même fichier si celle-ci est acceptée ; si elle est refusée, la référence perd sa cible et sa ligne est refusée elle aussi. **« Annuler »** ferme la boîte de dialogue, et rien n'est écrit.
+
+**« Importer »** crée toutes les lignes acceptées d'un seul tenant, dans l'ordre du fichier et chacune avec un justificatif de modification ; l'écriture se fait en tout ou rien. Si la table a changé depuis l'aperçu, rien n'est importé, et la boîte de dialogue montre l'aperçu recalculé avec une phrase à ce sujet. Pendant l'importation, la boîte de dialogue ne peut pas être fermée ; avec un fichier proche de la limite de 5 Mo, cela prend jusqu'à une minute. Si l'importation échoue avant toute écriture pour une raison qui ne tient pas au fichier, par exemple parce que la table est verrouillée à ce moment ou qu'une modification antérieure n'est pas encore entièrement écrite, l'aperçu reste affiché, la boîte de dialogue indique la raison après « Non importé : », et une nouvelle tentative est possible. Si l'importation est interrompue après le début de l'écriture, « Importer » est désactivé, la boîte de dialogue indique que l'application termine elle-même l'opération lors du prochain accès à la table, et « Annuler » devient « Fermer » ; n'importez alors pas à nouveau, mais vérifiez ensuite la table.
+
+**Le rapport** apparaît ensuite dans la même boîte de dialogue, **« Rapport d’importation »** : le nombre d'enregistrements créés et de lignes refusées, par motif avec les premiers numéros de ligne. **« Enregistrer les lignes refusées… »** écrit les lignes refusées dans un fichier CSV distinct ; le nom proposé est celui de la source avec le suffixe `-refusées`, à côté d'elle. Le fichier porte la ligne d'en-tête de la source, chaque ligne refusée dans sa formulation d'origine et, à la fin, les deux colonnes « Ligne » et « Motif ». Une fois corrigé, il peut être importé à nouveau ; l'importation ignore les deux colonnes supplémentaires, car elles ne nomment aucun champ de la table.
+
+### Notations régionales
+
+Un fichier issu d'un tableur porte souvent les valeurs dans la notation de sa région. L'importation les ramène à la notation de stockage avant le contrôle :
+
+- **Nombre :** selon le format des nombres du fichier. Avec « Virgule décimale », `1.234,5` devient `1234.5` et `1,5` devient `1.5` ; avec « Point décimal », `1,234.5` devient `1234.5`.
+- **Date :** `JJ.MM.AAAA` et `J.M.AAAA` deviennent `AAAA-MM-JJ`, par exemple `5.3.2026` devient `2026-03-05`.
+- **Heure :** `H:MM` et `H:MM:SS` reçoivent le zéro initial, par exemple `7:05` devient `07:05`.
+- **Valeur booléenne :** sans tenir compte des majuscules et minuscules, `ja`, `wahr`, `true`, `yes`, `oui`, `vrai`, `sí`, `verdadero`, `sì`, `vero` et `1` deviennent `x`, et `nein`, `falsch`, `false`, `no`, `non`, `faux`, `falso` et `0` deviennent la valeur vide.
+
+Pour ces quatre types, les espaces en bordure disparaissent ; un texte les conserve.
+
+**L'aperçu détermine le format des nombres par fichier** à partir des cellules de tous les champs numériques, dans cet ordre. Si le fichier donne un indice univoque, celui-ci s'applique, avec la mention « détecté dans le fichier » : un nombre comme `1,5` ou `0,125` plaide pour la virgule décimale, un nombre comme `1.5` ou `0.125` pour le point décimal ; un nombre avec un zéro en tête n'est jamais un nombre avec séparateur de milliers. S'il ne donne aucun indice univoque et porte la colonne d'identifiant `db-record`, il provient de l'application et « Point décimal » est proposé, avec la mention « fichier au format d’échange de l’application » ; s'il contient un nombre comme `1.234`, une ligne montre comment il est lu. Si la colonne d'identifiant manque et que le fichier contient un nombre qui donne une autre valeur selon le format, comme `1.234`, ou si les cellules se contredisent, l'aperçu ne propose rien : le choix **« Format des nombres »** affiche « Veuillez choisir », une ligne montre l'exemple dans les deux lectures, et **« Importer »** n'est possible qu'après le choix. Sinon, le format de la région du système d'exploitation s'applique, avec la mention « selon la région du système d’exploitation », par exemple pour un fichier ne contenant que des nombres entiers. En cas de cellules contradictoires, une remarque figure en outre sous le choix. Un autre choix recalcule l'aperçu. L'aperçu et le rapport indiquent le nombre de valeurs converties des lignes créées.
+
+**Ne sont pas reconnus** les années à deux chiffres comme `05.03.26`, les dates avec barre oblique comme `03/04/2026` et les nombres avec signe plus, avec espace comme séparateur de milliers, avec symbole monétaire ou de pourcentage et en notation exponentielle. Ces valeurs restent telles quelles, et leur ligne est refusée si la valeur ne correspond pas au type du champ. Une date convertie est contrôlée ensuite : `31.02.2026` est refusée.
+
+### Reprendre les identifiants du fichier
+
+Si le fichier porte une colonne `db-record`, l'aperçu montre la case **« Reprendre les identifiants du fichier »** ; elle n'est pas cochée. Sans elle, chaque ligne reçoit un nouvel identifiant, et la colonne est ignorée. Avec elle, chaque ligne reçoit l'identifiant du fichier, avec ces exceptions :
+
+- Un identifiant déjà porté par un enregistrement de la table refuse sa ligne, de même qu'un identifiant de forme incorrecte et la seconde ligne portant le même identifiant.
+- Si l'identifiant appartenait à un enregistrement supprimé de la table, la ligne reçoit un nouvel identifiant, car l'identifiant d'un enregistrement supprimé n'est jamais attribué une seconde fois. L'application le reconnaît au justificatif de suppression parmi les justificatifs de modification de la table.
+- Une cellule vide de la colonne donne à sa ligne un nouvel identifiant.
+
+Le niveau de crue `lastId` monte avec le plus grand identifiant repris, et un nouvel identifiant se situe au-dessus de tous les identifiants existants et repris. Les enregistrements restent dans l'ordre du fichier. L'aperçu et le rapport indiquent le nombre d'identifiants repris et le nombre de lignes qui reçoivent un nouvel identifiant à cause d'un enregistrement supprimé.
+
+### Importer dans une table en fichier de fiches
+
+Dans une table en forme de fichier de fiches, chaque ligne acceptée devient une nouvelle fiche dans le dossier de la table. Son nom de fichier est la valeur de la forme d'affichage de la ligne, c'est-à-dire du champ indiqué sous `display` ou, sans cette indication, de la clé fonctionnelle à un seul élément :
+
+- Les barres obliques et les caractères interdits dans un nom de fichier, comme `:`, `*`, `?`, `"`, `<`, `>` et `|`, deviennent `_` ; les espaces et les points en bordure disparaissent.
+- Si le nom est déjà pris dans le dossier ou parmi les autres lignes du même fichier, sans tenir compte des majuscules et minuscules, `-2`, `-3` et ainsi de suite sont ajoutés.
+- Si la forme d'affichage manque, si la valeur est vide ou si elle ne donne aucun nom de fichier valide, la fiche porte le nom de son identifiant, par exemple `r-00012`.
+
+L'aperçu et le rapport citent chacun de ces écarts avec la ligne, la valeur et le nom de fichier. La clé fonctionnelle provient uniquement du fichier, jamais du nom de fichier.
+
+### Limites du CSV
+
+- Le fichier porte les valeurs dans la notation de stockage : nombres avec point décimal, date en année-mois-jour. Si un tableur d'une région à virgule décimale ouvre le fichier directement, il peut mal interpréter ces valeurs. Le chemin fiable est sa fonction d'importation d'un fichier texte ou CSV : vous y indiquez le séparateur et, pour les colonnes numériques, le point comme séparateur décimal, ou vous importez les colonnes concernées en tant que texte.
+- **Retour dans l'application :** un fichier issu de l'application porte des points décimaux. L'export d'une table porte la colonne d'identifiant et est donc proposé avec « Point décimal ». L'export d'une table de données ne la porte pas ; s'il contient un nombre ambigu comme `1.234`, l'aperçu demande le format des nombres, et le bon choix y est « Point décimal ».
+- Le fichier ne porte que des valeurs : définition, règles de contrôle, formulaires, requêtes et justificatifs de modification ne voyagent pas avec lui.
+- Un fichier dans un jeu de caractères à un octet autre que Windows-1252 est tout de même lu comme Windows-1252, et les lettres accentuées peuvent arriver faussées. Enregistrez un tel fichier en UTF-8 au préalable.
+- L'importation retire dans chaque fichier l'apostrophe placée devant `=`, `+`, `-`, `@`, une tabulation ou un retour chariot. Un texte d'un fichier d'une autre origine qui commence volontairement par une apostrophe et l'un de ces caractères perd donc son apostrophe.
+- L'application enregistre de manière uniforme les retours à la ligne à l'intérieur d'une valeur : un retour chariot du fichier, seul ou devant un saut de ligne, devient un retour à la ligne ordinaire.
+
+## De la table de données à la table de base de données
+
+Une [table de données](datatable.md) dans un document peut être transformée en table de base de données, par exemple lorsque les données grandissent ou que d'autres fichiers doivent faire référence à ses lignes. Le chemin passe par un fichier CSV :
+
+1. Placez le curseur dans la table de données et choisissez **« Exporter la table de données en CSV… »** dans la palette de commandes. Choisissez le séparateur et la protection comme pour l'export d'une table et enregistrez le fichier.
+2. Créez un fichier de table dont les champs portent les mêmes noms que les colonnes de la table de données, c'est-à-dire les identifiants de colonne et non les en-têtes personnalisés (section « Le fichier de table »). La vue d'ensemble de la base de données n'existe que dans une zone de base de données ; si la zone ne porte pas encore de fiche d'identité, créez-la (section « La zone en tant que base de données »).
+3. Ouvrez **Affichage → Vue d’ensemble de la base de données**, choisissez **« Importer un CSV… »** à la nouvelle table et sélectionnez le fichier enregistré.
+4. Vérifiez l'aperçu : chaque colonne correspond à un champ, et aucune ligne n'est refusée. Si l'aperçu demande de choisir le format des nombres, choisissez « Point décimal », car l'export écrit toujours avec un point décimal. Choisissez ensuite **« Importer »**.
+5. Vérifiez le résultat : le rapport cite les enregistrements créés, et le bloc d'enregistrements du fichier de table montre chaque ligne de la table de données comme enregistrement.
+
+Les types de colonne correspondent aux types de champ comme suit :
+
+| Type de colonne de la table de données | Type de champ de la table de base de données |
+| --- | --- |
+| `text` | `string`, pour un texte plus long aussi `multiline` |
+| `number` | `number` |
+| `date` | `date` |
+| `time` | `time` |
+| `boolean` | `boolean` |
+
+Les deux stockent nombre, date, heure et valeur booléenne dans la même notation ; rien n'est donc converti lors du passage. **Les colonnes calculées ne suivent pas :** le fichier ne les contient pas, et la barre d'état les nomme après l'export. Une table de base de données ne porte pas de champs calculés (section « Types de colonne ») ; on calcule dans des requêtes sur les données. La ligne d'agrégats et le nom de la table de données restent également en arrière. Une cellule dont le texte ne correspond pas au type de colonne sort avec son texte ; s'il ne correspond toujours pas au type de champ après la conversion, l'importation refuse sa ligne avec un motif.
+
+## Transmettre une base de données
+
+Une base de données peut être transmise sous forme de **paquet** : un fichier unique avec l'extension `.em4db`, qui porte les définitions de la base de données et, au choix, ses données et d'autres documents de la zone. Le destinataire importe le paquet dans une zone sans base de données. Si le créateur exporte plus tard un état plus récent, la même importation met la base de données du destinataire à cet état sans écraser en silence ce que le destinataire a modifié lui-même depuis. L'export et l'import n'exigent aucune autorisation propre, la mise à jour en exige une (sous-section « Mettre à jour »).
+
+### Exporter en paquet
+
+Dans l'en-tête de la vue d'ensemble de la base de données figure l'action **« Exporter la base de données en paquet… »**. La commande du même nom dans la palette de commandes et l'entrée **Fichier → Autres fonctions de fichier → Exporter → Base de données en paquet…** font de même, même sans document ouvert. C'est la base de données de la zone ouverte qui est exportée ; une zone sans fiche d'identité ou avec plus d'une fiche d'identité ne peut pas être exportée.
+
+La boîte de dialogue **« Exporter la base de données en paquet »** nomme sous **« Toujours inclus »** ce que porte chaque paquet et propose trois choix :
+
+- **« Inclure les données »** : une coche par table, ainsi que « Toutes » et « Aucune ». Une table sans coche voyage avec sa définition et sans enregistrements.
+- **« Autres documents et images »** : les documents et images de la zone qui n'appartiennent pas à la base de données. Seuls les fichiers cochés voyagent avec le paquet.
+- **« Justificatifs de modification »** : « sans justificatifs de modification », « avec justificatifs de modification » ou « avec justificatifs de modification et noms remplacés » (sous-section « Justificatifs de modification et noms remplacés »).
+
+La boîte de dialogue nomme en outre la version du schéma de la fiche d'identité, que l'export reprend sans changement, et l'**état** du paquet. Au premier export, la base de données reçoit un **identifiant** durable. L'application inscrit identifiant et état sous `package` dans la fiche d'identité (section « La fiche d'identité de la base de données »), et chaque export suivant augmente l'état de un, avec le même identifiant. À l'identifiant, l'application du destinataire reconnaît qu'un paquet appartient à sa base de données, à l'état s'il est plus récent.
+
+**« Exporter… »** contrôle d'abord ce qui irait dans le paquet, avec le contrôle de cohérence (section « Contrôle de cohérence »). Ainsi apparaît aussi une référence d'une table avec données vers une table dont les données ne voyagent pas. Si le contrôle donne des anomalies, la boîte de dialogue les nomme par table, avec la phrase qu'un destinataire ne pourra peut-être pas importer le paquet, et l'export n'a lieu qu'après **« Exporter quand même… »**. Ensuite s'ouvre la fenêtre d'enregistrement, qui propose le nom de la base de données avec le nouvel état et l'extension `.em4db` dans le dossier au-dessus de la zone. Annuler dans cette fenêtre n'écrit rien, pas même dans la fiche d'identité.
+
+C'est l'état enregistré qui est exporté. Si un fichier de la base de données porte des modifications non enregistrées, la boîte de dialogue le dit, et elles manquent dans le paquet. Seule la fiche d'identité doit être enregistrée au préalable, parce que l'export y inscrit identifiant et état. Si le paquet dépasse une limite du format de paquet, par exemple le nombre de fichiers ou leur taille, rien n'est écrit ; choisir moins d'autres documents, d'images ou de données aide alors. Si le fichier du paquet ne peut pas être écrit, l'état est déjà attribué dans la fiche d'identité, et l'export suivant reçoit l'état suivant. Le rapport **« Paquet exporté »** nomme le fichier du paquet et l'état, le nombre de tables avec et sans données, d'enregistrements, d'autres documents et d'images.
+
+### Ce qui voyage avec le paquet
+
+| Partie | Dans le paquet |
+| --- | --- |
+| Fiche d'identité avec rôles et rôle par défaut | toujours |
+| Attribution des noms de connexion sous `users` | jamais |
+| Définition de chaque table avec ses étapes de schéma, aussi en fichier de fiches | toujours |
+| Enregistrements d'une table, en fichier de fiches ses fiches | au choix par table |
+| Formulaires et fichiers de requête de la base de données | toujours |
+| Justificatifs de modification | au choix, seulement pour les tables dont les données voyagent |
+| Autres documents et images de la zone | au choix par fichier |
+| Dossier de verrous, `Area_Database.mdda`, `Area_Package.mdda` et les autres fichiers de l'application dans la zone | jamais |
+
+La fiche d'identité voyage sans l'attribution sous `users` : les noms de connexion restent chez le créateur, rôles et rôle par défaut voyagent avec elle. Un paquet n'accueille pas d'autres fichiers que des documents et des images.
+
+### Importer un paquet
+
+L'action **« Importer un paquet… »** dans l'en-tête de la vue d'ensemble, la commande **« Importer un paquet de base de données… »** et l'entrée **Fichier → Autres fonctions de fichier → Importer → Paquet de base de données…** importent un paquet dans la zone ouverte. La commande et l'entrée de menu sont aussi disponibles dans une zone sans base de données ; c'est le cas habituel, car une zone accueille exactement une base de données. Si la zone contient déjà une autre base de données, l'import est refusé. Si sa fiche d'identité porte l'identifiant du paquet, l'import devient une mise à jour (sous-section « Mettre à jour »).
+
+L'aperçu **« Importer un paquet »** nomme la base de données, la version du schéma, l'état du paquet et le moment de l'export, la forme des justificatifs de modification, les rôles et le rôle par défaut, les fichiers qui sont créés et les enregistrements par table. **Rien n'est écrit avant le clic sur « Importer ».** Seuls de nouveaux fichiers sont créés, les fichiers existants restent inchangés : si la zone contient déjà un fichier portant un nom du paquet, rien n'est importé. Un document du paquet rencontre alors tout document de même nom dans la zone, dans chaque dossier et sans égard aux majuscules et minuscules. Seul le fichier `Area_Database.mdda`, dans lequel l'application compte ses opérations, continue d'être compté s'il existe déjà. L'application répartit une très grande table sur plusieurs fichiers ; l'aperçu ne nomme pas un à un les fichiers de suite. Si le nom d'un fichier de suite est déjà pris dans la zone, l'import s'arrête pendant l'écriture, retire ce qu'il a créé, pour autant que ce soit inchangé, et laisse le fichier existant inchangé. Sont refusés de même un paquet dont les enregistrements enfreignent les règles de leur table et un fichier qui n'est pas un paquet lisible, par exemple parce qu'il est endommagé ou porte une version plus récente du format de paquet. Les remarques du contrôle qui n'empêchent pas l'import, l'aperçu les nomme à part.
+
+L'attribution des noms de connexion ne suit pas : après l'import, personne n'a de rôle propre attribué, pas même vous. Le rôle par défaut du paquet s'applique à chacun ; s'il n'en porte aucun, chacun peut tout faire. Qui veut ensuite mettre à jour a besoin d'un rôle avec `define` sur toutes les tables (sous-section « Ne pas s'exclure soi-même »).
+
+L'import se fait en trois étapes : d'abord les fichiers, puis les enregistrements, enfin les rôles. Si l'inscription des enregistrements échoue, l'application place les fichiers créés dans la corbeille, pour autant qu'ils soient inchangés. Si un import reste incomplet, par exemple après un plantage ou parce que les rôles n'ont pas pu être définis, une remarque avec les actions correspondantes **« Annuler l’importation »**, **« Définir les rôles du paquet »** et **« Retirer la remarque »** figure dans la vue d'ensemble de la base de données avant tout le reste. Tant qu'elle figure, la zone n'accepte aucun autre paquet. S'il ne manque que les rôles, chacun peut tout faire dans la zone jusque-là.
+
+### Origine des champs livrés
+
+Chaque champ qu'un paquet livre porte dans la définition l'indication `origin: package` ; un champ propre n'en porte aucune. La vue d'ensemble de la base de données nomme dans le bloc de la fiche d'identité la ligne **« Origine »** avec le paquet, la version, l'état et le moment de l'import, et la section « Champs » montre un champ livré avec la marque **« livré »**. L'application consigne l'état livré dans le fichier `Area_Package.mdda` à la racine de la zone ; par rapport à lui, une mise à jour ultérieure reconnaît ce que vous avez modifié vous-même depuis. Un champ livré se modifie comme tout autre ; quand on le renomme, change son type ou le supprime, l'aperçu indique qu'une mise à jour ultérieure du paquet signalera cette modification. Chaque enregistrement livré qui apporte son identifiant reçoit à l'import un justificatif de modification du type « Importé du paquet » ; ce qui le précède, le paquet l'a apporté.
+
+### Mettre à jour
+
+Si le créateur exporte un état plus récent, le destinataire importe le nouveau paquet par le même chemin dans la zone où se trouve la base de données. Comme la fiche d'identité porte l'identifiant du paquet, la boîte de dialogue **« Mettre à jour la base de données »** s'ouvre. Elle nomme l'état du paquet et l'état importé, les champs nouveaux et renommés, les nouvelles tables, les signalements et les autres modifications. Rien n'est écrit avant le clic sur **« Mettre à jour »**. **Un état plus ancien ou égal n'est pas importé**, pas plus qu'un paquet dont les étapes de schéma ne prolongent pas celles livrées auparavant, parce qu'il n'est alors pas un successeur de l'état importé.
+
+La mise à jour applique les étapes de schéma ajoutées depuis l'état importé, dans les deux formes de stockage et sur tous les enregistrements. Il en va ainsi :
+
+- Les **champs propres** dans une table livrée restent avec leurs données.
+- Les **modifications propres** d'un champ livré ne sont pas écrasées en silence. Si le créateur modifie un point que vous avez modifié vous-même, ou un champ que vous avez supprimé, un signalement apparaît.
+- Un **champ que le créateur a retiré** reste chez vous, avec ses données, comme champ propre.
+- Les **indications sans étape de schéma**, comme le libellé, la valeur par défaut, la règle de contrôle, la possibilité de modification, le formulaire par défaut et les vues, et les **rôles** suivent une règle : non modifiée par vous, la nouvelle indication arrive ; modifiée seulement par vous, la vôtre reste ; modifiée par les deux, vous décidez. L'attribution des noms de connexion reste inchangée.
+- Les **formulaires et fichiers de requête** que vous n'avez pas modifiés sont remplacés par la nouvelle version, et les nouveaux s'ajoutent. Si vous en avez remanié un, vous choisissez entre **« reprendre la nouvelle version »**, le choix par défaut, et **« garder ma version »** ; l'autre version se trouve ensuite comme copie avec un numéro ajouté dans le même dossier. Si vous gardez votre version, la prochaine livraison la signale de nouveau. Si un formulaire se trouve à côté comme copie, l'aperçu nomme sous « Masques par défaut » quel formulaire est inscrit comme formulaire par défaut. Un fichier que vous avez retiré n'est pas recréé.
+- Une **table, un formulaire ou un fichier de requête que le créateur a retiré** reste chez vous avec ses données et n'est plus mis à jour. Les champs d'une telle table gardent la marque « livré » dans la section « Champs ».
+- **La forme de stockage ne change jamais avec la mise à jour.** Si la vôtre diffère de celle du paquet, l'aperçu le nomme sous « Autres remarques ».
+
+**Le choix par signalement.** Chaque signalement nomme la table, le champ et l'aspect concerné, comme le nom, le type ou l'indication obligatoire, et sous **« Votre choix »**, **« ne pas reprendre »** est prédéfini : votre état reste. **« reprendre »** applique la modification du créateur, pour un champ que vous avez renommé au champ sous votre nom ; ce choix n'est proposé que là où cela se fait sans perte. Pour un champ que vous avez supprimé, seul « ne pas reprendre » peut être choisi. Ce que vous ne reprenez pas, chaque mise à jour ultérieure le signale de nouveau, avec la mention « Déjà signalé auparavant. », jusqu'à ce que vous le repreniez ou que le motif disparaisse. Un signalement concernant un champ que vous avez supprimé par une étape de schéma n'est pas répété. Si vous avez modifié ou retiré un champ sans étape de schéma, par exemple à la main dans la définition, il se peut que le signalement ne soit pas répété. Pour les indications sans étape de schéma et les rôles, la mise à jour ne repose la question que lorsque le créateur modifie de nouveau le même endroit. Aucun signalement n'arrête la mise à jour.
+
+**Noms de champ identiques.** Si le créateur apporte un nouveau champ avec un nom que porte déjà un champ propre dans la même table, seul « ne pas reprendre » peut être choisi : le nouveau champ du créateur n'arrive pas, et votre champ reste tel qu'il est. L'aperçu et le rapport nomment le cas.
+
+**Les données n'arrivent qu'avec de nouvelles tables.** À une table que vous avez déjà, la mise à jour n'ajoute aucun enregistrement du paquet ; elle n'adapte ses enregistrements que dans la mesure où une étape de schéma l'exige, par exemple lors du renommage d'un champ. Une table que seul l'état plus récent apporte est créée avec ses enregistrements ; pour cela, votre rôle a besoin sur elle de l'autorisation `define`. Si l'inscription de ces enregistrements s'interrompt, une remarque avec l'action **« Compléter les enregistrements… »** figure dans la vue d'ensemble, qui demande le fichier du paquet de la même mise à jour.
+
+**L'autorisation nécessaire.** Si la fiche d'identité porte des rôles, la mise à jour exige de votre rôle l'autorisation `define` sur toutes les tables, sinon elle n'écrit rien ; sans rôles, elle est permise. Elle est aussi refusée tant qu'un fichier de la base de données porte des modifications non enregistrées ou qu'un enregistrement ou une définition d'une table concernée est en cours de modification. Une mise à jour agit entièrement ou pas du tout ; si elle est interrompue au milieu de l'écriture, l'application l'achève au prochain enregistrement ou à la prochaine ouverture de la zone. Le rapport **« Base de données mise à jour »** nomme les fichiers écrits, les étapes de schéma appliquées par table et, par signalement, s'il a été repris.
+
+### Justificatifs de modification et noms remplacés
+
+Les justificatifs de modification ne voyagent qu'au choix et seulement avec les tables dont les données voyagent. **« avec justificatifs de modification »** les transmet sans changement ; ils nomment les personnes et les ordinateurs qui ont modifié. **« avec justificatifs de modification et noms remplacés »** met à la place de chaque nom d'une personne ou d'un ordinateur dans les indications sur l'utilisateur et l'ordinateur des justificatifs un paramètre fictif : deux modifications de la même personne portent le même paramètre fictif, et quel nom se cache derrière un paramètre fictif n'est consigné nulle part dans le paquet. Les noms dans le contenu des champs des enregistrements et dans les valeurs **Avant** et **Après** des justificatifs, l'application ne les remplace pas ; ils voyagent sans changement. Qui ne le veut pas les retire avant l'export ou exporte sans justificatifs de modification et sans les données concernées. Le rapport nomme le nombre de personnes et d'ordinateurs remplacés. Si un nom ne peut pas être remplacé de façon sûre, par exemple dans un justificatif endommagé ou parce qu'il figure aussi dans le fichier des justificatifs en dehors de ces indications et valeurs, rien n'est écrit ; l'export est alors possible sans justificatifs de modification ou avec des justificatifs inchangés.
+
+Les paramètres fictifs s'appellent `user-1`, `user-2` et ainsi de suite pour les personnes et `host-1`, `host-2` et ainsi de suite pour les ordinateurs, numérotés dans l'ordre de leur première apparition. Ils s'écrivent de la même façon dans chaque langue, et la vue des justificatifs chez le destinataire les montre tels qu'ils sont. L'application attribue la correspondance avec les noms à chaque export de nouveau et ne la consigne nulle part, pas même chez le créateur.
+
 ## La fiche d'identité de la base de données
 
 Une base de données se décrit elle-même dans le conteneur `db-database`, dans le frontmatter d'un document qui lui est propre :
@@ -1009,9 +1311,10 @@ db-database:
 ```
 
 - **`name`** et **`description`** sont des étiquettes et sont donc elles aussi possibles comme correspondance de langue à texte.
-- **`schemaVersion`** est du texte et figure entre guillemets. Sans eux, YAML lirait `1.0` comme un nombre, et la version `1.0` deviendrait la version `1` à la lecture.
+- **`schemaVersion`** est du texte et figure entre guillemets. Sans eux, YAML lirait `1.0` comme un nombre, et la version `1.0` deviendrait la version `1` à la lecture. La vue d’ensemble l’affiche dans le bloc de la fiche d’identité à la ligne « Version du schéma », sans indication avec « non indiquée ». C’est un texte de l’auteur de la base de données ; les étapes de schéma d’une table ne la modifient pas.
 - **`fallbackLocale`** est la langue vers laquelle une étiquette se rabat lorsqu'elle ne porte pas la langue de l'interface. Sans indication, la première langue qui figure dans la fiche d'identité elle-même s'applique.
 - **`roles`**, **`defaultRole`** et **`users`** portent les rôles de la base de données, le rôle par défaut et l'attribution des noms de connexion ; la section « Autorisations » les décrit. Sans eux, tout est permis dans la base de données.
+- **`package`** porte avec `id` et `revision` l'identifiant de la base de données en tant que paquet et l'état du dernier paquet exporté. L'application inscrit les deux lors de l'export (section « Transmettre une base de données ») ; à l'identifiant, un destinataire reconnaît plus tard la mise à jour de sa base de données.
 
 Chacune de ces indications peut manquer isolément, et aucune n'est une condition pour les tables : chaque table porte sa définition elle-même et reste entièrement interprétable même sans fiche d'identité.
 
@@ -1029,11 +1332,11 @@ Une zone de base de données reçoit deux choses qu'une zone ordinaire n'a pas.
 
 Dans une zone sans base de données, aucun de ces chemins n'est proposé.
 
-Dans la liste des tables, la colonne **« Formulaire »** nomme le fichier de formulaire d'une table et reste vide pour le formulaire généré. La vue d'ensemble porte en outre quatre actions : **« Contrôler la cohérence »** dans l'en-tête pour toutes les tables, et dans la ligne de chaque table **« Nouvel enregistrement »**, **« Contrôler »** et **« Utilisation »**. Ce qu'elles font est décrit dans les sections « Modifier les enregistrements dans le formulaire », « Contrôle de cohérence » et « Utilisation des tables et des enregistrements ». La section **« Requêtes »** nomme chaque fichier de requête avec son nom et son emplacement, le dossier relatif à la racine de la zone, et **« Ouvrir »** l'ouvre comme tout document ; si la zone n'en contient aucun, une phrase explicative y figure. Parmi les anomalies figurent aussi les remarques sur les fichiers de formulaire et de requête, nommées d'après le fichier. La colonne **« Type »** de la section « Requêtes » distingue une « Requête » ordinaire d'un « Formulaire de liste » et nomme pour celui-ci les actions permises ; s'il n'en permet aucune, on y lit « Formulaire de liste, lecture seule ». Dans le bloc de la fiche d'identité, la vue d'ensemble nomme en outre le rôle propre et, si la fiche d'identité porte des rôles, ceux-ci avec leurs autorisations, et sous chaque table les autorisations du rôle propre (section « Autorisations »). La colonne **« Stockage »** indique « Table » ou « Fichier de fiches », pour une table en fichier de fiches avec le nombre de ses fiches, et dans sa ligne figure le bouton « Nouvelle fiche » au lieu de « Nouvel enregistrement » (section « Forme en fichier de fiches »). La colonne **« Vues »** nomme les vues d'une table en fichier de fiches, et une vue sans fichier de requête y figure barrée.
+Dans la liste des tables, la colonne **« Formulaire »** nomme le fichier de formulaire d'une table et reste vide pour le formulaire généré. La vue d'ensemble porte en outre quatre actions : **« Contrôler la cohérence »** dans l'en-tête pour toutes les tables, et dans la ligne de chaque table **« Nouvel enregistrement »**, **« Contrôler »** et **« Utilisation »**. Ce qu'elles font est décrit dans les sections « Modifier les enregistrements dans le formulaire », « Contrôle de cohérence » et « Utilisation des tables et des enregistrements ». La section **« Requêtes »** nomme chaque fichier de requête avec son nom et son emplacement, le dossier relatif à la racine de la zone, et **« Ouvrir »** l'ouvre comme tout document ; si la zone n'en contient aucun, une phrase explicative y figure. Parmi les anomalies figurent aussi les remarques sur les fichiers de formulaire et de requête, nommées d'après le fichier. La colonne **« Type »** de la section « Requêtes » distingue une « Requête » ordinaire d'un « Formulaire de liste » et nomme pour celui-ci les actions permises ; s'il n'en permet aucune, on y lit « Formulaire de liste, lecture seule ». Dans le bloc de la fiche d'identité, la vue d'ensemble nomme en outre le rôle propre et, si la fiche d'identité porte des rôles, ceux-ci avec leurs autorisations, et sous chaque table les autorisations du rôle propre (section « Autorisations »). La colonne **« Stockage »** indique « Table » ou « Fichier de fiches », pour une table en fichier de fiches avec le nombre de ses fiches, et dans sa ligne figure le bouton « Nouvelle fiche » au lieu de « Nouvel enregistrement » (section « Forme en fichier de fiches »). La colonne **« Vues »** nomme les vues d'une table en fichier de fiches, et une vue sans fichier de requête y figure barrée. Deux autres actions dans la ligne de chaque table, **« Modifications de la définition »** et **« Champs »**, et la colonne **« Niveau du schéma »** sont décrites dans la section « Modifier les champs après coup ». Les actions **« Exporter en CSV… »** et **« Importer un CSV… »** dans la ligne de chaque table sont décrites dans la section « Exporter et importer des données ». L'en-tête porte en outre les actions **« Exporter la base de données en paquet… »** et **« Importer un paquet… »**. Après l'import d'un paquet, le bloc de la fiche d'identité nomme la ligne **« Origine »** et la section « Champs » la marque **« livré »**, et un import incomplet ou des enregistrements en attente d'une mise à jour figurent comme remarque avant tout le reste (section « Transmettre une base de données »).
 
 **La section de paramètres « Base de données »** se trouve dans le groupe de navigation « Zone actuelle » (Fichier → Paramètres… → Zone actuelle → Base de données ; lorsqu'un livre est ouvert, le groupe s'appelle **Livre actuel**, lorsqu'une bibliothèque est ouverte **Bibliothèque actuelle**). Elle montre la même information sous forme brève, à savoir le nom et la description de la base de données, le nombre de ses tables et le nombre d'anomalies, et porte une option : **« Afficher la vue d'ensemble à l'ouverture de la zone »**. Si elle est cochée, la vue d'ensemble s'ouvre d'elle-même dès que la zone est liée. L'option réside dans le fichier de la zone et voyage avec le dossier de la zone. Vient s'y ajouter le champ **« Nom du dossier de verrous »** ; il est décrit dans la section « Verrous ».
 
-En outre, l'application tient à la racine de la zone le petit fichier `Area_Database.mdda`. Il contient l'état du compteur des identifiants d'opération, n'apparaît dans aucune liste de fichiers et voyage avec le dossier de la zone ; vous n'avez rien à y faire. S'il manque, l'application rétablit l'état du compteur à partir des justificatifs de modification.
+En outre, l'application tient à la racine de la zone le petit fichier `Area_Database.mdda`. Il contient l'état du compteur des identifiants d'opération, n'apparaît dans aucune liste de fichiers et voyage avec le dossier de la zone ; vous n'avez rien à y faire. S'il manque, l'application rétablit l'état du compteur à partir des justificatifs de modification. Après l'import d'un paquet, le fichier `Area_Package.mdda` se trouve à côté avec l'état livré, auquel une mise à jour ultérieure se compare ; là non plus, vous n'avez rien à faire.
 
 ## Indications fautives
 
@@ -1057,6 +1360,8 @@ Si une table porte des enregistrements mais aucun niveau de crue `lastId` ou un 
 
 La même ligne souple vaut pour la forme en fichier de fiches. Une valeur de l'indication `storage` autre que `table` et `cards` vaut `table` et est signalée par une remarque. Une indication `db-record` sans identifiant utilisable ne fait pas d'un document une fiche, et un bloc d'enregistrements dans une table en fichier de fiches ne porte aucun enregistrement ; le contrôle de cohérence signale les deux cas. L'indication `views` suit la même ligne : si elle n'est pas une liste, elle disparaît entièrement, et une entrée qui n'est pas un nom disparaît seule ; les deux cas figurent comme indication parmi les anomalies. Si une entrée nomme un fichier qui n'existe pas ou qui n'est pas un fichier de requête, une indication figure aussi parmi les anomalies, et sous chaque fiche un message avec son nom apparaît à la place de la vue.
 
+Une ligne plus stricte vaut pour la liste `schemaSteps`, car une partie d’une suite d’étapes n’est pas une suite : si elle n’est pas une liste ou porte une entrée erronée, elle compte comme illisible dans son ensemble. La colonne « Niveau du schéma » affiche alors « illisible », une indication figure parmi les anomalies, et les actions de la section « Champs » refusent jusqu’à ce que le constat soit corrigé.
+
 ## Désactiver la base de données
 
 L'ensemble de la base de données est une [extension interne](extensions.md) nommée « Base de données », dans la catégorie Outils, et se désactive d'un seul interrupteur. Elle nécessite les [Profils de propriétés](property-profiles.md), car la forme d'une définition de table est décrite et vérifiée au moyen d'un profil interne ; tant que la base de données est activée, ce prérequis ne peut donc pas être désactivé.
@@ -1073,6 +1378,10 @@ L'ensemble de la base de données est une [extension interne](extensions.md) nom
 - Un **formulaire** ouvert à la fermeture ne revient pas au démarrage. Son entrée dans la session reste en attente et le ramène au démarrage suivant après la réactivation (section « Après le redémarrage »).
 - **Rôles, rôle par défaut et attribution** restent un simple frontmatter de la fiche d'identité, de même qu'une indication `editable` sur un champ : il n'y a ni résolution ni contrôle, pas même à la sauvegarde d'une définition modifiée.
 - Une **table en fichier de fiches** n'est plus lue comme telle : `storage` et `db-record` restent un simple frontmatter, et les fiches des documents ordinaires. Avec la vue d'ensemble disparaît « Nouvelle fiche », avec le contrôle de cohérence « Reprendre comme fiche », et les commandes « Nouvelle fiche dans la table active en fichier de fiches » et « Reprendre le document actif comme fiche » quittent la palette de commandes. À l'enregistrement d'une fiche, l'application ne contrôle rien, le panneau de zone la supprime avec la demande de confirmation habituelle et la copie comme tout fichier, aucune vue n'apparaît, et la commande « Ouvrir dans le formulaire » quitte la palette de commandes.
+- Avec la vue d’ensemble disparaissent la section **« Champs »** et la liste **« Modifications de la définition »**, et les commandes des actions sur les champs disparaissent de la palette de commandes. L’enregistrement d’un fichier de table à la définition modifiée n’entraîne ni question, ni retenue par « Enregistrement automatique », ni justificatif, ni étape de schéma.
+- Avec la vue d'ensemble disparaissent les actions **« Exporter en CSV… »** et **« Importer un CSV… »**, les commandes « Exporter une table en fichier CSV… » et « Importer un fichier CSV dans une table… » disparaissent de la palette de commandes, et les entrées « Table de base de données en CSV… » et « Fichier CSV dans une table de base de données… » manquent dans le menu Fichier. La commande « Exporter la table de données en CSV… » demeure, car elle appartient à la [table de données](datatable.md) ; elle ne disparaît que lorsque la table de données elle-même est désactivée.
+- Avec la vue d'ensemble disparaît l'action **« Changer la forme de stockage… »**, et le changement ne peut pas être effectué. Lors de l'enregistrement d'un fichier de table dont l'indication `storage` a changé, l'application ne détecte rien et ne pose aucune question.
+- Avec la vue d'ensemble disparaissent les actions **« Exporter la base de données en paquet… »** et **« Importer un paquet… »**, la ligne « Origine » et la marque « livré ». Les commandes « Exporter la base de données en paquet… » et « Importer un paquet de base de données… » disparaissent de la palette de commandes, et les entrées « Base de données en paquet… » et « Paquet de base de données… » manquent dans le menu Fichier. L'export, l'import et la mise à jour ne peuvent donc pas être effectués ; les indications `package` et `origin` et le fichier `Area_Package.mdda` restent intacts.
 - **Rien n'est écrit.** L'application ne crée, ne modifie ni ne supprime aucun enregistrement, ne prend aucun verrou et ne produit aucun justificatif de modification ; elle ne mène pas non plus à son terme une sauvegarde restée inachevée tant qu'elle est désactivée.
 
 **Les fichiers demeurent intacts.** La désactivation retire l'interprétation, non les données : pas un caractère n'est modifié, et la réactivation ramène tout. L'index de la zone est alors reconstruit une fois ; dans un grand fonds, cela prend un instant.

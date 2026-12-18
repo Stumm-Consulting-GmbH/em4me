@@ -9,7 +9,7 @@ import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { applyRenderPipeline } from '../render-mermaid.js';
 import { getPaneEls, state } from '../app/app-state.js';
-import { syncEditorForPane, updateWindowTitle } from '../editor/editor.js';
+import { scheduleIndexOverlay, syncEditorForPane, updateWindowTitle } from '../editor/editor.js';
 import { renderTabbar } from '../views/tabbar.js';
 import { scheduleAutoSave } from '../views/views.js';
 // 4T-001179 (Epic 3E-000220): `isEmptyPropertyValue` wird hier nicht mehr
@@ -156,6 +156,12 @@ export function savePropertiesFromPane(paneIdx, targetTab) {
   const stillActive = pane.activeIndex >= 0 && pane.tabs[pane.activeIndex] === tab;
   if (!stillActive) {
     if (wasDirty !== tab.dirty) renderTabbar(paneIdx);
+    // 4T-003066 (Epic 3E-000269, Sicherheits-Review Runde 3): Den neuen Stand
+    // samt Merkmal «ungespeichert» dem Hauptprozess melden. Im aktiven Reiter
+    // tut das der Editor über syncEditorForPane; hier zeigt er schon den neuen
+    // Reiter, und ohne Meldung hielten die Prüfstellen des Hauptprozesses den
+    // verlassenen Reiter für unverändert.
+    scheduleIndexOverlay(tab);
     scheduleAutoSave();
     return;
   }

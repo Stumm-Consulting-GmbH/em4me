@@ -78,8 +78,8 @@ import {
   reiheSpeichern,
   speichernVonHandOffen,
   stampTabTimestamps,
-  zeigeKarteiBefunde,
 } from './save-export.js';
+import { zeigeDefinitionsBelegHinweis, zeigeKarteiBefunde } from './speicher-hinweise.js';
 import { renderTabbar } from './tabbar.js';
 import {
   applyContentViewClass,
@@ -376,6 +376,12 @@ function bindeHinweisZeiger() {
   });
 }
 
+// Was die Hinweise nach dem Speichern (speicher-hinweise.js) brauchen, zur
+// Zeit des Aufrufs gebunden.
+export function speicherHinweisUmgebung() {
+  return { hinweis: showStatusbarHint, state, getPaneEls };
+}
+
 export function showStatusbarHint(messageKey, opts = {}) {
   if (!statusbarHint) return;
   const { error = false, duration = 1000, text } = opts;
@@ -417,15 +423,23 @@ export function scheduleAutoSave() {
 // (Speichern von Hand oder Neuladen); sonst liefe der Hinweis alle zwei
 // Sekunden erneut auf. 4T-001291: Dasselbe gilt fuer ein Dokument, das geteilt
 // werden muesste; die Frage danach stellt allein das Speichern von Hand.
+// 4T-002539 (O6): ebenso eine Tabelle mit geänderter Definition.
 function istImHintergrundSpeicherbar(tab) {
-  return !!(tab.dirty && tab.path && !tab.saveConflict && !tab.splitPending && !tab.readOnly);
+  return !!(
+    tab.dirty &&
+    tab.path &&
+    !tab.saveConflict &&
+    !tab.splitPending &&
+    !tab.definitionPending &&
+    !tab.readOnly
+  );
 }
 
 // 4T-001923: Ein Reiter im Hintergrund gespeichert, in der Reihe seines Pfads
 // (save-export.js). Nach dem Warten wird neu geprueft, weil inzwischen ein
 // anderes Speichern gelaufen sein kann; der Reiter wird ueber sich selbst neu
-// gesucht. Liefert 'gespeichert', 'konflikt', 'split' oder 'uebersprungen' und
-// wirft bei einem Schreibfehler.
+// gesucht. Liefert 'gespeichert', 'konflikt', 'split', 'definition' oder
+// 'uebersprungen' und wirft bei einem Schreibfehler.
 async function speichereImHintergrund(tab, pfad) {
   const ort = findeReiterOrt(tab);
   if (!ort || tab.path !== pfad || !istImHintergrundSpeicherbar(tab)) return 'uebersprungen';
@@ -454,6 +468,13 @@ async function speichereImHintergrund(tab, pfad) {
   if (res && res.reason === 'splitPending') {
     tab.splitPending = true;
     return 'split';
+  }
+  // 4T-002539 (Epic 3E-000267, O6): Die Definition einer Tabelle ist geändert;
+  // Rückfrage und Beleg gehören zum Speichern von Hand. Der Reiter setzt aus wie
+  // beim Teilen, bis von Hand gespeichert oder neu geladen wird.
+  if (res && res.reason === 'definitionPending') {
+    tab.definitionPending = true;
+    return 'definition';
   }
   // 4T-001292: Einem geteilten Dokument fehlt ein Teil. Der Reiter geht in
   // den Nur-Lese-Zustand und wird vom Hintergrund-Speichern nicht mehr
@@ -486,7 +507,12 @@ async function speichereImHintergrund(tab, pfad) {
   if (jetzt) renderTabbar(jetzt.paneIdx);
   // 4T-002404 (Epic 3E-000266): die Befunde einer Karteikarte, im Hintergrund
   // nur bei geänderten Befunden in der Statusleiste.
-  zeigeKarteiBefunde(pfad, res.karteiBefunde, { vonHand: false });
+  zeigeKarteiBefunde(pfad, res.karteiBefunde, {
+    vonHand: false,
+    umgebung: speicherHinweisUmgebung(),
+  });
+  // 4T-002400: der Hinweis auf einen nicht geschriebenen Definitions-Beleg.
+  zeigeDefinitionsBelegHinweis(res, showStatusbarHint);
   return 'gespeichert';
 }
 
@@ -497,6 +523,7 @@ export async function performAutoSave() {
   let failed = false;
   let konflikt = false;
   let splitOffen = false;
+  let definitionOffen = false;
   for (let p = 0; p < state.panes.length; p++) {
     for (let i = 0; i < state.panes[p].tabs.length; i++) {
       const tab = state.panes[p].tabs[i];
@@ -511,6 +538,7 @@ export async function performAutoSave() {
         if (ergebnis === 'gespeichert') savedAny = true;
         else if (ergebnis === 'konflikt') konflikt = true;
         else if (ergebnis === 'split') splitOffen = true;
+        else if (ergebnis === 'definition') definitionOffen = true;
       } catch (err) {
         console.error('Auto-Save fehlgeschlagen:', pfad, err);
         failed = true;
@@ -526,6 +554,9 @@ export async function performAutoSave() {
     // Ebenfalls handlungs-bedürftig: Ohne den Hinweis bliebe unerklärlich,
     // warum ein Reiter geändert stehen bleibt, während die anderen speichern.
     showStatusbarHint('statusbar.splitPending', { error: true, duration: 6000 });
+  } else if (definitionOffen) {
+    // 4T-002539: dieselbe Lage wie beim Teilen, mit eigenem Grund.
+    showStatusbarHint('database.textChange.pendingHint', { error: true, duration: 6000 });
   } else if (failed) {
     showStatusbarHint('statusbar.saveFailed', { error: true, duration: 3000 });
   } else if (savedAny) {

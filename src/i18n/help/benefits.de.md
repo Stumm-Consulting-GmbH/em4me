@@ -112,6 +112,9 @@ Ein Ordner mit Markdown-Dateien kann zugleich eine Datenbank sein, und Sie erkl�
 - **Große Bestände bleiben eine Tabelle**: Ab etwa 0,7 MB verteilt die Anwendung die Datensätze beim Speichern auf mehrere Dateien nebeneinander, ohne dass ein Verweis davon berührt wird.
 - **Datensätze in der Maske pflegen**: anlegen, ändern und löschen in einer aus der Definition erzeugten oder selbst gestalteten Maske mit gerechneten Werten, bedingten Abschnitten und Links zwischen Masken, einzeln oder in einer bearbeitbaren Liste, Kopf und Positionen zusammen; mit Sperre, Änderungsbeleg und den Regeln der Tabelle, auf Wunsch mit Rollen, die das Pflegen der Daten vom Ändern der Definition trennen; Konsistenz-Prüfung und Verwendungsnachweis als Diagnose.
 - **Datensätze auswerten**: Listen und Tabellen über eine Tabelle, mit Pfaden über Verweise und Hierarchien über beliebig viele Stufen, auf Wunsch als Baum, und Übersichten mit einer Zeile je Gruppe, etwa Bücher und Seiten je Autor.
+- **Eine Datenbank wächst mit**: Felder lassen sich nachträglich hinzufügen, umbenennen, im Typ ändern und löschen, ohne dass vorhandene Werte verrutschen, und jede Änderung der Definition ist belegt.
+- **Daten kommen hinein und hinaus**: Eine Tabelle lässt sich als CSV-Datei ausgeben und mit neuen Datensätzen aus einer CSV-Datei füllen, etwa im Austausch mit einer Tabellenkalkulation; vor dem Einlesen zeigt eine Vorschau, was übernommen und was abgewiesen wird.
+- **Eine Datenbank lässt sich weitergeben**: Tabellen, Masken und Abfragen reisen in einer einzigen Datei zu einem anderen Anwender, auf Wunsch samt Datensätzen, und ein späteres Paket bringt neue Felder, Masken und Abfragen nach, ohne dass dessen eigene Datensätze und Felder verloren gehen.
 
 Ausführlich: [Datenbank](database.md).
 

@@ -155,6 +155,7 @@
   "help.shortcut.insertPerspectiveTable": "Insertar una tabla Perspective",
   "help.shortcut.chartInsert": "Insertar, mediante un cuadro de diálogo, un gráfico para la tabla de datos bajo el cursor o para la tabla de datos pulsada (en modo edición)",
   "help.shortcut.chartEdit": "Modificar el gráfico seleccionado con el mismo cuadro de diálogo; está seleccionado cuando el cursor está en su bloque o se ha hecho clic en él (en modo edición)",
+  "help.shortcut.datatableExportCsv": "Exportar la tabla de datos bajo el cursor como archivo CSV; las columnas calculadas quedan fuera",
   "help.shortcut.insertCallout": "Insertar un bloque de aviso",
   "help.shortcut.insertHorizontalRule": "Insertar una línea horizontal",
   "help.shortcut.insertCodeBlock": "Insertar un bloque de código",
@@ -192,5 +193,16 @@
   "help.shortcut.presentationExportHtml": "Exportar las diapositivas como carpeta con una página HTML por diapositiva, navegable con teclas y botones",
   "help.shortcut.presentationExportPptx": "Exportar las diapositivas como archivo PowerPoint, una imagen por diapositiva y las notas del orador en el campo de notas",
   "help.shortcut.presentationExportImages": "Exportar las diapositivas como carpeta con una imagen PNG por diapositiva, con doble resolución",
-  "help.shortcut.presentationGestaltung": "Ajustar los colores y la fuente de esta presentación sobre el tema elegido, guardarlos como tema propio o copiar en el archivo los valores de un tema propio"
+  "help.shortcut.presentationGestaltung": "Ajustar los colores y la fuente de esta presentación sobre el tema elegido, guardarlos como tema propio o copiar en el archivo los valores de un tema propio",
+  "help.shortcut.databaseAddField": "Abrir la sección «Campos» de la tabla del documento activo con el formulario para un campo nuevo",
+  "help.shortcut.databaseMoveFieldUp": "Abrir la sección «Campos» de la tabla del documento activo para subir un campo",
+  "help.shortcut.databaseMoveFieldDown": "Abrir la sección «Campos» de la tabla del documento activo para bajar un campo",
+  "help.shortcut.databaseRenameField": "Abrir la sección «Campos» de la tabla del documento activo con el formulario para renombrar un campo",
+  "help.shortcut.databaseChangeFieldType": "Abrir la sección «Campos» de la tabla del documento activo con el formulario para cambiar el tipo de un campo",
+  "help.shortcut.databaseDeleteField": "Abrir la sección «Campos» de la tabla del documento activo con el formulario para eliminar un campo",
+  "help.shortcut.databaseSetFieldRequired": "Abrir la sección «Campos» de la tabla del documento activo con el formulario para hacer obligatorio un campo",
+  "help.shortcut.databaseExportCsv": "Elegir una tabla de la base de datos y exportar sus registros como archivo CSV",
+  "help.shortcut.databaseImportCsv": "Elegir una tabla de la base de datos e importar en ella un archivo CSV tras una vista previa",
+  "help.shortcut.databaseExportPaket": "Exportar la base de datos del área con los datos, documentos e imágenes elegidos como archivo de paquete",
+  "help.shortcut.databaseImportPaket": "Importar un paquete de base de datos en un área sin base de datos tras una vista previa"
 }

@@ -62,6 +62,14 @@ const ART_EXTERNAL = 'external';
 // Zusammenfassung, und sie steht trotzdem in derselben Liste, weil Lesen,
 // Schreiben und Verkettung sie wie jede andere behandeln müssen.
 const ART_MERGED = 'merged';
+// 4T-002772 (Epic 3E-000269, E6): Die siebte Art ist der Anker eines aus einem
+// Paket eingelesenen Datensatzes. Er trägt keine Felder, sondern nennt Paket
+// und Stand, und er steht hinter den mitgebrachten Belegen und vor dem ersten
+// Beleg des Empfängers. Er trägt die Kennung seines Datensatzes, damit er zu
+// dessen Belegen gehört wie jeder andere: Auswahl, Übertragung und
+// Wiederhol-Erkennung behandeln ihn ohne Sonderweg. Die Verkettung setzt an
+// ihm neu an, und die Verdichtung geht nie über ihn hinweg.
+const ART_ANCHOR = 'anchor';
 const BELEG_ARTEN = Object.freeze([
   ART_CREATE,
   ART_UPDATE,
@@ -69,6 +77,7 @@ const BELEG_ARTEN = Object.freeze([
   ART_DEFINITION,
   ART_EXTERNAL,
   ART_MERGED,
+  ART_ANCHOR,
 ]);
 
 // Die Namen der Angaben sind englisch wie `id` und der Name der Fence, weil die
@@ -88,6 +97,10 @@ const ATTR_NO_NEW = 'noNew';
 const ATTR_SINCE = 'since';
 const ATTR_COUNT = 'count';
 const ATTR_KINDS = 'kinds';
+// 4T-002772 (E6): die beiden eigenen Angaben des Ankers, die Kennung des Pakets
+// und sein Stand, in den Namen der Beschreibungs-Datei des Pakets.
+const ATTR_PACKAGE = 'package';
+const ATTR_REVISION = 'revision';
 
 // Die Reihenfolge, in der die Angaben geschrieben werden. `id` steht voran,
 // weil `schreibeAngaben` in `record-block.js` sie dort setzt; alles Weitere
@@ -103,21 +116,13 @@ const ATTR_REIHENFOLGE = Object.freeze([
   ATTR_SINCE,
   ATTR_COUNT,
   ATTR_KINDS,
+  ATTR_PACKAGE,
+  ATTR_REVISION,
 ]);
 
 // Die gedeuteten Angaben hinter dem Marker, ohne `id`: die liest bereits
 // `leseAngaben` aus `record-block.js`.
-const GEDEUTETE_ATTRIBUTE = Object.freeze([
-  ATTR_KIND,
-  ATTR_AT,
-  ATTR_TX,
-  ATTR_N,
-  ATTR_NO_OLD,
-  ATTR_NO_NEW,
-  ATTR_SINCE,
-  ATTR_COUNT,
-  ATTR_KINDS,
-]);
+const GEDEUTETE_ATTRIBUTE = Object.freeze(ATTR_REIHENFOLGE.filter((name) => name !== ATTR_ID));
 
 // Zeitpunkt als UTC in ISO-8601-Form, sekundengenau (E10.3, AK2). Geprüft wird
 // die FORM; ob der Tag kalendarisch existiert, sagt die Quelle des Zeitpunkts
@@ -144,6 +149,10 @@ const BELEG_CODES = Object.freeze({
   // weiterzutragen: Wie viele Änderungen er ersetzt, ist die einzige Auskunft
   // über sie, die er noch hat.
   verdichtung: 'belegVerdichtungUngueltig',
+  // 4T-002772 (E6): Paket oder Stand des Ankers sind nicht auslegbar, oder er
+  // trägt Felder. Ohne beide Angaben sagt er nicht mehr, woher die Geschichte
+  // davor stammt, und darf die Verkettung nicht neu ansetzen.
+  anker: 'belegAnkerUngueltig',
 });
 
 // Der Anfüge-Text beginnt mit einer Leerzeile (F4): Sie schließt eine Zeile ab,
@@ -259,10 +268,31 @@ function pruefeArten(roh) {
   if (liste === null || liste.length === 0)
     throw fehler('die ersetzten Arten fehlen; ein verdichteter Beleg nennt mindestens eine.');
   for (const art of liste) {
-    if (typeof art !== 'string' || art === ART_MERGED || !BELEG_ARTEN.includes(art))
+    if (typeof art !== 'string' || !ERSETZBARE_ARTEN.includes(art))
       throw fehler(`"${art}" ist keine ersetzbare Art einer verdichteten Spanne.`);
   }
   return [...new Set(liste)];
+}
+
+// 4T-002772 (E6): Auch der Anker ist nie Teil einer Spanne, weil die
+// Verdichtung nie über ihn hinweggeht; eine Spanne, die ihn nennte, wäre eine
+// Behauptung über eine Grenze, die es in ihr nicht geben kann.
+const ERSETZBARE_ARTEN = Object.freeze(
+  BELEG_ARTEN.filter((art) => art !== ART_MERGED && art !== ART_ANCHOR),
+);
+
+// 4T-002772 (E6): Kennung und Stand des Pakets am Anker. Die Kennung ist Text
+// ohne Anführungszeichen, weil sie als Angabe am Marker steht; der Stand ist
+// eine ganze Zahl ab eins, wie in der Beschreibungs-Datei des Pakets.
+function pruefeAnker(roh, felder) {
+  const a = roh && typeof roh === 'object' ? roh : {};
+  if (felder.length > 0) throw fehler('ein Anker-Beleg trägt keine Felder.');
+  const paket = typeof a.paket === 'string' ? a.paket.trim() : '';
+  if (paket === '' || paket.includes('"'))
+    throw fehler('der Anker-Beleg nennt keine verwendbare Kennung des Pakets.');
+  if (!Number.isSafeInteger(a.stand) || a.stand < 1)
+    throw fehler('der Anker-Beleg nennt keinen Stand ab eins.');
+  return { paket, stand: a.stand };
 }
 
 // Die eigenen Angaben des verdichteten Belegs. Eine Spanne aus einem einzigen
@@ -301,6 +331,8 @@ function pruefeVerdichtung(roh, zeitpunkt) {
  * @param {{anzahl: number, seit: string, arten: string[]}} [angaben.verdichtung]
  *   Nur bei der Art `merged`: Zahl der ersetzten Änderungen, Anfang der Spanne
  *   und die ersetzten Arten.
+ * @param {{paket: string, stand: number}} [angaben.anker] Nur bei der Art
+ *   `anchor`: Kennung und Stand des Pakets; der Anker trägt keine Felder.
  * @returns {object} Der geprüfte Beleg.
  */
 function baueBeleg(angaben) {
@@ -317,12 +349,13 @@ function baueBeleg(angaben) {
   // Schreibweg, an derselben Stelle wie beim verdichteten Beleg: Eine zweite
   // Heimat derselben Regel wäre ein Doppel-Mechanismus.
   const ohneUrheber = istVerdichtet || art === ART_EXTERNAL;
+  const felder = pruefeFelder(a.felder);
   return {
     art,
     id: pruefeKennung(a.id, art),
     zeitpunkt,
     vorgang: pruefeVorgang(a.vorgang, art),
-    felder: pruefeFelder(a.felder),
+    felder,
     // 4T-001791: Benutzer und Rechner bleiben am verdichteten Beleg leer, auch
     // wenn eine Herkunft mitgegeben wird. Eine Spanne hat viele Urheber, und
     // einen davon hinzuschreiben wäre die eine Behauptung, die die Verdichtung
@@ -330,6 +363,7 @@ function baueBeleg(angaben) {
     benutzer: ohneUrheber ? null : alsEinzeiler(herkunft.benutzer),
     rechner: ohneUrheber ? null : alsEinzeiler(herkunft.rechner),
     verdichtung: istVerdichtet ? pruefeVerdichtung(a.verdichtung, zeitpunkt) : null,
+    anker: art === ART_ANCHOR ? pruefeAnker(a.anker, felder) : null,
     attrsRest: null,
     vorspann: [],
     zeile: null,
@@ -384,6 +418,11 @@ function alsDatensatz(beleg) {
     teile.push(angabe(ATTR_SINCE, beleg.verdichtung.seit));
     teile.push(angabe(ATTR_COUNT, String(beleg.verdichtung.anzahl)));
     teile.push(angabe(ATTR_KINDS, beleg.verdichtung.arten.join(',')));
+  }
+  // 4T-002772 (E6): die beiden Angaben des Ankers an derselben Stelle.
+  if (beleg.anker) {
+    teile.push(angabe(ATTR_PACKAGE, beleg.anker.paket));
+    teile.push(angabe(ATTR_REVISION, String(beleg.anker.stand)));
   }
   // Unbekannte Angaben reisen unangetastet mit, am Ende: Die Verdichtung aus
   // E10.9 bringt ihre eigenen mit, und eine ältere Programmfassung darf sie
@@ -483,8 +522,18 @@ function leseVerdichtung(werte, zeitpunkt) {
     .map((teil) => teil.trim())
     .filter((teil) => teil !== '');
   if (arten.length === 0) return null;
-  if (arten.some((art) => art === ART_MERGED || !BELEG_ARTEN.includes(art))) return null;
+  if (arten.some((art) => !ERSETZBARE_ARTEN.includes(art))) return null;
   return { anzahl, seit, arten: [...new Set(arten)] };
+}
+
+// 4T-002772 (E6): Die Angaben des Ankers beim Lesen, ohne Wurf; null, sobald
+// eine nicht auslegbar ist oder er Felder trägt.
+function leseAnker(werte, anzahl) {
+  if (anzahl !== 0) return null;
+  const paket = werte.has(ATTR_PACKAGE) ? werte.get(ATTR_PACKAGE).trim() : '';
+  const stand = ganzeZahl(werte.has(ATTR_REVISION) ? werte.get(ATTR_REVISION) : null);
+  if (paket === '' || stand === null || stand < 1) return null;
+  return { paket, stand };
 }
 
 // Ein gelesener Datensatz wird zum Beleg. Geprüft wird in fester Reihenfolge,
@@ -503,6 +552,7 @@ function belegAus(record) {
     benutzer: null,
     rechner: null,
     verdichtung: null,
+    anker: null,
     attrsRest: rest,
     // 4T-001791: Vorspann und Zeile reisen mit. Die Zeile ist der 0-basierte
     // Index des Belegs IM ÜBERGEBENEN TEXT, wie `parseRecordBlock` sie liefert;
@@ -533,6 +583,11 @@ function belegAus(record) {
 
   const anzahl = ganzeZahl(werte.has(ATTR_N) ? werte.get(ATTR_N) : null);
   if (anzahl === null) return beschaedigt(roh, BELEG_CODES.anzahl);
+  let anker = null;
+  if (roh.art === ART_ANCHOR) {
+    anker = leseAnker(werte, anzahl);
+    if (anker === null) return beschaedigt(roh, BELEG_CODES.anker);
+  }
   // Die Vollständigkeits-Probe aus F2: Ein Beleg ist genau dann vollständig,
   // wenn er `3 × n + 2` Zellen trägt. Sie ist der Grund, aus dem ein
   // abgerissener Beleg am Dateiende auffällt, ohne dass eine Prüfsumme nötig
@@ -555,6 +610,7 @@ function belegAus(record) {
     ...roh,
     felder,
     verdichtung,
+    anker,
     // Beschnitten, weil beide ihrer Natur nach einzeilig sind und die führende
     // Leerzeile des nächsten Anfüge-Vorgangs in der letzten Zelle landet (F3).
     benutzer: alsEinzeiler(zellen[3 * anzahl]),
@@ -620,7 +676,8 @@ function belegeZuDatensatz(belege, kennung) {
  * Unterbrechung an seiner Position; danach setzt die Prüfung neu an, weil ein
  * Vergleich gegen den Stand davor eine zweite, unechte Wert-Lücke behauptete.
  * «Lückenlos» heißt damit, was das Wort sagt: kein unlesbarer und kein nicht
- * anschließender Beleg.
+ * anschließender Beleg. Ein Anker (4T-002772) setzt ebenfalls neu an, aber
+ * ohne Lücke.
  *
  * @param {object[]} belege Belege in Datei-Reihenfolge.
  * @returns {{lueckenlos: boolean,
@@ -639,6 +696,13 @@ function pruefeVerkettung(belege) {
     if (!beleg) return;
     if (beleg.beschaedigt) {
       luecken.push({ grund: LUECKE_BESCHAEDIGT, feld: null, position });
+      zuletzt.clear();
+      return;
+    }
+    // 4T-002772 (E6): Am Anker beginnt die Geschichte des Empfängers. Was
+    // danach kommt, wird nicht gegen den Stand davor geprüft, und eine Lücke
+    // ist er nicht: Er hält fest, dass der Datensatz hier eingelesen wurde.
+    if (beleg.art === ART_ANCHOR) {
       zuletzt.clear();
       return;
     }
@@ -662,6 +726,7 @@ module.exports = {
   ART_DEFINITION,
   ART_EXTERNAL,
   ART_MERGED,
+  ART_ANCHOR,
   BELEG_ARTEN,
   BELEG_CODES,
   ATTR_ID,
@@ -674,6 +739,8 @@ module.exports = {
   ATTR_SINCE,
   ATTR_COUNT,
   ATTR_KINDS,
+  ATTR_PACKAGE,
+  ATTR_REVISION,
   ATTR_REIHENFOLGE,
   ZEITPUNKT_RE,
   ANFUEGE_VORSPANN,

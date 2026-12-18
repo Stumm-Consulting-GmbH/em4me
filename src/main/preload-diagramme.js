@@ -191,6 +191,11 @@ function diagrammeBruecke(ipcRenderer) {
     // 4T-002024: die beiden Einträge des Untermenüs «Ansicht → Diagramm».
     onMenuChartInsert: (cb) => ipcRenderer.on('menu:chartInsert', () => cb()),
     onMenuChartEdit: (cb) => ipcRenderer.on('menu:chartEdit', () => cb()),
+    // 4T-002639 (Epic 3E-000268): Ausgeben einer Datentabelle als CSV-Datei.
+    // `datatableExportCsv` nimmt `{ zeilen, typen, name, trennzeichen, schutz }`,
+    // nie einen Pfad; den Speichern-Dialog zeigt der Haupt-Prozess.
+    datatableExportCsv: (params) => ipcRenderer.invoke('datatable:exportCsv', params),
+    datatableCsvVorgabe: () => ipcRenderer.invoke('datatable:csvVorgabe'),
   };
 }
 

@@ -11,7 +11,7 @@
 // unbemerkt auf ein Archiv umgestellt hatte: die Bau-Ziele und Bau-Kommandos
 // in package.json, die erwarteten Artefakte des Versions-Archivs und den
 // Bau-Ablauf. Wer hier etwas ändern will, braucht vorher die ausdrückliche
-// Anordnung des Product Owners im Wortlaut (Leitdatei, Abschnitt «Test-Phase»).
+// Anordnung des Product Owners im Wortlaut (Leitdatei, Abschnitt «Abnahme-Phase: EXE-Build vor jedem Abnahme-Auftrag»).
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

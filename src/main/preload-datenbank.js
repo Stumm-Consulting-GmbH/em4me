@@ -82,6 +82,28 @@ function datenbankBruecke(ipcRenderer) {
     // interne Kennung oder `null` für die Tabellen-Ebene; der Kanal prüft selbst
     // und fail-closed und schreibt nichts.
     databaseVerwendung: (params) => ipcRenderer.invoke('database:verwendung', params),
+    // 4T-002400 (Epic 3E-000267, F12 A): Die Definitions-Belege EINER Tabelle
+    // für die Liste «Änderungen der Definition» der Übersicht. Parameter
+    // `{ tabelle }` als Name oder Pfad; der Kanal prüft selbst und fail-closed,
+    // liest nur und liefert den jüngsten Beleg zuerst.
+    databaseDefinitionsBelege: (params) => ipcRenderer.invoke('database:definitionsBelege', params),
+    // 4T-002533 (Epic 3E-000267, F5 A): Der Kanal `database:verwendungFeld`
+    // bekommt hier erst mit seinem ersten Verbraucher in der Oberfläche einen
+    // Eintrag (Sicherheits-Review Runde 1): Er liefert absolute Pfade, und was
+    // die Oberfläche nicht braucht, ist im Anzeige-Fenster nicht erreichbar.
+    // 4T-002534 bis 4T-002538 (Epic 3E-000267): Vorschau und Ausführung eines
+    // Schema-Auftrags der sechs Arten (Feld hinzufügen, verschieben, umbenennen,
+    // Typ ändern, löschen, Pflicht-Angabe setzen). Parameter
+    // `{ tabelle, schritt, vorgabeUebernehmen }`; die Kanäle prüfen selbst und
+    // fail-closed, die Vorschau schreibt nichts.
+    databaseSchemaVorschau: (params) => ipcRenderer.invoke('database:schemaVorschau', params),
+    databaseSchemaAusfuehren: (params) => ipcRenderer.invoke('database:schemaAusfuehren', params),
+    // 4T-002638 (Epic 3E-000268, F9 A): Vorschau und Ausführung des Wechsels der
+    // Ablage-Form. Parameter `{ tabelle }`, zur Ausführung dazu `signatur`.
+    databaseAblageFormVorschau: (params) =>
+      ipcRenderer.invoke('database:ablageFormVorschau', params),
+    databaseAblageFormWechseln: (params) =>
+      ipcRenderer.invoke('database:ablageFormWechseln', params),
     // 4T-002249 (Epic 3E-000262, S1): Die Auskunft über eine Listen-Maske.
     // Parameter `{ pfad, query, spalten, tabelle }`; der Kanal prüft selbst und
     // fail-closed und liefert `{ istListe: false }` oder Angaben, Quell-Tabelle,
@@ -109,6 +131,44 @@ function datenbankBruecke(ipcRenderer) {
     // Datei exakt auf ihrem Groessen-Budget steht; die Datenbank-Naht ist
     // genau fuer diesen Fall gezogen worden.
     onMenuOpenDatabaseOverview: (cb) => ipcRenderer.on('menu:openDatabaseOverview', () => cb()),
+    // 4T-002634 (Epic 3E-000268, S3): Ausgeben einer Tabelle als CSV-Datei.
+    // `databaseExportCsv` nimmt `{ tabelle, trennzeichen, schutz }`, nie einen
+    // Pfad; den Speichern-Dialog zeigt der Haupt-Prozess. `databaseCsvVorgabe`
+    // nennt das Trennzeichen nach der Region. Dazu der Weg aus dem Datei-Menü.
+    databaseExportCsv: (params) => ipcRenderer.invoke('database:exportCsv', params),
+    databaseCsvVorgabe: () => ipcRenderer.invoke('database:csvVorgabe'),
+    onMenuDatabaseExportCsv: (cb) => ipcRenderer.on('menu:databaseExportCsv', () => cb()),
+    // 4T-002635 (Epic 3E-000268, S3): Einlesen einer CSV-Datei. Den Öffnen- und
+    // den Speichern-Dialog zeigt der Haupt-Prozess; hierher kommen nur die
+    // Vorgangs-Kennung und der Dateiname, nie ein Pfad.
+    databaseCsvImportOpen: (params) => ipcRenderer.invoke('database:csvImportOpen', params),
+    databaseCsvImportPlan: (params) => ipcRenderer.invoke('database:csvImportPlan', params),
+    databaseCsvImportApply: (params) => ipcRenderer.invoke('database:csvImportApply', params),
+    databaseCsvImportSaveRejected: (params) =>
+      ipcRenderer.invoke('database:csvImportSaveRejected', params),
+    databaseCsvImportClose: (params) => ipcRenderer.invoke('database:csvImportClose', params),
+    onMenuDatabaseImportCsv: (cb) => ipcRenderer.on('menu:databaseImportCsv', () => cb()),
+    // 4T-002769 (Epic 3E-000269, A8): Ausgeben der Datenbank als Paket.
+    // `databasePaketWahl` liefert, was zur Wahl steht, samt Signatur;
+    // `databaseExportPaket` nimmt die Wahl mit relativen Pfaden und der Signatur,
+    // nie einen Ziel-Pfad; den Speichern-Dialog zeigt der Haupt-Prozess.
+    databasePaketWahl: () => ipcRenderer.invoke('database:paketWahl'),
+    databaseExportPaket: (params) => ipcRenderer.invoke('database:exportPaket', params),
+    // Dazu der Weg aus dem Datei-Menü (Etappe 4, A10).
+    onMenuDatabaseExportPaket: (cb) => ipcRenderer.on('menu:databaseExportPaket', () => cb()),
+    // 4T-002771 (Epic 3E-000269, E7): Einlesen eines Pakets. Den Öffnen-Dialog
+    // zeigt der Haupt-Prozess; hierher kommen nur Vorgang, Dateiname und
+    // Vorschau, nie ein Pfad. Die drei Handgriffe nehmen die Marke der Übersicht.
+    databasePaketImportOpen: (params) => ipcRenderer.invoke('database:paketImportOpen', params),
+    databasePaketImportApply: (params) => ipcRenderer.invoke('database:paketImportApply', params),
+    databasePaketImportClose: (params) => ipcRenderer.invoke('database:paketImportClose', params),
+    databasePaketImportRueckweg: (params) =>
+      ipcRenderer.invoke('database:paketImportRueckweg', params),
+    databasePaketImportFortsetzen: (params) =>
+      ipcRenderer.invoke('database:paketImportFortsetzen', params),
+    databasePaketImportVerwerfen: (params) =>
+      ipcRenderer.invoke('database:paketImportVerwerfen', params),
+    onMenuDatabaseImportPaket: (cb) => ipcRenderer.on('menu:databaseImportPaket', () => cb()),
   };
 }
 

@@ -57,6 +57,28 @@ import {
 } from './konsistenz-abschnitt.js';
 // 4T-001945 (Bauplan B3): Der Abschnitt «Verwendet von» mit eigenem Zustand.
 import { verwendungKnopf, verwirfVerwendung, zeichneVerwendung } from './verwendung-abschnitt.js';
+// 4T-002400 (Epic 3E-000267, F12 A): der Abschnitt «Änderungen der Definition».
+import {
+  definitionsBelegeKnopf,
+  verwirfDefinitionsBelege,
+  zeichneDefinitionsBelege,
+} from './definitions-belege-abschnitt.js';
+// 4T-002534 (F1 A): der Abschnitt «Felder» mit den Handgriffen des geführten Wegs.
+import { felderKnopf, verwirfFelder, zeichneFelder } from './felder-abschnitt.js';
+// 4T-002634 (F1 A): der Handgriff «Als CSV ausgeben…» je Tabelle.
+import { csvExportKnopf } from './csv-export.js';
+// 4T-002635 (F1 A): der Handgriff «CSV einlesen…» je Tabelle.
+import { csvImportKnopf, setzeNachEinlesen } from './csv-import.js';
+// 4T-002638 (F9 A): der Handgriff «Ablage-Form wechseln…» je Tabelle.
+import { ablageFormKnopf } from './storage-form-switch.js';
+// 4T-002769 (F9 A): der Handgriff «Datenbank als Paket ausgeben…» im Kopf.
+import { paketExportKnopf } from './paket-export.js';
+// 4T-002771 (E5, E7): «Paket einlesen…» im Kopf und die Hinweise zu liegengebliebenen Marken.
+import { paketImportKnopf, einleseHinweise, setzeNachPaketEinlesen } from './paket-import.js';
+// 4T-002540 (F12 A): Schema-Version im Steckbrief, Schema-Stand je Tabelle.
+import { schemaVersionText, schemaStandKopf, schemaStandZelle } from './schema-stand-anzeige.js';
+// 4T-002772 (E7): die Zeile zum eingelesenen Paket im Steckbrief.
+import { paketHerkunftText } from './paket-herkunft-anzeige.js';
 // 4T-002081 (Epic 3E-000259): Der Abschnitt «Abfragen» öffnet eine Abfrage-Datei
 // wie jedes Dokument und nennt ihren Ordner relativ zur Wurzel des Bereichs.
 import { openInPane } from '../tabs/tabs.js';
@@ -214,6 +236,17 @@ async function holeUndZeichne({ frisch = false } = {}) {
   zeichne();
 }
 
+// 4T-002635: Nach einem geglückten Einlesen einer CSV-Datei frischt sich die
+// geöffnete Übersicht auf wie nach «Aktualisieren», gleich ob das Einlesen über
+// den Handgriff, das Kommando oder das Datei-Menü gestartet wurde.
+setzeNachEinlesen(() => {
+  if (datenbankUebersichtOffen()) void holeUndZeichne({ frisch: true });
+});
+// 4T-002771: ebenso nach einem eingelesenen Paket und nach einem Handgriff zu einer Marke.
+setzeNachPaketEinlesen(() => {
+  if (datenbankUebersichtOffen()) void holeUndZeichne({ frisch: true });
+});
+
 // --- Bausteine ---------------------------------------------------------------
 
 function el(tag, className, text) {
@@ -316,19 +349,26 @@ function zeichne() {
   knopf.addEventListener('click', () => void holeUndZeichne({ frisch: true }));
   kopf.appendChild(knopf);
   // 4T-001944 (Bauplan B4): die Prüfung aller Tabellen, nur in einer Datenbank.
+  // 4T-002769 (F9 A): daneben das Ausgeben als Paket, einmal je Datenbank.
   if (seite.daten && seite.daten.istDatenbankBereich)
-    kopf.appendChild(
+    kopf.append(
       konsistenzKnopf({
         tabelle: null,
         textKey: 'database.konsistenz.action',
         className: 'db-overview-check',
         zeichneNeu: zeichne,
       }),
+      paketExportKnopf(),
     );
+  // 4T-002771 (E7): «Paket einlesen…» auch in einem Bereich ohne Datenbank.
+  if (seite.daten) kopf.appendChild(paketImportKnopf());
   wurzel.appendChild(kopf);
 
   if (seite.laden) wurzel.appendChild(el('p', 'db-overview-note', t('database.overview.loading')));
   const daten = seite.daten;
+  // 4T-002771 (E5, AK7): liegengebliebene Marken eines Einlesens vor allem anderen.
+  const marken = einleseHinweise(daten);
+  if (marken) wurzel.appendChild(marken);
   if (daten && !daten.istDatenbankBereich) {
     // Zwei Lagen, zwei Sätze: Der Index im Aufbau ist ein Wartezustand, ein
     // Bereich ohne Steckbrief eine Auskunft. Beide als «keine Datenbank» zu
@@ -362,6 +402,14 @@ function zeichneAbschnitte(wurzel, daten) {
     'database.overview.description',
     texte.beschreibung || t('database.overview.noDescription'),
   );
+  auskunftsZeile(
+    steckbrief,
+    'database.overview.schemaVersion',
+    schemaVersionText(daten.steckbrief),
+  );
+  // 4T-002772 (E7): das eingelesene Paket, aus der Merk-Datei des Bereichs.
+  const herkunft = paketHerkunftText(daten);
+  if (herkunft) auskunftsZeile(steckbrief, 'database.paketHerkunft.label', herkunft);
   // 4T-002308 (Epic 3E-000263, Story-AK1): die eigene Rolle samt Anmeldename,
   // unmittelbar vor den Rollen; ohne Auskunft dazu keine Zeile.
   if (daten.eigeneRolle)
@@ -373,6 +421,10 @@ function zeichneAbschnitte(wurzel, daten) {
   zeichneTabellen(tabellen, daten.tabellen || [], hatRollen(daten.steckbrief));
   // 4T-001945 (Bauplan B3): die Verwendung einer Tabelle unter der Tabellen-Liste.
   zeichneVerwendung(wurzel);
+  // 4T-002400 (F12 A): die Definitions-Belege einer Tabelle, ebenda.
+  zeichneDefinitionsBelege(wurzel);
+  // 4T-002534 (F1 A): die Felder einer Tabelle, ebenda.
+  zeichneFelder(wurzel);
 
   // 4T-002081: die Abfrage-Dateien des Bereichs, vor den Fehlerlagen, unter
   // denen ihre Befunde stehen.
@@ -476,6 +528,7 @@ function zeichneTabellen(block, liste, mitRechten = false) {
   // 4T-002386 (Epic 3E-000265, F2 A): die Ablage-Form, vor der Zahl der Felder.
   kopfZeile.appendChild(el('th', null, t('database.overview.col.storage')));
   kopfZeile.appendChild(el('th', null, t('database.overview.col.fields')));
+  kopfZeile.appendChild(schemaStandKopf());
   // 4T-001943 (Bauplan B2): die geltende Masken-Datei der Tabelle, leer bei der
   // erzeugten Maske. Seit 4T-002184 die Standard-Maske und die Zahl der weiteren.
   kopfZeile.appendChild(el('th', null, t('database.overview.col.form')));
@@ -497,6 +550,7 @@ function zeichneTabellen(block, liste, mitRechten = false) {
     if (rechteText) name.appendChild(el('div', 'db-overview-table-rights', rechteText));
     zeile.appendChild(ablageZelle(eintrag));
     zeile.appendChild(el('td', 'db-overview-table-fields', String(eintrag.felder || 0)));
+    zeile.appendChild(schemaStandZelle(eintrag));
     zeile.appendChild(maskenZelle(eintrag));
     zeile.appendChild(sichtenZelle(eintrag));
     zeile.appendChild(neuZelle(eintrag));
@@ -604,6 +658,23 @@ function neuZelle(eintrag) {
   );
   // 4T-001945 (Bauplan B3): die Verwendung dieser Tabelle, auf Anforderung gelesen.
   zelle.appendChild(verwendungKnopf({ eintrag, zeichneNeu: zeichne }));
+  // 4T-002400 (F12 A): die Änderungen der Definition dieser Tabelle.
+  zelle.appendChild(definitionsBelegeKnopf({ eintrag, zeichneNeu: zeichne }));
+  // 4T-002534 (F1 A): die Felder dieser Tabelle mit ihren Handgriffen.
+  const felder = felderKnopf({ eintrag, zeichneNeu: zeichne });
+  if (felder) zelle.appendChild(felder);
+  const csv = csvExportKnopf({ eintrag });
+  if (csv) zelle.appendChild(csv);
+  // 4T-002635 (F1 A): «CSV einlesen…»; aufgefrischt wird über `setzeNachEinlesen` unten.
+  const einlesen = csvImportKnopf({ eintrag });
+  if (einlesen) zelle.appendChild(einlesen);
+  // 4T-002638 (F9 A): «Ablage-Form wechseln…»; danach frischt sich die Übersicht auf.
+  const nachWechsel = () => {
+    verwirfDefinitionsBelege();
+    void holeUndZeichne({ frisch: true });
+  };
+  const wechsel = ablageFormKnopf({ eintrag, nachWechsel });
+  if (wechsel) zelle.appendChild(wechsel);
   return zelle;
 }
 
@@ -699,6 +770,8 @@ registerSystemPage({
     seite.daten = null;
     verwirfKonsistenz();
     verwirfVerwendung();
+    verwirfDefinitionsBelege();
+    verwirfFelder();
   },
   mount(container) {
     seite.container = container;

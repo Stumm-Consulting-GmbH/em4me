@@ -53,13 +53,17 @@ function chart(body) {
 describe('Brücke der Diagramme: Ergebnis-Arten (4T-002021, D2)', () => {
   // 4T-002024: dazu die beiden Hörer der Einträge im Untermenü «Ansicht →
   // Diagramm»; ihr Kanal ist in test/unit/diagramm-menue-ort.test.js geprüft.
-  it('die Brücke bietet buildChart, seit 4T-002172 buildChartFromInput, seit 4T-002023 das Lesen des anderen Dokuments und seit 4T-002024 die beiden Menü-Hörer', () => {
+  // 4T-002639: dazu die beiden Kanäle des Ausgebens einer Datentabelle als
+  // CSV-Datei; sie sind in test/unit/datatable-csv-ausgabe.test.js geprüft.
+  it('die Brücke bietet buildChart, seit 4T-002172 buildChartFromInput, seit 4T-002023 das Lesen des anderen Dokuments, seit 4T-002024 die beiden Menü-Hörer und seit 4T-002639 das Ausgeben einer Datentabelle', () => {
     expect(Object.keys(diagrammeBruecke({ invoke: () => {} }))).toEqual([
       'buildChart',
       'buildChartFromInput',
       'readChartTableDocument',
       'onMenuChartInsert',
       'onMenuChartEdit',
+      'datatableExportCsv',
+      'datatableCsvVorgabe',
     ]);
   });
 

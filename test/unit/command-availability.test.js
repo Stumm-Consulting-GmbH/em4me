@@ -1060,6 +1060,14 @@ const MENUE_BASISLINIE = new Map([
   // wird — `immer`, weil es weder Reiter noch offene Flaeche braucht. Der
   // Untermenue-Punkt darueber traegt bewusst keine eigene Regel.
   ['file.importJsonCanvas', 'immer'],
+  // 4T-002634 (Epic 3E-000268): die Ausgabe einer Tabelle als CSV-Datei, im Bereich.
+  ['database.exportCsv', 'area'],
+  // 4T-002635 (Epic 3E-000268): das Einlesen einer CSV-Datei in eine Tabelle, im Bereich.
+  ['database.importCsv', 'area'],
+  // 4T-002769 (Epic 3E-000269): die Ausgabe der Datenbank als Paket, im Bereich.
+  ['database.exportPaket', 'area'],
+  // 4T-002771 (Epic 3E-000269): das Einlesen eines Pakets, im Bereich.
+  ['database.importPaket', 'area'],
   // 4T-002024 (Epic 3E-000192): die beiden Einträge des Untermenüs «Diagramm».
   // Sie standen am 2026-09-09 nicht im gemessenen Menü, weil sie erst hier
   // entstehen; ihre Basislinie ist die Bedingung, mit der sie eingehängt
@@ -1142,6 +1150,12 @@ function elternRegel(ausdruck) {
     'state&&state.hasActiveTab': (c) => !!c.hasTab,
     '!systemTab': (c) => !c.systemTab,
     'state&&state.hasArea': (c) => !!c.hasArea,
+    // 4T-002634 (S14): «Exportieren» ist mit Dokument frei oder, ohne Dokument,
+    // für die Tabellen-Ausgabe mit ihrer Bedingung 'area'. 4T-002769: Die Ausgabe
+    // der Datenbank als Paket kam hinzu, ebenfalls mit 'area'; menu.js fasst beide
+    // Einträge in datenbankAusgabeFrei zusammen.
+    'exportDokument||datenbankAusgabeFrei': (c) =>
+      (!!c.hasTab && !c.systemTab) || isAvailable('area', c),
   };
   const f = formen[normiert];
   if (!f)

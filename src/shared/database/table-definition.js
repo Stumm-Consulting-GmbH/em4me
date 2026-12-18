@@ -100,6 +100,8 @@ const {
 } = require('./table-columns.js');
 // 4T-001508: Hinweis-Katalog und Bauplan (Gestalt der Diagnose).
 const { HINWEIS_META, baueHinweis } = require('./table-hinweise.js');
+// 4T-002540 (F10 A): die Schema-Schritte, gelesen im Blatt-Modul.
+const { leseSchemaSchritte, SCHRITT_ARTEN } = require('./schema-schritte.js');
 // 4T-001508 (E5.1 bis E5.3): Kennung, Hochwasserstand, fachlicher Schlüssel und
 // Anzeige-Form. Die Identität entsteht in der Definition und nicht in den Daten;
 // das Modul trägt die Regeln, dieses hier liest sie aus dem Behälter.
@@ -125,6 +127,12 @@ const {
   leseBearbeitbarkeit,
   leseFeldBearbeitbarkeit,
 } = require('./table-checks.js');
+
+// 4T-002772 (Epic 3E-000269, E1): Name und einziger Wert der Herkunfts-Angabe
+// am Feld-Eintrag. Englisch wie die übrigen Angaben, weil die Datei
+// weitergegeben werden kann.
+const DB_ORIGIN_KEY = 'origin';
+const DB_ORIGIN_PACKAGE = 'package';
 
 // --- Das interne Profil ------------------------------------------------------------
 
@@ -334,6 +342,17 @@ function parseDefinitionsListe(rohListe, hinweise, feldBedingungen = []) {
     if (eintrag[DB_EDITABLE_KEY] !== undefined && eintrag[DB_EDITABLE_KEY] !== null)
       feldBedingungen.push({ definition, index, roh: eintrag[DB_EDITABLE_KEY] });
 
+    // 4T-002772 (Epic 3E-000269, E2): die Herkunfts-Angabe. Ein geliefertes
+    // Feld trägt `origin: package`, ein eigenes keine Angabe. Ein anderer Wert
+    // gilt als eigenes Feld und trägt einen Hinweis, abgewiesen wird nicht.
+    // Im Ergebnis steht die Angabe nur am gelieferten Feld; ihr Fehlen heißt
+    // «lokal», wie im Text. So bleibt das Ergebnis eines eigenen Feldes, wie
+    // es vor der Angabe war, und kein Schreibweg, der aus dem Ergebnis
+    // schreibt, kann eine leere Angabe in die Datei tragen.
+    const herkunft = eintrag[DB_ORIGIN_KEY];
+    if (herkunft === DB_ORIGIN_PACKAGE) definition.origin = DB_ORIGIN_PACKAGE;
+    else if (herkunft !== undefined && herkunft !== null) melde('herkunftUnbekannt', name);
+
     gesehen.add(name.toLowerCase());
     fields.push(definition);
   });
@@ -353,7 +372,8 @@ function istTabellenDokument(data) {
 // Liest den Definitions-Behälter aus dem Frontmatter-Objekt eines Dokuments.
 //
 // Liefert { istTabelle, fields, hints } plus — nur wenn die Datei sie trägt —
-// { lastId, key, display, changeLog, checks, editable, form, views }: `fields` sind die gültigen,
+// { lastId, key, display, changeLog, checks, editable, form, views, schemaSteps,
+// schemaStand }: `fields` sind die gültigen,
 // normalisierten Definitionen { name, type } samt ihren optionalen Angaben (seit
 // 4T-001930 auch `checks`, die gültigen Feld-Regeln, seit 4T-002312 `editable`,
 // die gültige Bearbeitbarkeits-Bedingung des Feldes), `hints` die gesammelten
@@ -416,6 +436,9 @@ function istTabellenDokument(data) {
 //   storage             Ablage-Art weder table noch cards (gilt als table; 4T-002386)
 //   views               Sichten sind keine Liste (alle entfallen; 4T-002407)
 //   viewsEntry          ein Eintrag der Sichten ist kein Name (entfällt einzeln)
+//   schemaSteps         Schema-Schritte sind keine Liste (Stand nicht bestimmbar; 4T-002540)
+//   schemaStepsEntry    ein Schema-Schritt ist fehlerhaft (die Liste gilt als Ganzes
+//                       als unbrauchbar, Stand nicht bestimmbar; 4T-002540)
 //
 // Seit 4T-002386 trägt das Ergebnis jeder Tabelle (`istTabelle: true`) die
 // Ablage-Art `storage`, immer gesetzt: `'table'` oder `'cards'`.
@@ -455,7 +478,28 @@ function parseTableDefinition(data) {
   leseRegeln(behaelter, fields, ergebnis, hints);
   leseStandardMaske(behaelter, ergebnis, hints);
   leseSichten(behaelter, ergebnis, hints);
+  leseSchritte(behaelter, ergebnis, hints);
   return ergebnis;
+}
+
+// 4T-002540 (Epic 3E-000267, F10 A): Die Schema-Schritte der Tabelle
+// (`schema-schritte.js`). Ohne Angabe ändert sich nichts am Ergebnis, und der
+// Schema-Stand gilt als 0; eine brauchbare Liste erscheint als `schemaSteps`
+// mit `schemaStand`, eine fehlerhafte als `schemaStand: null` mit ihren Hinweisen.
+function leseSchritte(behaelter, ergebnis, hints) {
+  const gelesen = leseSchemaSchritte(behaelter);
+  if (!gelesen.vorhanden) return;
+  ergebnis.schemaStand = gelesen.stand;
+  if (gelesen.stand !== null) {
+    ergebnis.schemaSteps = gelesen.schritte;
+    return;
+  }
+  for (const { position } of gelesen.fehler)
+    hints.push(
+      position === null
+        ? baueHinweis('schemaSteps', -1, null)
+        : baueHinweis('schemaStepsEntry', -1, String(position), [...SCHRITT_ARTEN]),
+    );
 }
 
 // 4T-002407 (Epic 3E-000266, F6 A): Die Sichten der Tabelle, eine Liste von
@@ -699,6 +743,8 @@ module.exports = {
   DB_FORM_KEY,
   DB_FIELDS_KEY,
   DB_CHANGELOG_KEY,
+  DB_ORIGIN_KEY,
+  DB_ORIGIN_PACKAGE,
   DB_COLUMN_TYPES,
   DB_DEFAULT_COLUMN_TYPE,
   DB_FIELD_PROFILE_NAME,

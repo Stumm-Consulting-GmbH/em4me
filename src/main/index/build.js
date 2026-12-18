@@ -43,6 +43,7 @@ const {
   definitionFuerSegment,
   holeDefinitionenVorab,
   erfasseAusDatei,
+  gemerkteSignatur,
   merkeDefinitionAusDatei,
 } = require('./datensatz-erfassung.js');
 // 4T-002047: Zuordnung eines Folgeteils zu seiner Kopf-Datei, für jedes geteilte Dokument.
@@ -58,6 +59,7 @@ const { meldePlatte, vergissAufgaben } = require('./aufgaben-erledigt.js');
 // laeuft als Nachlauf, weil eine Karteikarte ihre Tabelle nicht nennt
 // (Begruendung im Erfassungs-Modul), und im Beobachter-Pfad je Datei.
 const {
+  istKarteikartenBestand,
   mitKarteikarte,
   erfasseKarteikartenNachAufbau,
   karteiNachAenderung,
@@ -518,6 +520,13 @@ function onWatcherChange(entry, filePath, kind) {
   const aufgabenVorher = entry.tasksPerFile.get(filePath);
   // Alte Eintraege der Datei austragen, dann den neuen Stand eintragen
   // (gemeinsamer applyParsedFile-Pfad mit dem Initial-Aufbau).
+  // 4T-002399: Die Signatur vor dem Austragen lesen; danach steht dort schon
+  // die neue, und der Vergleich unten schlüge nie an.
+  // Eine Kopf-Datei ohne eigenen Datensatz führt sie nur in der Ablage. Eine
+  // Karteikarte trägt die Signatur ihrer Tabelle, nie eine eigene.
+  const signaturVorher = istKarteikartenBestand(entry.recordsPerFile.get(filePath))
+    ? null
+    : (entry.recordDefSigPerFile.get(filePath) ?? gemerkteSignatur(filePath) ?? null);
   if (entry.files.has(filePath)) removeFileFromIndex(entry, filePath);
   entry.fileSizes.set(filePath, size);
   // 4T-000402 (Epic 3E-000076): Datei-Zeiten fuer file.ctime/file.mtime nachziehen.
@@ -531,12 +540,19 @@ function onWatcherChange(entry, filePath, kind) {
   // Dateien selbst haben sich nicht bewegt und melden sich nie. Erkannt wird
   // das an der Signatur, die das Parse-Ergebnis mitbringt; nachgezogen wird
   // nur bei tatsaechlicher Aenderung und nur an den Segmenten dieser Tabelle.
-  if (!kopfDateiFuer(filePath)) {
-    const vorher = entry.recordDefSigPerFile.get(filePath);
-    const nachher = parsed.recordDefSig;
-    if (nachher != null) entry.recordDefSigPerFile.set(filePath, nachher);
-    if (vorher !== undefined && vorher !== nachher) {
-      merkeDefinitionAusDatei(filePath);
+  // 4T-002399: Ohne eigenen Datensatz bringt das Parse-Ergebnis keine
+  // Signatur mit; ist oder war die Datei eine Tabelle, liest sie der
+  // Datei-Kopf nach. Karteikarten und übrige Dokumente enden vor dem Lauf
+  // über alle Datensatz-Dateien, sonst wüchse das Anlegen vieler Karteikarten
+  // mit dem Quadrat ihrer Zahl.
+  const istKarte = istKarteikartenBestand(parsed.records);
+  const istTabelle = !istKarte && (parsed.dbKinds || []).includes('table');
+  if (!kopfDateiFuer(filePath) && (istTabelle || signaturVorher !== null)) {
+    const eigene = istKarte ? null : (parsed.recordDefSig ?? null);
+    const nachher = eigene ?? merkeDefinitionAusDatei(filePath);
+    if (nachher !== null) entry.recordDefSigPerFile.set(filePath, nachher);
+    if (signaturVorher !== nachher) {
+      if (eigene !== null) merkeDefinitionAusDatei(filePath);
       ordneSegmenteNeuZu(entry, filePath);
     }
   }

@@ -112,6 +112,9 @@ A folder of Markdown files can be a database at the same time, and you do not de
 - **Large data sets stay one table**: from roughly 0.7 MB on, the application spreads the records across several sibling files when saving, without a single reference being touched.
 - **Keeping records in the form**: create, change and delete in a form generated from the definition or designed yourself, with computed values, conditional sections and links between forms, one by one or in an editable list, header and line items together; with lock, change record and the rules of the table, optionally with roles that separate keeping the data from changing the definition; consistency check and usage report for diagnosis.
 - **Evaluating records**: lists and tables over a table, with paths through references and hierarchies across any number of levels, as a tree if you wish, and overviews with one row per group, such as books and pages per author.
+- **A database grows along**: fields can be added, renamed, changed in type and deleted later without existing values slipping, and every change of the definition is recorded.
+- **Data comes in and goes out**: a table can be exported as a CSV file and filled with new records from a CSV file, for instance in exchange with a spreadsheet; before the import, a preview shows what will be taken over and what will be rejected.
+- **A database can be passed on**: tables, forms and queries travel to another user in a single file, together with the records if you wish, and a later package brings new fields, forms and queries without that user’s own records and fields being lost.
 
 In detail: [Database](database.md).
 

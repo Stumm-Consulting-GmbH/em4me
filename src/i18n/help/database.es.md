@@ -176,7 +176,7 @@ Las reglas son breves a propósito, porque el archivo es almacenamiento técnico
 
 - Una línea que empieza por `|-` en la **columna 0** abre un registro. A continuación va su identificador interno.
 - Una línea que empieza por `| ` en la columna 0 abre una celda. Toda línea siguiente pertenece a la celda en curso, de modo que un valor puede ocupar varias líneas.
-- No hay **fila de encabezado**. Las celdas corresponden a los campos de la definición, en orden; ese orden es el contrato.
+- No hay **fila de encabezado**. Las celdas corresponden a los campos de la definición, en orden; ese orden es el contrato. Por eso, añadir, reordenar y eliminar un campo arrastran las celdas a través de la sección «Campos» del resumen (sección «Cambiar campos a posteriori»).
 - Solo cuenta la columna 0. Una línea con sangría es siempre contenido, aunque parezca un marcador.
 - Si una línea debe empezar ella misma por `|` o `!`, se le antepone una barra invertida: `\| así empieza un valor con una barra`.
 
@@ -474,11 +474,11 @@ Si un cierre inesperado deja un guardado a medias, la aplicación lo termina en 
 
 ## Justificantes de cambio
 
-Quien crea, modifica o elimina un registro a través de la aplicación deja un rastro: junto al archivo de tabla, la aplicación mantiene un segundo archivo en el que cada uno de esos cambios figura como **justificante de cambio**. Responde a la pregunta de quién modificó qué campo, cuándo y de qué valor a qué valor.
+Quien crea, modifica o elimina un registro a través de la aplicación deja un rastro: junto al archivo de tabla, la aplicación mantiene un segundo archivo en el que cada uno de esos cambios figura como **justificante de cambio**. Responde a la pregunta de quién modificó qué campo, cuándo y de qué valor a qué valor. También cada cambio de la definición de una tabla deja un justificante (sección «Cambiar campos a posteriori»).
 
 ### Qué son y dónde están
 
-Al archivo de tabla `Clientes.md` le corresponde el archivo `Clientes.mddl` en la misma carpeta. La aplicación lo crea y lo va ampliando; usted no tiene que hacer nada para ello, y no debe hacer nada en él. En una tabla en forma de fichero, cada ficha lleva su propio archivo de justificantes junto a ella (sección «Forma de fichero»).
+Al archivo de tabla `Clientes.md` le corresponde el archivo `Clientes.mddl` en la misma carpeta. La aplicación lo crea y lo va ampliando; usted no tiene que hacer nada para ello, y no debe hacer nada en él. En una tabla en forma de fichero, cada ficha lleva su propio archivo de justificantes junto a ella (sección «Forma de fichero»). Al cambiar la forma de almacenamiento, los justificantes se conservan: la acción transfiere los justificantes de las fichas al archivo de justificantes de la tabla, y la vista de los justificantes de un registro en forma de fichero muestra también sus justificantes de la época como fila de tabla (sección «Cambiar la forma de almacenamiento»).
 
 Conviene conocer cinco propiedades:
 
@@ -526,7 +526,7 @@ db-table:
 
 ### El límite, dicho con honestidad
 
-Un cambio que usted hace a mano en un editor sobre el archivo de tabla no genera **ningún** justificante. La aplicación no lo ve en el momento en que ocurre.
+Un cambio que usted hace a mano en un editor sobre el bloque de registros del archivo de tabla no genera **ningún** justificante. La aplicación no lo ve en el momento en que ocurre. Una definición cambiada, en cambio, la justifica también al guardar en el editor (sección «Cambiar campos a posteriori»).
 
 Lo que hace en su lugar: en su siguiente escritura propia compara el estado encontrado con el esperado. Si difieren, no guarda todavía el nuevo cambio, para que pueda verse la versión actual; si después se guarda de todos modos, un justificante del tipo **Modificado desde fuera** retiene la diferencia. Así no desaparece nada sin que se note. Sin embargo, el justificante no indica ni el momento ni el autor de ese cambio, porque ninguno de los dos se conoce.
 
@@ -542,7 +542,7 @@ Se bloquea el **registro** concreto, y justo en el momento en que comienza su ed
 
 En el formulario, la edición comienza con **«Editar»** o con **«Eliminar»**, que toma el bloqueo ya antes de su pregunta de confirmación. Termina al guardar, con **«Descartar»**, con **«Volver a cargar»**, al cancelar la pregunta de eliminación, al cambiar a otro registro y al cerrar la pestaña del formulario. Si la aplicación rechaza un guardado, el bloqueo se mantiene, porque la edición continúa. Abrir el formulario y crear un registro nuevo no bloquean nada. En un formulario de lista, la edición de una fila comienza con «Editar», el doble clic o «Eliminar» y termina con «Guardar», «Cancelar», la respuesta a la pregunta de eliminación y, a más tardar, cuando se cierra el documento, se cambia la vista o se muestra otro documento abierto; una fila nueva no bloquea nada. Una fila de la sección de posiciones de un formulario mantiene su bloqueo hasta que el formulario se guarda o se descarta.
 
-Si se cambia la **definición de una tabla**, durante ese tiempo queda bloqueada la definición, porque un cambio en las columnas afecta a todos los registros de la tabla.
+Si una acción de la sección «Campos» del resumen cambia la **definición de una tabla**, durante ese tiempo queda bloqueada la definición, porque un cambio en las columnas afecta a todos los registros de la tabla; mientras tanto, la aplicación rechaza los cambios en registros de esta tabla. Lo mismo vale para «Ejecutar como cambio de esquema» al guardar en el editor. El simple guardado de una definición cambiada en el editor no toma este bloqueo.
 
 ### Cuando un registro ya está bloqueado
 
@@ -629,11 +629,11 @@ Todo cambio en registros pasa por la vía que describe la sección «Guardado po
 
 ### Comprobación al guardar la definición
 
-La definición es el contenedor `db-table` de un archivo de tabla y la ficha `db-database`. Si el guardado de un archivo cambia su definición, la aplicación exige `define`: en esa tabla para un archivo de tabla, en todas las tablas para la ficha. Esto vale al guardar en el editor, en **«Guardar como…»** sobre un archivo existente o nuevo y en la sustitución en toda el área. Si falta el permiso, no se escribe nada. Al guardar aparece el diálogo de error **«Error al guardar»** con una frase que nombra rol y tabla, y el texto queda sin guardar en el editor; la sustitución en toda el área recoge el archivo en su informe bajo **«No sustituidos»**.
+La definición es el contenedor `db-table` de un archivo de tabla y la ficha `db-database`. Si el guardado de un archivo cambia su definición, la aplicación exige `define`: en esa tabla para un archivo de tabla, en todas las tablas para la ficha. Esto vale al guardar en el editor, en **«Guardar como…»** sobre un archivo existente o nuevo y en la sustitución en toda el área. Si falta el permiso, no se escribe nada. Al guardar aparece el diálogo de error **«Error al guardar»** con una frase que nombra rol y tabla, y el texto queda sin guardar en el editor; la sustitución en toda el área recoge el archivo en su informe bajo **«No sustituidos»**. Cada acción de la sección «Campos» del resumen exige el mismo permiso (sección «Cambiar campos a posteriori»).
 
 La aplicación exige el mismo permiso antes de eliminar, mover o renombrar un archivo de tabla o la ficha, por cualquier vía del programa, por ejemplo en el panel del área o mediante un workflow: en esa tabla para un archivo de tabla, en todas las tablas para la ficha. Si falta, el archivo queda sin cambios y un mensaje indica el motivo.
 
-Lo que no toca la definición queda libre: el bloque de registros y el resto del texto del archivo, así como los archivos de formulario y de consulta. Otra sangría u otro orden de las indicaciones no cuenta como cambio, el orden de los campos en cambio sí, porque determina las columnas. El nivel de crecida `lastId` lo mantiene al día la propia aplicación; nunca cuenta como cambio.
+Lo que no toca la definición queda libre: el bloque de registros y el resto del texto del archivo, así como los archivos de formulario y de consulta. Otra sangría u otro orden de las indicaciones no cuenta como cambio, el orden de los campos en cambio sí, porque determina las columnas. El nivel de crecida `lastId` lo mantiene al día la propia aplicación; nunca cuenta como cambio. La lista de pasos de esquema `schemaSteps`, en cambio, sí cuenta cuando se cambia a mano.
 
 ### En formularios y resumen
 
@@ -658,7 +658,7 @@ Para resolverlo, elimine las fichas sobrantes hasta que quede exactamente una; s
 
 ### Entrega y nombres de inicio de sesión en el archivo
 
-Los roles forman parte de la definición y viajan con la ficha. La asignación bajo `users` figura en el mismo archivo: los nombres de inicio de sesión son legibles allí para cualquiera que pueda abrir el archivo, y una copia de la carpeta se los lleva. La aplicación no ofrece una entrega que deje fuera la asignación; quien entrega un área retira antes la asignación si no debe ir con ella. En el destinatario una asignación solo coincide si su nombre de inicio de sesión es exactamente el mismo; si no, rige para él el rol por defecto o, sin él, todo está permitido.
+Los roles forman parte de la definición y viajan con la ficha. La asignación bajo `users` figura en el mismo archivo: los nombres de inicio de sesión son legibles allí para cualquiera que pueda abrir el archivo, y una copia de la carpeta se los lleva. La entrega como paquete deja fuera la asignación y entrega solo los roles y el rol por defecto (sección «Entregar una base de datos»); quien copia en su lugar la carpeta del área retira antes la asignación si no debe ir con ella. En el destinatario de una copia una asignación solo coincide si su nombre de inicio de sesión es exactamente el mismo; si no, rige para él el rol por defecto o, sin él, todo está permitido.
 
 ## Comprobación de coherencia
 
@@ -674,11 +674,13 @@ Se detectan:
 - un enlace que no da con ningún registro, que da con varios o que apunta mediante un valor de clave a una tabla con clave de varios elementos, y una columna de enlace cuya tabla de destino falta o no está indicada;
 - un valor que no encaja con su tipo, que incumple una regla de campo o que falta siendo obligatorio, y un registro que incumple una regla bajo `checks`;
 - un registro con más o menos celdas que campos tiene la tabla;
-- en un archivo de formulario, un campo desconocido, un marcador desconocido, una expresión no válida de un marcador de valor, una marca de sección condicional sin su pareja, una condición no válida o una tabla desconocida, y en una definición de tabla una indicación `form` que no nombra ningún archivo de formulario de esta tabla;
+- en un archivo de formulario, un campo desconocido, también en una expresión de un marcador de valor o de una condición, un marcador desconocido, una expresión no válida de un marcador de valor, una marca de sección condicional sin su pareja, una condición no válida o una tabla desconocida, y en una definición de tabla una indicación `form` que no nombra ningún archivo de formulario de esta tabla;
 - en un archivo de formulario, además, una ruta que no nombra ningún campo de referencia o ningún campo de la tabla de destino, y una sección de posiciones cuyo archivo de consulta falta o no lleva `editable: true`, cuyas posiciones no tienen ningún campo de referencia o ninguno inequívoco hacia la tabla del formulario, o cuya consulta no puede completarse con la relación;
 - en un archivo de consulta, una indicación inservible en el contenedor `db-query`, una acción desconocida en `allow` y una indicación `form` que no nombra ningún archivo de formulario de la base de datos; un hallazgo así nombra en la columna «Origen» el archivo en lugar de una tabla;
+- en una consulta sobre registros, ya sea en un archivo de consulta, un formulario de lista o un bloque de consulta de un documento corriente, un nombre de campo que ninguna tabla de la consulta conoce, con archivo y línea, y en una vista de una tabla en forma de fichero igualmente un `this.<Name>` desconocido; el valor quedaría vacío en ese lugar, y la búsqueda solo se hace al comprobar todas las tablas;
 - al comprobar todas las tablas, una indicación inservible en la ficha bajo `roles`, `defaultRole` o `users`, por ejemplo un rol con una tabla o una operación desconocida o una asignación a un rol que no existe; el resumen nombra el motivo entre las incidencias;
 - en una tabla en forma de fichero, un bloque de registros, un documento de la carpeta sin identificador o con uno inservible, un campo de un perfil de propiedades cuyo tipo difiere de la columna y una segunda tabla en forma de fichero en la misma carpeta; las fichas mismas las comprueba como registros (sección «Forma de fichero»);
+- en una tabla en forma de tabla, un documento de su carpeta que lleva un identificador, como ficha que ha quedado atrás, salvo que en la carpeta haya una tabla en forma de fichero; no cuenta como registro, y el hallazgo nombra las dos maneras de resolver la situación;
 - como aviso, una tabla que lleva registros pero ningún nivel de crecida `lastId` o uno demasiado bajo; el siguiente alta se sitúa entonces por encima del identificador más alto existente y lo eleva;
 - una tabla cuya definición no se puede leer; sus registros quedan entonces sin comprobar, y la comprobación continúa con las demás tablas.
 
@@ -688,13 +690,15 @@ La comprobación es rápida: con unos miles de registros dura unas decenas de mi
 
 ## Uso de tablas y registros
 
-El **uso** indica quién utiliza una tabla o un registro. Solo se lee cuando usted lo pide, y no se cambia nada.
+El **uso** indica quién utiliza una tabla, un registro o un campo. Solo se lee cuando usted lo pide, y no se cambia nada.
 
 **Para una tabla**, la acción **«Uso»** figura en su fila del resumen. Bajo «Usado por» nombra las tablas que apuntan a esta tabla con una columna de enlace, cada una con los nombres de esas columnas, y los archivos de formulario de la tabla. Si nadie la utiliza, indica «Sin uso».
 
 **Para un registro**, la acción **«Usado por»** figura en la cabecera de su formulario mientras este está en modo de lectura. Enumera los registros que remiten a él, cada uno con tabla, campo, forma de visualización e identificador; un clic abre el formulario del registro que remite, y «Atrás» vuelve al registro mostrado. En un registro nuevo falta la acción, porque nadie puede remitir a un registro que aún no está guardado.
 
 **La lista del registro es la vista previa de la protección contra la eliminación.** Busca exactamente igual que la comprobación al eliminar, también mediante la forma corta del identificador, mediante el valor de una clave de un solo elemento y en los archivos siguientes de una tabla. Si un registro figura en ella, el mostrado no se puede eliminar. Un registro que remite a sí mismo no aparece, porque no impide su propia eliminación. Como en la protección contra la eliminación, solo cuenta la columna de enlace; un enlace en el texto corrido, por ejemplo `[[Clientes#^r-00001]]`, no es un uso.
+
+**Para un campo**, la vista previa de «Renombrar» y «Eliminar» en la sección «Campos» indica cada lugar que lo nombra: las indicaciones de la propia definición, las columnas de enlace de otras tablas que apuntan a la tabla mediante una clave formada por este campo, los formularios con su línea, los formularios de lista, los archivos de consulta, los bloques de consulta en documentos corrientes, `this.<Name>` en una vista de una tabla en forma de fichero y los archivos de workflow cuyas líneas de comando nombran el campo (pares campo-valor de los comandos de registro y los marcadores `{{record:…}}` y `{{db:…}}`). Un campo del mismo nombre en otra tabla no cuenta, ni tampoco el texto libre. Las consultas sobre archivos de la carpeta de una tabla en forma de fichero figuran como lugares posibles (sección «Cambiar campos a posteriori»).
 
 ## Localizabilidad: búsqueda y enlaces
 
@@ -853,7 +857,7 @@ El mecanismo subyacente es el mismo que en la [división de documentos grandes](
 
 **La forma de fichero está pensada para registros con identidad propia, no para muchas filas uniformes.** Se elige según la naturaleza del registro, no según la cantidad: una persona, un proyecto o un cliente al que pertenecen notas y adjuntos recibe su propia ficha; los préstamos, los asientos o las mediciones se quedan en el bloque de registros. No es un almacenamiento masivo, porque cada ficha es un archivo propio, y la aplicación lee y comprueba cada una por separado.
 
-En esta forma, cada registro está en un documento propio, la **ficha**. Sus campos están en el frontmatter, y debajo hay sitio para texto libre, imágenes y enlaces a adjuntos como en cualquier otro documento. El archivo de tabla lleva entonces solo la definición.
+En esta forma, cada registro está en un documento propio, la **ficha**. Sus campos están en el frontmatter, y debajo hay sitio para texto libre, imágenes y enlaces a adjuntos como en cualquier otro documento. El archivo de tabla lleva entonces solo la definición. Cómo cambia de forma una tabla existente lo describe la sección «Cambiar la forma de almacenamiento».
 
 ### El archivo de tabla de un fichero
 
@@ -994,6 +998,304 @@ Dos acciones llevan del documento al formulario y de vuelta:
 
 Guardar, eliminar, copiar y cambiar el nombre en la aplicación conocen la ficha. También la conocen los workflows: sus comandos de texto y de archivo no cambian los campos de una ficha, la eliminan y la copian a través de la base de datos y se detienen donde crearían o quitarían un registro saltándose la base de datos (página [Workflows](workflows.md), sección «Comandos de texto y archivos de la base de datos»). Otras vías por las que se escribe un documento no la conocen: el reemplazo en el área, la ampliación de entradas de diario y de eventos, el traslado de capítulos de un libro, la importación de un archivo JSON Canvas y cualquier cambio fuera de la aplicación, como eliminar en el gestor de archivos o editar con otro editor. Lo que le ocurre a una ficha por estas vías no lo comprueba nadie en el momento del cambio, no genera ningún justificante, y la eliminación se produce sin protección contra la eliminación y sin que sus justificantes pasen a la tabla. La comprobación de coherencia encuentra las consecuencias, por ejemplo un valor contrario a una regla, una referencia que ya no alcanza ningún registro o un documento sin identificador. También el guardado en el editor de la aplicación solo informa y no genera ningún justificante; un cambio en el frontmatter solo lo nota el siguiente cambio a través de la base de datos, que entonces no guarda de momento (sección «Justificantes de cambio»).
 
+## Cambiar la forma de almacenamiento
+
+Una tabla puede pasar de la forma de tabla a la forma de fichero y volver. La acción **«Cambiar la forma de almacenamiento…»** en la fila de la tabla del resumen de la base de datos cambia solo la indicación `storage` en el archivo de tabla y escribe un justificante de cambio de la definición; no anota ningún paso de esquema. **El cambio no mueve ningún registro.** Los registros llegan a la nueva forma exportando e importando un archivo CSV (sección «Exportar e importar datos»), con sus identificadores anteriores, de modo que las referencias desde otras tablas siguen acertando. La actualización mediante un paquete nunca cambia la forma de almacenamiento; si difiere de la del paquete, la vista previa de la actualización lo nombra (sección «Entregar una base de datos»).
+
+El camino es el mismo en ambos sentidos:
+
+1. Elija **«Cambiar la forma de almacenamiento…»** en la tabla. El diálogo **«Cambiar la forma de almacenamiento»** muestra el mensaje descrito más abajo y ofrece **«Exportar antes la tabla…»**: exporte con ello la tabla como archivo CSV.
+2. Elija **«Cambiar»**. Desde entonces, los registros anteriores dejan de contar como contenido de la tabla hasta la importación; **«Cancelar»** no cambia nada.
+3. Elija **«Importar CSV…»** en la tabla y el archivo exportado, y marque en la vista previa la casilla **«Adoptar los identificadores del archivo»**. Como el archivo lleva la columna del identificador, la vista previa propone el punto decimal para sus números (subsección «Notaciones regionales»). Elija entonces **«Importar»**.
+4. Compruebe el resultado: cada registro lleva su identificador anterior, y una referencia desde otra tabla apunta al mismo registro que antes.
+5. Elimine los datos de la forma antigua, tras pasar a la forma de tabla las fichas que han quedado atrás, tras pasar a la forma de fichero el bloque de registros del archivo de tabla. La comprobación de coherencia los nombra.
+
+**El mensaje antes del cambio** indica el sentido y el número de registros que dejan de contar como contenido de la tabla hasta la importación. Al pasar de la forma de fichero a la forma de tabla sigue, bajo **«Lo que la forma de tabla no conserva se pierde al importar:»**, el número de fichas por tipo:
+
+- fichas con texto libre bajo el frontmatter;
+- fichas con anclas de bloque;
+- fichas a las que enlaza un documento;
+- fichas con enlaces a adjuntos, contadas como enlaces a archivos que no son documentos Markdown;
+- fichas cuyo nombre de archivo difiere de la clave.
+
+En lugar de un número aparece «no se puede determinar» para los enlaces y los adjuntos si el índice del área no está listo, y para el nombre de archivo si la tabla no tiene una clave funcional de un solo elemento. Un campo de referencia de otro registro no es una pérdida, porque nombra el identificador. En ambos sentidos el mensaje dice además que el historial del documento se queda con el archivo al que pertenece y que los registros importados no lo traen, y termina con el camino en su conjunto.
+
+**Los justificantes de cambio se conservan.** Al pasar de la forma de fichero a la forma de tabla, la acción transfiere los justificantes de cada ficha al archivo de justificantes de la tabla, y el mensaje indica el número de esas fichas; tras la importación, la vista de los justificantes de un registro muestra también esos justificantes. Al pasar a la forma de fichero, los justificantes se quedan en el archivo de justificantes de la tabla, y la vista de los justificantes de un registro en forma de fichero muestra, además de los justificantes de su ficha, también los más antiguos de su época como fila de tabla.
+
+El cambio se **rechaza** si su rol no puede cambiar la definición de la tabla (`define`, sección «Permisos»), si el archivo de tabla tiene cambios sin guardar en un editor o si las indicaciones de `db-table` no están escritas como bloque con una indicación por línea, o si no se pueden leer los justificantes de las fichas; la aplicación indica el motivo, y no se escribe nada. Si la tabla ha cambiado desde el mensaje, tampoco se cambia, y el diálogo muestra el mensaje con el estado nuevo.
+
+**Por el editor:** quien cambia a mano la indicación `storage` en el frontmatter del archivo de tabla y guarda recibe la pregunta **«Definición de la tabla modificada»** con el mismo mensaje y los botones **«Guardar»** y **«Cancelar»**. «Cancelar» es la opción predeterminada y no guarda. Tras «Guardar» se escribe el mismo justificante de la definición que con la acción; si el mismo guardado cambia también la lista de campos de modo que los valores se desplazarían, sigue después su pregunta (sección «Cambiar campos a posteriori»). **Por esta vía no se transfieren los justificantes de las fichas**; el mensaje lo dice, y se quedan en los archivos de justificantes de las fichas. Reemplazar en el área no cambia la indicación: ese reemplazo no se realiza y figura en el informe bajo «No sustituidos», con el motivo de que cambiaría la forma de almacenamiento de la tabla y de que para ello está la acción del resumen de la base de datos. Si el mismo reemplazo cambia además la lista de campos de modo que los valores se desplazarían, el informe indica el motivo del desplazamiento y no el del cambio.
+
+## Cambiar campos a posteriori
+
+Los campos de una tabla se pueden cambiar aunque ya contenga registros, sin que un valor se desplace o se pierda en silencio. Hay dos caminos: las acciones de la sección **«Campos»** del resumen de la base de datos, que cambian definición y datos de una vez, y el guardado de una definición cambiada en el editor, que reconoce el cambio y pregunta antes de que los valores se desplacen.
+
+**En la forma de tabla, renombrar no toca los datos y reordenar los arrastra; en la forma de fichero es al revés.** En el bloque de registros, las celdas corresponden en orden a los campos: añadir, reordenar y eliminar cambian por eso las celdas de cada registro, renombrar ninguna. Una ficha lleva cada valor bajo el nombre de su campo: renombrar y eliminar escriben por eso cada ficha que lleva el campo, añadir y reordenar ninguna. La misma acción nombra así en la vista previa otros archivos según la forma.
+
+### La sección «Campos» y la vista previa
+
+En el resumen de la base de datos, la fila de cada tabla lleva la acción **«Campos»**. Abre la sección «Campos de la tabla «…»» con una fila por campo, su tipo y las acciones **«Subir»**, **«Bajar»**, **«Renombrar»**, **«Cambiar tipo»**, **«Eliminar»** y **«Hacer obligatorio»**; debajo está **«Añadir campo»**. Las mismas acciones están como comandos en la paleta de comandos, por ejemplo «Renombrar campo»; abren la sección para la tabla del documento activo.
+
+**Cada acción muestra primero una vista previa** y solo escribe con **«Ejecutar»**; «Cancelar» lo deja todo como estaba. La vista previa indica el número de registros afectados, los archivos que se escribirán y cuántos registros existentes incumplirían por el cambio una regla que hasta ahora cumplen; a ello se suma lo que indica la acción concreta. Se ejecuta todo o nada, con exactamente un justificante y un paso de esquema (subsecciones de abajo). Mientras la acción se ejecuta, la definición está bloqueada (sección «Bloqueos»).
+
+Una acción se rechaza si su rol no puede cambiar la definición de la tabla (`define`, sección «Permisos»), si uno de los archivos que escribiría tiene cambios sin guardar en un editor, si alguien está editando un registro de la tabla, o si la lista de campos no está escrita como bloque con una entrada por línea. El mensaje nombra el motivo, y no se escribe nada.
+
+### Añadir y reordenar
+
+**«Añadir campo»** pide nombre y tipo, la posición, «Al principio» o tras un campo existente, y opcionalmente etiqueta y valor predeterminado. Un nombre que la tabla ya lleva en cualquier escritura se rechaza. **«Subir»** y **«Bajar»** mueven un campo una posición.
+
+**Un valor predeterminado no rellena nada por sí mismo**, ni en un registro nuevo ni en los registros existentes. Si el campo nuevo lleva uno y la tabla contiene registros, la vista previa ofrece adoptarlo en los registros existentes; sin esa elección, el campo nuevo queda vacío en todas partes.
+
+Un archivo de formulario diseñado muestra lo que nombra su archivo y no sigue un campo nuevo ni un orden nuevo; el formulario generado de una tabla sin archivo de formulario propio muestra cada campo en su posición.
+
+### Renombrar
+
+**«Renombrar»** pide el nombre nuevo. También se permite cambiar solo la escritura, por ejemplo de `paginas` a `Paginas`; se rechazan el nombre de otro campo en cualquier escritura y el nombre sin cambios. Si una regla, un formulario o una consulta nombra el campo en una expresión, el nombre nuevo debe poder leerse allí como nombre de campo, es decir, constar de letras, cifras y guion bajo.
+
+**Lo que nombra el campo, la aplicación lo arrastra en el mismo paso:** clave, forma de visualización, reglas y condiciones de la propia definición, marcadores y expresiones de los formularios, archivos de consulta y formularios de lista, bloques de consulta en documentos corrientes, `this.<Name>` en una vista de una tabla en forma de fichero y, en los archivos de workflow, las líneas de comando que nombran el campo (pares campo-valor de los comandos de registro y los marcadores `{{record:…}}` y `{{db:…}}`). Una línea de comando que nombra un nombre de tabla que llevan varias tablas del área queda intacta. La vista previa indica cada uno de estos lugares con archivo y línea. Las consultas sobre archivos cuya fuente es la carpeta de una tabla en forma de fichero figuran allí bajo **«Lugares posibles»**: leen el nombre como propiedad de un documento, no se reescriben y hay que revisarlas a mano. Los archivos que no se pudieron leer los nombra la vista previa aparte. Los valores no cambian.
+
+Si una ficha ya lleva el nombre nuevo como indicación propia, el renombrado no se hace, y el mensaje nombra la ficha. Si uno de los archivos nombrados ha cambiado desde la vista previa, también se rechaza; entonces hay que abrir de nuevo la vista previa.
+
+### Cambiar el tipo
+
+**«Cambiar tipo»** cambia el tipo de un campo **sin reescribir ningún valor**. Un valor que no es válido en el tipo nuevo se queda donde está, se marca al leer y no cuenta en los resultados derivados; la vista previa indica cuántos son. Las indicaciones del campo que no encajan con el tipo nuevo desaparecen, y la vista previa las nombra. Solo se escribe el archivo de tabla.
+
+Al pasar a una **referencia a un registro** hay que indicar la tabla de destino, y debe existir en el área. La vista previa indica entonces los valores que no encuentran ningún registro de la tabla de destino. Con el cambio empiezan para el campo la comprobación de referencias y la protección contra la eliminación (sección «Relaciones entre tablas»); al dejar la referencia a un registro, terminan. Un cambio al mismo tipo se rechaza.
+
+### Eliminar
+
+**«Eliminar»** quita un campo junto con sus valores de cada registro. La vista previa indica el número de valores rellenos, en una tabla en forma de fichero el número de fichas, la pérdida de la clave funcional o de la forma de visualización si el campo las lleva, las indicaciones de la definición que nombran el campo y desaparecen con él, y las columnas de enlace de otras tablas que apuntan a la tabla mediante el valor de la clave.
+
+**Los formularios y consultas que nombran el campo no cambian.** La vista previa los nombra, y tras la eliminación la comprobación de coherencia informa de cada uno de estos lugares. El justificante de la definición conserva los valores retirados por registro; no se pueden restaurar a partir de él. El único campo de una tabla no se puede eliminar.
+
+### Campo obligatorio y aviso previo
+
+**Antes de que un cambio surta efecto, la vista previa dice a quién afecta:** indica el número de registros existentes que después incumplirán una regla que hasta ahora cumplen, contados con las mismas comprobaciones que al leer y en la comprobación de coherencia.
+
+**«Hacer obligatorio»** convierte un campo en obligatorio y solo escribe la definición; no se cambia ningún registro. La vista previa indica cuántos registros existentes quedan así fuera de las reglas. Esos registros se marcan al leer, y quien cambia uno de ellos mediante el formulario debe introducir primero el valor que falta. Se rechazan un campo que ya es obligatorio y un valor booleano, porque allí una celda vacía significa «no».
+
+### Guardar una definición cambiada en el editor
+
+Quien cambia la lista de campos de un archivo de tabla en el editor y guarda recibe la pregunta **«Definición de la tabla modificada»** en cuanto los valores quedarían después con otro campo o con ninguno, o los registros existentes incumplirían después una regla. Que los valores se desplacen depende de la forma de almacenamiento: en la forma de tabla se desplazan en cuanto una posición de la lista de campos lleva un campo distinto del de antes, es decir, con cada orden cambiado y con un campo insertado o quitado en otro lugar que el final; en la forma de fichero, solo con un renombrado que cambia más que la escritura. Un campo añadido o quitado al final en la forma de tabla pregunta por las reglas, porque de lo contrario a cada registro le faltaría una celda o le sobraría una. La pregunta indica los cambios reconocidos y el número de registros afectados.
+
+Según el caso, la pregunta ofrece estos caminos:
+
+- **«Ejecutar como cambio de esquema»** ejecuta el cambio como la sección «Campos» y arrastra los datos; antes, la ventana **«Vista previa del cambio de esquema»** muestra las mismas indicaciones que la vista previa de esa sección, con «Ejecutar» y «Cancelar». Este camino solo se ofrece para exactamente un cambio de la lista de campos, es decir, una reordenación, un renombrado, una eliminación o una inserción, si el resto del archivo no ha cambiado; de lo contrario, la pregunta nombra el motivo.
+- **«Guardar solo el texto»** guarda el archivo sin adaptar los datos cuando los valores se desplazarían; no surge ningún paso de esquema.
+- **«Guardar»** guarda cuando solo se ven afectadas reglas; los registros afectados se marcan después al leer.
+- **«Cancelar»** es la opción predeterminada: no se guarda nada, y el documento queda abierto con todos sus cambios.
+
+Sin pregunta, por ejemplo con una etiqueta cambiada o un campo añadido en la forma de fichero, la aplicación guarda y escribe el justificante de la definición. **«Guardado automático»** no guarda un archivo de tabla con la definición cambiada, sino que pide en la barra de estado guardarlo una vez a mano; los demás archivos los sigue guardando. «Guardar como…» pregunta igual, medido con el estado del destino. La sustitución en toda el área no pregunta: una sustitución que desplazaría valores no se hace y figura en el informe bajo «No sustituidos».
+
+### Nivel del esquema y pasos de esquema
+
+La aplicación registra cada cambio de la lista de campos como **paso de esquema**: cada acción de la sección «Campos», cada «Ejecutar como cambio de esquema» y cada guardado en el editor o sustitución en toda el área que añade, reordena, renombra, cambia de tipo, elimina o hace obligatorio un campo. Los pasos figuran numerados en la lista `schemaSteps` al final del contenedor `db-table`:
+
+```yaml
+db-table:
+  fields:
+    - name: titulo
+    - name: paginas
+      type: number
+  schemaSteps:
+    - n: 1
+      op: renameField
+      from: extension
+      to: paginas
+```
+
+Un paso nombra lo que ocurrió y viaja con el archivo; usuario y momento no están en él, sino en el justificante. «Guardar solo el texto» no inscribe ningún paso, como tampoco un cambio de otras indicaciones como una etiqueta o un valor predeterminado. Si un paso no se puede inscribir porque la lista es errónea, la aplicación guarda de todos modos, escribe el justificante y lo dice en la barra de estado.
+
+El número más alto es el **nivel del esquema** de la tabla; sin lista es 0. El resumen de la base de datos lo indica por tabla en la columna **«Nivel del esquema»**. Aparte, la ficha lleva la **versión del esquema** (sección «La ficha de la base de datos»), un texto del autor de la base de datos que ningún paso cambia. **Al abrir o leer un archivo nunca se aplica un paso**; la lista describe cómo surgió la definición. Sus pasos solo se aplican al actualizar mediante un paquete, que pone una copia más antigua de la misma tabla en el estado del creador (sección «Entregar una base de datos»).
+
+### Cambios de la definición
+
+Cada cambio de la definición de una tabla deja exactamente un **justificante** en el archivo de justificantes del archivo de tabla, por cualquier camino: en la sección «Campos», al guardar en el editor, con «Guardar como…» y con la sustitución en toda el área. En una tabla en forma de fichero está en el archivo de tabla, no en las fichas. Una mera sangría distinta no genera ninguno. Si el justificante falla, lo guardado sigue guardado, y la barra de estado lo dice.
+
+La acción **«Cambios de la definición»** en la fila de cada tabla del resumen muestra estos justificantes, el más reciente primero, con las columnas Momento, Usuario, Tipo, Campo y Alcance. Las acciones de la sección «Campos» aparecen allí como «Campo añadido», «Campo movido», «Campo renombrado» con el nombre antiguo y el nuevo, «Campo eliminado» y «Hecho obligatorio»; el alcance indica el número de registros adaptados o «Solo la definición», el paso de esquema y, según la acción, valores predeterminados adoptados, valores no válidos o retirados y registros fuera de las reglas. La lista se lee al hacer clic; tras otro cambio, un nuevo clic trae el estado nuevo.
+
+### Límites
+
+- Varios cambios de la lista de campos en un mismo guardado no se pueden ejecutar como cambio de esquema. Guardado uno a uno o mediante la sección «Campos», cada uno sigue siendo posible.
+- La tabla de destino de una referencia a un registro no se puede cambiar con «Cambiar tipo», porque el tipo sigue siendo el mismo.
+- Un campo eliminado no se puede restaurar; sus valores solo figuran en el justificante.
+- Solo la actualización mediante un paquete pone al día una copia más antigua de una tabla (sección «Entregar una base de datos»). Pone al día la definición, los registros y los justificantes de la tabla mediante los pasos de esquema y trae los formularios y archivos de consulta del paquete en su nueva versión; no pone al día sus propios formularios, consultas, vistas y demás documentos, y lo que después nombre un nombre antiguo lo informa la comprobación de coherencia.
+- El renombrado no reescribe las consultas sobre archivos de la carpeta de una tabla en forma de fichero.
+- Un campo obligatorio solo se puede fijar mediante la sección «Campos», no quitar.
+
+## Exportar e importar datos
+
+Los registros de una tabla se pueden exportar a un archivo CSV e importar desde un archivo CSV. CSV es un formato de texto sencillo que las hojas de cálculo abren y guardan: una línea por registro, con los valores separados por un separador. Ambos sentidos valen tanto para la forma de tabla como para la forma de fichero.
+
+### Exportar
+
+En el resumen de la base de datos, la fila de cada tabla lleva la acción **«Exportar como CSV…»**. Lo mismo hacen el comando **«Exportar tabla como archivo CSV…»** de la paleta de comandos y la entrada **Archivo → Más funciones de archivo → Exportar → Tabla de base de datos como CSV…**; estos dos preguntan primero por la tabla. El diálogo **«Exportar tabla como archivo CSV»** pregunta por el **separador**, punto y coma, coma o tabulador, y por la casilla **«Protección contra fórmulas»**. **«Exportar…»** abre la ventana de guardado, que propone el nombre de la tabla con la extensión `.csv` en la carpeta de la tabla. Cancelar en cualquiera de las dos ventanas no escribe nada.
+
+El separador predeterminado es el separador de listas del sistema operativo si es un punto y coma o una coma (se consulta en Windows; en otros sistemas y con cualquier otro carácter rige el punto y coma en las regiones con coma decimal y en Suiza y Liechtenstein, si no, la coma).
+
+**«Protección contra fórmulas»** viene marcada. Una celda que empieza por `=`, `+`, `-` o `@`, un tabulador o un retorno de carro recibe entonces un apóstrofo delante, para que una hoja de cálculo no la ejecute como fórmula. Esto vale para cada nombre de campo de la línea de encabezado, para cada valor de un campo de texto o de enlace y para el valor de otro campo que no sea un valor válido de su tipo. Los números válidos, también negativos como `-5`, las fechas, las horas y los valores booleanos no cambian, ni tampoco el identificador y su columna. Al importar, la aplicación quita en cada celda, también en la línea de encabezado, un apóstrofo que esté delante de uno de esos caracteres; así, un archivo de la aplicación vuelve sin cambios.
+
+**Qué contiene el archivo:** una línea de encabezado con `db-record` en la primera columna y después los nombres de los campos en el orden de la definición, y debajo una línea por registro con su identificador en la primera columna. Los valores están en la notación de almacenamiento, tal como la tabla los guarda: números con punto decimal, una fecha como `AAAA-MM-DD`, una hora como `HH:MM`, un valor booleano como `x` o vacío. Un texto de varias líneas va entre comillas con sus saltos de línea. Los registros siguen el orden de sus archivos, en una tabla en forma de fichero el nombre de archivo de las fichas; el texto libre de una ficha bajo su frontmatter no forma parte del archivo. Se escribe en UTF-8 con una marca al principio.
+
+Si un archivo de la tabla tiene cambios sin guardar, la aplicación pregunta: **«Exportar el estado guardado»** exporta el estado guardado sin esos cambios. Una tabla con un campo llamado `db-record` no se puede exportar, porque ese nombre pertenece a la columna del identificador; tras renombrar el campo, funciona.
+
+### Importar
+
+La acción **«Importar CSV…»** en la fila de una tabla, el comando **«Importar archivo CSV en una tabla…»** y la entrada **Archivo → Más funciones de archivo → Importar → Archivo CSV en tabla de base de datos…** importan un archivo CSV en una tabla; el comando y la entrada de menú preguntan primero por la tabla. **Cada línea aceptada se convierte en un registro nuevo**; la importación no cambia los registros existentes.
+
+La importación se rechaza ya antes de elegir el archivo si su rol no puede crear registros en la tabla (sección «Permisos»), si un archivo de la tabla tiene cambios sin guardar o si la tabla tiene un campo llamado `db-record`; la barra de estado indica el motivo. Un archivo de más de 5 MB no se importa. Se leen UTF-8 con o sin marca y UTF-16 con marca; un archivo que no es UTF-8 válido se lee como Windows-1252.
+
+**Asignación de columnas.** La primera línea del archivo es la línea de encabezado. Cada columna pertenece al campo cuyo nombre lleva, sin distinguir mayúsculas y minúsculas ni espacios en los extremos; el orden de las columnas es libre. La columna `db-record` lleva el identificador, una columna sin campo correspondiente se omite y un campo sin columna queda vacío. Si la primera línea no nombra ningún campo, nombra un nombre dos veces o si las comillas del archivo son defectuosas, el archivo no se puede importar, y la vista previa dice por qué.
+
+**La vista previa no escribe nada.** Tras elegir el archivo, el diálogo **«Importar archivo CSV en una tabla»** muestra el separador que la aplicación ha detectado en el archivo, que se puede cambiar, la **«Asignación de columnas»**, los campos sin columna y el número de líneas que se crearían y se rechazarían, por motivo con los primeros números de línea del archivo. Cada línea pasa las mismas comprobaciones que un registro guardado por la aplicación: tipo, indicación obligatoria, reglas de comprobación, clave funcional, referencias y permiso. Una línea con más o menos celdas que la línea de encabezado también se rechaza. Si dos líneas llevan la misma clave, vale la primera y la segunda se rechaza. Una referencia puede apuntar a otra línea del mismo archivo si esta se acepta; si se rechaza, la referencia pierde su destino y su línea se rechaza también. **«Cancelar»** cierra el diálogo, y no se ha escrito nada.
+
+**«Importar»** crea todas las líneas aceptadas de una vez, en el orden del archivo y cada una con un justificante de cambio; se escribe todo o nada. Si la tabla ha cambiado desde la vista previa, no se importa nada, y el diálogo muestra la vista previa generada de nuevo con una frase al respecto. Durante la importación el diálogo no se puede cerrar; con un archivo cercano al límite de 5 MB tarda hasta un minuto. Si la importación fracasa antes de escribir por un motivo que no está en el archivo, por ejemplo porque la tabla está bloqueada en ese momento o porque un cambio anterior aún no se ha escrito por completo, la vista previa se mantiene, el diálogo indica el motivo tras «No importado:» y es posible un nuevo intento. Si la importación se interrumpe después de que comenzara la escritura, «Importar» queda desactivado, el diálogo dice que la aplicación completa la operación por sí misma en el próximo acceso a la tabla, y «Cancelar» pasa a ser «Cerrar»; no vuelva a importar entonces, revise la tabla después.
+
+**El informe** aparece después en el mismo diálogo, **«Informe de la importación»**: el número de registros creados y de líneas rechazadas, por motivo con los primeros números de línea. **«Guardar líneas rechazadas…»** escribe las líneas rechazadas en un archivo CSV propio; se propone el nombre de la fuente con el sufijo `-rechazadas`, junto a ella. El archivo lleva la línea de encabezado de la fuente, cada línea rechazada con su texto original y al final las dos columnas «Línea» y «Motivo». Una vez corregido se puede importar de nuevo; la importación omite las dos columnas adicionales porque no nombran ningún campo de la tabla.
+
+### Notaciones regionales
+
+Un archivo procedente de una hoja de cálculo suele llevar los valores en la notación de su región. La importación los lleva a la notación de almacenamiento antes de comprobarlos:
+
+- **Número:** según el formato de los números del archivo. Con «Coma decimal», `1.234,5` pasa a `1234.5` y `1,5` a `1.5`; con «Punto decimal», `1,234.5` pasa a `1234.5`.
+- **Fecha:** `DD.MM.AAAA` y `D.M.AAAA` pasan a `AAAA-MM-DD`, por ejemplo `5.3.2026` pasa a `2026-03-05`.
+- **Hora:** `H:MM` y `H:MM:SS` reciben el cero inicial, por ejemplo `7:05` pasa a `07:05`.
+- **Valor booleano:** sin distinguir mayúsculas y minúsculas, `ja`, `wahr`, `true`, `yes`, `oui`, `vrai`, `sí`, `verdadero`, `sì`, `vero` y `1` pasan a `x`, y `nein`, `falsch`, `false`, `no`, `non`, `faux`, `falso` y `0` pasan al valor vacío.
+
+En estos cuatro tipos desaparecen los espacios en los extremos; un texto los conserva.
+
+**La vista previa determina el formato de los números por archivo** a partir de las celdas de todos los campos numéricos, en este orden. Si el archivo da una pista inequívoca, rige esta, con la indicación «detectado en el archivo»: un número como `1,5` o `0,125` apunta a la coma decimal, uno como `1.5` o `0.125` al punto decimal; un número con cero inicial nunca es un número con separador de miles. Si no da ninguna pista inequívoca y lleva la columna del identificador `db-record`, procede de la aplicación y se propone «Punto decimal», con la indicación «archivo en el formato de intercambio de la aplicación»; si contiene un número como `1.234`, una línea muestra cómo se lee. Si falta la columna del identificador y el archivo contiene un número que da otro valor según el formato, como `1.234`, o si las celdas se contradicen, la vista previa no propone nada: la elección **«Formato de los números»** muestra «Elija una opción», una línea muestra el ejemplo en ambas lecturas e **«Importar»** solo funciona tras la elección. Si no, rige el formato de la región del sistema operativo, con la indicación «según la región del sistema operativo», por ejemplo en un archivo solo con números enteros. Con celdas contradictorias aparece además una indicación bajo la elección. Otra elección genera de nuevo la vista previa. La vista previa y el informe indican el número de valores convertidos de las líneas creadas.
+
+**No se reconocen** los años de dos cifras como `05.03.26`, las fechas con barra como `03/04/2026` ni los números con signo más, con espacios como separador de miles, con símbolo de moneda o de porcentaje y en notación exponencial. Esos valores quedan como están, y su línea se rechaza si el valor no corresponde al tipo del campo. Una fecha convertida se comprueba después: `31.02.2026` se rechaza.
+
+### Adoptar los identificadores del archivo
+
+Si el archivo lleva una columna `db-record`, la vista previa muestra la casilla **«Adoptar los identificadores del archivo»**; no está marcada. Sin ella, cada línea recibe un identificador nuevo y la columna se omite. Con ella, cada línea recibe el identificador del archivo, con estas excepciones:
+
+- Un identificador que ya lleva un registro de la tabla rechaza su línea, igual que un identificador con forma incorrecta y la segunda línea con el mismo identificador.
+- Si el identificador pertenecía a un registro eliminado de la tabla, la línea recibe un identificador nuevo, porque el identificador de un registro eliminado no se asigna nunca por segunda vez. La aplicación lo reconoce por el justificante de la eliminación entre los justificantes de cambio de la tabla.
+- Una celda vacía de la columna da a su línea un identificador nuevo.
+
+El nivel de crecida `lastId` sube con el identificador adoptado más alto, y un identificador nuevo queda por encima de todos los existentes y adoptados. Los registros siguen en el orden del archivo. La vista previa y el informe indican el número de identificadores adoptados y el número de líneas que reciben un identificador nuevo por un registro eliminado.
+
+### Importar en una tabla en forma de fichero
+
+En una tabla en forma de fichero, cada línea aceptada se convierte en una ficha nueva en la carpeta de la tabla. Su nombre de archivo es el valor de la forma de visualización de la línea, es decir, del campo indicado en `display` o, sin esa indicación, de la clave funcional de un solo elemento:
+
+- Las barras y los caracteres no permitidos en un nombre de archivo, como `:`, `*`, `?`, `"`, `<`, `>` y `|`, pasan a `_`; los espacios y puntos en los extremos desaparecen.
+- Si el nombre ya está ocupado en la carpeta o entre las demás líneas del mismo archivo, sin distinguir mayúsculas y minúsculas, se añade `-2`, `-3` y así sucesivamente.
+- Si falta la forma de visualización, el valor está vacío o no da un nombre de archivo válido, la ficha lleva el nombre de su identificador, por ejemplo `r-00012`.
+
+La vista previa y el informe indican cada una de estas desviaciones con la línea, el valor y el nombre de archivo. La clave funcional procede solo del archivo, nunca del nombre de archivo.
+
+### Límites de CSV
+
+- El archivo lleva los valores en la notación de almacenamiento: números con punto decimal, una fecha como año-mes-día. Si una hoja de cálculo de una región con coma decimal abre el archivo directamente, puede interpretar mal esos valores. El camino fiable es su función de importación de un archivo de texto o CSV: allí indica el separador y, para las columnas numéricas, el punto como separador decimal, o importa como texto las columnas afectadas.
+- **De vuelta a la aplicación:** un archivo procedente de la aplicación lleva puntos decimales. La exportación de una tabla lleva la columna del identificador y por eso se propone con «Punto decimal». La exportación de una tabla de datos no la lleva; si contiene un número ambiguo como `1.234`, la vista previa pregunta por el formato de los números, y lo correcto allí es «Punto decimal».
+- El archivo solo lleva valores: la definición, las reglas de comprobación, los formularios, las consultas y los justificantes de cambio no viajan con él.
+- Un archivo en un juego de caracteres de un byte distinto de Windows-1252 se lee igualmente como Windows-1252, y las letras acentuadas pueden llegar mal. Guarde antes ese archivo como UTF-8.
+- La importación quita en cada archivo el apóstrofo delante de `=`, `+`, `-`, `@`, un tabulador o un retorno de carro. Un texto de un archivo ajeno que empieza a propósito por un apóstrofo y uno de esos caracteres pierde por eso su apóstrofo.
+- La aplicación guarda de forma uniforme los saltos de línea dentro de un valor: un retorno de carro del archivo, solo o delante de un avance de línea, pasa a ser un salto de línea normal.
+
+## De la tabla de datos a la tabla de base de datos
+
+Una [tabla de datos](datatable.md) de un documento se puede convertir en una tabla de base de datos, por ejemplo cuando los datos crecen o cuando otros archivos deben hacer referencia a sus filas. El camino pasa por un archivo CSV:
+
+1. Coloque el cursor en la tabla de datos y elija **«Exportar tabla de datos como CSV…»** en la paleta de comandos. Elija separador y protección como al exportar una tabla y guarde el archivo.
+2. Cree un archivo de tabla cuyos campos lleven los mismos nombres que las columnas de la tabla de datos, es decir, los identificadores de columna y no los encabezados propios (sección «El archivo de tabla»). El resumen de la base de datos solo existe en un área de base de datos; si el área todavía no lleva la ficha de la base de datos, créela (sección «El área como base de datos»).
+3. Abra **Ver → Resumen de la base de datos**, elija **«Importar CSV…»** en la tabla nueva y seleccione el archivo guardado.
+4. Compruebe la vista previa: cada columna está asignada a un campo y no se rechaza ninguna línea. Si la vista previa pide elegir el formato de los números, elija «Punto decimal», porque la exportación siempre escribe con punto decimal. Elija entonces **«Importar»**.
+5. Compruebe el resultado: el informe indica los registros creados, y el bloque de registros del archivo de tabla muestra cada fila de la tabla de datos como registro.
+
+Los tipos de columna corresponden a los tipos de campo así:
+
+| Tipo de columna de la tabla de datos | Tipo de campo de la tabla de base de datos |
+| --- | --- |
+| `text` | `string`, para textos más largos también `multiline` |
+| `number` | `number` |
+| `date` | `date` |
+| `time` | `time` |
+| `boolean` | `boolean` |
+
+Ambas guardan número, fecha, hora y valor booleano en la misma notación; por eso no se convierte nada en el paso. **Las columnas calculadas no pasan:** el archivo no las contiene, y la barra de estado las nombra después de exportar. Una tabla de base de datos no lleva campos calculados (sección «Tipos de columna»); se calcula en consultas sobre los datos. También se quedan atrás la fila de agregados y el nombre de la tabla de datos. Una celda cuyo texto no corresponde al tipo de columna sale con su texto; si tampoco corresponde al tipo de campo tras la conversión, la importación rechaza su línea con un motivo.
+
+## Entregar una base de datos
+
+Una base de datos se puede entregar como **paquete**: un único archivo con la extensión `.em4db` que lleva las definiciones de la base de datos y, a elección, sus datos y otros documentos del área. El destinatario importa el paquete en un área sin base de datos. Si el creador exporta más tarde un estado más reciente, la misma importación pone la base de datos del destinatario en ese estado sin sobrescribir en silencio lo que el destinatario haya cambiado desde entonces. Exportar e importar no exigen un permiso propio; actualizar sí (subsección «Actualizar»).
+
+### Exportar como paquete
+
+En la cabecera del resumen de la base de datos figura la acción **«Exportar la base de datos como paquete…»**. El comando del mismo nombre en la paleta de comandos y la entrada **Archivo → Más funciones de archivo → Exportar → Base de datos como paquete…** hacen lo mismo, también sin documento abierto. Se exporta la base de datos del área abierta; un área sin ficha o con más de una ficha no se puede exportar.
+
+El diálogo **«Exportar la base de datos como paquete»** nombra bajo **«Siempre incluido»** lo que lleva cada paquete y ofrece tres elecciones:
+
+- **«Incluir datos»**: una marca por tabla, además de «Todas» y «Ninguna». Una tabla sin marca viaja con su definición y sin registros.
+- **«Otros documentos e imágenes»**: los documentos e imágenes del área que no pertenecen a la base de datos. Solo viajan los archivos marcados.
+- **«Justificantes de cambios»**: «sin justificantes de cambios», «con justificantes de cambios» o «con justificantes de cambios y nombres sustituidos» (subsección «Justificantes de cambio y nombres sustituidos»).
+
+El diálogo nombra además la versión del esquema de la ficha, que la exportación adopta sin cambios, y el **estado** del paquete. En la primera exportación, la base de datos recibe un **identificador** permanente. La aplicación anota identificador y estado bajo `package` en la ficha (sección «La ficha de la base de datos»), y cada exportación posterior aumenta el estado en uno, con el mismo identificador. Por el identificador, la aplicación del destinatario reconoce que un paquete pertenece a su base de datos; por el estado, si es más reciente.
+
+**«Exportar…»** comprueba primero lo que iría al paquete, con la comprobación de coherencia (sección «Comprobación de coherencia»). Así aparece también una referencia de una tabla con datos a una tabla cuyos datos no viajan. Si la comprobación da incidencias, el diálogo las nombra por tabla, con la frase de que quizá un destinatario no pueda importar el paquete, y la exportación solo se produce tras **«Exportar de todos modos…»**. Después se abre la ventana de guardar, que propone el nombre de la base de datos con el nuevo estado y la extensión `.em4db` en la carpeta por encima del área. Cancelar en esta ventana no escribe nada, ni siquiera en la ficha.
+
+Se exporta el estado guardado. Si un archivo de la base de datos lleva cambios sin guardar, el diálogo lo dice, y faltan en el paquete. Solo la ficha debe guardarse antes, porque la exportación anota en ella identificador y estado. Si el paquete supera un límite del formato de paquete, por ejemplo el número de archivos o su tamaño, no se escribe nada; entonces ayuda elegir menos documentos, imágenes o datos adicionales. Si no se puede escribir el archivo del paquete, el estado ya está asignado en la ficha, y la próxima exportación recibe el siguiente. El informe **«Paquete exportado»** nombra el archivo del paquete y el estado, el número de tablas con y sin datos, de registros, de otros documentos y de imágenes.
+
+### Qué viaja con el paquete
+
+| Parte | En el paquete |
+| --- | --- |
+| Ficha con roles y rol por defecto | siempre |
+| Asignación de nombres de inicio de sesión bajo `users` | nunca |
+| Definición de cada tabla con sus pasos de esquema, también en forma de fichero | siempre |
+| Registros de una tabla, en forma de fichero sus fichas | a elección por tabla |
+| Formularios y archivos de consulta de la base de datos | siempre |
+| Justificantes de cambio | a elección, solo para tablas cuyos datos viajan |
+| Otros documentos e imágenes del área | a elección por archivo |
+| Carpeta de bloqueos, `Area_Database.mdda`, `Area_Package.mdda` y los demás archivos de la aplicación en el área | nunca |
+
+La ficha viaja sin la asignación bajo `users`: los nombres de inicio de sesión se quedan con el creador, los roles y el rol por defecto viajan con ella. Un paquete no admite otros archivos que documentos e imágenes.
+
+### Importar un paquete
+
+La acción **«Importar paquete…»** en la cabecera del resumen, el comando **«Importar paquete de base de datos…»** y la entrada **Archivo → Más funciones de archivo → Importar → Paquete de base de datos…** importan un paquete en el área abierta. El comando y la entrada de menú están disponibles también en un área sin base de datos; es el caso habitual, porque en un área cabe exactamente una base de datos. Si el área ya contiene otra base de datos, la importación se rechaza. Si su ficha lleva el identificador del paquete, la importación se convierte en una actualización (subsección «Actualizar»).
+
+La vista previa **«Importar paquete»** nombra la base de datos, la versión del esquema, el estado del paquete y el momento de la exportación, la forma de los justificantes de cambio, los roles y el rol por defecto, los archivos que se crean y los registros por tabla. **No se escribe nada antes de hacer clic en «Importar».** Solo se crean archivos nuevos; los existentes quedan sin cambios: si el área ya contiene un archivo con un nombre del paquete, no se importa nada. Un documento del paquete coincide entonces con cualquier documento del mismo nombre en el área, en cualquier carpeta y sin distinguir mayúsculas y minúsculas. Solo el archivo `Area_Database.mdda`, en el que la aplicación cuenta sus operaciones, se sigue contando si ya existe. La aplicación reparte una tabla muy grande en varios archivos; la vista previa no nombra uno por uno los archivos de continuación. Si el nombre de un archivo de continuación ya está ocupado en el área, la importación se detiene al escribir, quita lo que ha creado, en la medida en que no haya cambiado, y deja sin cambios el archivo existente. Se rechazan igualmente un paquete cuyos registros infringen las reglas de su tabla y un archivo que no es un paquete legible, por ejemplo porque está dañado o lleva una versión más reciente del formato de paquete. Los avisos de la comprobación que no impiden la importación los nombra aparte la vista previa.
+
+La asignación de nombres de inicio de sesión no viene: tras la importación nadie tiene asignado un rol propio, tampoco usted. Para todos rige el rol por defecto del paquete; si no lleva ninguno, todos pueden hacerlo todo. Quien quiera actualizar después necesita un rol con `define` en todas las tablas (subsección «No dejarse fuera a sí mismo»).
+
+La importación se hace en tres pasos: primero los archivos, después los registros, por último los roles. Si falla la inscripción de los registros, la aplicación mueve a la papelera los archivos creados, en la medida en que no hayan cambiado. Si una importación queda incompleta, por ejemplo tras un fallo o porque no se pudieron establecer los roles, figura en el resumen de la base de datos, antes que todo lo demás, un aviso con las acciones correspondientes **«Deshacer la importación»**, **«Establecer los roles del paquete»** y **«Quitar el aviso»**. Mientras figure, el área no admite ningún otro paquete. Si solo faltan los roles, hasta entonces todos pueden hacerlo todo en el área.
+
+### Origen de los campos entregados
+
+Cada campo que entrega un paquete lleva en la definición la indicación `origin: package`; un campo propio no lleva ninguna. El resumen de la base de datos nombra en el bloque de la ficha la línea **«Origen»** con el paquete, la versión, el estado y el momento de la importación, y la sección «Campos» muestra un campo entregado con la marca **«entregado»**. La aplicación guarda el estado entregado en el archivo `Area_Package.mdda` en la raíz del área; frente a él, una actualización posterior reconoce lo que usted ha cambiado desde entonces. Un campo entregado se cambia como cualquier otro; al renombrarlo, cambiar su tipo o eliminarlo, la vista previa indica que una actualización posterior del paquete notificará ese cambio. Cada registro entregado que trae su identificador recibe al importarse un justificante de cambio del tipo «Importado del paquete»; lo que figura antes lo ha traído el paquete.
+
+### Actualizar
+
+Si el creador exporta un estado más reciente, el destinatario importa el nuevo paquete por el mismo camino en el área en la que está la base de datos. Como la ficha lleva el identificador del paquete, se abre el diálogo **«Actualizar base de datos»**. Nombra el estado del paquete y el estado importado, los campos nuevos y renombrados, las tablas nuevas, los avisos y los demás cambios. No se escribe nada antes de hacer clic en **«Actualizar»**. **Un estado más antiguo o igual no se importa**, como tampoco un paquete cuyos pasos de esquema no continúan los entregados antes, porque entonces no es sucesor del estado importado.
+
+La actualización aplica los pasos de esquema añadidos desde el estado importado, en las dos formas de almacenamiento y en todos los registros. Rige lo siguiente:
+
+- Los **campos propios** en una tabla entregada se quedan con sus datos.
+- Los **cambios propios** en un campo entregado no se sobrescriben en silencio. Si el creador cambia un punto que usted ha cambiado, o un campo que usted ha eliminado, surge un aviso.
+- Un **campo que el creador ha retirado** se queda con usted, con sus datos, como campo propio.
+- Las **indicaciones sin paso de esquema**, como la etiqueta, el valor predeterminado, la regla de comprobación, la posibilidad de edición, el formulario predeterminado y las vistas, y los **roles** siguen una regla: sin cambiar por usted, llega la nueva indicación; cambiada solo por usted, se queda la suya; cambiada por ambos, decide usted. La asignación de nombres de inicio de sesión queda sin cambios.
+- Los **formularios y archivos de consulta** que usted no ha cambiado se sustituyen por la nueva versión, y los nuevos se añaden. Si ha rehecho uno, elige entre **«adoptar la versión nueva»**, la opción predeterminada, y **«conservar mi versión»**; la otra versión queda luego como copia con un número añadido en la misma carpeta. Si conserva su versión, la próxima entrega la vuelve a avisar. Si un formulario queda al lado como copia, la vista previa nombra bajo «Formularios predeterminados» qué formulario se registra como formulario predeterminado. Un archivo que usted ha retirado no se vuelve a crear.
+- Una **tabla, un formulario o un archivo de consulta que el creador ha retirado** se queda con usted con sus datos y ya no se actualiza. Los campos de una tabla así conservan la marca «entregado» en la sección «Campos».
+- **La forma de almacenamiento nunca cambia con la actualización.** Si la suya difiere de la del paquete, la vista previa lo nombra bajo «Otros avisos».
+
+**La elección por aviso.** Cada aviso nombra la tabla, el campo y el aspecto afectado, como el nombre, el tipo o la obligatoriedad, y bajo **«Su elección»** está preseleccionado **«no adoptar»**: se queda su estado. **«adoptar»** aplica el cambio del creador, en un campo que usted ha renombrado al campo con su nombre; solo se ofrece donde es posible sin pérdida. En un campo que usted ha eliminado solo se puede elegir «no adoptar». Lo que no adopta lo vuelve a avisar cada actualización posterior, con la indicación «Ya avisado anteriormente.», hasta que lo adopte o desaparezca el motivo. No se repite un aviso sobre un campo que usted ha eliminado con un paso de esquema. Si ha cambiado o quitado un campo sin un paso de esquema, por ejemplo a mano en la definición, puede que el aviso no se repita. En las indicaciones sin paso de esquema y en los roles, la actualización solo vuelve a preguntar cuando el creador cambia de nuevo el mismo punto. Ningún aviso detiene la actualización.
+
+**Nombres de campo iguales.** Si el creador trae un campo nuevo con un nombre que ya lleva un campo propio en la misma tabla, solo se puede elegir «no adoptar»: el campo nuevo del creador no llega, y su campo se queda como está. La vista previa y el informe nombran el caso.
+
+**Los datos solo llegan con tablas nuevas.** A una tabla que usted ya tiene, la actualización no añade ningún registro del paquete; solo adapta sus registros en la medida en que lo exige un paso de esquema, por ejemplo al renombrar un campo. Una tabla que solo trae el estado más reciente se crea con sus registros; para ello su rol necesita en ella el permiso `define`. Si la inscripción de estos registros se interrumpe, figura en el resumen un aviso con la acción **«Completar registros…»**, que pide el archivo del paquete de la misma actualización.
+
+**El permiso necesario.** Si la ficha lleva roles, la actualización exige de su rol el permiso `define` en todas las tablas; si no, no escribe nada. Sin roles está permitida. También se rechaza mientras un archivo de la base de datos lleve cambios sin guardar o se esté editando un registro o una definición de una tabla afectada. Una actualización surte efecto entera o no surte ninguno; si se interrumpe a mitad de la escritura, la aplicación la completa en el siguiente guardado o la siguiente apertura del área. El informe **«Base de datos actualizada»** nombra los archivos escritos, los pasos de esquema aplicados por tabla y, por aviso, si se adoptó.
+
+### Justificantes de cambio y nombres sustituidos
+
+Los justificantes de cambio solo viajan a elección y solo con tablas cuyos datos viajan. **«con justificantes de cambios»** los entrega sin cambios; nombran a las personas y los equipos que hicieron cambios. **«con justificantes de cambios y nombres sustituidos»** pone en lugar de cada nombre de una persona o de un equipo en las indicaciones de usuario y equipo de los justificantes un marcador: dos cambios de la misma persona llevan el mismo marcador, y qué nombre está detrás de un marcador no consta en ningún lugar del paquete. Los nombres en el contenido de los campos de los registros y en los valores **Antes** y **Después** de los justificantes no los sustituye la aplicación; viajan sin cambios. Quien no lo quiera los elimina antes de exportar o exporta sin justificantes de cambio y sin los datos afectados. El informe nombra el número de personas y equipos sustituidos. Si un nombre no se puede sustituir con seguridad, por ejemplo en un justificante dañado o porque figura también en el archivo de justificantes fuera de esas indicaciones y valores, no se escribe nada; la exportación es posible entonces sin justificantes de cambio o con justificantes sin cambios.
+
+Los marcadores se llaman `user-1`, `user-2` y así sucesivamente para las personas y `host-1`, `host-2` y así sucesivamente para los equipos, numerados en el orden de su primera aparición. Se escriben igual en todos los idiomas, y la vista de los justificantes en el destinatario los muestra tal cual. La aplicación asigna la correspondencia con los nombres de nuevo en cada exportación y no la guarda en ningún lugar, tampoco en el creador.
+
 ## La ficha de la base de datos
 
 Una base de datos se describe a sí misma en el contenedor `db-database`, en el frontmatter de un documento propio:
@@ -1009,9 +1311,10 @@ db-database:
 ```
 
 - **`name`** y **`description`** son etiquetas y por eso son posibles igualmente como correspondencia de idioma a texto.
-- **`schemaVersion`** es texto y va entre comillas. Sin ellas, YAML leería `1.0` como un número, y la versión `1.0` se convertiría al leerla en la versión `1`.
+- **`schemaVersion`** es texto y va entre comillas. Sin ellas, YAML leería `1.0` como un número, y la versión `1.0` se convertiría al leerla en la versión `1`. El resumen la muestra en el bloque de la ficha en la fila «Versión del esquema», sin indicación con «no indicada». Es un texto del autor de la base de datos; los pasos de esquema de una tabla no la cambian.
 - **`fallbackLocale`** es el idioma al que recae una etiqueta cuando no lleva el idioma de la interfaz. Sin indicación rige el primer idioma que aparece en la propia ficha.
 - **`roles`**, **`defaultRole`** y **`users`** llevan los roles de la base de datos, el rol por defecto y la asignación de nombres de inicio de sesión; la sección «Permisos» los describe. Sin ellos todo está permitido en la base de datos.
+- **`package`** lleva con `id` y `revision` el identificador de la base de datos como paquete y el estado del último paquete exportado. La aplicación anota ambos al exportar (sección «Entregar una base de datos»); por el identificador, un destinatario reconoce más tarde la actualización de su base de datos.
 
 Cada una de estas indicaciones puede faltar por separado, y ninguna es requisito para las tablas: cada tabla lleva su definición ella misma y sigue siendo plenamente interpretable incluso sin ficha.
 
@@ -1029,11 +1332,11 @@ Un área de base de datos recibe dos cosas que un área corriente no tiene.
 
 En un área sin base de datos no se ofrece ninguno de estos caminos.
 
-En la lista de tablas, la columna **«Formulario»** nombra el archivo de formulario de una tabla y queda vacía para el formulario generado. Además, el resumen lleva cuatro acciones: **«Comprobar coherencia»** en la cabecera para todas las tablas, y en la fila de cada tabla **«Nuevo registro»**, **«Comprobar»** y **«Uso»**. Lo que hacen lo describen las secciones «Editar registros en el formulario», «Comprobación de coherencia» y «Uso de tablas y registros». La sección **«Consultas»** nombra cada archivo de consulta con su nombre y su ubicación, la carpeta relativa a la raíz del área, y **«Abrir»** lo abre como cualquier documento; si el área no tiene ninguno, figura allí una frase explicativa. Entre las incidencias figuran también los avisos sobre archivos de formulario y de consulta, nombrados según el archivo. La columna **«Tipo»** de la sección «Consultas» distingue una «Consulta» corriente de un «Formulario de lista» y nombra para este las acciones permitidas; si no permite ninguna, allí figura «Formulario de lista, solo lectura». En el bloque de la ficha el resumen nombra además el rol propio y, si la ficha lleva roles, también estos con sus permisos, y debajo de cada tabla los permisos del rol propio (sección «Permisos»). La columna **«Almacenamiento»** indica «Tabla» o «Fichero», en una tabla en forma de fichero con el número de sus fichas, y en su fila figura el botón «Nueva ficha» en lugar de «Nuevo registro» (sección «Forma de fichero»). La columna **«Vistas»** nombra las vistas de una tabla en forma de fichero, y una vista sin archivo de consulta aparece allí tachada.
+En la lista de tablas, la columna **«Formulario»** nombra el archivo de formulario de una tabla y queda vacía para el formulario generado. Además, el resumen lleva cuatro acciones: **«Comprobar coherencia»** en la cabecera para todas las tablas, y en la fila de cada tabla **«Nuevo registro»**, **«Comprobar»** y **«Uso»**. Lo que hacen lo describen las secciones «Editar registros en el formulario», «Comprobación de coherencia» y «Uso de tablas y registros». La sección **«Consultas»** nombra cada archivo de consulta con su nombre y su ubicación, la carpeta relativa a la raíz del área, y **«Abrir»** lo abre como cualquier documento; si el área no tiene ninguno, figura allí una frase explicativa. Entre las incidencias figuran también los avisos sobre archivos de formulario y de consulta, nombrados según el archivo. La columna **«Tipo»** de la sección «Consultas» distingue una «Consulta» corriente de un «Formulario de lista» y nombra para este las acciones permitidas; si no permite ninguna, allí figura «Formulario de lista, solo lectura». En el bloque de la ficha el resumen nombra además el rol propio y, si la ficha lleva roles, también estos con sus permisos, y debajo de cada tabla los permisos del rol propio (sección «Permisos»). La columna **«Almacenamiento»** indica «Tabla» o «Fichero», en una tabla en forma de fichero con el número de sus fichas, y en su fila figura el botón «Nueva ficha» en lugar de «Nuevo registro» (sección «Forma de fichero»). La columna **«Vistas»** nombra las vistas de una tabla en forma de fichero, y una vista sin archivo de consulta aparece allí tachada. Otras dos acciones en la fila de cada tabla, **«Cambios de la definición»** y **«Campos»**, y la columna **«Nivel del esquema»** las describe la sección «Cambiar campos a posteriori». Las acciones **«Exportar como CSV…»** e **«Importar CSV…»** en la fila de cada tabla las describe la sección «Exportar e importar datos». La cabecera lleva además las acciones **«Exportar la base de datos como paquete…»** e **«Importar paquete…»**. Tras importar un paquete, el bloque de la ficha nombra la línea **«Origen»** y la sección «Campos» la marca **«entregado»**, y una importación incompleta o registros pendientes de una actualización figuran como aviso antes que todo lo demás (sección «Entregar una base de datos»).
 
 **La sección de ajustes «Base de datos»** está en el grupo de navegación «Área actual» (Archivo → Configuración… → Área actual → Base de datos; con un libro abierto el grupo se llama **Libro actual**, con una estantería abierta **Estantería actual**). Muestra la misma información en forma breve, es decir, el nombre y la descripción de la base de datos, el número de sus tablas y el número de incidencias, y lleva una opción: **«Mostrar el resumen al abrir el área»**. Si está marcada, el resumen se abre por sí mismo en cuanto el área queda vinculada. La opción reside en el archivo del área y viaja con la carpeta del área. A ello se suma el campo **«Nombre de la carpeta de bloqueos»**; está descrito en la sección «Bloqueos».
 
-Además, la aplicación mantiene en la raíz del área el pequeño archivo `Area_Database.mdda`. Guarda el estado del contador de los identificadores de operación, no aparece en ninguna lista de archivos y viaja con la carpeta del área; usted no tiene que hacer nada en él. Si falta, la aplicación recupera ese estado a partir de los justificantes de cambio.
+Además, la aplicación mantiene en la raíz del área el pequeño archivo `Area_Database.mdda`. Guarda el estado del contador de los identificadores de operación, no aparece en ninguna lista de archivos y viaja con la carpeta del área; usted no tiene que hacer nada en él. Si falta, la aplicación recupera ese estado a partir de los justificantes de cambio. Tras importar un paquete, junto a él está el archivo `Area_Package.mdda` con el estado entregado, frente al que compara una actualización posterior; tampoco en él tiene que hacer nada.
 
 ## Indicaciones defectuosas
 
@@ -1057,6 +1360,8 @@ Si una tabla lleva registros pero ningún nivel de crecida `lastId` o uno demasi
 
 La misma línea suave vale para la forma de fichero. Un valor de la indicación `storage` distinto de `table` y `cards` vale como `table` y se informa con un aviso. Una indicación `db-record` sin identificador utilizable no convierte un documento en ficha, y un bloque de registros en una tabla en forma de fichero no lleva registros; la comprobación de coherencia informa ambos casos. La indicación `views` sigue la misma línea: si no es una lista, se descarta entera, y una entrada que no es un nombre se descarta sola; ambos casos figuran como aviso entre las incidencias. Si una entrada nombra un archivo que no existe o que no es un archivo de consulta, también figura un aviso entre las incidencias, y debajo de cada ficha aparece en el lugar de la vista un mensaje con su nombre.
 
+Para la lista `schemaSteps` vale una línea más estricta, porque una parte de una secuencia de pasos no es una secuencia: si no es una lista o lleva una entrada errónea, cuenta como ilegible en su conjunto. La columna «Nivel del esquema» muestra entonces «ilegible», figura un aviso entre las incidencias, y las acciones de la sección «Campos» se rechazan hasta que se corrija el hallazgo.
+
 ## Desactivar la base de datos
 
 Toda la base de datos es una [extensión interna](extensions.md) llamada «Base de datos», de la categoría Herramientas, y se desactiva con un único interruptor. Requiere los [Perfiles de propiedades](property-profiles.md), porque la forma de una definición de tabla se describe y se comprueba mediante un perfil interno; mientras la base de datos esté activada, ese requisito no se puede desactivar.
@@ -1073,6 +1378,10 @@ Estando desactivada:
 - Un **formulario** abierto al salir no vuelve al iniciar. Su entrada en la sesión queda en reposo y lo trae de vuelta en el siguiente inicio después de activarla (sección «Tras el reinicio»).
 - **Roles, rol por defecto y asignación** quedan como simple frontmatter de la ficha, igual que una indicación `editable` en un campo: no hay resolución ni comprobación, ni siquiera al guardar una definición modificada.
 - Una **tabla en forma de fichero** ya no se lee como tal: `storage` y `db-record` quedan como simple frontmatter, y las fichas como documentos normales. Con el resumen desaparece «Nueva ficha», con la comprobación de coherencia «Incorporar como ficha», y los comandos «Nueva ficha en la tabla activa en forma de fichero» e «Incorporar el documento activo como ficha» desaparecen de la paleta de comandos. Al guardar una ficha, la aplicación no comprueba nada, el panel del área la elimina con la pregunta de confirmación habitual y la copia como cualquier archivo, no aparece ninguna vista, y el comando «Abrir en el formulario» desaparece de la paleta de comandos.
+- Con el resumen desaparecen la sección **«Campos»** y la lista **«Cambios de la definición»**, y los comandos de las acciones sobre campos desaparecen de la paleta de comandos. Al guardar un archivo de tabla con la definición cambiada no hay pregunta, ni retención por «Guardado automático», ni justificante, ni paso de esquema.
+- Con el resumen desaparecen las acciones **«Exportar como CSV…»** e **«Importar CSV…»**, los comandos «Exportar tabla como archivo CSV…» e «Importar archivo CSV en una tabla…» desaparecen de la paleta de comandos, y las entradas «Tabla de base de datos como CSV…» y «Archivo CSV en tabla de base de datos…» faltan en el menú Archivo. El comando «Exportar tabla de datos como CSV…» se mantiene, porque pertenece a la [tabla de datos](datatable.md); desaparece solo cuando la propia tabla de datos está desactivada.
+- Con el resumen desaparece la acción **«Cambiar la forma de almacenamiento…»**, y el cambio no se puede realizar. Al guardar un archivo de tabla con la indicación `storage` cambiada, la aplicación no detecta nada ni pregunta nada.
+- Con el resumen desaparecen las acciones **«Exportar la base de datos como paquete…»** e **«Importar paquete…»**, la línea «Origen» y la marca «entregado». Los comandos «Exportar la base de datos como paquete…» e «Importar paquete de base de datos…» desaparecen de la paleta de comandos, y las entradas «Base de datos como paquete…» y «Paquete de base de datos…» faltan en el menú Archivo. Por tanto, exportar, importar y actualizar no se pueden realizar; las indicaciones `package` y `origin` y el archivo `Area_Package.mdda` quedan intactos.
 - **No se escribe nada.** La aplicación no crea, modifica ni elimina registros, no toma ningún bloqueo y no genera ningún justificante de cambio; tampoco termina un guardado que quedó a medias mientras esté desactivada.
 
 **Los archivos quedan intactos.** Desactivar retira la interpretación, no los datos: no se cambia ni un carácter, y al volver a activarla todo regresa. El índice del área se reconstruye una vez en ese momento; en fondos grandes eso tarda un instante.

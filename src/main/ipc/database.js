@@ -148,7 +148,10 @@ const {
 // lesende Zugriff auf die Beleg-Datei. Beide liegen fertig bereit; hier
 // entsteht keine zweite Prüfung und keine zweite Lesung.
 const { isInsideArea } = require('../area/area-path.js');
-const { belegeDesDatensatzes } = require('../database/change-log.js');
+const {
+  belegeDesDatensatzes,
+  belegeDesDatensatzesBeiderOrte,
+} = require('../database/change-log.js');
 // 4T-002390: die Bezugs-Datei der Belege, in der Kartei-Form die Karteikarte.
 const { bezugsDateiDerBelege } = require('../database/record-auftrag-bestand.js');
 // 4T-001938: Die Auskunft über einen Datensatz und die wirksame Rückfall-Sprache
@@ -181,6 +184,8 @@ const { verweisZiel } = require('../index/datensatz-verweis-aufloesung.js');
 // 4T-002387 (Epic 3E-000265, Schritt 2): Zahl der Karteikarten je Kartei-Tabelle
 // aus dem Index; der Katalog liest Dateien und kennt sie nicht.
 const { zahlDerKarteikarten } = require('../index/karteikarten-erfassung.js');
+// 4T-002772 (E7): das eingelesene Paket für die Übersicht.
+const { paketDerUebersicht } = require('../database/paket-merkdatei.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 // 4T-002387 (Schnitt C): Profil-Felder einer Karteikarte für die Konsistenz-Prüfung.
 const { erzeugeProfilFelderZugang } = require('../documents/profil-felder.js');
@@ -269,6 +274,8 @@ function alsAnzeige(beleg) {
           arten: [...b.verdichtung.arten],
         }
       : null,
+    // 4T-002772 (E6): Der Anker nennt in der Anzeige seinen Stand.
+    anker: b.anker ? { stand: b.anker.stand } : null,
     beschaedigt: b.beschaedigt === true,
     code: b.code || null,
   };
@@ -323,6 +330,11 @@ function istObjekt(wert) {
  *   Profil-Typen.
  * @param {() => object|null} [deps.getStore] Einstellungs-Speicher, für den
  *   Schalter der Erweiterung «Ereignisse» in der Profil-Auflösung.
+ * @param {object} [deps.paketEinlesen] Das Einlesen eines Pakets (4T-002771): seine
+ *   Marken stehen in der Übersicht. Fehlt es, trägt die Übersicht keine.
+ * @param {object} [deps.paketDaten] Der Datenschritt der Aktualisierung eines
+ *   Pakets (4T-002775): seine offenen Marken stehen mit `phase: 'daten'` in der
+ *   Übersicht. Fehlt er, trägt die Übersicht keine.
  */
 function registerDatabaseIpc(handle, deps) {
   const {
@@ -336,6 +348,8 @@ function registerDatabaseIpc(handle, deps) {
     resolveQueryTemplatesFolder,
     readAreaProfilesConfig,
     getStore,
+    paketEinlesen,
+    paketDaten,
   } = deps;
   // 4T-002387 (Schnitt C): derselbe Weg zu den Profil-Feldern wie der Kanal
   // `profiles:resolve`, mit eigenem Katalog-Zwischenspeicher.
@@ -384,6 +398,28 @@ function registerDatabaseIpc(handle, deps) {
   // 4T-002148: vor die beiden offenen Kanäle verlegt, die es seither ebenfalls fragen.
   const torOffen = () => typeof datenbankAktiv === 'function' && datenbankAktiv() === true;
 
+  // 4T-002771 (Entwurf E5): die Marken eines liegengebliebenen Einlesens im
+  // Bereich, aus DERSELBEN Instanz wie der Kanal des Einlesens. Eine unlesbare
+  // Lage ergibt keine Marke statt einer abgewiesenen Übersicht.
+  // 4T-002775 (E4): dazu die offenen Marken des Datenschritts einer
+  // Aktualisierung; ihr `paket` hat dieselbe Gestalt `{name, kennung, stand}`.
+  async function markenDesEinlesens(wurzel) {
+    if (!wurzel) return [];
+    const marken = [];
+    try {
+      if (paketEinlesen) marken.push(...(await paketEinlesen.markenFuerUebersicht(wurzel)));
+    } catch {
+      // Keine Marke des Einlesens statt einer abgewiesenen Übersicht.
+    }
+    try {
+      if (paketDaten)
+        for (const m of await paketDaten.offeneDaten(wurzel)) marken.push({ ...m, phase: 'daten' });
+    } catch {
+      // Keine Marke des Datenschritts statt einer abgewiesenen Übersicht.
+    }
+    return marken;
+  }
+
   handle('database:overview', async (event, params) => {
     const { status, meta, sicht } = lage(event, params && params.filePath);
     // Ohne bereite Sicht wird der Status durchgereicht statt einer leeren
@@ -425,7 +461,14 @@ function registerDatabaseIpc(handle, deps) {
       cache,
       bufferTextFor: backlinks.bufferTextFor,
     });
-    return { ...ueberblick, meta };
+    // Nur bei offenem Tor, und nur, wenn eine Marke liegt: Die Antwort ohne
+    // Marke bleibt, wie sie war.
+    const einlesen = offen ? await markenDesEinlesens(meta && meta.wurzel) : [];
+    // 4T-002772 (E7): Herkunft aus der Merk-Datei, bei geschlossenem Tor keine.
+    const herkunft = offen
+      ? await paketDerUebersicht(meta && meta.wurzel, { fsp })
+      : { paket: null };
+    return { ...ueberblick, meta, ...herkunft, ...(einlesen.length > 0 ? { einlesen } : {}) };
   });
 
   handle('database:table', async (event, params) => {
@@ -483,7 +526,12 @@ function registerDatabaseIpc(handle, deps) {
     // der Tabellen-Datei, gefiltert nach der Kennung.
     const bezug = await bezugsDateiDerBelege(fsp, filePath, recordId);
     if (!bezug.ok) return { status: 'error', belege: [], befunde: [], verkettung: null };
-    const gelesen = await belegeDesDatensatzes(bezug.pfad, recordId);
+    // 4T-002638 (Schritt 6): In der Kartei-Form kommen die Belege derselben
+    // Kennung aus der Beleg-Datei der Tabellen-Datei hinzu, nach Zeitpunkt
+    // zusammengeführt; die Verkettung gilt je Datei. Tabellen-Form unverändert.
+    const gelesen = bezug.karteikarte
+      ? await belegeDesDatensatzesBeiderOrte(bezug.pfad, bezug.tabellenPfad, recordId)
+      : await belegeDesDatensatzes(bezug.pfad, recordId);
     // Eine fehlende Beleg-Datei meldet der Lese-Weg als Erfolg mit leerer
     // Liste; sie heißt «noch keine Änderung» und nicht «Fehler». Ein echter
     // Lesefehler dagegen wird als solcher gemeldet, statt als leere
@@ -882,4 +930,6 @@ function registerDatabaseIpc(handle, deps) {
   });
 }
 
-module.exports = { registerDatabaseIpc };
+// 4T-002400: Die Prüfung einer Tabellen-Angabe geht an die Kanäle der
+// Schema-Evolution (`database-schema.js`), damit beide Gruppen dieselbe Grenze ziehen.
+module.exports = { registerDatabaseIpc, tabelleZulaessig };

@@ -84,6 +84,7 @@ const { ermittleHerkunft } = require('../herkunft.js');
 const { zeitpunktAus } = require('../../shared/database/change-record.js');
 const { schreibeExklusiv, sperrOrdnerPfad } = require('./lock-store.js');
 const { belegPfadFuer } = require('./change-log.js');
+const { pruefeVorbereitet, entsorgenDes, plaetzeDes } = require('./intent-plan.js');
 const { inDerReihe, nimmSperrenImPlatz } = require('../documents/schreib-reihe.js');
 const { LAGEN, befund } = require('./record-auftrag-pruefung.js');
 
@@ -123,85 +124,31 @@ function grundVon(fehler) {
   return (fehler && fehler.code) || alsText(fehler);
 }
 
+// 4T-002853 (Review, Befund 3): Liest den Grund eines Wurfs, ohne selbst zu
+// werfen. Geschützt sind damit die beiden letzten Fänge nach der Marke, das
+// Zurückgeben der Sperren und `nachDerMarkeGeworfen`; wirft dort das Lesen,
+// bekäme der Auftrag sonst eine falsche Lage. Die übrigen Fänge in `vollende`
+// lesen den Grund bewusst ungeschützt: Ein Wurf beim Lesen landet in
+// `nachDerMarkeGeworfen` und behält die Lage «teilweise geschrieben», nur mit
+// dem allgemeinen Grund statt des genauen (Review Runde 2, Befund 5).
+function grundOhneWurf(lesen, fehler) {
+  try {
+    return lesen(fehler);
+  } catch (lesefehler) {
+    void lesefehler;
+    return 'Grund des Fehlers nicht lesbar';
+  }
+}
+
+// 4T-002688: Die erwartete Zahl eines Beleg-Eintrags gilt nur als ganze Zahl ab 1.
+function istErwartet(wert) {
+  return Number.isSafeInteger(wert) && wert >= 1;
+}
+
 // Die Meldungs-Form der Schreib-Schnittstelle, damit ein Ergebnis dieses Moduls
 // ohne Übersetzung durchgereicht werden kann.
 function abgewiesen(lage) {
   return { ok: false, code: lage.code, error: lage.error, lagen: [lage] };
-}
-
-// Der Vertrag mit dem Rückruf `vorbereiten`, einmal geprüft und laut brechend
-// (Entwicklungsrichtlinien, Kapitel 3). Die Vorgangs-Kennung bildet den
-// Dateinamen des Protokolls und muss deshalb eine ganze Zahl sein.
-//
-// 4T-001924 (B1): Der gelesene Stand ist Teil des Vertrags. Eine zu ersetzende
-// Datei trägt ihn als Text, eine anzulegende (`anlegen: true`) trägt `null`.
-// Beides andersherum ließe die Prüfung vor der Marke leerlaufen.
-function pruefeVorbereitet(vorbereitet) {
-  const { plan, vorgang } = vorbereitet;
-  if (!Number.isSafeInteger(vorgang) || vorgang < 1) {
-    throw new TypeError('fuehreAuftragDurch: vorbereiten liefert keine gültige Vorgangs-Kennung');
-  }
-  if (!plan || !Array.isArray(plan.dateien) || !Array.isArray(plan.belege)) {
-    throw new TypeError('fuehreAuftragDurch: vorbereiten liefert keinen Schreib-Plan');
-  }
-  for (const eintrag of plan.dateien) {
-    if (!eintrag || typeof eintrag.pfad !== 'string' || typeof eintrag.neu !== 'string') {
-      throw new TypeError('fuehreAuftragDurch: eine Datei des Plans trägt keinen Pfad oder Text');
-    }
-    if (eintrag.anlegen !== undefined && typeof eintrag.anlegen !== 'boolean') {
-      throw new TypeError('fuehreAuftragDurch: anlegen ist kein Wahrheitswert');
-    }
-    const erwartet =
-      eintrag.anlegen === true ? eintrag.gelesen === null : typeof eintrag.gelesen === 'string';
-    if (!erwartet) {
-      throw new TypeError(
-        'fuehreAuftragDurch: eine Datei des Plans trägt keinen gelesenen Stand, der zu anlegen passt',
-      );
-    }
-  }
-  for (const eintrag of plan.belege) {
-    if (
-      !eintrag ||
-      typeof eintrag.tabellenPfad !== 'string' ||
-      typeof eintrag.text !== 'string' ||
-      !eintrag.angaben ||
-      typeof eintrag.angaben !== 'object'
-    ) {
-      throw new TypeError('fuehreAuftragDurch: ein Beleg des Plans trägt keinen Pfad oder Text');
-    }
-    // 4T-002390: Die Bezugs-Datei ist freigestellt; fehlt sie, ist es die Tabelle.
-    if (eintrag.bezugsPfad !== undefined && typeof eintrag.bezugsPfad !== 'string') {
-      throw new TypeError('fuehreAuftragDurch: die Bezugs-Datei eines Belegs ist kein Pfad');
-    }
-  }
-  // 4T-002389 (Schritt 4): Die Dateien für den Papierkorb sind freigestellt;
-  // jede trägt ihren Pfad und ihren gelesenen Stand oder `null` (ohne Prüfung).
-  if (plan.entsorgen !== undefined) {
-    const gut =
-      Array.isArray(plan.entsorgen) &&
-      plan.entsorgen.every(
-        (e) =>
-          !!e &&
-          typeof e.pfad === 'string' &&
-          (e.gelesen === null || typeof e.gelesen === 'string'),
-      );
-    if (!gut) throw new TypeError('fuehreAuftragDurch: entsorgen ist keine Liste von Dateien');
-  }
-}
-
-// 4T-002389 (Schritt 4): die Dateien eines Plans für den Papierkorb, leer ohne Angabe.
-function entsorgenDes(plan) {
-  return Array.isArray(plan.entsorgen) ? plan.entsorgen : [];
-}
-
-// 4T-002874 (W13): alle Dateien, die der Auftrag ändert, für den einen Platz
-// der Reihe; die Beleg-Datei über dieselbe Bildung wie im Protokoll.
-function plaetzeDes(plan) {
-  return [
-    ...plan.dateien.map((e) => e.pfad),
-    ...entsorgenDes(plan).map((e) => e.pfad),
-    ...plan.belege.map((e) => belegPfadFuer(e.bezugsPfad || e.tabellenPfad)),
-  ];
 }
 
 /**
@@ -414,11 +361,17 @@ function erzeugeAbsichtsProtokoll(deps) {
       // Protokoll führt ihn je Beleg ausdrücklich; der Wiederanlauf liest und
       // ergänzt deshalb ohne eigene Regel genau diese Datei, und ein zweiter
       // Protokoll-Eintrag für die Karteikarte entsteht nicht.
+      //
+      // 4T-002688: `erwartet` (freigestellt, ganze Zahl ab 1) ist die Zahl der
+      // intakten Belege mit diesen Kennungen, die nach dem Anfügen in der
+      // Beleg-Datei stehen; der Übertrag ohne Löschen setzt sie. Ein Eintrag
+      // ohne gültige Angabe bleibt im Protokoll, wie er war.
       belege = plan.belege.map((eintrag) => ({
         pfad: belegPfadFuer(eintrag.bezugsPfad || eintrag.tabellenPfad),
         text: eintrag.text,
         tx: eintrag.angaben.vorgang,
         id: eintrag.angaben.id,
+        ...(istErwartet(eintrag.angaben.erwartet) ? { erwartet: eintrag.angaben.erwartet } : {}),
         tabelle: eintrag.tabelle,
       }));
       const wer = vorbereitet.herkunft === undefined ? herkunft() : vorbereitet.herkunft;
@@ -428,7 +381,9 @@ function erzeugeAbsichtsProtokoll(deps) {
         zeitpunkt: typeof vorbereitet.zeitpunkt === 'string' ? vorbereitet.zeitpunkt : jetzt(),
         halter: { ...herkunftsFelder(wer), pid: process.pid },
         umbenennungen: umbenennungen.map(({ von, nach }) => ({ von, nach })),
-        belege: belege.map(({ pfad, text, tx, id }) => ({ pfad, text, tx, id })),
+        belege: belege.map(({ pfad, text, tx, id, erwartet }) =>
+          erwartet === undefined ? { pfad, text, tx, id } : { pfad, text, tx, id, erwartet },
+        ),
         // 4T-002389 (Schritt 4): freigestellt, damit ein Protokoll ohne Löschen
         // einer Karteikarte unverändert aussieht wie bisher (Schema-Version 1).
         ...(entsorgenDes(plan).length > 0
@@ -498,9 +453,18 @@ function erzeugeAbsichtsProtokoll(deps) {
   // 4T-002874: `nachUmbenennen` gibt die kurze Schreib-Sperre der Zieldateien
   // frei, sobald die letzte umbenannt ist; die Belege brauchen sie nicht. Gehen
   // Dateien in den Papierkorb, erst nach dem Entsorgen (mehrfach aufrufbar).
-  async function vollende(bereichsWurzel, genommen, vorbereitet, marke, nachUmbenennen) {
-    const dateien = [];
-    const angefuegt = [];
+  //
+  // 4T-002853 (Review, Befund 2): `fortschritt` gehört dem Aufrufer, damit ein
+  // Wurf aus diesem Schritt noch nennen kann, was bereits steht.
+  async function vollende(
+    bereichsWurzel,
+    genommen,
+    vorbereitet,
+    marke,
+    fortschritt,
+    nachUmbenennen,
+  ) {
+    const { dateien, angefuegt } = fortschritt;
     const entsorgt = [];
     const steht = (grundCode, mehr) =>
       abgewiesen(
@@ -559,7 +523,16 @@ function erzeugeAbsichtsProtokoll(deps) {
         });
       }
     }
-    await gibZurueck(bereichsWurzel, genommen);
+    // 4T-002853: Ab hier ist der Auftrag vollständig geschrieben und das
+    // Protokoll fort. Ein Wurf beim Zurückgeben macht ihn nicht ungeschehen; er
+    // wird als Hinweis gemeldet, nie als Fehlschlag des Auftrags. Ein
+    // Fehlschlag, der als Ergebnis kommt, blieb schon bisher folgenlos.
+    let sperrenNichtZurueck = null;
+    try {
+      await gibZurueck(bereichsWurzel, genommen);
+    } catch (err) {
+      sperrenNichtZurueck = { grund: grundOhneWurf(grundVon, err) };
+    }
     return {
       ok: true,
       vorgang: vorbereitet.vorgang,
@@ -568,8 +541,26 @@ function erzeugeAbsichtsProtokoll(deps) {
       // 4T-002389: die Dateien, die in den Papierkorb gegangen sind.
       entsorgt,
       protokoll: null,
+      ...(sperrenNichtZurueck ? { sperrenNichtZurueck } : {}),
       ergebnis: vorbereitet.ergebnis,
     };
+  }
+
+  // 4T-002853: Ein Wurf aus `vollende`, solange das Protokoll noch liegt. Er
+  // ist ein Fehler nach der Marke wie jeder andere: Protokoll, übrige
+  // Schattenkopien und Sperren bleiben für den Wiederanlauf stehen, und die
+  // Antwort sagt «teilweise geschrieben» statt «Sperre nicht erlangt», mit dem,
+  // was bis zum Wurf bereits steht.
+  function nachDerMarkeGeworfen(marke, err, fortschritt) {
+    return abgewiesen(
+      befund(LAGEN.teilweiseGeschrieben, {
+        grundCode: LAGEN.unerwartet,
+        grund: grundOhneWurf(alsText, err),
+        geschriebeneDateien: [...fortschritt.dateien],
+        angefuegteBelege: [...fortschritt.angefuegt],
+        protokoll: marke.protokoll,
+      }),
+    );
   }
 
   // --- Nach Schritt 5: Aufräumen in den Verzeichnissen ---------------------------------
@@ -629,7 +620,21 @@ function erzeugeAbsichtsProtokoll(deps) {
         if (!marke.sperrenHalten) await gibZurueck(bereichsWurzel, gehalten);
         return marke.ergebnis;
       }
-      return await vollende(bereichsWurzel, gehalten, vorbereitet, marke, sperre.freigeben);
+      // 4T-002853: Ab der Marke verlässt kein Wurf diese Klammer; er wäre beim
+      // Aufrufer nicht mehr von einem Bruch vor der Marke zu unterscheiden.
+      const fortschritt = { dateien: [], angefuegt: [] };
+      try {
+        return await vollende(
+          bereichsWurzel,
+          gehalten,
+          vorbereitet,
+          marke,
+          fortschritt,
+          sperre.freigeben,
+        );
+      } catch (err) {
+        return nachDerMarkeGeworfen(marke, err, fortschritt);
+      }
     } finally {
       sperre.freigeben();
     }
@@ -649,9 +654,12 @@ function erzeugeAbsichtsProtokoll(deps) {
    *   `{pfad, tabelle, gelesen, neu}`, eine anzulegende dazu `anlegen: true`
    *   und `gelesen: null` (4T-001924).
    * @returns {Promise<object>} `{ok: true, vorgang, dateien, belege, protokoll:
-   *   null, ergebnis}`; bei belegter Sperre `{ok: true, nichtGenommen: true,
+   *   null, ergebnis}`, dazu `sperrenNichtZurueck: {grund}`, wenn das
+   *   Zurückgeben der Sperren nach dem vollständigen Schreiben warf
+   *   (4T-002853); bei belegter Sperre `{ok: true, nichtGenommen: true,
    *   konflikt, gegenstand}`, bei belegter kurzer Schreib-Sperre (4T-002874)
-   *   dazu `schreibSperreBelegt: true` und beide Angaben `null`; sonst eine Abweisung in der Meldungs-Form der
+   *   dazu `schreibSperreBelegt: true` und beide Angaben `null`; sonst eine
+   *   Abweisung in der Meldungs-Form der
    *   Schreib-Schnittstelle, nach der Marke mit der Lage «teilweise
    *   geschrieben» und dem Pfad des stehen gebliebenen Protokolls.
    */
@@ -688,8 +696,13 @@ function erzeugeAbsichtsProtokoll(deps) {
     }
 
     // Ein Auftrag, der nichts ändert, braucht keine Marke: Es gibt nichts, was
-    // ganz oder gar nicht wirken könnte.
-    if (vorbereitet.plan.dateien.length === 0 && vorbereitet.plan.belege.length === 0) {
+    // ganz oder gar nicht wirken könnte. 4T-002771: Ein Plan allein mit Dateien
+    // für den Papierkorb (der Rückweg eines Einlesens) ändert etwas.
+    if (
+      vorbereitet.plan.dateien.length === 0 &&
+      vorbereitet.plan.belege.length === 0 &&
+      entsorgenDes(vorbereitet.plan).length === 0
+    ) {
       await gibZurueck(bereichsWurzel, gehalten);
       return {
         ok: true,

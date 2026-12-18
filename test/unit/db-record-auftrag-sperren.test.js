@@ -30,6 +30,7 @@ import {
   ART_CHANGE_LOG,
   ART_COUNTER,
   ART_DATENSATZ,
+  ART_DEFINITION,
   legeSperreAn,
   listeSperren,
   sperrDateiName,
@@ -389,6 +390,68 @@ describe('Schreib-Schnittstelle: die Sperr-Menge (4T-001821, AK5, B3)', () => {
     // Auftrag hat sie nicht genommen und darf sie deshalb nicht freigeben.
     expect(v.gehalteneSperren().map((e) => e.pfad)).toEqual([gehalten.pfad]);
     expect(fs.existsSync(gehalten.pfad)).toBe(true);
+  });
+});
+
+// --- 4T-002534 (Epic 3E-000267, S2): die liegende Definitions-Sperre -------------------
+
+describe('Schreib-Schnittstelle: Abweisung während einer Schema-Änderung (4T-002534, AK5, S2)', () => {
+  const AENDERN = {
+    tabelle: 'Kunden.md',
+    art: 'update',
+    id: 'r-00001',
+    erwartet: gezeigt(ANNA),
+    werte: { Ort: 'Chur' },
+  };
+
+  it('AK5 weist einen Datensatz-Auftrag ab, solange eine fremde Definitions-Sperre liegt', async () => {
+    const wurzel = bereich();
+    const pfad = lege(wurzel, 'Kunden.md', tabelle([ANNA], 1));
+    const vorher = fs.readFileSync(pfad, 'utf8');
+    await fremdeSperre(wurzel, { art: ART_DEFINITION, tabelle: 'Kunden.md' });
+
+    const ergebnis = await schnittstelle(verwaltung()).fuehreAuftragAus(wurzel, {
+      anweisungen: [AENDERN],
+    });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(ergebnis.code).toBe(LAGEN.gesperrt);
+    expect(ergebnis.lagen[0]).toMatchObject({
+      grund: 'definition',
+      gegenstand: { art: ART_DEFINITION, tabelle: 'Kunden.md' },
+      konflikt: { benutzer: 'bert', rechner: 'FREMD-PC' },
+    });
+    expect(fs.readFileSync(pfad, 'utf8')).toBe(vorher);
+    expect(fs.existsSync(belegPfadFuer(pfad))).toBe(false);
+    // Allein die fremde Sperre liegt noch da; die eigenen sind zurückgegeben.
+    expect(sperrDateien(wurzel)).toHaveLength(1);
+  });
+
+  it('AK5 weist auch ab, wenn DIESER Prozess die Definition gerade ändert', async () => {
+    const wurzel = bereich();
+    lege(wurzel, 'Kunden.md', tabelle([ANNA], 1));
+    const v = verwaltung();
+    const gehalten = await v.nimm(wurzel, { art: ART_DEFINITION, tabelle: 'Kunden.md' });
+    expect(gehalten.gehalten).toBe(true);
+
+    const ergebnis = await schnittstelle(v).fuehreAuftragAus(wurzel, { anweisungen: [AENDERN] });
+
+    expect(ergebnis.code).toBe(LAGEN.gesperrt);
+    expect(ergebnis.lagen[0].konflikt.eigenerProzess).toBe(true);
+  });
+
+  it('AK5 lässt Aufträge an einer anderen Tabelle durch', async () => {
+    const wurzel = bereich();
+    const pfad = lege(wurzel, 'Kunden.md', tabelle([ANNA], 1));
+    lege(wurzel, 'Orte.md', tabelle([ANNA], 1));
+    await fremdeSperre(wurzel, { art: ART_DEFINITION, tabelle: 'Orte.md' });
+
+    const ergebnis = await schnittstelle(verwaltung()).fuehreAuftragAus(wurzel, {
+      anweisungen: [AENDERN],
+    });
+
+    expect(ergebnis.ok, JSON.stringify(ergebnis.lagen)).toBe(true);
+    expect(fs.readFileSync(pfad, 'utf8')).toContain('| Chur');
   });
 });
 

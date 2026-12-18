@@ -127,6 +127,8 @@
   "menu.view.canvasStack": "Reihenfolge auf der Fläche",
   "menu.view.chart": "Diagramm",
   "menu.file.exportJsonCanvas": "Canvas-Fläche als JSON Canvas…",
+  "menu.file.exportDatabaseCsv": "Datenbank-Tabelle als CSV…",
+  "menu.file.exportDatabasePaket": "Datenbank als Paket…",
   "menu.file.import": "Importieren",
   "menu.file.importJsonCanvas": "JSON-Canvas-Datei…",
   "menu.view.presentationMenu": "Präsentation",
@@ -139,5 +141,7 @@
   "menu.file.exportPresentationHtml": "Foliensatz als HTML exportieren…",
   "menu.file.exportPresentationPptx": "Foliensatz als PowerPoint exportieren…",
   "menu.file.exportPresentationImages": "Foliensatz als Bilder exportieren…",
-  "menu.view.presentationGestaltung": "Gestaltung dieser Präsentation…"
+  "menu.view.presentationGestaltung": "Gestaltung dieser Präsentation…",
+  "menu.file.importDatabaseCsv": "CSV-Datei in Datenbank-Tabelle…",
+  "menu.file.importDatabasePaket": "Paket einer Datenbank…"
 }

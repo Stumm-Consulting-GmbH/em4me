@@ -105,6 +105,18 @@ const { registerAreaFeaturesIpc } = require('./ipc/area-features');
 const { registerProfilesIpc } = require('./ipc/profiles');
 // 4T-001510 (Epic 3E-000250): Kanaele des Datenbank-Katalogs.
 const { registerDatabaseIpc } = require('./ipc/database');
+// 4T-002400 (Epic 3E-000267): die Kanäle der Schema-Evolution der Datenbank.
+const { registerDatabaseSchemaIpc } = require('./ipc/database-schema');
+// 4T-002634 (Epic 3E-000268): Ausgeben einer Tabelle als CSV-Datei.
+const { registerDatabaseCsvExportIpc } = require('./ipc/database-csv-export');
+// 4T-002635 (Epic 3E-000268): Einlesen einer CSV-Datei in eine Tabelle.
+const { registerDatabaseCsvImportIpc } = require('./ipc/database-csv-import');
+// 4T-002769 (Epic 3E-000269): Ausgeben einer Datenbank als Paket.
+const { registerDatabasePaketExportIpc } = require('./ipc/database-paket-export');
+// 4T-002771 (Epic 3E-000269): Einlesen eines Pakets.
+const { registerDatabasePaketImportIpc } = require('./ipc/database-paket-import');
+// 4T-002639 (Epic 3E-000268): Ausgeben einer Datentabelle als CSV-Datei.
+const { registerDatatableCsvExportIpc } = require('./ipc/datatable-csv-export');
 const { registerExtensionsIpc } = require('./ipc/extensions');
 const { registerHelpIpc } = require('./ipc/help');
 // 4T-001587 (Epic 3E-000160): Ex- und Import der eigenen Einrichtung.
@@ -531,6 +543,12 @@ function registerIpc() {
   registerAreaFeaturesIpc(registriere, ipcDeps);
   registerProfilesIpc(registriere, ipcDeps);
   registerDatabaseIpc(registriere, ipcDeps);
+  registerDatabaseSchemaIpc(registriere, ipcDeps);
+  registerDatabaseCsvExportIpc(registriere, ipcDeps);
+  registerDatabaseCsvImportIpc(registriere, ipcDeps);
+  registerDatabasePaketExportIpc(registriere, ipcDeps);
+  registerDatabasePaketImportIpc(registriere, ipcDeps);
+  registerDatatableCsvExportIpc(registriere, ipcDeps);
   registerExtensionsIpc(registriere, ipcDeps);
   registerHelpIpc(registriere, ipcDeps);
   registerExchangeIpc(registriere, ipcDeps);

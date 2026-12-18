@@ -176,7 +176,7 @@ The rules are kept short, because the file is technical storage:
 
 - A line starting with `|-` in **column 0** opens a record. Its internal identifier follows.
 - A line starting with `| ` in column 0 opens a cell. Every further line belongs to the current cell, so a value may span several lines.
-- There is **no header row**. The cells stand for the fields of the definition, in order; that order is the contract.
+- There is **no header row**. The cells stand for the fields of the definition, in order; that order is the contract. Adding, reordering and deleting a field therefore carry the cells along through the section «Fields» of the overview (section «Changing fields later»).
 - Only column 0 counts. An indented line is always content, even if it looks like a marker.
 - If a line is to begin with `|` or `!` itself, it is preceded by a backslash: `\| this is how a value starts with a bar`.
 
@@ -474,11 +474,11 @@ If a crash leaves a save operation unfinished, the application completes it at t
 
 ## Change records
 
-Whoever creates, changes or deletes a record through the application leaves a trail: next to the table file the application keeps a second file in which every one of these changes stands as a **change record**. It answers the question who changed which field, when, and from which value to which.
+Whoever creates, changes or deletes a record through the application leaves a trail: next to the table file the application keeps a second file in which every one of these changes stands as a **change record**. It answers the question who changed which field, when, and from which value to which. Every change to the definition of a table leaves a change record as well (section «Changing fields later»).
 
 ### What they are and where they live
 
-The table file `Customers.md` has the file `Customers.mddl` beside it, in the same folder. The application creates it and keeps writing to it; you need to do nothing for that, and you should do nothing to it. With a table in card form, every card keeps its own change record file beside it (section «Card form»).
+The table file `Customers.md` has the file `Customers.mddl` beside it, in the same folder. The application creates it and keeps writing to it; you need to do nothing for that, and you should do nothing to it. With a table in card form, every card keeps its own change record file beside it (section «Card form»). When the storage form is changed, the change records are kept: the action transfers the change records of the cards into the change record file of the table, and the view of the change records of a record in card form also shows its change records from its time as a table row (section «Changing the storage form»).
 
 Five properties are worth knowing:
 
@@ -526,7 +526,7 @@ db-table:
 
 ### The limit, named honestly
 
-A change that you make by hand in an editor on the table file produces **no** change record. The application does not see it at the moment it happens.
+A change that you make by hand in an editor on the record block of the table file produces **no** change record. The application does not see it at the moment it happens. A changed definition, on the other hand, it records also when saving in the editor (section «Changing fields later»).
 
 What it does instead: at its next own write it compares the state it finds with the state it expected. If they differ, it does not save the new change for the time being, so that the current version can be looked at; if the change is saved after all, a record of the kind **Changed outside** holds the difference. Nothing disappears unnoticed that way. The point in time and the author of that change, however, the record does not name, because neither of the two is known.
 
@@ -542,7 +542,7 @@ What is locked is the individual **record**, at the very moment its editing begi
 
 In the form, editing begins with **«Edit»** or with **«Delete»**, which takes the lock before its confirmation question. It ends on saving, with **«Discard»**, with **«Reload»**, when the deletion question is cancelled, when switching to another record and when the tab of the form is closed. If the application rejects a save, the lock stays, because the editing continues. Opening the form and creating a new record lock nothing. In a list form, the editing of a row begins with «Edit», the double click or «Delete» and ends with «Save», «Cancel», the answer to the deletion question and at the latest when the document is closed, the view is switched or another open document is shown; a new row locks nothing. A row in the line items section of a form keeps its lock until the form is saved or discarded.
 
-When the **definition of a table** is changed, the definition is locked for that time, because a change to the columns touches every record of the table.
+When an action in the section «Fields» of the overview changes the **definition of a table**, the definition is locked for that time, because a change to the columns touches every record of the table; meanwhile the application rejects changes to records of this table. The same applies to «Run as schema change» when saving in the editor. Merely saving a definition changed in the editor does not take this lock.
 
 ### When a record is already locked
 
@@ -629,11 +629,11 @@ Every change to records runs through the path described in the section «Saving 
 
 ### Checked when saving the definition
 
-The definition is the container `db-table` of a table file and the fact sheet `db-database`. If saving a file changes its definition, the application requires `define`: on that table for a table file, on all tables for the fact sheet. This applies when saving in the editor, to **«Save As…»** onto an existing or a new file and to area-wide replace. If the permission is missing, nothing is written. When saving, the error dialog **«Write error»** appears with a sentence that names role and table, and the text stays unsaved in the editor; area-wide replace lists the file in its report under **«Not replaced»**.
+The definition is the container `db-table` of a table file and the fact sheet `db-database`. If saving a file changes its definition, the application requires `define`: on that table for a table file, on all tables for the fact sheet. This applies when saving in the editor, to **«Save As…»** onto an existing or a new file and to area-wide replace. If the permission is missing, nothing is written. When saving, the error dialog **«Write error»** appears with a sentence that names role and table, and the text stays unsaved in the editor; area-wide replace lists the file in its report under **«Not replaced»**. Every action in the section «Fields» of the overview requires the same permission (section «Changing fields later»).
 
 The application requires the same permission before it removes, moves or renames a table file or the fact sheet, on every route in the program, for example in the area panel or through a workflow: on that table for a table file, on all tables for the fact sheet. If it is missing, the file stays unchanged, and a message names the reason.
 
-What does not touch the definition stays free: the record block and the rest of the text of the file, as well as form and query files. A different indentation or a different order of the settings does not count as a change, whereas the order of the fields does, because it determines the columns. The high-water mark `lastId` is kept up to date by the application itself; it never counts as a change.
+What does not touch the definition stays free: the record block and the rest of the text of the file, as well as form and query files. A different indentation or a different order of the settings does not count as a change, whereas the order of the fields does, because it determines the columns. The high-water mark `lastId` is kept up to date by the application itself; it never counts as a change. The list of schema steps `schemaSteps`, by contrast, does count when it is changed by hand.
 
 ### In forms and overview
 
@@ -658,7 +658,7 @@ To resolve this, remove the surplus fact sheets until exactly one remains; its r
 
 ### Passing on and login names in the file
 
-The roles are part of the definition and travel with the fact sheet. The assignment under `users` stands in the same file: the login names there are readable by anyone who can open the file, and a copy of the folder takes them along. The application offers no way of passing on that leaves the assignment out; whoever passes on an area removes the assignment beforehand if it is not to go along. At the recipient an assignment matches only if their login name is exactly the same; otherwise the default role applies to them or, without one, everything is allowed.
+The roles are part of the definition and travel with the fact sheet. The assignment under `users` stands in the same file: the login names there are readable by anyone who can open the file, and a copy of the folder takes them along. Passing on as a package leaves the assignment out and passes on only roles and default role (section «Passing on a database»); whoever copies the area folder instead removes the assignment beforehand if it is not to go along. At the recipient of a copy an assignment matches only if their login name is exactly the same; otherwise the default role applies to them or, without one, everything is allowed.
 
 ## Consistency check
 
@@ -674,11 +674,13 @@ What is found:
 - a reference that hits no record, that hits several or that points via a key value to a table with a multi-part key, and a reference column whose target table is missing or not given;
 - a value that does not match its type, violates a field rule or is missing as a required value, and a record that violates a rule under `checks`;
 - a record with more or fewer cells than the table has fields;
-- in a form file, an unknown field, an unknown placeholder, an invalid expression of a value placeholder, a marker of a conditional section without its counterpart, an invalid condition or an unknown table, and in a table definition a setting `form` that names no form file of this table;
+- in a form file, an unknown field, also in an expression of a value placeholder or a condition, an unknown placeholder, an invalid expression of a value placeholder, a marker of a conditional section without its counterpart, an invalid condition or an unknown table, and in a table definition a setting `form` that names no form file of this table;
 - in a form file, in addition, a path that names no reference field or no field of the target table, and a line items section whose query file is missing or does not carry `editable: true`, whose line items have no reference field or no unambiguous one to the table of the form, or whose query cannot be extended by the relation;
 - in a query file, an unusable setting in the container `db-query`, an unknown action in `allow` and a setting `form` that names no form file of the database; such a finding names the file instead of a table in the column «Source»;
+- in a query over records, whether in a query file, a list form or a query block of an ordinary document, a field name that no table of the query knows, with file and line, and in a view of a card index table likewise an unknown `this.<Name>`; the value would stay empty at that place, and the search runs only when all tables are checked;
 - when all tables are checked, an unusable setting in the fact sheet under `roles`, `defaultRole` or `users`, for instance a role with an unknown table or operation or an assignment to a role that does not exist; the overview names the reason among the issues;
 - in a table in card form, a record block, a document in the folder without or with an unusable identifier, a field of a property profile whose type differs from the column, and a second card index table in the same folder; the cards themselves it checks like records (section «Card form»);
+- in a table in table form, a document in its folder that carries an identifier, as a card left behind, unless a card index table lies in the folder; it does not count as a record, and the finding names the two ways to resolve the situation;
 - as a hint, a table that holds records but no high-water mark `lastId` or one that is too low; the next new record then draws above the highest existing identifier and raises it;
 - a table whose definition cannot be read; its records then stay unchecked, and the check goes on with the remaining tables.
 
@@ -688,13 +690,15 @@ The check is fast: with a few thousand records it takes a few dozen milliseconds
 
 ## Usage of tables and records
 
-The **usage** says who uses a table or a record. It is read only when you ask for it, and nothing is changed.
+The **usage** says who uses a table, a record or a field. It is read only when you ask for it, and nothing is changed.
 
 **For a table** the action **«Usage»** stands in its row of the overview. Under «Used by» it names the tables that point to this table with a reference column, each with the names of those columns, and the form files of the table. If nobody uses it, it says «Not used».
 
 **For a record** the action **«Used by»** stands in the header of its form while the form is reading. It lists the records that refer to it, each with table, field, display form and identifier; a click opens the form of the referring record, and «Back» returns to the record shown. For a new record the action is missing, because nobody can refer to a record that has not been saved yet.
 
 **The list at the record is the preview of the deletion protection.** It searches exactly like the check on deleting, including via the short form of the identifier, via the value of a single-part key and in the continuation files of a table. If a record stands in it, the one shown cannot be deleted. A record that refers to itself does not appear, because it does not prevent its own deletion. As with the deletion protection, only the reference column counts; a reference in running text, such as `[[Customers#^r-00001]]`, is not a usage.
+
+**For a field**, the preview of «Rename» and «Delete» in the section «Fields» names every place that names it: the settings of the own definition, the reference columns of other tables that point to the table through a key made of this field, forms with their line, list forms, query files, query blocks in ordinary documents, `this.<Name>` in a view of a card index table and workflow files whose command lines name the field (field-value pairs of the record commands and the placeholders `{{record:…}}` and `{{db:…}}`). A field of the same name in another table does not count, nor does free text. Queries over files in the folder of a card index table appear as possible places (section «Changing fields later»).
 
 ## Findability: search and links
 
@@ -853,7 +857,7 @@ The mechanism behind this is the same as for [splitting large documents](documen
 
 **The card form is meant for records with an identity of their own, not for many uniform rows.** It is chosen by the nature of the record, not by the quantity: a person, a project or a customer with notes and attachments of its own gets a card of its own; loans, bookings or measurements stay in the record block. The card form is no mass storage, because every card is a file of its own, and the application reads and checks each one separately.
 
-In the card form every record stands in a document of its own, the **card**. Its fields stand in the frontmatter, and below them there is room for free text, images and links to attachments as in any other document. The table file then carries only the definition.
+In the card form every record stands in a document of its own, the **card**. Its fields stand in the frontmatter, and below them there is room for free text, images and links to attachments as in any other document. The table file then carries only the definition. How an existing table changes its form is described in the section «Changing the storage form».
 
 ### The table file of a card index
 
@@ -994,6 +998,304 @@ Two actions lead back and forth between document and form:
 
 Saving, deleting, copying and renaming in the application know the card. So do workflows: their text and file commands do not change the fields of a card, delete and copy it through the database and stop where they would create or remove a record past the database (page [Workflows](workflows.md), section «Text commands and files of the database»). Other routes on which a document is written do not know it: replacing across the area, appending journal entries and events, moving the chapters of a book, importing a JSON Canvas file and every change outside the application, such as deleting in the file manager or editing with another editor. What happens to a card on these routes is checked by nobody at the moment of the change, it produces no change record, and deleting happens without deletion protection and without its change records going to the table. The consistency check finds the consequences, for instance a value against a rule, a reference that no longer hits a record, or a document without identifier. Saving in the editor of the application also only reports and produces no change record; a change to the frontmatter is noticed only by the next change through the database, which then does not save for the time being (section «Change records»).
 
+## Changing the storage form
+
+A table can be changed from the table form to the card form and back. The action **«Change storage form…»** in the row of the table in the database overview changes only the entry `storage` in the table file and writes a change record of the definition; it enters no schema step. **The change does not move any records.** They reach the new form by exporting and importing a CSV file (section «Exporting and importing data»), with their previous identifiers, so that links from other tables still hit. The update through a package never changes the storage form along; if it differs from that of the package, the preview of the update names it (section «Passing on a database»).
+
+The way is the same in both directions:
+
+1. Choose **«Change storage form…»** at the table. The dialog **«Change storage form»** shows the message described below and offers **«Export the table first…»**: use it to export the table as a CSV file.
+2. Choose **«Change»**. From then on the previous records no longer count as part of the table until they are imported; **«Cancel»** changes nothing.
+3. Choose **«Import CSV…»** at the table and the exported file, and set the checkbox **«Take over the identifiers from the file»** in the preview. Because the file carries the identifier column, the preview suggests the decimal point for its numbers (subsection «Regional notations»). Then choose **«Import»**.
+4. Check the result: every record carries its previous identifier, and a link from another table points to the same record as before.
+5. Remove the data of the old form, after changing to the table form the cards left behind, after changing to the card form the record block of the table file. The consistency check names them.
+
+**The message before the change** gives the direction and the number of records that no longer count as part of the table until they are imported. When changing from the card form to the table form, **«What the table form does not keep is lost on import:»** follows with the number of cards per kind:
+
+- cards with free text below the frontmatter;
+- cards with block anchors;
+- cards that a document links to;
+- cards with links to attachments, counted as links to files that are not Markdown documents;
+- cards whose file name differs from the key.
+
+Instead of a number, «cannot be determined» appears for the links and the attachments if the index of the area is not ready, and for the file name if the table has no single-part business key. A link field of another record is no loss because it names the identifier. In both directions the message also says that the document history stays with the file it belongs to and that imported records do not bring it along, and it ends with the way as a whole.
+
+**The change records are kept.** When changing from the card form to the table form, the action transfers the change records of every card into the change record file of the table, and the message gives the number of these cards; after importing, the view of the change records of a record shows these change records too. When changing to the card form, the change records stay in the change record file of the table, and the view of the change records of a record in card form shows, besides the change records of its card, also the older ones from its time as a table row.
+
+The change is **refused** if your role may not change the definition of the table (`define`, section «Permissions»), if the table file has unsaved changes in an editor or if the entries of `db-table` are not written as a block with one entry per line, or if the change records of the cards cannot be read; the application gives the reason, and nothing is written. If the table has changed since the message, nothing is changed either, and the dialog shows the message with the new state.
+
+**Via the editor:** whoever changes the entry `storage` in the frontmatter of the table file by hand and saves gets the prompt **«Table definition changed»** with the same message and the buttons **«Save»** and **«Cancel»**. «Cancel» is the default and does not save. After «Save» the same change record of the definition is written as with the action; if the same save also changes the field list so that values would slip, its prompt follows afterwards (section «Changing fields later»). **On this way the change records of the cards are not transferred**; the message says so, and they stay in the change record files of the cards. Replacing across the area does not change the entry: such a replacement does not take place and is listed in the report under «Not replaced», with the reason that it would change the storage form of the table and that the action in the database overview is there for that. If the same replacement also changes the field list so that values would slip, the report gives the reason of the shift and not that of the change.
+
+## Changing fields later
+
+The fields of a table can be changed even when it already holds records, without any value slipping or silently getting lost. Two ways lead there: the actions in the section **«Fields»** of the database overview, which change definition and data in one go, and saving a definition changed in the editor, which recognises the change and asks before values slip.
+
+**In the table form, renaming leaves the data untouched and reordering carries it along; in the card form it is the other way round.** In the record block the cells stand for the fields in order: adding, reordering and deleting therefore change the cells of every record, renaming not a single one. A card carries every value under the name of its field: renaming and deleting therefore write every card that carries the field, adding and reordering none. The same action thus names different files in the preview depending on the form.
+
+### The section «Fields» and the preview
+
+In the database overview, the row of every table carries the action **«Fields»**. It opens the section «Fields of the table «…»» with one row per field, its type and the actions **«Move up»**, **«Move down»**, **«Rename»**, **«Change type»**, **«Delete»** and **«Make required»**; below it stands **«Add field»**. The same actions are available as commands in the command palette, such as «Rename field»; they open the section for the table of the active document.
+
+**Every action first shows a preview** and writes only with **«Apply»**; «Cancel» leaves everything as it was. The preview names the number of affected records, the files that will be written, and how many existing records would violate a rule through the change that they meet so far; on top of that comes what the individual action names in particular. It is carried out completely or not at all, with exactly one change record and one schema step (subsections below). While the action runs, the definition is locked (section «Locks»).
+
+An action is rejected if your role may not change the definition of the table (`define`, section «Permissions»), if one of the files it would write carries unsaved changes in an editor, if someone is currently editing a record of the table, or if the field list is not written as a block with one entry per line. The message names the reason, and nothing is written.
+
+### Adding and reordering
+
+**«Add field»** asks for name and type, for the position, «At the start» or after an existing field, and optionally for label and default value. A name that the table already carries in any spelling is rejected. **«Move up»** and **«Move down»** move a field by one position.
+
+**A default value fills nothing by itself**, neither for a new record nor for existing records. If the new field carries one and the table holds records, the preview offers to copy it into the existing records; without that choice the new field stays empty everywhere.
+
+A designed form file shows what its file names and does not follow a new field or a new order; the generated form of a table without its own form file shows every field in its position.
+
+### Renaming
+
+**«Rename»** asks for the new name. A change of the spelling alone is allowed too, for instance from `pages` to `Pages`; rejected are the name of another field in any spelling and the unchanged name. If a rule, a form or a query names the field in an expression, the new name must be readable there as a field name, that is, consist of letters, digits and underscore.
+
+**Whatever names the field, the application carries along in the same go:** key, display form, rules and conditions of the own definition, placeholders and expressions of the forms, query files and list forms, query blocks in ordinary documents, `this.<Name>` in a view of a card index table and, in workflow files, the command lines that name the field (field-value pairs of the record commands and the placeholders `{{record:…}}` and `{{db:…}}`). A command line that names a table name carried by several tables of the area stays untouched. The preview names each of these places with file and line. Queries over files whose source is the folder of a card index table appear there under **«Possible places»**: they read the name as a property of a document, are not rewritten and are to be checked by hand. Files that could not be read are named separately in the preview. The values stay unchanged.
+
+If a card already carries the new name as an entry of its own, the renaming does not take place, and the message names the card. If one of the named files has changed since the preview, the action is rejected as well; then the preview is to be opened again.
+
+### Changing the type
+
+**«Change type»** changes the type of a field **without rewriting any value**. A value that is invalid in the new type stays in place, is marked when read and does not count in derived results; the preview names how many there are. Settings of the field that do not fit the new type are dropped, and the preview names them. Only the table file is written.
+
+When changing to a **record reference**, the target table must be given, and it must exist in the area. The preview then names the values that match no record of the target table. With the change, reference checking and deletion protection begin for the field (section «Relationships between tables»); when changing away from the record reference, they end. A change to the same type is rejected.
+
+### Deleting
+
+**«Delete»** removes a field together with its values from every record. The preview names the number of filled values, for a card index table the number of cards, the loss of the business key or the display form if the field carries them, the settings of the definition that name the field and are dropped with it, and the reference columns of other tables that point to the table through the key value.
+
+**Forms and queries that name the field stay unchanged.** The preview names them, and after the deletion the consistency check reports each of these places. The change record of the definition keeps the removed values per record; they cannot be restored from it. The only field of a table cannot be deleted.
+
+### Required field and advance notice
+
+**Before a change takes effect, the preview says whom it affects:** it names the number of existing records that will then violate a rule they meet so far, counted with the same checks as when reading and in the consistency check.
+
+**«Make required»** makes a field required and writes only the definition; no record is changed. The preview names how many existing records thereby become non-compliant. These records are marked when read, and whoever changes one of them through the form first has to enter the missing value. Rejected are a field that is already required and a boolean, because there an empty cell means «no».
+
+### Saving a changed definition in the editor
+
+Whoever changes the field list of a table file in the editor and saves receives the prompt **«Table definition changed»** as soon as values would then stand with another field or with none, or existing records would then violate a rule. Whether values slip depends on the storage form: in the table form they slip as soon as a position of the field list holds a different field than before, that is, with every changed order and with a field that is inserted or removed other than at the end; in the card form only with a renaming that changes more than the spelling. A field added or removed at the end in the table form asks because of the rules, since every record would otherwise lack a cell or have one too many. The prompt names the recognised changes and the number of affected records.
+
+Depending on the situation, the prompt offers these ways:
+
+- **«Run as schema change»** carries out the change like the section «Fields» and carries the data along; beforehand the window **«Preview of the schema change»** shows the same information as the preview there, with «Apply» and «Cancel». The way is offered only for exactly one change of the field list, that is, one reordering, one renaming, one removal or one insertion, if the rest of the file is unchanged; otherwise the prompt names the reason.
+- **«Save text only»** saves the file without adjusting the data when values would slip; no schema step arises.
+- **«Save»** saves when only rules are affected; the affected records are then marked when read.
+- **«Cancel»** is the default: nothing is saved, and the document stays open with all its changes.
+
+Without a prompt, for instance with a changed label or a field added in the card form, the application saves and writes the change record of the definition. **«Auto Save»** does not save a table file with a changed definition but asks in the status bar to save once by hand; other files it keeps saving. «Save As…» asks in the same way, measured against the state of the target. Area-wide replace does not ask: a replacement that would shift values is skipped and appears in the report under «Not replaced».
+
+### Schema level and schema steps
+
+The application records every change of the field list as a **schema step**: every action in the section «Fields», every «Run as schema change» and every save in the editor or area-wide replace that adds, reorders, renames, changes the type of, deletes or makes required a field. The steps stand numbered in the list `schemaSteps` at the end of the container `db-table`:
+
+```yaml
+db-table:
+  fields:
+    - name: title
+    - name: pages
+      type: number
+  schemaSteps:
+    - n: 1
+      op: renameField
+      from: length
+      to: pages
+```
+
+A step names what happened and travels with the file; user and time are not in it but in the change record. «Save text only» enters no step, nor does a change of other settings such as a label or a default value. If a step cannot be entered because the list is faulty, the application saves anyway, writes the change record and says so in the status bar.
+
+The highest number is the **schema level** of the table; without a list it is 0. The database overview names it per table in the column **«Schema level»**. Separate from it, the fact sheet carries the **schema version** (section «The fact sheet of the database»), a text of the author of the database that no step changes. **Opening or reading a file never applies a step**; the list describes how the definition came about. Its steps are applied only when updating through a package that brings an older copy of the same table up to the creator's revision (section «Passing on a database»).
+
+### Definition changes
+
+Every change to the definition of a table leaves exactly one **change record** in the change record file of the table file, on every way: in the section «Fields», when saving in the editor, with «Save As…» and with area-wide replace. For a card index table it stands at the table file, not at the cards. A merely different indentation produces none. If the change record fails, what was saved stays saved, and the status bar says so.
+
+The action **«Definition changes»** in the row of every table of the overview shows these change records, the newest first, with the columns Time, User, Kind, Field and Scope. The actions of the section «Fields» appear there as «Field added», «Field moved», «Field renamed» with old and new name, «Field deleted» and «Made required»; the scope names the number of adjusted records or «Definition only», the schema step and, depending on the action, copied default values, invalid or removed values and non-compliant records. The list is read on the click; after a further change, another click fetches the new state.
+
+### Limits
+
+- Several changes of the field list in one save cannot be run as a schema change. Saved one by one or through the section «Fields», each remains possible.
+- The target table of a record reference cannot be changed through «Change type», because the type stays the same.
+- A deleted field cannot be restored; its values stand only in the change record.
+- Only the update through a package brings an older copy of a table up to date (section «Passing on a database»). It brings definition, records and change records of the table up to date through the schema steps and brings along the forms and query files of the package in their new version; it does not bring up to date forms, queries, views and other documents of your own, and whatever then names an old name is reported by the consistency check.
+- Renaming does not rewrite queries over files in the folder of a card index table.
+- A required setting can only be set through the section «Fields», not removed.
+
+## Exporting and importing data
+
+The records of a table can be exported as a CSV file and imported from a CSV file. CSV is a simple text format that spreadsheets open and save: one line per record, the values separated by a delimiter. Both directions work for the table form and the card form alike.
+
+### Exporting
+
+In the database overview, the row of every table carries the action **«Export as CSV…»**. The command **«Export table as CSV file…»** in the command palette and the entry **File → More File Functions → Export → Database table as CSV…** do the same; these two first ask for the table. The dialog **«Export table as CSV file»** asks for the **delimiter**, semicolon, comma or tab, and for the checkbox **«Protect against formulas»**. **«Export…»** opens the save window, which suggests the name of the table with the extension `.csv` in the folder of the table. Cancelling in either window writes nothing.
+
+The default delimiter is the list separator of the operating system if it is a semicolon or a comma (it is queried on Windows; on other systems and with any other character, the semicolon applies in regions with a decimal comma and in Switzerland and Liechtenstein, otherwise the comma).
+
+**«Protect against formulas»** is preset. A cell that begins with `=`, `+`, `-` or `@`, a tab or a carriage return then gets a leading apostrophe so that a spreadsheet does not run it as a formula. This applies to every field name in the header line, to every value of a text or link field and to a value of any other field that is not a valid value of its type. Valid numbers, including negative ones such as `-5`, dates, times and true/false values stay unchanged, as do the identifier and its column. On import the application removes an apostrophe that stands before one of these characters in every cell, including the header line; a file of the application thus comes back unchanged.
+
+**What the file contains:** a header line with `db-record` in the first column followed by the names of the fields in the order of the definition, and below it one line per record with its identifier in the first column. The values are in the storage notation, just as the table stores them: numbers with a decimal point, a date as `YYYY-MM-DD`, a time as `HH:MM`, a true/false value as `x` or empty. A multi-line text stands in quotation marks with its line breaks. The records follow the order of their files, in a card index table the file name of the cards; the free text of a card below its frontmatter is not part of the file. The file is written as UTF-8 with a marker at its start.
+
+If a file of the table has unsaved changes, the application asks: **«Export saved state»** exports the saved state without these changes. A table with a field named `db-record` cannot be exported, because the name belongs to the identifier column; once the field is renamed, it works.
+
+### Importing
+
+The action **«Import CSV…»** in the row of a table, the command **«Import CSV file into a table…»** and the entry **File → More File Functions → Import → CSV file into database table…** import a CSV file into a table; command and menu entry first ask for the table. **Every accepted line becomes a new record**; importing does not change existing records.
+
+Importing is refused before the file is even chosen if your role may not create records in the table (section «Permissions»), if a file of the table has unsaved changes or if the table has a field named `db-record`; the status bar gives the reason. A file over 5 MB is not imported. UTF-8 with or without a marker and UTF-16 with a marker are read; a file that is not valid UTF-8 is read as Windows-1252.
+
+**Column mapping.** The first line of the file is the header line. Every column belongs to the field whose name it carries, regardless of upper and lower case and of spaces at the edges; the order of the columns is free. The column `db-record` carries the identifier, a column without a matching field is skipped, and a field without a column stays empty. If the first line names no field, names a name twice or if the quotation marks of the file are faulty, the file cannot be imported, and the preview says why.
+
+**The preview writes nothing.** After the file is chosen, the dialog **«Import CSV file into a table»** shows the delimiter the application detected in the file, which can be changed, the **«Column mapping»**, the fields without a column and the number of lines that would be created and rejected, per reason with the first line numbers of the file. Every line is checked with the same checks as a record saved through the application: type, required entry, validation rules, business key, links and permission. A line with more or fewer cells than the header line is rejected as well. If two lines carry the same key, the first counts and the second is rejected. A link may point to another line of the same file if that line is accepted; if it is rejected, the link loses its target and its line is rejected too. **«Cancel»** closes the dialog, and nothing has been written.
+
+**«Import»** creates all accepted lines in one go, in the order of the file and each with a change record; writing happens all or nothing. If the table has changed since the preview, nothing is imported, and the dialog shows the rebuilt preview with a sentence about it. While importing, the dialog cannot be closed; with a file close to the 5 MB limit it takes up to a minute. If importing fails before anything is written, for a reason that does not lie in the file, for example because the table is locked at the moment or an earlier change has not been fully written yet, the preview stays, the dialog gives the reason after «Not imported:», and a new attempt is possible. If importing is interrupted after writing has begun, «Import» is disabled, the dialog says that the application completes the operation by itself the next time the table is accessed, and «Cancel» becomes «Close»; do not import again then, but check the table afterwards.
+
+**The report** then appears in the same dialog, **«Import report»**: the number of records created and of lines rejected, per reason with the first line numbers. **«Save rejected lines…»** writes the rejected lines to a CSV file of their own; the suggestion is the name of the source with the suffix `-rejected`, next to it. The file carries the header line of the source, every rejected line in its original wording and at the end the two columns «Line» and «Reason». After correction it can be imported again; importing skips the two additional columns because they name no field of the table.
+
+### Regional notations
+
+A file from a spreadsheet often carries values in the notation of its region. Importing brings them into the storage notation before checking:
+
+- **Number:** according to the number format of the file. With «Decimal comma», `1.234,5` becomes `1234.5` and `1,5` becomes `1.5`; with «Decimal point», `1,234.5` becomes `1234.5`.
+- **Date:** `DD.MM.YYYY` and `D.M.YYYY` become `YYYY-MM-DD`, for example `5.3.2026` becomes `2026-03-05`.
+- **Time:** `H:MM` and `H:MM:SS` get the leading zero, for example `7:05` becomes `07:05`.
+- **True/false value:** regardless of upper and lower case, `ja`, `wahr`, `true`, `yes`, `oui`, `vrai`, `sí`, `verdadero`, `sì`, `vero` and `1` become `x`, and `nein`, `falsch`, `false`, `no`, `non`, `faux`, `falso` and `0` become the empty value.
+
+For these four types, spaces at the edges are dropped; a text keeps them.
+
+**The preview determines the number format per file** from the cells of all number fields, in this order. If the file gives a clear hint, it applies, with the note «detected from the file»: a number like `1,5` or `0,125` points to the decimal comma, one like `1.5` or `0.125` to the decimal point; a number with a leading zero is never a number with thousands separators. If it gives no clear hint and carries the identifier column `db-record`, it comes from the application and «Decimal point» is suggested, with the note «file in the exchange format of the application»; if it contains a number like `1.234`, a line shows how it is read. If the identifier column is missing and the file contains a number that yields a different value depending on the format, such as `1.234`, or if the cells contradict each other, the preview suggests nothing: the choice **«Number format»** shows «Please choose», a line shows the example in both readings, and **«Import»** works only after the choice. Otherwise the format of the operating system region applies, with the note «according to the operating system region», for example for a file with whole numbers only. With contradicting cells a hint also appears below the choice. A different choice rebuilds the preview. Preview and report give the number of converted values of the created lines.
+
+**Not recognised** are two-digit years such as `05.03.26`, dates with slashes such as `03/04/2026` and numbers with a plus sign, with spaces as thousands separators, with currency or percent signs and in exponent notation. Such values stay as they are, and their line is rejected if the value does not suit the type of the field. A converted date is checked afterwards: `31.02.2026` is rejected.
+
+### Taking over the identifiers of the file
+
+If the file carries a column `db-record`, the preview shows the checkbox **«Take over the identifiers from the file»**; it is not set. Without it every line gets a new identifier, and the column is skipped. With it every line gets the identifier from the file, with these exceptions:
+
+- An identifier that a record of the table already carries rejects its line, as do an identifier in the wrong form and the second line with the same identifier.
+- If the identifier belonged to a deleted record of the table, the line gets a new identifier, because the identifier of a deleted record is never issued a second time. This is recognised from the deletion record among the change records of the table.
+- An empty cell in the column gives its line a new identifier.
+
+The high-water mark `lastId` rises with the highest identifier taken over, and a new identifier lies above all existing and taken-over ones. The records still stand in the order of the file. Preview and report give the number of identifiers taken over and the number of lines that get a new identifier because of a deleted record.
+
+### Importing into a card index table
+
+In a table in card form, every accepted line becomes a new card in the folder of the table. Its file name is the display form value of the line, that is the field under `display` or, without this entry, the single-part business key:
+
+- Slashes and characters that are not allowed in a file name, such as `:`, `*`, `?`, `"`, `<`, `>` and `|`, become `_`; spaces and dots at the edges are dropped.
+- If the name is already taken in the folder or among the other lines of the same file, regardless of upper and lower case, `-2`, `-3` and so on is appended.
+- If the display form is missing, the value is empty or it yields no valid file name, the card is named after its identifier, for example `r-00012`.
+
+Preview and report list each of these deviations with line, value and file name. The business key comes solely from the file, never from the file name.
+
+### Limits of CSV
+
+- The file carries the values in the storage notation: numbers with a decimal point, a date as year-month-day. If a spreadsheet in a region with a decimal comma opens the file directly, it may interpret such values wrongly. Reliable is its way of importing a text or CSV file: there you state the delimiter and, for the number columns, the point as decimal separator, or you import the affected columns as text.
+- **Back into the application:** a file from the application carries decimal points. The export of a table carries the identifier column and is therefore suggested with «Decimal point». The export of a datatable does not carry it; if it contains an ambiguous number such as `1.234`, the preview asks for the number format, and the right choice there is «Decimal point».
+- The file carries values only: definition, validation rules, forms, queries and change records do not travel with it.
+- A file in a single-byte character set other than Windows-1252 is still read as Windows-1252, and accented letters may arrive wrongly. Save such a file as UTF-8 beforehand.
+- Importing removes the apostrophe before `=`, `+`, `-`, `@`, a tab or a carriage return in every file. A text from another source that deliberately begins with an apostrophe and one of these characters therefore loses its apostrophe.
+- The application stores line breaks within a value uniformly: a carriage return from the file, alone or before a line feed, becomes an ordinary line break.
+
+## From the datatable to the database table
+
+A [datatable](datatable.md) in a document can be turned into a database table, for example when the data grows or other files are to refer to its rows. The way leads through a CSV file:
+
+1. Place the cursor in the datatable and choose **«Export datatable as CSV…»** in the command palette. Choose delimiter and protection as when exporting a table and save the file.
+2. Create a table file whose fields carry the same names as the columns of the datatable, that is the column identifiers and not the custom headings (section «The table file»). The database overview exists only in a database area; if the area has no fact sheet yet, create one (section «The area as a database»).
+3. Open **View → Database overview**, choose **«Import CSV…»** at the new table and select the saved file.
+4. Check the preview: every column is mapped to a field, and no line is rejected. If the preview asks for the number format, choose «Decimal point», because the export always writes with a decimal point. Then choose **«Import»**.
+5. Check the result: the report names the records created, and the record block of the table file shows every row of the datatable as a record.
+
+The column types match the field types as follows:
+
+| Column type of the datatable | Field type of the database table |
+| --- | --- |
+| `text` | `string`, for longer text also `multiline` |
+| `number` | `number` |
+| `date` | `date` |
+| `time` | `time` |
+| `boolean` | `boolean` |
+
+Both store number, date, time and true/false value in the same notation; nothing is converted on the way. **Computed columns do not come along:** the file does not contain them, and the status bar names them after exporting. A database table carries no computed fields (section «Column types»); calculations are done in queries over the data. The aggregate row and the name of the datatable stay behind as well. A cell whose text does not suit the column type goes out with its text; if it still does not suit the field type after conversion, importing rejects its line with a reason.
+
+## Passing on a database
+
+A database can be passed on as a **package**: a single file with the extension `.em4db` that carries the definitions of the database and, by choice, its data and further documents of the area. The recipient imports the package into an area without a database. If the creator later exports a newer revision, the same import brings the recipient's database up to that revision without silently overwriting what the recipient has changed since. Exporting and importing require no permission of their own; updating does (subsection «Updating»).
+
+### Exporting as a package
+
+In the header of the database overview stands the action **«Export database as package…»**. The command of the same name in the command palette and the entry **File → More File Functions → Export → Database as package…** do the same, even without an open document. The database of the open area is exported; an area without a fact sheet or with more than one fact sheet cannot be exported.
+
+The dialog **«Export database as package»** names under **«Always included»** what every package carries, and offers three choices:
+
+- **«Include data»**: a check mark per table, plus «All» and «None». A table without a check mark travels with its definition and without records.
+- **«Further documents and images»**: the documents and images of the area that do not belong to the database. Only files with a check mark travel along.
+- **«Change records»**: «without change records», «with change records» or «with change records and replaced names» (subsection «Change records and replaced names»).
+
+The dialog also names the schema version of the fact sheet, which exporting takes over unchanged, and the **revision** of the package. On the first export the database receives a permanent **identifier**. The application enters identifier and revision under `package` in the fact sheet (section «The fact sheet of the database»), and every further export raises the revision by one, with the same identifier. By the identifier the recipient's application recognises that a package belongs to its database, by the revision whether it is newer.
+
+**«Export…»** first checks what would go into the package, with the consistency check (section «Consistency check»). This also reveals a link from a table with data to a table whose data does not travel along. If the check has findings, the dialog names them per table, with the sentence that a recipient may not be able to import the package, and the export happens only after **«Export anyway…»**. Then the save window opens and proposes the name of the database with the new revision and the extension `.em4db` in the folder above the area. Cancelling in this window writes nothing, not even to the fact sheet.
+
+The saved state is exported. If a file of the database carries unsaved changes, the dialog says so, and they are missing from the package. Only the fact sheet must be saved beforehand, because exporting enters identifier and revision into it. If the package exceeds a limit of the package format, such as the number of files or their size, nothing is written; choosing fewer further documents, images or data then helps. If the package file cannot be written, the revision in the fact sheet is already assigned, and the next export receives the following one. The report **«Package exported»** names package file and revision, the number of tables with and without data, of records, of further documents and of images.
+
+### What travels along
+
+| Part | In the package |
+| --- | --- |
+| Fact sheet with roles and default role | always |
+| Assignment of login names under `users` | never |
+| Definition of every table including schema steps, also in card form | always |
+| Records of a table, in card form its cards | by choice per table |
+| Forms and query files of the database | always |
+| Change records | by choice, only for tables whose data travels along |
+| Further documents and images of the area | by choice per file |
+| Lock folder, `Area_Database.mdda`, `Area_Package.mdda` and the other files of the application in the area | never |
+
+The fact sheet travels without the assignment under `users`: the login names stay with the creator, roles and default role travel along. A package takes in no files other than documents and images.
+
+### Importing a package
+
+The action **«Import package…»** in the header of the overview, the command **«Import database package…»** and the entry **File → More File Functions → Import → Database package…** import a package into the open area. Command and menu entry are also available in an area without a database; that is the usual case, because exactly one database fits into an area. If the area already holds another database, the import is rejected. If its fact sheet carries the identifier of the package, the import becomes an update (subsection «Updating»).
+
+The preview **«Import package»** names database, schema version, revision of the package and time of the export, the kind of change records, the roles and the default role, the files that are created and the records per table. **Nothing is written until you click «Import».** Only new files are created, existing ones stay unchanged: if the area already holds a file with a name from the package, nothing is imported. A document of the package matches every document of the same name in the area, in every folder and regardless of upper and lower case. Only the file `Area_Database.mdda`, in which the application counts its operations, is counted on if it already exists. The application stores a very large table in several files; the preview does not list its continuation files individually. If the name of a continuation file is already taken in the area, the import stops while writing, removes what it has created, as far as it is unchanged, and leaves the existing file unchanged. Equally rejected are a package whose records violate the rules of their table and a file that is not a readable package, for instance because it is damaged or carries a newer version of the package format. Hints of the check that do not prevent the import are named separately by the preview.
+
+The assignment of login names does not come along: after the import nobody has a role of their own, not even you. The default role of the package applies to everyone; if it carries none, everyone may do everything. Whoever wants to update afterwards needs a role with `define` on all tables (subsection «Not locking yourself out»).
+
+The import runs in three steps: first the files, then the records, last the roles. If entering the records fails, the application moves the created files to the trash, as far as they are unchanged. If an import remains incomplete, for instance after a crash or because the roles could not be set, a notice with the matching actions **«Undo import»**, **«Set roles of the package»** and **«Remove notice»** stands in the database overview ahead of everything else. As long as it stands, the area accepts no further package. If only the roles are missing, everyone may do everything in the area until then.
+
+### Origin of delivered fields
+
+Every field that a package delivers carries the entry `origin: package` in the definition; a field of your own carries none. The database overview names in the fact sheet block the line **«Origin»** with package, version, revision and time of the import, and the section «Fields» shows a delivered field with the mark **«delivered»**. The application records the delivered state in the file `Area_Package.mdda` in the root of the area; against it a later update recognises what you have changed yourself since. A delivered field can be changed like any other; when you rename it, change its type or delete it, the preview says that a later update of the package will report this change. Every delivered record that brings its identifier along receives on import a change record of the kind «Imported from package»; whatever stands before it the package has brought along.
+
+### Updating
+
+If the creator exports a newer revision, the recipient imports the new package the same way into the area in which the database lies. Because the fact sheet carries the identifier of the package, the dialog **«Update database»** opens. It names the revision of the package and the imported revision, new and renamed fields, new tables, the notices and the other changes. Nothing is written until you click **«Update»**. **An older or equal revision is not imported**, nor is a package whose schema steps do not continue the ones delivered earlier, because it is then no successor of the imported revision.
+
+The update applies the schema steps added since the imported revision, in both storage forms and across all records. The following applies:
+
+- **Fields of your own** in a delivered table stay with their data.
+- **Changes of your own** to a delivered field are not silently overwritten. If the creator changes a point that you have changed yourself, or a field that you have deleted, a notice arises.
+- A **field that the creator has removed** stays with you, including its data, as a field of your own.
+- The **settings without a schema step**, such as label, default value, validation rule, editability, default form and views, and the **roles** follow one rule: not changed by you, the new setting comes; changed only by you, yours stays; changed by both, you decide. The assignment of login names stays unchanged.
+- **Forms and query files** that you have not changed are replaced by the new version, and new ones are added. If you have rebuilt one, you choose between **«take the new version»**, the default, and **«keep my version»**; the other version then lies as a copy with an appended number in the same folder. If you keep your version, the next delivery reports it again. If a form lies beside as a copy, the preview names under «Default forms» which form is entered as the default form. A file that you have removed is not created again.
+- A **table, form or query file that the creator has removed** stays with you, including its data, and is no longer updated. The fields of such a table keep the mark «delivered» in the section «Fields».
+- **The storage form never changes along.** If yours differs from that of the package, the preview names it under «Further notes».
+
+**The choice per notice.** Every notice names table, field and the affected aspect, such as name, type or required entry, and under **«Your choice»** **«do not adopt»** is preset: your state stays. **«adopt»** applies the creator's change, for a field you have renamed to the field under your name; it is offered only where that is possible without loss. For a field that you have deleted, only «do not adopt» can be chosen. What you do not adopt, every later update reports again, with the addition «Already reported earlier.», until you adopt it or the reason no longer applies. A notice about a field that you have deleted with a schema step is not repeated. If you have changed or removed a field without a schema step, for example by hand in the definition, the repetition may not occur. For the settings without a schema step and the roles, the update asks again only when the creator changes the same place once more. No notice stops the update.
+
+**Equal field names.** If the creator brings a new field with a name that a field of your own already carries in the same table, only «do not adopt» can be chosen: the creator's new field does not come, and your field stays as it is. Preview and report name the case.
+
+**Data comes only with new tables.** To a table that you already have, the update adds no record of the package; it adjusts its records only as far as a schema step requires, for instance when a field is renamed. A table that only the newer revision brings is created including its records; for that your role needs the permission `define` on it. If entering these records breaks off, a notice with the action **«Add records…»** stands in the overview, which asks for the package file of the same update.
+
+**The required permission.** If the fact sheet carries roles, the update requires the permission `define` on all tables from your role, otherwise it writes nothing; without roles it is allowed. It is also rejected as long as a file of the database carries unsaved changes or a record or a definition of an affected table is being edited. An update takes effect entirely or not at all; if it is interrupted in the middle of writing, the application completes it at the next save or the next opening of the area. The report **«Database updated»** names the files written, the schema steps applied per table and, per notice, whether it was adopted.
+
+### Change records and replaced names
+
+Change records travel only by choice and only with tables whose data travels along. **«with change records»** passes them on unchanged; they name the persons and computers that made changes. **«with change records and replaced names»** puts a placeholder in place of every name of a person or computer in the entries for user and computer of the change records: two changes by the same person carry the same placeholder, and which name stands behind a placeholder is recorded nowhere in the package. Names in the field contents of the records and in the values **Before** and **After** of the change records are not replaced by the application; they travel along unchanged. Whoever does not want that removes them before the export or exports without change records and without the data concerned. The report names the number of replaced persons and computers. If a name cannot be replaced safely, for instance in a damaged change record or because it also stands in the change-record file outside these entries and values, nothing is written; the export is then possible without change records or with unchanged ones.
+
+The placeholders are called `user-1`, `user-2` and so on for persons and `host-1`, `host-2` and so on for computers, numbered in the order of their first occurrence. They read the same in every language, and the recipient's view of the change records shows them as they are. The application assigns the mapping to the names anew at every export and records it nowhere, not even at the creator.
+
 ## The fact sheet of the database
 
 A database describes itself in the container `db-database` in the frontmatter of a document of its own:
@@ -1009,9 +1311,10 @@ db-database:
 ```
 
 - **`name`** and **`description`** are labels and therefore likewise possible as a mapping from language to text.
-- **`schemaVersion`** is text and stands in quotation marks. Without them YAML would read `1.0` as a number, and the version `1.0` would become the version `1` on reading.
+- **`schemaVersion`** is text and stands in quotation marks. Without them YAML would read `1.0` as a number, and the version `1.0` would become the version `1` on reading. The overview shows it in the fact sheet block in the row «Schema version», without a setting as «not specified». It is a text of the author of the database; the schema steps of a table do not change it.
 - **`fallbackLocale`** is the language a label falls back to when it does not carry the language of the interface. Without it the first language occurring in the fact sheet itself applies.
 - **`roles`**, **`defaultRole`** and **`users`** carry the roles of the database, the default role and the assignment of login names; the section «Permissions» describes them. Without them everything is allowed in the database.
+- **`package`** carries with `id` and `revision` the identifier of the database as a package and the revision of the package exported last. The application enters both when exporting (section «Passing on a database»); by the identifier a recipient later recognises the update of their database.
 
 Each of these settings can be missing on its own, and none is a prerequisite for the tables: every table carries its definition itself and stays fully interpretable even without a fact sheet.
 
@@ -1029,11 +1332,11 @@ A database area gets two things an ordinary area does not have.
 
 In an area without a database none of these ways is offered.
 
-In the list of tables, the column **«Form»** names the form file of a table and stays empty for the generated form. In addition the overview carries four actions: **«Check consistency»** in the header for all tables, and in the row of every table **«New record»**, **«Check»** and **«Usage»**. What they do is described in the sections «Editing records in the form», «Consistency check» and «Usage of tables and records». The section **«Queries»** names every query file with its name and its location, the folder relative to the root of the area, and **«Open»** opens it like any document; if the area holds none, an explanatory sentence stands there. The issues also include the hints on form and query files, named after the file. The column **«Kind»** of the section «Queries» tells an ordinary «Query» from a «List form» and names the permitted actions for the latter; if it permits none, it reads «List form, read only». In the fact sheet block the overview also names the own role and, if the fact sheet carries roles, these too with their permissions, and below each table the permissions of the own role (section «Permissions»). The column **«Storage»** reads «Table» or «Card index», for a card index table with the number of its cards, and in its row the button «New card» stands instead of «New record» (section «Card form»). The column **«Views»** names the views of a table in card form, and a view without a query file is struck through there.
+In the list of tables, the column **«Form»** names the form file of a table and stays empty for the generated form. In addition the overview carries four actions: **«Check consistency»** in the header for all tables, and in the row of every table **«New record»**, **«Check»** and **«Usage»**. What they do is described in the sections «Editing records in the form», «Consistency check» and «Usage of tables and records». The section **«Queries»** names every query file with its name and its location, the folder relative to the root of the area, and **«Open»** opens it like any document; if the area holds none, an explanatory sentence stands there. The issues also include the hints on form and query files, named after the file. The column **«Kind»** of the section «Queries» tells an ordinary «Query» from a «List form» and names the permitted actions for the latter; if it permits none, it reads «List form, read only». In the fact sheet block the overview also names the own role and, if the fact sheet carries roles, these too with their permissions, and below each table the permissions of the own role (section «Permissions»). The column **«Storage»** reads «Table» or «Card index», for a card index table with the number of its cards, and in its row the button «New card» stands instead of «New record» (section «Card form»). The column **«Views»** names the views of a table in card form, and a view without a query file is struck through there. Two further actions in the row of every table, **«Definition changes»** and **«Fields»**, and the column **«Schema level»** are described in the section «Changing fields later». The actions **«Export as CSV…»** and **«Import CSV…»** in the row of every table are described in the section «Exporting and importing data». The header also carries the actions **«Export database as package…»** and **«Import package…»**. After a package has been imported, the fact sheet block names the line **«Origin»** and the section «Fields» the mark **«delivered»**, and an incomplete import or outstanding records of an update stand as a notice ahead of everything else (section «Passing on a database»).
 
 **The settings section «Database»** sits in the navigation group «Current area» (File → Settings… → Current area → Database; with a book open the group is called **Current book**, with a bookshelf open **Current bookshelf**). It shows the same information in short form, that is name and description of the database, the number of its tables and the number of issues, and it carries one option: **«Show the overview when the area is opened»**. If it is set, the overview opens by itself as soon as the area is bound. The option lives in the area file and travels with the area folder. In addition there is the field **«Name of the lock folder»**; it is described in the section «Locks».
 
-In addition, the application keeps the small file `Area_Database.mdda` in the root of the area. It holds the current count of the operation identifiers, appears in no file list and travels with the area folder; there is nothing for you to do with it. If it is missing, the application recovers the count from the change records.
+In addition, the application keeps the small file `Area_Database.mdda` in the root of the area. It holds the current count of the operation identifiers, appears in no file list and travels with the area folder; there is nothing for you to do with it. If it is missing, the application recovers the count from the change records. After a package has been imported, the file `Area_Package.mdda` lies beside it with the delivered state, against which a later update compares; there is nothing to do with it either.
 
 ## Faulty settings
 
@@ -1057,6 +1360,8 @@ If a table holds records but no high-water mark `lastId` or one that is too low,
 
 The same soft line applies to the card form. A value of the setting `storage` other than `table` and `cards` counts as `table` and is reported with a hint. A setting `db-record` without a usable identifier does not make a document a card, and a record block in a card index table holds no records; the consistency check reports both. The setting `views` follows the same line: if it is not a list, it is dropped entirely, and an entry that is not a name is dropped on its own; both appear as a hint among the issues. If an entry names a file that does not exist or that is not a query file, a hint also appears among the issues, and below every card a message with its name appears in place of the view.
 
+A stricter line applies to the list `schemaSteps`, because part of a sequence of steps is no sequence: if it is not a list or carries a faulty entry, it counts as unreadable as a whole. The column «Schema level» then shows «unreadable», a hint appears among the issues, and the actions in the section «Fields» refuse until the finding is fixed.
+
 ## Switching the database off
 
 The entire database is an [internal extension](extensions.md) named «Database» in the category Tools and can be switched off with a single switch. It requires the [Property Profiles](property-profiles.md), because the shape of a table definition is described and checked through an internal profile; as long as the database is switched on, that basis therefore cannot be switched off.
@@ -1073,6 +1378,10 @@ When switched off, the following applies:
 - A **form** that was open on exit does not return at start. Its entry in the session rests and brings it back with the next start after switching on (section «After a restart»).
 - **Roles, default role and assignment** stay mere frontmatter of the fact sheet, as does a setting `editable` on a field: there is no resolution and no check, not even when a changed definition is saved.
 - A **table in card form** is no longer read as such: `storage` and `db-record` stay mere frontmatter, and the cards ordinary documents. With the overview «New card» is dropped, with the consistency check «Add as card», and the commands «New card in the active card index table» and «Add active document as a card» disappear from the command palette. When a card is saved, the application checks nothing, the area panel deletes it with the usual confirmation and copies it like any file, no views appear, and the command «Open in form» disappears from the command palette.
+- With the overview, the section **«Fields»** and the list **«Definition changes»** are dropped, and the commands of the field actions disappear from the command palette. Saving a table file with a changed definition brings no prompt, no holding back by «Auto Save», no change record and no schema step.
+- With the overview, the actions **«Export as CSV…»** and **«Import CSV…»** are dropped, the commands «Export table as CSV file…» and «Import CSV file into a table…» disappear from the command palette, and the entries «Database table as CSV…» and «CSV file into database table…» are missing from the File menu. The command «Export datatable as CSV…» remains because it belongs to the [datatable](datatable.md); it is dropped only when the datatable itself is switched off.
+- With the overview, the action **«Change storage form…»** is dropped, and the change cannot be carried out. When a table file with a changed entry `storage` is saved, the application recognises nothing and asks nothing.
+- With the overview, the actions **«Export database as package…»** and **«Import package…»**, the line «Origin» and the mark «delivered» are dropped. The commands «Export database as package…» and «Import database package…» disappear from the command palette, and the entries «Database as package…» and «Database package…» are missing from the File menu. Exporting, importing and updating therefore cannot be carried out; the entries `package` and `origin` and the file `Area_Package.mdda` stay untouched.
 - **Nothing is written.** The application creates, changes and deletes no records, takes no lock and produces no change record; nor does it complete a save operation left unfinished while it is switched off.
 
 **The files remain untouched.** Switching off takes away the interpretation, not the data: not a single character is changed, and switching it on brings everything back. The area index is rebuilt once in the process; in large holdings that takes a moment.

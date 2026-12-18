@@ -43,6 +43,7 @@
 // eigens gewählte Zahl daneben wäre eine zweite Wahrheit über dieselbe Frage.
 const { ABLAGE_SCHWELLE } = require('../document-split-punkte.js');
 const {
+  ART_ANCHOR,
   ART_DEFINITION,
   ART_EXTERNAL,
   ART_MERGED,
@@ -147,10 +148,16 @@ function behalteAnzahl(maxJeDatensatz) {
 // ein Beleg mit ungedeutetem Vorspann trägt Text, den nur seine Zeilen tragen;
 // ihn in eine Spanne zu ziehen hieße, ihn zu verwerfen, und die Verdichtung
 // verwirft nichts (Bauplan V4).
+//
+// 4T-002772 (E6): Der vierte Fall ist der Anker eines eingelesenen Datensatzes.
+// Vor ihm liegt die mitgebrachte Geschichte, hinter ihm die des Empfängers; eine
+// Spanne über ihn hinweg verwischte gerade die Grenze, die er festhält, und er
+// selbst wird nie verdichtet.
 function istNaht(beleg) {
   return (
     beleg.beschaedigt === true ||
     beleg.art === ART_EXTERNAL ||
+    beleg.art === ART_ANCHOR ||
     (Array.isArray(beleg.vorspann) && beleg.vorspann.length > 0)
   );
 }
@@ -363,4 +370,11 @@ module.exports = {
   istUeberGroesse,
   behalteAnzahl,
   verdichte,
+  // 4T-002770 (Epic 3E-000269, B4): Das Ersetzen von Zeilen-Bereichen einer
+  // Beleg-Datei gibt es einmal. Die Platzhalter der Namen im Paket
+  // (`beleg-platzhalter.js`) ersetzen damit ebenso zeilenweise am Text statt
+  // über Lesen und Neuschreiben.
+  zeilenBereich,
+  leerSuffix,
+  neueFassung,
 };

@@ -1,6 +1,9 @@
 // 4T-002293 (Epic 3E-000349): ZIP-Schreiber für den PowerPoint-Container der
 // Stufe 3 (Entscheidung C1 des Product Owners vom 2026-10-17: Eigenbau ohne
 // neue Abhängigkeit, gekennzeichnete Abweichung vom Standard pptxgenjs).
+// Seit 4T-002768 (Epic 3E-000269) liegt er unter `src/shared/archive/` neben
+// dem ZIP-Leser, weil ihn neben der Präsentation auch die Paket-Datei einer
+// Datenbank nutzt; der Inhalt ist mit dem Umzug unverändert.
 //
 // Format nach der PKWARE-Beschreibung (APPNOTE.TXT): je Eintrag ein lokaler
 // Datei-Kopf mit den Daten, danach das zentrale Verzeichnis und der
@@ -15,7 +18,8 @@
 //   Verzeichnis überläuft;
 // - Bit 11 (Namen in UTF-8) ist immer gesetzt;
 // - die Reihenfolge der Einträge bleibt, wie sie übergeben wird. Dass
-//   `[Content_Types].xml` vorn steht, sichert der Aufrufer (pptx-writer.js).
+//   `[Content_Types].xml` vorn steht, sichert der Aufrufer
+//   (`presentation/pptx-writer.js`).
 //
 // Prozessneutral (Entwicklungsrichtlinien, Kapitel 1): Die Kompression wird
 // übergeben, nicht geladen. Der Hauptprozess reicht `zlib.deflateRawSync`

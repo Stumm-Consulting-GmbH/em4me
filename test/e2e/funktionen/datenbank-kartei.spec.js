@@ -15,6 +15,10 @@
 // **Sprachfrei geprüft**: Ein frisches Profil steht auf Englisch. Geprüft wird an
 // Klassen, Daten-Attributen und den Namen des angelegten Bestands; die Form an
 // der Zahl der Karteikarten, die allein eine Kartei-Tabelle trägt.
+//
+// 4T-002854 (AK2): Die Zahl wird am vollen Satz geprüft, in jeder Sprache der
+// Anwendung; ein Vorkommen der Ziffer allein ließe eine falsche Zahl wie 20
+// statt 2 durch.
 'use strict';
 
 const fs = require('node:fs');
@@ -24,6 +28,25 @@ const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
 const { SEL } = require('../helpers/selectors');
+const { LOCALE_CODES } = require('../../../src/shared/locales.js');
+
+// 4T-002854: der Satz der Karteikarten-Zahl in jeder Sprache, wie ihn die
+// Übersicht setzt (Einzahl mit eigenem Schlüssel, sonst `{count}`).
+function karteikartenSaetze(n) {
+  return LOCALE_CODES.map((code) => {
+    const sprache = require(`../../../src/i18n/${code}.json`);
+    return n === 1
+      ? sprache['database.overview.cardCountOne']
+      : sprache['database.overview.cardCount'].replace('{count}', String(n));
+  });
+}
+
+// 4T-002854: ein Muster, das genau einen der Sätze als ganzen Text zulässt;
+// scheitert die Zusicherung, nennt die Meldung den tatsächlichen Text.
+function einerDerSaetze(saetze) {
+  const roh = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^(?:${saetze.map(roh).join('|')})$`);
+}
 
 const PANE = '.pane-group[data-pane="0"]';
 const UEBERSICHT = `${PANE} .pane-system .db-overview-page`;
@@ -135,7 +158,9 @@ test.describe('DB-KAR-01: Kartei-Tabellen in Übersicht und Konsistenz-Prüfung 
         await expect(zeile).toHaveCount(1);
         const form = zeile.locator('.db-overview-table-storage');
         await expect(form.locator('.db-overview-card-count')).toHaveCount(1);
-        await expect(form.locator('.db-overview-card-count')).toContainText('0');
+        await expect(form.locator('.db-overview-card-count')).toHaveText(
+          einerDerSaetze(karteikartenSaetze(0)),
+        );
       }
 
       // AK5: Die Prüfung aller Tabellen meldet genau einen Befund, den Block der
@@ -212,7 +237,7 @@ test.describe('DB-KAR-02: Karteikarten in Übersicht und Konsistenz-Prüfung (4T
       // AK1, AK4: Die beiden Karteikarten zählen, das Dokument ohne Kennung nicht.
       const zahl = zeileVon(uebersicht, page, 'Autoren').locator('.db-overview-card-count');
       await expect(zahl).toHaveCount(1);
-      await expect(zahl).toContainText('2');
+      await expect(zahl).toHaveText(einerDerSaetze(karteikartenSaetze(2)));
 
       // AK3: Die Prüfung meldet genau einen Befund, das Dokument ohne Kennung.
       await uebersicht.locator('.db-overview-check').click();

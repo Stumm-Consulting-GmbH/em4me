@@ -19,7 +19,9 @@ import {
 // 4T-001826 (Epic 3E-000254): die Leser, über die die Anwendung Beleg-Datei,
 // Tabelle und Zähler-Datei selbst liest, und die Prüfer, an denen Dateiliste
 // und Bereichs-Watcher die Markdown-Data-Familie übergehen.
-import { leseBelegDatei } from '../../src/main/database/change-log.js';
+import { leseBelegDatei, definitionsBelegeDerTabelle } from '../../src/main/database/change-log.js';
+// 4T-002542 (Epic 3E-000267): die Deutung des Definitions-Belegs der Liste.
+import { deuteDefinitionsBeleg } from '../../src/main/database/definitions-beleg.js';
 import { leseTabellenBestand } from '../../src/main/database/record-auftrag-bestand.js';
 import { werteDes, zellText } from '../../src/main/database/record-auftrag-plan.js';
 import { leseVorgangsDatei } from '../../src/main/database/vorgangs-kennung.js';
@@ -55,6 +57,9 @@ import {
   katalogUeberblick,
 } from '../../src/main/database/table-catalog.js';
 import { istKarteiForm, parseTableDefinition } from '../../src/shared/database/table-definition.js';
+// 4T-002640 (Epic 3E-000268): der Leser des Austausch-Formats, für die
+// Beispiel-Datei «Library import sample.csv».
+import { parseCsv } from '../../src/shared/csv/csv-reader.js';
 import { zerlegeMaskenKoerper, felderDesKoerpers } from '../../src/shared/database/form-body.js';
 import { parseListAngaben } from '../../src/shared/database/list-angaben.js';
 // 4T-002313 (Epic 3E-000263): Prüfung und Auflösung der Rollen, über dieselben
@@ -217,6 +222,28 @@ const EXPECTED_FILES = [
   // bewusst neben der Tour und nicht als Kapitel in ihr: Eine Tabellen-Datei
   // ist technische Ablage, die man ansieht, aber nicht durcharbeitet.
   'Library.md',
+  // 4T-002640 (Epic 3E-000268, F13 A, Demo-Area-Prüfschritt): eine kleine
+  // CSV-Datei zum Einlesen in «Library», mit fünf neuen Büchern und zwei
+  // absichtlich regelwidrigen Zeilen (leerer Titel, schon geführter Titel).
+  // Anders als beim Canvas-Austausch (4T-001807, Begründung oben bei
+  // «12 Canvas.md») liegt hier eine Datei des fremden Formats bei: Das Einlesen
+  // zeigt seine Vorschau mit abgewiesenen Zeilen erst an einer Datei, die es
+  // abweist, und der Anwender braucht dafür keine eigene Datei. Sie ist weder
+  // Dokument noch Verweis-Ziel, und die Dateiliste des Bereichs zeigt sie nicht
+  // (dort stehen allein Markdown-Dateien); gewählt wird sie im Öffnen-Dialog des
+  // Einlesens.
+  'Library import sample.csv',
+  // 4T-002776 (Epic 3E-000269, Demo-Area-Prüfschritt): ein Paket der
+  // Demo-Datenbank mit den Daten aller Tabellen, ohne Änderungsbelege und ohne
+  // weitere Dokumente. Wie bei «Library import sample.csv» liegt eine Datei des
+  // Formats bei, damit das Einlesen eines Pakets ohne eigene Datei vorführbar
+  // ist; eingelesen wird sie in einen neuen, leeren Bereich, weil der
+  // Demo-Bereich schon eine Datenbank trägt. Von Hand wird an ihr nichts
+  // gebaut: Sie entsteht allein über das Zusammenstellen und Schreiben der
+  // Anwendung, gerufen von scripts/demo-paket-erzeugen.js. Dass ihr Inhalt dem
+  // Bestand der Demo-Datenbank entspricht, hält die Prüfdatei
+  // test/unit/demo-paket.test.js fest.
+  'Library package.em4db',
   // 4T-001826 (Epic 3E-000254): die Beleg-Datei der Demo-Tabelle mit drei
   // Belegen der Art «Geändert». Erst mit ihr zeigt die Beleg-Ansicht im
   // Demo-Bereich etwas, ohne dass der Anwender zuvor selbst Datensätze ändern
@@ -253,6 +280,14 @@ const EXPECTED_FILES = [
   // ohne Beleg-Datei. Dass jede Datensatz-Abfrage der Seite ein Ergebnis liefert,
   // hält der Block «Datensatz-Abfragen» am Ende dieser Datei fest.
   'Staff.md',
+  // 4T-002542 (Epic 3E-000267, Demo-Area-Prüfschritt, H3): die Beleg-Datei von
+  // «Staff» mit dem Definitions-Beleg eines aufgezeichneten Schema-Schritts, des
+  // Umbenennens von `joined` in den heutigen Namen `since`; der Schritt selbst
+  // steht unter `schemaSteps` im Dateikopf von «Staff.md». Gewählt, weil kein
+  // Ablauf-Fall den Schema-Stand dieser Tabelle zählt. Von Hand wird an beiden
+  // nichts geschrieben: Sie entstehen allein durch den Schema-Auftrag der
+  // Anwendung, gerufen von scripts/demo-belege-erzeugen.js.
+  'Staff.mddl',
   // 4T-002083 (Epic 3E-000259, Demo-Area-Prüfschritt): die Abfrage-Datei der
   // Demo-Area, die Bücher der Bibliothek über einer Seitenzahl aus ihrem eigenen
   // Frontmatter. Sie trägt die Marke `db-query` und genau einen Abfrage-Block,
@@ -510,7 +545,7 @@ describe('Demo-Area: Kopier-Weg nimmt Beleg- und Zähler-Datei mit (4T-001826)',
     temps.push(dest);
     const result = await createDemoAreaAt(dest);
     expect(result).toEqual({ ok: true });
-    for (const name of ['Library.mddl', 'Area_Database.mdda', 'Library.md']) {
+    for (const name of ['Library.mddl', 'Area_Database.mdda', 'Library.md', 'Staff.mddl']) {
       const kopiert = fs.readFileSync(path.join(dest, name));
       expect(Buffer.compare(kopiert, fs.readFileSync(path.join(DEMO_DIR, name))), name).toBe(0);
     }
@@ -553,20 +588,46 @@ describe('Demo-Area: die ausgelieferten Änderungsbelege (4T-001826)', () => {
     }
   });
 
-  it('Area_Database.mdda trägt lastTx 3, passend zur höchsten Vorgangs-Kennung; lastId bleibt 24', async () => {
+  // 4T-002542: Der Schema-Schritt an «Staff» trägt die Vorgangs-Kennung 4.
+  it('Area_Database.mdda trägt lastTx 4, passend zur höchsten Vorgangs-Kennung; lastId bleibt 24', async () => {
     const zaehler = await leseVorgangsDatei(DEMO_DIR);
     expect(zaehler.ok).toBe(true);
     expect(zaehler.vorhanden).toBe(true);
-    expect(zaehler.letzter).toBe(3);
+    expect(zaehler.letzter).toBe(4);
     const gelesen = await leseBelegDatei(tabelle);
-    expect(Math.max(...gelesen.belege.map((b) => Number(b.vorgang)))).toBe(zaehler.letzter);
+    expect(Math.max(...gelesen.belege.map((b) => Number(b.vorgang)))).toBe(3);
+    const staff = await leseBelegDatei(path.join(DEMO_DIR, 'Staff.md'));
+    expect(staff.belege.map((b) => Number(b.vorgang))).toEqual([zaehler.letzter]);
     const bestand = await leseTabellenBestand(fsp, tabelle, 'Library.md');
     expect(bestand.lastId).toBe(24);
+  });
+
+  // 4T-002542 (H3): ein aufgezeichneter Schema-Schritt, dessen neuer Name der
+  // heutige Name des Feldes ist; Schema-Stand 1 und der passende Beleg.
+  it('Staff trägt den Schema-Schritt «joined» zu «since» und genau einen passenden Definitions-Beleg', async () => {
+    const staff = path.join(DEMO_DIR, 'Staff.md');
+    const text = fs.readFileSync(staff, 'utf8');
+    const def = parseTableDefinition(extractFrontmatter(text).data);
+    expect(def.hints).toEqual([]);
+    expect(def.fields.map((f) => f.name)).toEqual(['name', 'role', 'manager', 'since']);
+    expect(def.schemaStand).toBe(1);
+    expect(def.schemaSteps).toEqual([{ n: 1, op: 'renameField', from: 'joined', to: 'since' }]);
+    const gelesen = await definitionsBelegeDerTabelle(staff);
+    expect(gelesen.befunde).toEqual([]);
+    expect(gelesen.belege).toHaveLength(1);
+    const beleg = deuteDefinitionsBeleg(gelesen.belege[0]);
+    expect(beleg.schritt).toBe(1);
+    expect(beleg.aenderung).toEqual({ art: 'renameField', feld: 'joined', neuerName: 'since' });
+    expect(gelesen.belege[0]).toMatchObject({
+      zeitpunkt: '2026-09-22T10:00:00Z',
+      benutzer: 'demo',
+      rechner: 'demo-pc',
+    });
   });
 });
 
 describe('Demo-Area: Dateiliste und Watcher übergehen Beleg- und Zähler-Datei (4T-001826)', () => {
-  const namen = ['Library.mddl', 'Area_Database.mdda'];
+  const namen = ['Library.mddl', 'Area_Database.mdda', 'Staff.mddl'];
 
   it('beide gehören zur Markdown-Data-Familie, die Dateiliste und Direkt-Öffnen ausschließen', () => {
     for (const name of namen)
@@ -890,6 +951,35 @@ describe('Demo-Area: Masken-Dateien der Bibliothek (4T-002187)', () => {
     const wahl = waehleStandardMaske({ eigene, zugeordnet: [], angabe: LIBRARY.form });
     expect(wahl).toEqual({ pfad: 'Library Form.md', hinweis: null });
     expect(trifftMaskenAngabe('Library Short Form.md', LIBRARY.form)).toBe(false);
+  });
+
+  // 4T-002640 (Epic 3E-000268): Die Beispiel-Datei trägt die Feld-Namen der
+  // Tabelle als Kopfzeile, das Komma als erkanntes Trennzeichen, Werte in der
+  // Speicher-Schreibweise und genau die beiden regelwidrigen Zeilen, die der
+  // Erklär-Satz von «Library.md» ankündigt. Das Einlesen selbst über die Kanäle
+  // tragen db-austausch-einlesen und die Ablauf-Fälle DB-AUS-02 bis DB-AUS-04.
+  it('Library import sample.csv passt zu Library und trägt zwei regelwidrige Zeilen', () => {
+    const { rows, delimiter, headerLikely, errors } = parseCsv(lies('Library import sample.csv'));
+    expect(errors).toEqual([]);
+    expect(delimiter).toBe(',');
+    expect(headerLikely).toBe(true);
+    const [kopf, ...zeilen] = rows.map((r) => r.cells);
+    expect(kopf).toEqual(LIBRARY.fields.map((f) => f.name));
+    expect(zeilen).toHaveLength(7);
+    for (const z of zeilen) {
+      expect(z).toHaveLength(kopf.length);
+      expect(z[2]).toMatch(/^\d+$/);
+      expect(z[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+    const vorhanden = new Set(
+      [...lies('Library.md').matchAll(/^\|- id="r-\d+"\n\| (.*)$/gm)].map((m) => m[1]),
+    );
+    expect(vorhanden.size).toBe(24);
+    const ohneTitel = zeilen.filter((z) => z[0] === '');
+    const doppelt = zeilen.filter((z) => vorhanden.has(z[0]));
+    expect(ohneTitel).toHaveLength(1);
+    expect(doppelt).toHaveLength(1);
+    expect(zeilen.length - ohneTitel.length - doppelt.length).toBe(5);
   });
 
   it('beide Masken-Dateien nennen die Tabelle Library und zerlegen ohne Hinweis', () => {

@@ -266,7 +266,10 @@ function zeigeBericht({ geaendert, fehlgeschlagen, veraendert }, opts) {
   const schluessel = berichtSchluessel(opts);
   const geaendertZeilen = geaendert.map((g) => ({
     text: anzeigeName(g.pfad),
-    detail: fundstellenText(g.anzahl) + (g.imPuffer ? ` · ${t('areaReplace.inBuffer')}` : ''),
+    detail:
+      fundstellenText(g.anzahl) +
+      (g.imPuffer ? ` · ${t('areaReplace.inBuffer')}` : '') +
+      (g.ohneSchritt ? ` · ${t('areaReplace.noSchemaStep')}` : ''),
   }));
   const fehlerZeilen = fehlgeschlagen.map((f) => ({
     text: anzeigeName(f.pfad),

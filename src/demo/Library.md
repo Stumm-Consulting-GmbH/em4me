@@ -39,6 +39,10 @@ This file is a **database table**. Its columns are declared in the frontmatter a
 
 Unlike the tables on [[03 Tables]], this one is not something you edit here. A table file is technical storage: it stays readable by hand, but in regular use you work through the form of a record. The button at the start of each row opens it, and **New record** below the table starts a new one. The form of a book also lists its loans from [[Loans]], and while you edit the book, you maintain them there and save them together with it. Switch to source view to see what the block really looks like — and note that there is no header row, because the cells simply follow the order of the fields.
 
+New books can also come in from a CSV file. This area holds **Library import sample.csv**, a small file with the field names as its header line: in **View → Database overview**, choose **Import CSV…** at the table Library and pick that file. The preview shows five books to be created and rejects two lines with their reasons, because one has no title and the other repeats a title the table already holds. **Import** then adds the five books, the report shows the same numbers, and **Save rejected lines…** keeps the two lines in a file of their own.
+
+The whole database can travel as a single file, too. **Library package.em4db** in this area is a package of it with the records of all five tables, as **Export database as package…** in **View → Database overview** writes it. To see the other side, open a new, empty folder with **File → Area → Open Area…** and choose **File → More File Functions → Import → Database package…** there: the preview lists the files to be created and the records per table, and **Import** sets up the database in that area. Here the import is refused, because an area holds exactly one database and this one already has its own.
+
 ```perspective-records
 |- id="r-00001"
 | The Name of the Rose

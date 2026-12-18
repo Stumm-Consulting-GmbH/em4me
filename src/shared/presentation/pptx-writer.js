@@ -40,7 +40,7 @@
 // Modul zur Lade-Zeit; die Kompression wird übergeben (`deflate`).
 'use strict';
 
-const { erstelleZip } = require('./zip-writer');
+const { erstelleZip } = require('../archive/zip-writer');
 const V = require('./pptx-templates');
 
 /** Folien-Größe je Format in EMU (914400 je Zoll). */

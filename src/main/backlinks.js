@@ -91,8 +91,13 @@ module.exports = {
   bufferTextFor: overlay.bufferTextFor,
   // 4T-001727 (Epic 3E-000305): Fenster, dessen ungespeicherter Stand gilt.
   bufferOwnerFor: overlay.bufferOwnerFor,
-  // 4T-000953 (Epic 3E-000198): Overlays einer Wurzel — die offenen Dokumente
-  // mit ungespeicherten Aenderungen, fuer den Stand-Hinweis der Bereichs-Statistik.
+  // 4T-003066 (Epic 3E-000269): Ob eine Datei ungespeicherte Änderungen trägt
+  // und welche unter einer Wurzel; bufferTextFor liefert auch unveränderte Stände.
+  hatUngespeichertenStand: overlay.hatUngespeichertenStand,
+  ungespeichertePfadeUnter: overlay.ungespeichertePfadeUnter,
+  // 4T-000953 (Epic 3E-000198): Overlays einer Wurzel, die offenen Dokumente mit
+  // gemeldetem Stand, geändert oder nicht (seit 4T-002812); für «ungespeichert»
+  // gilt ungespeichertePfadeUnter.
   overlaysUnder: overlay.overlaysUnder,
   // 4T-001510 (Epic 3E-000250): Sicht auf den Datenbank-Bestand einer Wurzel.
   datenbankSicht: datenbank.datenbankSicht,

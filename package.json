@@ -1,6 +1,6 @@
 {
   "name": "em4me",
-  "version": "1.165.1",
+  "version": "1.166.0",
   "description": "EM4me",
   "homepage": "https://em4me.ch",
   "main": "src/main/main.js",

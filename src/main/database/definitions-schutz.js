@@ -18,6 +18,16 @@
 // Autor der Definition. Er fällt auf beiden Seiten aus dem Vergleich; sonst wiese
 // der Schutz ein Speichern ab, nur weil die Schnittstelle inzwischen eine Kennung
 // gezogen hat.
+// **Ebenso ausgenommen sind Kennung und Stand des Pakets**, die Angaben `id` und
+// `revision` im Unter-Behälter `package` des Behälters `db-database`, und nur
+// diese zwei (4T-002769, Entwurfs-Entscheidung A5 der
+// steuernden Sitzung vom 2026-11-21, von der Steuerung angenommen): Auch sie
+// führt die Anwendung, wenn sie die Datenbank als Paket ausgibt, nicht der
+// Autor der Definition. Der Unter-Behälter fällt auf beiden Seiten aus dem
+// Vergleich; sonst wiese der Schutz ein späteres Speichern des Steckbriefs ab,
+// nur weil inzwischen ausgegeben wurde, und das Ausgeben bräuchte eine eigene
+// Erlaubnis. Eine Änderung, die daneben etwas anderes am Steckbrief ändert,
+// bleibt eine Änderung der Definition.
 //
 // **Verglichen wird der ausgelegte Behälter, nicht der Text.** Beide Stände
 // werden mit derselben YAML-Auslegung gelesen wie überall in der Anwendung
@@ -62,6 +72,14 @@ const {
 } = require('../../shared/database/behaelter');
 const { tabellenName } = require('./table-catalog.js');
 const { innersteBereichsWurzel } = require('../area/area-path');
+// 4T-002769 (A5): der Name des Unter-Behälters, an seiner einen Stelle.
+const {
+  PAKET_KEY,
+  PAKET_ID_KEY,
+  PAKET_REVISION_KEY,
+} = require('../../shared/database/paket-steckbrief.js');
+
+const istObjekt = (wert) => !!wert && typeof wert === 'object' && !Array.isArray(wert);
 
 // Platzhalter in der stabilen Form: ein fehlender Behälter und ein Frontmatter,
 // das sich nicht auslegen lässt, sind zwei verschiedene Stände und keiner
@@ -98,6 +116,27 @@ function behaelterForm(fm, schluessel) {
   if (schluessel === DB_TABLE_KEY && wert && typeof wert === 'object' && !Array.isArray(wert)) {
     const { lastId: _hochwasser, ...definition } = wert;
     return stabil(definition);
+  }
+  // 4T-002769 (A5): Kennung und Stand des Pakets führt die Anwendung. Ausgenommen
+  // sind allein diese zwei Angaben; jede andere Angabe unter `package` bleibt
+  // Teil der Definition, damit die Ausnahme nicht still mitwächst.
+  // Zweitblick Runde 2 zum Anschluss W22: Die Zeile `package:` ohne Angaben
+  // darunter liest sich als `null` und gilt wie der leere Unter-Behälter. Sonst
+  // wäre das erste Eintragen von Kennung und Stand in einen solchen Steckbrief
+  // eine Änderung der Definition und scheiterte an einer Rolle ohne `define`.
+  if (
+    schluessel === DB_DATABASE_KEY &&
+    istObjekt(wert) &&
+    (istObjekt(wert[PAKET_KEY]) || wert[PAKET_KEY] === null)
+  ) {
+    const {
+      [PAKET_ID_KEY]: _kennung,
+      [PAKET_REVISION_KEY]: _stand,
+      ...uebrigesPaket
+    } = wert[PAKET_KEY] || {};
+    const { [PAKET_KEY]: _paket, ...steckbrief } = wert;
+    if (Object.keys(uebrigesPaket).length > 0) steckbrief[PAKET_KEY] = uebrigesPaket;
+    return stabil(steckbrief);
   }
   return stabil(wert);
 }
@@ -235,10 +274,16 @@ function mitBereichsWurzel(schutz, offeneWurzeln) {
     });
 }
 
+// 4T-002400 (Epic 3E-000267, S7): Stabile Form und Lesung des Frontmatters
+// gehen an den Erzeuger des Definitions-Belegs, damit die Einträge des Belegs
+// nach demselben Maßstab entstehen wie der Vergleich hier; eine zweite Fassung
+// der stabilen Form wäre eine zweite Antwort auf die Frage, was sich geändert hat.
 module.exports = {
   erzeugeDefinitionsSchutz,
   mitBereichsWurzel,
   vergleicheDefinition,
   abweisungsText,
   schutzMeldung,
+  stabil,
+  frontmatterVon,
 };

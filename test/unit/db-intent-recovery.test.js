@@ -34,6 +34,9 @@ import {
   protokollName,
 } from '../../src/main/database/intent-log.js';
 import { erzeugeSchreibSchnittstelle } from '../../src/main/database/record-auftrag.js';
+// 4T-002534 (Epic 3E-000267): der Schema-Auftrag als zweiter Auftrags-Typ der Klammer.
+import { erzeugeSchemaAuftrag } from '../../src/main/database/schema-auftrag.js';
+import { ART_DEFINITION as BELEG_DEFINITION } from '../../src/shared/database/change-record.js';
 import { LAGEN } from '../../src/main/database/record-auftrag-pruefung.js';
 import { SPERR_FRIST_MS, erzeugeSperrVerwaltung } from '../../src/main/database/lock-lifecycle.js';
 import { ART_DATENSATZ, ART_SWEEP, legeSperreAn } from '../../src/main/database/lock-store.js';
@@ -789,11 +792,18 @@ describe('Wiederanlauf: Auslöser und Takt (4T-001824, AK1, AK2)', () => {
     expect((await scheitert.openAreaPath(wurzel, null)).ok).toBe(true);
   });
 
-  it('AK1 ruft den Wiederanlauf an genau zwei Stellen des Produkt-Codes', () => {
+  // 4T-002534 (Epic 3E-000267): Der Schema-Auftrag ist der zweite Auftrags-Typ
+  // der Klammer und sieht deshalb wie die Schreib-Schnittstelle vor jedem
+  // Auftrag nach einem liegengebliebenen (B4); damit sind es drei Stellen.
+  it('AK1 ruft den Wiederanlauf an genau drei Stellen des Produkt-Codes', () => {
     const aufrufe = QUELLEN.flatMap(({ rel, text }) =>
       trefferAusserhalbKommentaren(text, /\.raeumeAuf\s*\(/g).map(() => rel),
     ).sort();
-    expect(aufrufe).toEqual(['src/main/area/area-apps.js', 'src/main/database/record-auftrag.js']);
+    expect(aufrufe).toEqual([
+      'src/main/area/area-apps.js',
+      'src/main/database/record-auftrag.js',
+      'src/main/database/schema-auftrag.js',
+    ]);
     expect(QUELLEN.length).toBeGreaterThan(400);
     // Gegenprobe an einem erfundenen dritten Aufrufer.
     expect(trefferAusserhalbKommentaren('await w.raeumeAuf(r);', /\.raeumeAuf\s*\(/g)).toHaveLength(
@@ -837,4 +847,66 @@ describe('Wiederanlauf: Auslöser und Takt (4T-001824, AK1, AK2)', () => {
       }),
     ).toThrow(TypeError);
   });
+});
+
+// --- 4T-002534 (Epic 3E-000267, AK6): Wiederanlauf eines Schema-Auftrags -----------------
+
+describe('Wiederanlauf: ein abgebrochener Schema-Auftrag (4T-002534, AK6, S1)', () => {
+  // Der Schema-Auftrag eines «Prozesses» mit den Nähten aus `eingespritzt`.
+  function schemaProzess(optionen) {
+    const verwaltung = erzeugeSperrVerwaltung({ ...KONFIG });
+    verwaltungen.push(verwaltung);
+    const klammer = erzeugeAbsichtsProtokoll({
+      sperrVerwaltung: optionen.klammerVerwaltung(verwaltung),
+      ...KONFIG,
+      ...optionen.klammer,
+    });
+    const wiederanlauf = erzeugeWiederanlauf({
+      sperrVerwaltung: verwaltung,
+      ...KONFIG,
+      erweiterungAktiv: () => true,
+      laeuft: (vorgang) => klammer.laeuft(vorgang),
+      herkunft: () => HERKUNFT,
+    });
+    return erzeugeSchemaAuftrag({
+      sperrVerwaltung: verwaltung,
+      absichtsProtokoll: klammer,
+      wiederanlauf,
+      erweiterungAktiv: () => true,
+      rechteFuer: async () => ({ status: 'ready', rolle: null, rechte: {} }),
+      ungespeichert: () => false,
+      jetzt: () => ZEITPUNKT,
+      herkunft: () => HERKUNFT,
+      warteAbstaende: [],
+    });
+  }
+
+  it.each([['umbenennen'], ['mittenBelege']])(
+    'AK6 vollendet einen nach der Marke abgebrochenen Schema-Auftrag (%s) mit genau einem Definitions-Beleg',
+    async (stelle) => {
+      const wurzel = bereich();
+      const pfad = lege(wurzel, 'Kunden.md', tabelle([ANNA], 1));
+      const e = eingespritzt(stelle === 'mittenBelege' ? 'protokollLoeschen' : stelle, 'haengen');
+      void schemaProzess(e.optionen).fuehreAus(wurzel, {
+        tabelle: 'Kunden.md',
+        schritt: { art: 'addField', name: 'Land', typ: 'string', stelle: 1 },
+      });
+      await e.erreicht;
+      expect(protokolleIn(wurzel)).toHaveLength(1);
+
+      const ergebnis = await prozess().raeumeAuf(wurzel);
+
+      expect(ergebnis.ergebnisse[0]).toMatchObject({ lage: L.fertiggeschrieben });
+      expect(lies(pfad).split('\n')).toEqual(
+        expect.arrayContaining(['    - name: Name', '    - name: Land', '    - name: Ort']),
+      );
+      expect(lies(pfad).indexOf('- name: Land')).toBeLessThan(lies(pfad).indexOf('- name: Ort'));
+      expect(lies(pfad)).toContain(['|- id="r-00001"', '| Anna', '|', '| Basel'].join('\n'));
+      const belege = await intakteBelege(pfad);
+      expect(belege).toHaveLength(1);
+      expect(belege[0].art).toBe(BELEG_DEFINITION);
+      expect(protokolleIn(wurzel)).toEqual([]);
+      expect(sperrDateienIn(wurzel)).toEqual([]);
+    },
+  );
 });

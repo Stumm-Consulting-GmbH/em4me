@@ -63,39 +63,26 @@ const { istKarteiForm } = require('../../shared/database/table-definition.js');
 const { ART_DATENSATZ, ART_CHANGE_LOG, loeseGegenstand } = require('./lock-store.js');
 const { belegPfadFuer, verdichteBeiBedarf } = require('./change-log.js');
 const { zieheVorgang } = require('./vorgangs-kennung.js');
-const {
-  LAGEN,
-  ART_ANLEGEN,
-  befund,
-  pruefeAuftragForm,
-  pruefeWerte,
-} = require('./record-auftrag-pruefung.js');
-const {
-  loeseTabelle,
-  leseDefinition,
-  leseTabellenBestand,
-} = require('./record-auftrag-bestand.js');
-const {
-  loeseSchritte,
-  pruefePflichtAmErgebnis,
-  baueSchreibPlan,
-} = require('./record-auftrag-plan.js');
+const { LAGEN, ART_ANLEGEN, befund } = require('./record-auftrag-pruefung.js');
+const { loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { baueSchreibPlan } = require('./record-auftrag-plan.js');
 // 4T-001822 (Epic 3E-000254, B5): der Vergleich des vorgefundenen Stands.
 const { pruefeStaende } = require('./record-auftrag-stand.js');
 // 4T-001824 (Epic 3E-000254, B4): welche Lage des Wiederanlaufs noch hängt.
 const { haengtNoch } = require('./intent-recovery.js');
 // 4T-001924 (Epic 3E-000254, B2): die Teilung einer wachsenden Tabelle.
 const { teileWachsendeTabellen } = require('./record-auftrag-teilung.js');
-// 4T-001926 (Epic 3E-000256, B3): die Ersetzungen der Prüf-Naht anwenden.
-const { wendeErsetzungenAn, leseRechteAntwort } = require('./record-regeln.js');
+const { leseRechteAntwort } = require('./record-regeln.js');
 // 4T-002309 (Epic 3E-000263): dieselbe Antwort auf «erlaubt?» wie die Regel der Naht.
 const { istErlaubt, nameDerAngabe, rechteMeldung } = require('./record-regel-berechtigung.js');
-// 4T-002389 (Epic 3E-000265): das zweite Schreib-Ziel, die Datei einer Karteikarte.
+// 4T-002389 (Epic 3E-000265): das Löschen einer Karteikarte im Schreib-Plan.
+const { bindeKarteiLoeschungen } = require('./record-auftrag-kartei.js');
+// 4T-002635 (Epic 3E-000268, S4, S15): die Prüf-Schritte, gemeinsam mit dem Prüf-Lauf.
 const {
-  ergaenzeKarteiWerte,
-  loeseKarteiZiele,
-  bindeKarteiLoeschungen,
-} = require('./record-auftrag-kartei.js');
+  abgewiesen,
+  abgewiesenMit,
+  erzeugeAuftragsPruefung,
+} = require('./record-auftrag-prueflauf.js');
 
 // 4T-001821 (Entscheidung des Product Owners vom 2026-09-20, nach dem
 // Zweirechner-Lauf desselben Tages): Die Warte-Auslegung für eine belegte
@@ -122,19 +109,20 @@ function alsText(fehler) {
   return fehler && fehler.message ? fehler.message : String(fehler);
 }
 
+// 4T-002853 (Sicherheits-Review, Randnotiz): Liest den Grund im Fang der
+// Verdichtung, ohne selbst zu werfen. Der Auftrag ist dort schon geschrieben;
+// ein Wurf beim Lesen verließe sonst `fuehreAuftragAus` wie ein Fehlschlag.
+function grundOhneWurf(fehler) {
+  try {
+    return alsText(fehler);
+  } catch (lesefehler) {
+    void lesefehler;
+    return 'Grund des Fehlers nicht lesbar';
+  }
+}
+
 function schlafe(ms) {
   return new Promise((fertig) => setTimeout(fertig, ms));
-}
-
-// Das Ergebnis eines abgewiesenen Auftrags. Der führende Code steht oben, damit
-// ein Aufrufer ohne Durchsehen der Liste weiß, woran es lag; die Liste ordnet
-// jeden Befund seiner Position im Auftrag zu (AK11).
-function abgewiesen(lagen) {
-  return { ok: false, code: lagen[0].code, error: lagen[0].error, lagen };
-}
-
-function abgewiesenMit(code, mehr) {
-  return abgewiesen([befund(code, mehr)]);
 }
 
 /**
@@ -164,7 +152,8 @@ function abgewiesenMit(code, mehr) {
  * @param {Function} [deps.ersetzen] Der atomare Schreibweg.
  * @param {() => string} [deps.jetzt] Zeitpunkt der Belege, UTC und sekundengenau.
  * @param {() => object} [deps.herkunft] Benutzer und Rechner.
- * @returns {{fuehreAuftragAus: Function, eroeffneNeuanlage: Function}}
+ * @returns {{fuehreAuftragAus: Function, pruefeAuftrag: Function, pruefeAnlegen: Function,
+ *   eroeffneNeuanlage: Function}}
  */
 function erzeugeSchreibSchnittstelle(deps) {
   const d = deps && typeof deps === 'object' ? deps : {};
@@ -409,18 +398,32 @@ function erzeugeSchreibSchnittstelle(deps) {
   async function verdichteBeruehrte(bereichsWurzel, tabellen) {
     const ergebnisse = [];
     for (const tabelle of tabellen) {
-      const ergebnis = await verdichteBeiBedarf(
-        tabelle.pfad,
-        { grenzen: tabelle.grenzen },
-        {
-          mitSperre: sperrVerwaltung.belegSperreFuer(
-            bereichsWurzel,
-            tabelle.sperrPfad || tabelle.pfad,
-          ),
-          fsp,
-          ersetzen,
-        },
-      );
+      // 4T-002853: Die Verdichtung läuft, wenn der Auftrag schon vollständig
+      // geschrieben ist. Ein Wurf darin macht ihn nicht ungeschehen; er wird je
+      // Tabelle als ausgebliebene Verdichtung gemeldet, wie ein Fehlschlag, der
+      // als Ergebnis kommt, und nie als Fehlschlag des Auftrags.
+      let ergebnis;
+      try {
+        ergebnis = await verdichteBeiBedarf(
+          tabelle.pfad,
+          { grenzen: tabelle.grenzen },
+          {
+            mitSperre: sperrVerwaltung.belegSperreFuer(
+              bereichsWurzel,
+              tabelle.sperrPfad || tabelle.pfad,
+            ),
+            fsp,
+            ersetzen,
+          },
+        );
+      } catch (err) {
+        ergebnis = {
+          ok: false,
+          verdichtet: false,
+          grund: grundOhneWurf(err),
+          code: LAGEN.unerwartet,
+        };
+      }
       ergebnisse.push({
         pfad: belegPfadFuer(tabelle.pfad),
         verdichtet: ergebnis && ergebnis.verdichtet === true,
@@ -497,107 +500,27 @@ function erzeugeSchreibSchnittstelle(deps) {
 
   // --- Der Auftrag ----------------------------------------------------------------------
 
-  // Die Tabellen eines Auftrags auflösen und ihre Definition lesen — vor dem
-  // Nehmen der Sperren, weil Typ- und Pflicht-Prüfung nach B2 davor laufen und
-  // dafür nur Auftrag und Definition brauchen.
-  async function leseDefinitionen(bereichsWurzel, anweisungen) {
-    const definitionen = new Map();
-    const gescheitert = new Set();
-    const lagen = [];
-    for (const anweisung of anweisungen) {
-      const tabelle = anweisung.tabelle;
-      if (definitionen.has(tabelle) || gescheitert.has(tabelle)) continue;
-      const aufgeloest = loeseTabelle(bereichsWurzel, tabelle);
-      if (!aufgeloest.ok) {
-        gescheitert.add(tabelle);
-        lagen.push({ ...aufgeloest.lage, position: anweisung.position });
-        continue;
-      }
-      const gelesen = await leseDefinition(fsp, aufgeloest.pfad, tabelle);
-      if (!gelesen.ok) {
-        gescheitert.add(tabelle);
-        lagen.push({ ...gelesen.lage, position: anweisung.position });
-        continue;
-      }
-      definitionen.set(tabelle, gelesen);
-    }
-    return { lagen, definitionen };
-  }
-
-  // Der Bestand aller berührten Tabellen, FRISCH unter der Sperre gelesen (B3).
-  async function leseBestaende(bereichsWurzel, anweisungen) {
-    const bestaende = new Map();
-    for (const anweisung of anweisungen) {
-      if (bestaende.has(anweisung.tabelle)) continue;
-      const aufgeloest = loeseTabelle(bereichsWurzel, anweisung.tabelle);
-      if (!aufgeloest.ok)
-        return { ok: false, lagen: [{ ...aufgeloest.lage, position: anweisung.position }] };
-      const gelesen = await leseTabellenBestand(fsp, aufgeloest.pfad, anweisung.tabelle);
-      if (!gelesen.ok)
-        return { ok: false, lagen: [{ ...gelesen.lage, position: anweisung.position }] };
-      bestaende.set(anweisung.tabelle, gelesen);
-    }
-    return { ok: true, bestaende };
-  }
+  // 4T-002635 (S4, S15): Annahme, Prüfungen vor der Sperre und Prüfungen des
+  // Vorbereitens stehen in `record-auftrag-prueflauf.js`, EINMAL für Auftrag
+  // und Prüf-Lauf; dieses Modul behält Sperren, Klammer und Schreib-Plan.
+  const pruefung = erzeugeAuftragsPruefung({
+    torZu,
+    fsp,
+    sperrVerwaltung,
+    pruefNaht,
+    pruefeStand,
+  });
 
   // Die Vorbereitung unter den Sperren, gerufen von der Klammer (4T-001823, B5):
   // lesen, prüfen, Vorgangs-Kennung ziehen, Schreib-Plan bilden. Sie liefert
   // immer ein Ergebnis und wirft nie über die Klammer hinaus; ein unerwarteter
   // Bruch bekommt seinen eigenen Code, statt als Sperr-Konflikt zu erscheinen.
   async function bereiteVor(bereichsWurzel, anweisungen) {
-    const gelesen = await leseBestaende(bereichsWurzel, anweisungen);
-    if (!gelesen.ok) return abgewiesen(gelesen.lagen);
-    const bestaende = gelesen.bestaende;
-
-    const aufgeloest = loeseSchritte(anweisungen, bestaende);
-    if (!aufgeloest.ok) return abgewiesen(aufgeloest.lagen);
-    const { schritte, staende } = aufgeloest;
-    // 4T-002389: die Ziel-Dateien der Schritte in Kartei-Tabellen.
-    const karteiZiele = await loeseKarteiZiele(schritte, bereichsWurzel, fsp);
-    if (karteiZiele.length > 0) return abgewiesen(karteiZiele);
-
-    // 4T-001822 (Epic 3E-000254, Nachschärfung): Der vorgefundene Stand wird
-    // VOR der Pflicht-Angabe am Ergebnis geprüft. Hat jemand ein Pflicht-Feld
-    // von Hand geleert, ist das zuerst eine Fremd-Änderung, über die der
-    // Anwender entscheiden muss; in umgekehrter Reihenfolge erführe er nur
-    // «Pflicht-Angabe fehlt» und nicht, dass die Datei anders ist als gelesen.
-    // Nach einem Erzwingen prüft die Pflicht-Prüfung danach das Ergebnis, und
-    // ein leer bleibendes Pflicht-Feld weist weiterhin ab (E22.6).
-    const stand = pruefeStand({ schritte, bestaende });
-    if (stand.befunde.length > 0) return abgewiesen(stand.befunde);
-
-    // Die Pflicht-Angaben am RESULTIERENDEN Datensatz (E22.8): Sie brauchen den
-    // vorgefundenen Stand und können deshalb erst hier laufen, unter den
-    // Sperren und auf dem frisch gelesenen Text.
-    const amErgebnis = pruefePflichtAmErgebnis(schritte);
-    if (amErgebnis.length > 0) return abgewiesen(amErgebnis);
-
-    if (pruefNaht !== null) {
-      // 4T-001926 (Epic 3E-000256, B4): Die Bereichs-Wurzel reist mit, weil die
-      // Regel-Module mit ihr die Tabellen-Sicht des Bereichs erfragen.
-      const geprueft = await pruefNaht({ bereichsWurzel, anweisungen, schritte, bestaende });
-      let befunde = geprueft && Array.isArray(geprueft.befunde) ? geprueft.befunde : [];
-      // 4T-001926 (B3, AK4): Die Ersetzungen der Naht wirken auf die Werte vor
-      // dem Schreib-Plan. Der Vergleich des vorgefundenen Stands ist bereits
-      // gelaufen und bleibt unberührt; eine unzulässige Ersetzung weist ab wie
-      // ein Befund der Naht, und dann wird keine angewendet.
-      if (befunde.length === 0)
-        befunde = wendeErsetzungenAn(anweisungen, geprueft && geprueft.ersetzungen);
-      // Der Befund der Naht reist als Ganzes mit, unter dem Lage-Code dieser
-      // Schnittstelle: Was die Naht gefunden hat, gehört ihr, und ein
-      // Überschreiben ihres eigenen Codes nähme der Meldung ihren Gegenstand.
-      if (befunde.length > 0)
-        return abgewiesen(
-          befunde.map((eintrag) => ({
-            ...befund(LAGEN.pruefBefund, {
-              position: eintrag && eintrag.position,
-              tabelle: eintrag && eintrag.tabelle,
-              id: eintrag && eintrag.id,
-            }),
-            naht: eintrag,
-          })),
-        );
-    }
+    // Definitions-Sperre, Bestand FRISCH unter der Sperre (B3), Kennungen,
+    // Ziel-Dateien, vorgefundener Stand, Pflicht am Ergebnis und Prüf-Naht.
+    const geprueft = await pruefung.pruefeVorbereitung(bereichsWurzel, anweisungen);
+    if (!geprueft.ok) return geprueft;
+    const { bestaende, schritte, staende } = geprueft;
 
     // Einmal je Auftrag, und ein Fehlschlag lässt den ganzen Auftrag scheitern
     // (E11.5): Ohne Kennung wird nichts geschrieben.
@@ -618,7 +541,7 @@ function erzeugeSchreibSchnittstelle(deps) {
       zeitpunkt,
       herkunft: herkunftsFelder(herkunftWert),
       // 4T-001822: die Abweichungen der erzwungenen Schritte.
-      abweichungen: stand.abweichungen,
+      abweichungen: geprueft.abweichungen,
     });
     if (!geplant.ok) return abgewiesen(geplant.lagen);
 
@@ -679,36 +602,25 @@ function erzeugeSchreibSchnittstelle(deps) {
    *   gelungener Vorbereitung und vor dem ersten Schreiben die Dateien des Plans
    *   mit Pfad und neuem Inhalt; ohne die Option ist das Verhalten unverändert.
    * @returns {Promise<object>} Bei Erfolg `{ok: true, vorgang, ergebnisse,
-   *   dateien, belege, verdichtung}`, sonst `{ok: false, code, error, lagen}`.
+   *   dateien, belege, verdichtung}`, dazu `sperrenNichtZurueck: {grund}`, wenn
+   *   die Sperren nach dem Schreiben nicht zurückgegeben werden konnten
+   *   (4T-002853); sonst `{ok: false, code, error, lagen}`.
    */
   async function fuehreAuftragAus(bereichsWurzel, auftrag, optionen = {}) {
-    if (torZu()) return abgewiesenMit(LAGEN.erweiterungAus);
-    if (typeof bereichsWurzel !== 'string' || bereichsWurzel === '')
-      return abgewiesenMit(LAGEN.wurzelFehlt);
-
-    const form = pruefeAuftragForm(auftrag);
-    if (!form.ok) return abgewiesen(form.lagen);
-    const { anweisungen } = form;
+    // Tor, Wurzel und Form.
+    const angenommen = pruefung.nimmAn(bereichsWurzel, auftrag);
+    if (!angenommen.ok) return angenommen;
+    const { anweisungen } = angenommen;
 
     // 4T-001824 (B4): vor den Definitionen und vor jeder Sperre.
     const haengt = await pruefeHaengendeAuftraege(bereichsWurzel, anweisungen);
     if (haengt !== null) return haengt;
 
-    const definitionen = await leseDefinitionen(bereichsWurzel, anweisungen);
-    if (definitionen.lagen.length > 0) return abgewiesen(definitionen.lagen);
-    // 4T-002389: die Werte eines Anlegens in einer Kartei-Tabelle, vor Typ und Pflicht.
-    const kartei = await ergaenzeKarteiWerte(
-      anweisungen,
-      definitionen.definitionen,
-      bereichsWurzel,
-      fsp,
-    );
-    if (kartei.length > 0) return abgewiesen(kartei);
-
-    // Hart und vollständig (E22.3, AK3): Bei irgendeinem Befund wird nichts
-    // geschrieben, und keine Sperre ist bis hierher genommen.
-    const befunde = pruefeWerte(anweisungen, definitionen.definitionen);
-    if (befunde.length > 0) return abgewiesen(befunde);
+    // Definitionen, Kartei-Werte, Typ und Pflicht; hart und vollständig (E22.3,
+    // AK3): Bei irgendeinem Befund wird nichts geschrieben, und keine Sperre ist
+    // bis hierher genommen.
+    const vorSperre = await pruefung.pruefeVorSperre(bereichsWurzel, anweisungen);
+    if (vorSperre !== null) return vorSperre;
 
     const vorbereiten = async () => {
       try {
@@ -757,7 +669,28 @@ function erzeugeSchreibSchnittstelle(deps) {
       dateien: ergebnis.dateien,
       belege: ergebnis.belege,
       verdichtung,
+      // 4T-002853 (Review, Befund 1): Der Hinweis der Klammer reicht bis zum
+      // Aufrufer; sonst bliebe eine nicht zurückgegebene Sperre ohne Ursache.
+      ...(ergebnis.sperrenNichtZurueck
+        ? { sperrenNichtZurueck: ergebnis.sperrenNichtZurueck }
+        : {}),
     };
+  }
+
+  /**
+   * Prüft einen Auftrag, ohne ihn auszuführen (4T-002635, S4, S15): derselbe Weg
+   * wie `fuehreAuftragAus` bis vor das Ziehen der Vorgangs-Kennung, auf einem
+   * ohne Sperre gelesenen Bestand. Keine Sperre, keine Klammer, kein Vorgang,
+   * keine Datei, keine verbrauchte Kennung; der Blick auf hängende Aufträge
+   * bleibt dem Anwenden (Begründung in `record-auftrag-prueflauf.js`).
+   *
+   * @param {string} bereichsWurzel Wurzelpfad des Bereichs.
+   * @param {object} auftrag Derselbe Auftrag wie für `fuehreAuftragAus`.
+   * @returns {Promise<object>} `{ok: false, code, error, lagen}` wie die
+   *   Abweisung eines Auftrags, sonst `{ok: true, ohneBefund: true, lagen: []}`.
+   */
+  function pruefeAuftrag(bereichsWurzel, auftrag) {
+    return pruefung.pruefeOhneSperre(bereichsWurzel, auftrag);
   }
 
   // --- Neuanlage eröffnen (AK2, E5.1, B4) ------------------------------------------------
@@ -765,6 +698,15 @@ function erzeugeSchreibSchnittstelle(deps) {
   // 4T-002309 (Story AK2): Darf die eigene Rolle an der Tabelle anlegen? Ein
   // Wurf beim Bestimmen der Erlaubnis-Menge und eine nicht bestimmbare Menge
   // (Entscheidung der Sitzung vom 2026-10-18) weisen ab, statt durchzulassen.
+  // 4T-002635 (S5): nach außen gegeben, damit das Einlesen einer CSV-Datei vor dem
+  // Öffnen-Dialog dieselbe Antwort bekommt wie das Eröffnen einer Neuanlage.
+  /**
+   * @param {string} bereichsWurzel Wurzelpfad des Bereichs.
+   * @param {string} tabelle Pfad der Kopf-Datei, relativ zur Bereichs-Wurzel.
+   * @returns {Promise<object|null>} null, wenn die eigene Rolle anlegen darf
+   *   (oder ohne Rechte-Funktion); sonst die Abweisung `{ok: false, code, error,
+   *   lagen}` mit `nichtErlaubt`, `rechteNichtBestimmbar` oder `unerwartet`.
+   */
   async function pruefeAnlegen(bereichsWurzel, tabelle) {
     if (rechteFuer === null) return null;
     let gelesen;
@@ -897,7 +839,7 @@ function erzeugeSchreibSchnittstelle(deps) {
     return ergebnis;
   }
 
-  return { fuehreAuftragAus, eroeffneNeuanlage };
+  return { fuehreAuftragAus, pruefeAuftrag, pruefeAnlegen, eroeffneNeuanlage };
 }
 
 module.exports = { erzeugeSchreibSchnittstelle };

@@ -189,4 +189,8 @@ module.exports = {
   // 4T-001833 (Epic 3E-000254, B5): Die Grenze des Folge-Segments braucht auch
   // die Bereichs-Suche; sie nimmt sie von hier statt einer eigenen Kopie.
   folgeRumpf,
+  // 4T-002769 (Epic 3E-000269, A3): Die Grenzen des Datensatz-Blocks einer
+  // Kopf-Datei braucht auch die Tabelle ohne Daten im Paket; sie nimmt sie von
+  // hier statt die Zaun-Regel ein zweites Mal zu schreiben.
+  kopfRumpf,
 };

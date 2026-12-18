@@ -142,10 +142,18 @@ async function writeCatalog(headPath, catalog, markSelfWriting) {
 // Sucht die Teil-Dateien im Verzeichnis des Dokuments.
 // Geliefert werden Basenames OHNE Endung, wie orderPartFiles sie erwartet,
 // zusammen mit der Zuordnung Basename -> realer Dateiname.
-async function scanPartFiles(dir) {
+//
+// 4T-002771 (E3): `liesVerzeichnis` ersetzt auf Wunsch das Lesen von der
+// Platte, mit der Form von `fs.readdir(dir, { withFileTypes: true })`. Die
+// Prüfung eines Paket-Inhalts sieht so die Verzeichnisse des Inhalts statt die
+// der Platte; ohne Angabe bleibt alles, wie es war.
+async function scanPartFiles(dir, liesVerzeichnis = null) {
   let eintraege;
   try {
-    eintraege = await fs.readdir(dir, { withFileTypes: true });
+    eintraege =
+      typeof liesVerzeichnis === 'function'
+        ? await liesVerzeichnis(dir, { withFileTypes: true })
+        : await fs.readdir(dir, { withFileTypes: true });
   } catch {
     return { basenames: [], dateien: new Map() };
   }
@@ -559,10 +567,10 @@ async function schreibeTeileVerglichen(teile, pfadVon, opts) {
  * Die Kopf-Datei selbst ist NICHT enthalten; der Aufrufer hat sie bereits.
  * Liefert die absoluten Pfade in aufsteigender Positions-Ordnung.
  */
-async function scanOwnParts(absolute) {
+async function scanOwnParts(absolute, liesVerzeichnis = null) {
   const dir = path.dirname(absolute);
   const basename = path.parse(absolute).name;
-  const { basenames, dateien } = await scanPartFiles(dir);
+  const { basenames, dateien } = await scanPartFiles(dir, liesVerzeichnis);
   const geordnet = orderPartFiles(basename, basenames, pathCompareKey);
   const pfade = [];
   for (const part of geordnet.parts) {

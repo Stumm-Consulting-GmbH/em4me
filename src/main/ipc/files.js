@@ -35,7 +35,6 @@ const {
   readAssembledDocument,
   readStateForSave,
   writeDocumentParts,
-  planeTeilung, // 4T-003048: Planung samt Schutz fremder Dateien
   rejoinDocument,
   isInFolder, // 4T-002811: Bindung an den Ordner der geöffneten Datei
 } = require('../documents/document-parts-io');
@@ -43,8 +42,10 @@ const { ueberSchwelle } = require('../../shared/document-split');
 // 4T-001550: Schwelle, Lese-Hilfe und Ankuendigung je nach Art der Datei.
 const { teilungsOptionen } = require('../documents/teilungs-optionen');
 const { assembleParts } = require('../../shared/document-assembly');
-// 4T-002310 (Epic 3E-000263): Satz einer Abweisung des Definitions-Schutzes.
-const { abweisungsText } = require('../database/definitions-schutz');
+// Zug 3E-000406, Nachzug auf 1.164.0: Plan des Speicherns, Teilungs-Frage,
+// Antwort des Bausteins, Rückfrage und Beleg einer geänderten Definition und
+// Prüfung der Karteikarte im Nachbar-Modul.
+const { erzeugeSpeicherWege, teilungsHinweis } = require('./files-speichern');
 const { weiseGeschuetztesZielAb } = require('./protected-dialog-target');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
@@ -103,6 +104,8 @@ const DATEI_ARTEN = Object.freeze({
  * @param {Function} deps.readAreaLinks Leser der Verknuepfungen eines Bereichs.
  * @param {() => object|null} deps.getStore Einstellungs-Speicher (Schalter der Erweiterungen).
  * @param {Function} [deps.speicherPruefung] Prüfung einer Karteikarte (4T-002404).
+ * @param {Function} [deps.definitionsBeleg] Beleg einer geänderten Definition (4T-002400).
+ * @param {Function} [deps.definitionsRueckfrage] Rückfrage bei geänderter Definition (4T-002539).
  */
 function registerFilesIpc(handle, deps) {
   const {
@@ -125,10 +128,30 @@ function registerFilesIpc(handle, deps) {
     // 4T-002069: Einstellungs-Speicher fuer den Schalter der Erweiterung.
     getStore,
     speicherPruefung,
+    definitionsBeleg,
+    definitionsRueckfrage,
     // 4T-002827: Pruefung des im Dialog gewaehlten Ziels gegen die
     // geschuetzten Ordner (channel-guard.js).
     checkTarget,
   } = deps;
+
+  const {
+    pruefeUndPlane,
+    frageTeilung,
+    bausteinAntwort,
+    belegeDefinition,
+    frageDefinition,
+    vorlaufGilt,
+    pruefeKarteikarte,
+  } = erzeugeSpeicherWege({
+    areaOfWindow,
+    dialog,
+    tForWindow,
+    saveGuard,
+    speicherPruefung,
+    definitionsBeleg,
+    definitionsRueckfrage,
+  });
 
   // 4T-002069: Die Ausnahme der verknuepften Bereiche gilt nur bei
   // eingeschalteter Erweiterung (Muster verknuepfungenAktiv in areas.js).
@@ -365,12 +388,28 @@ function registerFilesIpc(handle, deps) {
       // Datei > Bereich > App aus 4T-000332).
       const owner = senderWindow(event);
       const recordHistory = (await resolveHistoryFor(owner, absolute, normalized)).effective;
-      const vorlauf = await pruefeUndPlane(
-        await readStateForSave(absolute),
+      const standVorher = await readStateForSave(absolute);
+      const vorpruefung = await pruefeUndPlane(standVorher, absolute, normalized, expected);
+      if (vorpruefung.antwort) return mitVorgefundenemStand(vorpruefung.antwort, absolute, owner);
+      // 4T-002539 (Epic 3E-000267, F2 A, O6): Rückfrage bei geänderter Definition,
+      // im Hintergrund Zurückhalten; nach der Erlaubnis, vor jedem Schreiben. Zug
+      // 3E-000406 beim Nachzug auf 1.164.0: Sie fragt im Vorlauf, außerhalb der
+      // Reihe, wie die Teilungs-Frage (Entwurf im Zug-Epic).
+      const rueckfrage = await frageDefinition(
+        owner,
         absolute,
+        vorpruefung.previousText,
         normalized,
-        expected,
+        opts,
       );
+      if (rueckfrage.antwort) return rueckfrage.antwort;
+      // Teil B (E-E): der Text samt eingetragenen Schema-Schritten; geplant wird
+      // die Zerlegung dieses Texts, am selben gelesenen Stand.
+      const text = rueckfrage.text;
+      const vorlauf =
+        text === normalized
+          ? vorpruefung
+          : await pruefeUndPlane(standVorher, absolute, text, expected);
       if (vorlauf.antwort) return mitVorgefundenemStand(vorlauf.antwort, absolute, owner);
       if (vorlauf.ersteTeilung) {
         // Im Hintergrund wird NICHT gefragt und nicht geteilt. Ein Fenster,
@@ -387,11 +426,14 @@ function registerFilesIpc(handle, deps) {
       const auftrag = {
         owner,
         absolute,
-        normalized,
+        normalized: text,
         expected,
         force,
         recordHistory,
         ersteTeilung: vorlauf.ersteTeilung,
+        // Die Antwort auf die Rückfrage gilt für den Stand, den sie gesehen hat.
+        definitionGefragt: rueckfrage.gefragt === true,
+        gefragterStand: vorpruefung.previousText,
         bereichsWurzel: bereich ? bereich.rootPath : null,
         // 4T-002891 (Epic 3E-000454): Kennung des speichernden Fensters für den
         // Merker eigener Schreibvorgänge (documents/file-watching.js).
@@ -418,16 +460,31 @@ function registerFilesIpc(handle, deps) {
       // ueberschrieben und dabei weggelegt wurde. Nur dann ist der Hinweis
       // auf die Historie wahr; bei unveraenderter Datei waere er eine
       // Behauptung ohne Gegenstand.
-      const gesichert = force && previousText !== null && previousText !== normalized;
+      const gesichert = force && previousText !== null && previousText !== text;
       // 4T-002404 (Epic 3E-000266): die Befunde einer Karteikarte, gemeldet und
       // nie abgewiesen; geschrieben ist an dieser Stelle bereits. Sie läuft nach
       // dem Platz, weil sie nur liest (4T-002875, Plan-Punkt 8).
       const karteiBefunde = await pruefeKarteikarte(owner, zielPfad, geschriebenerText);
+      // 4T-002400: der Beleg einer geänderten Definition; geschrieben ist bereits.
+      // 4T-002539 (S7): aus dem Stand vor dem Eintrag der Schritte, mit ihren Nummern.
+      // Zug 3E-000406: nach dem Platz, weil der Beleg seine Vorgangs-Kennung
+      // über den Baustein zieht (Platz der Zähler-Datei); aus dem Platz heraus
+      // wäre das ein Wiedereintritt. Die Beleg-Datei selbst wird angefügt.
+      const belegDefinition = await belegeDefinition(
+        owner,
+        zielPfad,
+        previousText,
+        rueckfrage.schritte ? normalized : geschriebenerText,
+        rueckfrage.schritte,
+        rueckfrage.regelwidrig,
+      );
       return {
         ok: true,
         path: zielPfad,
         gesichert,
         karteiBefunde,
+        definitionsBeleg: belegDefinition,
+        ...rueckfrage.angaben,
         geteilt: !!plan.geteilt,
         // Der tatsaechlich geschriebene Gesamt-Stand, wenn er vom Puffer
         // abweicht; sonst nichts, damit der Regelfall nichts uebertraegt.
@@ -436,10 +493,7 @@ function registerFilesIpc(handle, deps) {
         // hat aber keine Ueberschrift der obersten zwei Ebenen, an der sich
         // schneiden liesse (AK3, O5). Es bleibt ungeteilt.
         // 4T-003048: ebenso, wenn die erste Teilung eine fremde Datei träfe.
-        hinweis:
-          plan.grund === 'kein-schnittpunkt' || plan.grund === 'fremde-datei'
-            ? plan.grund
-            : undefined,
+        hinweis: teilungsHinweis(plan),
       };
     } catch (err) {
       return { ok: false, error: fehlerText(err), code: fehlerCode(err) };
@@ -474,76 +528,6 @@ function registerFilesIpc(handle, deps) {
       : antwort;
   }
 
-  // 4T-002875: Prüfungen und Plan des Speicherns an einem gelesenen Stand, für
-  // Vorlauf und Schreib-Abschnitt dieselben. Liefert `{ antwort }` bei einem
-  // Halt, sonst den Plan samt der Angabe, ob das erste Teilen ansteht.
-  async function pruefeUndPlane(stand, absolute, normalized, expected) {
-    // Ein Lesevorgang deckt alle Zwecke ab: Aenderungsprotokoll,
-    // Konflikt-Pruefung, Sicherung der ueberschriebenen Fassung und seit
-    // 4T-001291 (Epic 3E-000224) den Bestand der Teile eines geteilten
-    // Dokuments. Ob ein Dokument geteilt ist, steht in seiner Datei; wer das
-    // nicht liest, schriebe den zusammengesetzten Text in die Kopf-Datei.
-    //
-    // 4T-001292 (Epic 3E-000224): Fehlt ein Teil oder laesst er sich nicht
-    // lesen, wird NICHT geschrieben. Ein Schreiben aus dem unvollstaendigen
-    // Puffer verloere den fehlenden Teil endgueltig, und ein nur verspaetet
-    // eintreffender Teil (Synchronisation) ergaebe hinterher einen Mischtext.
-    // Die Sperre sitzt hier im Haupt-Prozess als zweite Linie hinter dem
-    // Nur-Lese-Zustand des Reiters. 4T-002875: Ein unlesbarer Teil endet seither
-    // ebenso und nicht mehr als roher Lesefehler.
-    if (!stand.ok && stand.code === 'part-missing') {
-      const fehlend = stand.fehlenderTeil !== undefined ? [stand.fehlenderTeil] : [];
-      return { antwort: { ok: false, reason: 'partsMissing', fehlend } };
-    }
-    // Laesst sich der Stand nicht lesen, obwohl er geprueft werden soll,
-    // wird nicht blind geschrieben (eine fehlende Datei ist Neuanlage).
-    if (!stand.ok && expected !== null && stand.code !== 'ENOENT') {
-      return { antwort: { ok: false, code: stand.code || 'unknown', error: stand.error } };
-    }
-    if (stand.ok && stand.fehlend && stand.fehlend.length > 0) {
-      return { antwort: { ok: false, reason: 'partsMissing', fehlend: stand.fehlend } };
-    }
-    const previousText = stand.ok ? stand.text : null;
-    // Bei einem geteilten Dokument ist der Vergleichsstand der
-    // ZUSAMMENGESETZTE Stand aller Teile. Gegen die Kopf-Datei allein
-    // verglichen meldete jedes Speichern einen Konflikt, den es nicht gibt.
-    // Ohne `expected` meldet istKonflikt nie einen Konflikt. Seit 4T-002876
-    // bringt deshalb auch das erzwungene Speichern nach dem Dialog den dort
-    // gesehenen Stand mit; ohne ihn weist `file:save` ab.
-    if (saveGuard.istKonflikt(previousText, expected)) {
-      // 4T-002876: Der vorgefundene Stand geht mit; gegen ihn allein gilt
-      // «Eigene Version behalten» (Plan-Punkt 6).
-      return { antwort: { ok: false, reason: 'conflict', vorgefunden: previousText } };
-    }
-    const zielPfad = stand.ok && stand.headPath ? stand.headPath : absolute;
-    // 4T-002811 (Epic 3E-000161): Geschrieben wird nur in den Ordner der
-    // genannten Datei. Der Ziel-Pfad stammt aus der Zuordnungs-Zeile, also aus
-    // Dokument-Inhalt; ohne diese Bindung schrieb eine präparierte Zeile das
-    // Speichern in eine Datei außerhalb des Bereichs (Releases 1.126.0 bis
-    // 1.161.0). Der Lese-Weg sichert das bereits selbst; dies ist die zweite Linie.
-    if (!isInFolder(zielPfad, path.dirname(absolute))) {
-      return { antwort: { ok: false, code: 'outside-folder', error: 'outside-folder' } };
-    }
-    // 4T-001550 Vorgaben je Text; 4T-003048 (Story 4S-000846, AK11): Träfe die
-    // erste Teilung eine vorhandene Datei, die nicht zum Dokument gehört,
-    // unterbleibt sie, ohne Frage, und die Antwort trägt den Grund für den
-    // Hinweis wie bei «kein Schnittpunkt» (`planeTeilung` im Teile-Modul).
-    const plan = await planeTeilung(zielPfad, normalized, {
-      base: stand.ok ? stand.basisName : path.parse(absolute).name,
-      bestand: stand.ok && stand.geteilt ? stand.teile : [],
-    });
-    if (plan.ok === false) {
-      return { antwort: { ok: false, code: 'split-failed', error: plan.error } };
-    }
-    // Das ERSTE Teilen einer Datei, die dem Anwender gehoert, wird angekuendigt,
-    // mit «nur lesen» als Ausweg; weitere Teile kommen still dazu, weil er die
-    // Teilung dann bereits angenommen hat (Entscheidung des Product Owners vom
-    // 2026-08-31). 4T-001550: Bei der technischen Ablage entfaellt die Frage
-    // (Auflage der Architektur), dort war die Datei nie sein Eigentum.
-    const ersteTeilung = !!(plan.geteilt && plan.neuGeteilt && !plan.teilung.istTabelle);
-    return { stand, zielPfad, plan, ersteTeilung, previousText };
-  }
-
   // 4T-002875: der Schreib-Abschnitt im gehaltenen Platz, ohne Bedienung.
   // Liefert `{ weitere }`, wenn Dateien des Dokuments außerhalb der gehaltenen
   // Plätze liegen; dann ist nichts geschehen.
@@ -567,6 +551,13 @@ function registerFilesIpc(handle, deps) {
     // die Antwort des Anwenders nicht für diesen Stand. Das kann nur ohne
     // `expected` geschehen; mit ihm hätte der Vergleich schon angehalten.
     if (lage.ersteTeilung !== auftrag.ersteTeilung) return { ok: false, reason: 'conflict' };
+    // Zug 3E-000406 beim Nachzug auf 1.164.0: Ebenso gilt die Antwort auf die
+    // Rückfrage zur geänderten Definition nur für den Stand, den sie gesehen hat,
+    // und ein Vorlauf ohne Rückfrage nur, solange auch hier keine fällig wäre.
+    const { definitionGefragt, gefragterStand } = auftrag;
+    if (!vorlaufGilt(definitionGefragt, gefragterStand, lage.previousText, normalized)) {
+      return { ok: false, reason: 'conflict' };
+    }
     const { zielPfad, plan, previousText } = lage;
     let geschriebenerText = normalized;
     if (plan.geteilt) {
@@ -663,75 +654,12 @@ function registerFilesIpc(handle, deps) {
     return !ergebnis.ok && ergebnis.reason ? bausteinAntwort(owner, ergebnis) : ergebnis;
   });
 
-  // 4T-002875: Ein Ausgang des Schreib-Bausteins als Antwort beider Kanäle.
-  // `conflict`, `busy` und `collision` behalten ihren `reason`, den der
-  // Anzeige-Prozess auswertet. Eine Abweisung des Definitions-Schutzes
-  // (4T-002310, seit 4T-002875 über die Einhänge-Stelle des Bausteins, je
-  // Schreibvorgang einmal) antwortet wie bisher mit dem Satz samt Rolle und
-  // Tabelle und dem Code des Urteils; der Satz steht zusätzlich in `satz`,
-  // damit der Fehler-Dialog ihn zeigt statt eines Satzes zum Code.
-  function bausteinAntwort(owner, ausgang) {
-    if (ausgang.reason === 'definitionAbgewiesen') {
-      const satz = abweisungsText(ausgang.urteil, (k) => tForWindow(owner, k));
-      return { ok: false, code: ausgang.urteil.code, error: satz, satz };
-    }
-    if (['conflict', 'busy', 'collision'].includes(ausgang.reason)) {
-      return { ok: false, reason: ausgang.reason, code: ausgang.reason };
-    }
-    // Der Teile-Schreiber meldet ein Ziel außerhalb des Ordners nur in `error`
-    // (`writeDocumentParts` in document-parts-io.js); hier wird es zum Code.
-    const code =
-      ausgang.code || (ausgang.error === 'outside-folder' ? 'outside-folder' : 'unknown');
-    return { ok: false, code, error: ausgang.error };
-  }
-
   function fehlerCode(err) {
     return err && typeof err.code === 'string' && err.code ? err.code : 'unknown';
   }
 
   function fehlerText(err) {
     return err && err.message ? err.message : String(err);
-  }
-
-  // 4T-002404 (Epic 3E-000266, S3): Die Prüfung einer Karteikarte nach dem
-  // Schreiben, für beide Schreibwege dieser Gruppe wie der Schutz der
-  // Definition. Sie ändert den Ausgang nie: Ihr Ergebnis ist eine Angabe im
-  // Erfolgs-Ergebnis, `undefined` für jede Datei, die keine Karteikarte ist.
-  async function pruefeKarteikarte(owner, pfad, text) {
-    if (typeof speicherPruefung !== 'function') return undefined;
-    try {
-      const bereich = areaOfWindow(owner);
-      const befunde = await speicherPruefung({
-        pfad,
-        text,
-        fenster: owner,
-        bereichsWurzel: bereich ? bereich.rootPath : null,
-      });
-      return Array.isArray(befunde) ? befunde : undefined;
-    } catch (err) {
-      // Die Datei ist geschrieben; ein Fehler der Prüfung macht daraus keinen
-      // Fehlschlag des Speicherns.
-      console.warn('Prüfung der Karteikarte nicht möglich:', pfad, err);
-      return undefined;
-    }
-  }
-
-  // Ankuendigung des ersten Teilens (4T-001291, Auflage aus dem Epic).
-  // Liefert 'split' oder 'readOnly'; Abbruch und Escape fallen bewusst auf
-  // 'readOnly', weil die zurueckhaltende Antwort keine Dateien anlegt.
-  async function frageTeilung(owner, filePath) {
-    const t = (k) => tForWindow(owner, k);
-    const result = await dialog.showMessageBox(owner || undefined, {
-      type: 'info',
-      title: t('split.announceTitle'),
-      message: t('split.announceMessage'),
-      detail: `${filePath}\n\n${t('split.announceDetail')}`,
-      buttons: [t('split.btnSplit'), t('split.btnReadOnly')],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-    });
-    return result.response === 0 ? 'split' : 'readOnly';
   }
 
   // Speichern unter: OS-Dialog, dann schreiben. Returnt den gewaehlten Pfad
@@ -824,12 +752,38 @@ function registerFilesIpc(handle, deps) {
         // Baustein. Ist das Ziel eine bestehende Datei, gilt ihr gespeicherter
         // Stand als alter Stand; eine neue Datei hat keinen, und eine neue
         // Definition darin verlangt `define`.
+        //
+        // 4T-002539: dieselbe Rückfrage wie beim Speichern, gegen den Stand des
+        // Ziels; Zug 3E-000406: im Vorlauf, außerhalb der Reihe. Hat sie
+        // gefragt, gilt die Antwort nur für den gesehenen Stand; ein seither
+        // geänderter Stand endet als Zusammenstoß statt in einem stillen
+        // weiteren Versuch. Gelesen wird mit dem Leser der Versuche: Dieser Weg
+        // ersetzt genau die gewählte Datei, und der Baustein urteilt gegen
+        // ihren Inhalt. Der zusammengesetzte Stand eines geteilten Dokuments
+        // gliche ihm nie, und jede Rückfrage endete im Zusammenstoß (Zweitblick
+        // vom 2026-12-09, Befund 1). Ein Lesefehler fällt hier auf «kein Stand».
+        const ziel = await readDiskState(absolute);
+        const alterText = ziel.ok ? ziel.text : null;
+        const rueckfrage = await frageDefinition(owner, absolute, alterText, normalized);
+        // Ein Fehlschlag mit Satz für den Fehler-Dialog trägt das Ziel wie die
+        // Ausgänge des Bausteins; Abbrechen und Zurückhalten bleiben ohne.
+        if (rueckfrage.antwort) {
+          const a = rueckfrage.antwort;
+          return a.ok === false && !a.reason ? { ...a, pfad: absolute } : a;
+        }
+        // Teil B (E-E): der Text samt eingetragenen Schema-Schritten geht als `content` zurück.
+        const text = rueckfrage.text;
+        let ueberschrieben = null;
         const ausgang = await inDerReihe(mitBegleitdatei(absolute), () =>
           mitErneutemVersuch({
             lesen: () => readDiskState(absolute),
             planen: async (stand) => {
               if (!stand.ok && stand.code !== 'ENOENT') {
                 return { ok: false, code: stand.code || 'unknown', error: stand.error };
+              }
+              const vorgefunden = stand.ok ? stand.text : null;
+              if (!vorlaufGilt(rueckfrage.gefragt === true, alterText, vorgefunden, text)) {
+                return { ok: false, reason: 'collision' };
               }
               // 4T-000331 (Epic 3E-000060): Protokoll-Basis vor dem
               // Ueberschreiben. 4T-001805: Ein Austausch-Erzeugnis bekommt
@@ -838,18 +792,19 @@ function registerFilesIpc(handle, deps) {
               // und der Eintrag in «Zuletzt geoeffnet» fuehrte auf eine Datei,
               // die kein Dokument ist.
               const recordHistory =
-                art.historie && (await resolveHistoryFor(owner, absolute, normalized)).effective;
+                art.historie && (await resolveHistoryFor(owner, absolute, text)).effective;
               return { recordHistory, previousText: stand.ok ? stand.text : null };
             },
             schreiben: async (plan, stand) => {
-              const res = await ersetzeVerglichen(absolute, normalized, {
+              const res = await ersetzeVerglichen(absolute, text, {
                 erwartet: stand.ok ? stand.text : '',
                 markSelfWriting,
                 bereichsWurzel: area ? area.rootPath : null,
               });
               if (!res.ok) return res;
+              ueberschrieben = plan.previousText;
               if (plan.recordHistory) {
-                await recordMddOnSave(owner, absolute, plan.previousText, normalized);
+                await recordMddOnSave(owner, absolute, plan.previousText, text);
               }
               return { ok: true };
             },
@@ -858,8 +813,25 @@ function registerFilesIpc(handle, deps) {
         if (!ausgang.ok) return { ...bausteinAntwort(owner, ausgang), pfad: absolute };
         if (art.zuletzt) pushRecent(absolute);
         // 4T-002404: dieselbe Meldung wie beim Speichern (Begründung dort).
-        const karteiBefunde = await pruefeKarteikarte(owner, absolute, normalized);
-        return { ok: true, path: absolute, karteiBefunde };
+        const karteiBefunde = await pruefeKarteikarte(owner, absolute, text);
+        // 4T-002400: derselbe Beleg wie beim Speichern, gegen den überschriebenen
+        // Stand des Ziels; nach der Reihe (Begründung beim Speichern).
+        const belegDefinition = await belegeDefinition(
+          owner,
+          absolute,
+          ueberschrieben,
+          normalized,
+          rueckfrage.schritte,
+          rueckfrage.regelwidrig,
+        );
+        return {
+          ok: true,
+          path: absolute,
+          karteiBefunde,
+          definitionsBeleg: belegDefinition,
+          ...rueckfrage.angaben,
+          content: text === normalized ? undefined : text,
+        };
       } catch (err) {
         return { ok: false, error: fehlerText(err), code: fehlerCode(err), pfad: absolute };
       }

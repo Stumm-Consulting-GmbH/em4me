@@ -25,6 +25,8 @@ import {
   parseFormDefinition,
 } from '../../src/shared/database/table-definition.js';
 import { datenbankMarken } from '../../src/shared/database/behaelter.js';
+// 4T-002540: der Schlüssel der Schema-Schritte.
+import { DB_SCHEMA_STEPS_KEY } from '../../src/shared/database/schema-schritte.js';
 import {
   parseProfileFields,
   assignedProfileNames,
@@ -666,5 +668,37 @@ describe('Tabellen-Definition: Ablage-Art (4T-002386)', () => {
 
   it('führt den Code der Angabe im Hinweis-Katalog mit ihrem Schlüssel', () => {
     expect(HINWEIS_META.storage.key).toBe('storage');
+  });
+});
+
+// 4T-002540 (Epic 3E-000267, F10 A): Die Schema-Schritte im Behälter. Formen und
+// Fehlerlagen im Einzelnen belegt `db-schema-schritte.test.js`; hier steht, wie
+// die Definition sie trägt, und dass eine Definition ohne Liste sich liest wie vorher.
+describe('Tabellen-Definition: Schema-Schritte (4T-002540)', () => {
+  it('liest die Liste und den Schema-Stand als höchste Nummer', () => {
+    const d = parseTableDefinition({
+      [DB_TABLE_KEY]: {
+        [DB_FIELDS_KEY]: [{ name: 'title', type: 'string' }],
+        schemaSteps: [
+          { n: 1, op: 'setRequired', field: 'title' },
+          { n: 2, op: 'renameField', from: 'name', to: 'title' },
+        ],
+      },
+    });
+    expect(d.hints).toEqual([]);
+    expect(d.schemaStand).toBe(2);
+    expect(d.schemaSteps.map((s) => s.op)).toEqual(['setRequired', 'renameField']);
+    expect(d.fields.map((f) => f.name)).toEqual(['title']);
+  });
+
+  it('ohne Liste bleibt das Ergebnis unverändert', () => {
+    const d = parseTableDefinition(tabelle({ name: 'title', type: 'string' }));
+    expect(d).not.toHaveProperty('schemaSteps');
+    expect(d).not.toHaveProperty('schemaStand');
+  });
+
+  it('Katalog-Einträge der Hinweise tragen den Schlüssel der Angabe', () => {
+    expect(HINWEIS_META.schemaSteps.key).toBe(DB_SCHEMA_STEPS_KEY);
+    expect(HINWEIS_META.schemaStepsEntry.key).toBe(DB_SCHEMA_STEPS_KEY);
   });
 });

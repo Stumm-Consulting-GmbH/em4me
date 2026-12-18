@@ -166,5 +166,17 @@
   "command.kanban.toggleRelativeDates": "Attiva/disattiva le date relative",
   "command.kanban.boardSettings": "Impostazioni di questa bacheca…",
   "command.chart.insert": "Inserisci grafico per questa tabella",
-  "command.chart.edit": "Modifica grafico"
+  "command.chart.edit": "Modifica grafico",
+  "command.datatable.exportCsv": "Esporta tabella dati come CSV…",
+  "command.database.addField": "Aggiungi campo",
+  "command.database.moveFieldUp": "Sposta campo su",
+  "command.database.moveFieldDown": "Sposta campo giù",
+  "command.database.renameField": "Rinomina campo",
+  "command.database.changeFieldType": "Cambia tipo del campo",
+  "command.database.deleteField": "Elimina campo",
+  "command.database.setFieldRequired": "Rendi obbligatorio il campo",
+  "command.database.exportCsv": "Esporta tabella come file CSV…",
+  "command.database.importCsv": "Importa file CSV in una tabella…",
+  "command.database.exportPaket": "Esporta la banca dati come pacchetto…",
+  "command.database.importPaket": "Importa pacchetto di banca dati…"
 }

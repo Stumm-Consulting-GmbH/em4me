@@ -676,3 +676,33 @@ describe('Ein Vergleichs-Schlüssel für Index und Regel (4T-001927, AK7)', () =
     expect(text('src/main/database/record-regel-schluessel.js')).toMatch(bezug);
   });
 });
+
+// 4T-002635 (Epic 3E-000268, zweiter Nachtrag): Sehr viele Befunde in einem
+// Auftrag, wie sie das Einlesen einer großen CSV-Datei mit lauter gleichen
+// Schlüsseln bildet. Die Befunde je Tabelle wurden bis dahin als Argumente in
+// einen Aufruf gespreizt und sprengten den Stapel. Auf Funktions-Ebene, ohne
+// Dateisystem, damit der Fall schnell bleibt.
+describe('Schlüssel-Regel: sehr viele Befunde (4T-002635)', () => {
+  it('liefert 159 999 Befunde für 160 000 neue Zeilen mit demselben Schlüssel', () => {
+    const text = ['---', 'db-table:', '  fields:', '    - name: K', '  key: K', '---', ''].join(
+      '\n',
+    );
+    const bestand = {
+      pfad: path.join(os.tmpdir(), 'Gross.md'),
+      dateien: [{ pfad: path.join(os.tmpdir(), 'Gross.md'), text, records: new Map() }],
+      karte: new Map([['k', { index: 0, feld: { name: 'K' } }]]),
+    };
+    const schritte = [];
+    for (let i = 0; i < 160000; i += 1)
+      schritte.push({
+        anweisung: { position: i, tabelle: 'Gross.md', art: 'create', werte: { K: 'gleich' } },
+        id: `r-${i + 1}`,
+        bestand,
+      });
+    const { befunde } = schluesselRegel.pruefe({ schritte, ersetzungen: [] });
+    expect(befunde).toHaveLength(159999);
+    expect(befunde[0].code).toBe(REGEL_LAGEN.schluesselDoppelt);
+    expect(befunde[0].position).toBe(1);
+    expect(befunde[159998].position).toBe(159999);
+  });
+});
