@@ -114,4 +114,4 @@ updated: 2026-07-18 12:04
 
 Les deux champs s'activent indépendamment et leurs noms sont librement modifiables. Le format est au choix date seule ou date et heure, toujours en heure locale. Une date de création existante n'est jamais écrasée ; la date de modification suit chaque enregistrement. Si un enregistrement inscrit une nouvelle date de modification, un `Ctrl+Z` juste après annule cette date avec la dernière modification qui la précède, y compris après l'enregistrement automatique.
 
-Les champs manquants ne sont créés que si l'option correspondante est active. Sinon, seuls les champs déjà présents dans le bloc sont mis à jour et le document reste inchangé pour le reste. L'accès et l'interrupteur figurent dans le [tableau des fonctions](functions.md).
+Les champs manquants ne sont créés que si l'option correspondante est active. Sinon, seuls les champs déjà présents dans le bloc sont mis à jour et le document reste inchangé pour le reste. L'accès et l'interrupteur figurent dans le [tableau des fonctionnalités](functions.md).

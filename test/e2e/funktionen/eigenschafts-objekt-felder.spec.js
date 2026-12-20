@@ -170,6 +170,9 @@ test.describe('PP-15: Gestapelte Objekt-Bedienung im Block-Panel (F-106)', () =>
       });
       const SEC = `${PANE0} .sidebar-blockprops`;
       await expect(page.locator(SEC)).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).not.toHaveClass(/read-only/);
       await page.locator(SEL.editorContent0).getByText('Absatz mit Anker.').click();
       await expect(page.locator(`${SEC} .block-props-add-btn`)).toBeVisible();
       await expect(page.locator(PANEL)).toHaveAttribute('data-profiles', 'on');

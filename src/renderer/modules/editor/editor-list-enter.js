@@ -39,6 +39,10 @@
 // - Nummerierte Aufgabe, Schreibmarke am Zeilenende (4T-001977): Die
 //   eingekaufte Fortsetzung erzeugt den Punkt, das leere Kästchen kommt in
 //   derselben Transaktion dazu (E12).
+// - Aufgabe mit Status-Zeichen, etwa `[*]` «Markiert», Schreibmarke am
+//   Zeilenende (4T-002396): wie die nummerierte Aufgabe, auch in Listen mit
+//   Aufzählungszeichen, weil die eingekaufte Fortsetzung dort nur `[ ]` und
+//   `[x]` als Kästchen erkennt.
 // - Leerer nummerierter Aufgaben-Punkt auf einer Unterebene (Fall 9, E22):
 //   rückt eine Ebene aus.
 // Alle Fälle gelten in jedem Arbeitsmodus, ohne Bindung an die Erweiterung
@@ -82,6 +86,7 @@ import {
   parseListItemHead,
   renumberSiblings,
 } from '../../../shared/markdown/list-outline.js';
+import { taskStatusType } from '../../../shared/markdown/plugins.js';
 import { isTableContextLine, lineInsideCodeBlock } from './editor-code-zeile.js';
 
 // Tabellen-Zeile: beginnt nach Leerraum mit einem senkrechten Strich.
@@ -253,6 +258,30 @@ function isNumberedTask(head) {
   return !!head && head.ordered && !!head.checkbox;
 }
 
+// 4T-002396: Kästchen mit einem Status-Zeichen des eingestellten Satzes, etwa
+// `[*]` «Markiert», gefolgt von Leerraum und Text. Die Kopf-Erkennung
+// `parseListItemHead` und die eingekaufte Fortsetzung kennen als Kästchen nur
+// `[ ]`, `[x]` und `[X]`; für beide ist ein solches Kästchen Text, und die
+// Fortsetzung setzte ohne Kästchen fort. Ob das Zeichen zum Satz gehört, sagt
+// `taskStatusType` (null für ein unbekanntes Zeichen), also auch für ein selbst
+// angelegtes Status-Zeichen. Ein Punkt nur aus solchem Kästchen bleibt, wie er
+// war.
+const STATUS_BOX_RE = /^\[([^[\]\\])\][ \t]+\S/;
+
+function hasStatusBox(text, head) {
+  if (!head || head.checkbox) return false;
+  const m = STATUS_BOX_RE.exec(text.slice(head.contentColumn));
+  return !!m && taskStatusType(m[1]) !== null;
+}
+
+// Aufgabe, deren Fortsetzung das leere Kästchen selbst anfügt (E12): die
+// nummerierte Aufgabe (4T-001977) und jede Aufgabe mit Status-Zeichen
+// (4T-002396). Die Aufzählungs-Aufgabe mit `[ ]` oder `[x]` setzt die
+// eingekaufte Fortsetzung schon selbst mit `[ ]` fort.
+function needsOpenBox(text, head) {
+  return isNumberedTask(head) || hasStatusBox(text, head);
+}
+
 // Text hinter Marker und Abstand; leer ist der Punkt, wenn dort höchstens ein
 // Kästchen steht (Erkennung wie runListExit in editor-list-tools.js).
 function itemBody(text, head) {
@@ -410,17 +439,18 @@ function enterOnItemLine(view, ctx, index, head, column) {
   }
   if (column < head.contentColumn) return false;
   const atEnd = column === text.length;
+  const openBox = atEnd && needsOpenBox(text, head);
   if (hasContinuationLine(ctx.lines, index, ctx.opts)) {
     // Fall 11 (E20): wie heute; ein Rückstrich am Zeilenende fällt weg.
     const breakAt = atEnd ? hardBreakStart(text) : -1;
-    if (breakAt < 0 && !(atEnd && isNumberedTask(head))) return false;
+    if (breakAt < 0 && !openBox) return false;
     const line = view.state.doc.line(ctx.first + index);
     const strip = breakAt >= 0 ? { stripFrom: line.from + breakAt, stripTo: line.to } : {};
-    return continueBought(view, { ...strip, checkbox: atEnd && isNumberedTask(head) });
+    return continueBought(view, { ...strip, checkbox: openBox });
   }
   const sub = firstSubItem(ctx.lines, index, ctx.opts);
   if (sub) return enterAsFirstSubItem(view, ctx, index, head, column, sub);
-  if (atEnd && isNumberedTask(head)) return continueBought(view, { checkbox: true });
+  if (openBox) return continueBought(view, { checkbox: true });
   return false;
 }
 

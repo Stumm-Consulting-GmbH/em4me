@@ -221,6 +221,8 @@ FROM ("Projekte" OR #wichtig) AND -#archiv
 
 Werte-Semantik: Ein skalares Feld wird direkt verglichen; bei einem **Listen-Feld** (z.B. `tags`) prüft `=` die Mitgliedschaft und `IN` eine nicht-leere Schnittmenge. Bei **fehlendem Feld** sind `=` und `IN` falsch, `!=` und `NOT IN` wahr. Nur Felder der obersten Frontmatter-Ebene sind abfragbar; Zahlen-Werte werden bei Ordnungs-Vergleichen numerisch verglichen (`10` liegt über `5`).
 
+**Datums-Werte in Eigenschaften:** Ein Text der Form `2026-11-15` oder `2026-11-15 14:30` gilt in Bedingungen, Sortierung, `min`/`max` und `dateformat` als Datum in lokaler Zeit. Trägt ein Zeitpunkt eine Zeitzonen-Angabe, also `Z` für Weltzeit oder einen Versatz wie `+01:00`, `-05:00` oder `+0100`, wird er als genau dieser Augenblick gelesen, in lokaler Zeit verglichen und von `dateformat` in lokaler Zeit ausgegeben: `bis: 2026-11-15T08:00:00Z` ergibt in Mitteleuropa mit `dateformat(bis, "HH:mm")` die Uhrzeit 09:00. Werte ohne Zeitzonen-Angabe gelten als lokale Zeit; ein ungültiger Zeitpunkt wie `2026-11-15T25:00:00Z` bleibt Text.
+
 ## Platzhalter (`$name`)
 
 Ein **Platzhalter** `$name` steht für die Wahl eines Filters am Kopf eines [Dashboards](dashboards.md). Der Name besteht aus Buchstaben, Ziffern und Unterstrich und beginnt nicht mit einer Ziffer; Groß- und Kleinschreibung zählen nicht.
@@ -276,7 +278,7 @@ Als **Quelle** meint der leere Wiki-Link dieselbe Datei: `FROM [[]]` sammelt die
 - **Zahlen** stehen ohne Anführungszeichen (`prio > 2`), **Zeichenketten** in doppelten oder einfachen Anführungszeichen.
 - **Datum**: `date(today)` (Tagesbeginn), `date(now)` (Jetzt), `date(2026-12-31)` oder mit Uhrzeit `date(2026-12-31 14:30)`.
 - **Dauer**: `dur(7 days)`, `dur(1 day 2 hours)`, kurz `dur(2w)`. Einheiten: `s`, `min`, `h`, `d`, `w`, `mo`, `y` samt Langformen; ein Monat zählt als 30, ein Jahr als 365 Tage.
-- **Arithmetik**: `+`, `-`, `*`, `/` mit Punkt-vor-Strich; Datum ± Dauer ergibt ein Datum, Datum − Datum eine Dauer. Zwischen Feldnamen brauchen die Rechenzeichen Leerzeichen (`a - 1`, nicht `a-1` — Letzteres ist ein Feldname).
+- **Arithmetik**: `+`, `-`, `*`, `/` mit Punkt-vor-Strich; Datum ± Dauer ergibt ein Datum, Datum − Datum eine Dauer. Zwischen zwei Daten ohne Uhrzeit zählt die Dauer ganze Kalendertage, auch über eine Zeitumstellung: `date(2026-06-12) - date(2025-11-12)` ergibt 212 Tage ohne Stunden-Rest, und ein Datum ohne Uhrzeit plus ganze Tage ergibt wieder ein Datum ohne Uhrzeit. Zwischen Feldnamen brauchen die Rechenzeichen Leerzeichen (`a - 1`, nicht `a-1` — Letzteres ist ein Feldname).
 - **Text-Verkettung**: Geht `+` nicht numerisch auf und ist eine Seite eine Zeichenkette, verbindet es die Anzeige-Formen beider Seiten; so entstehen zusammengesetzte Spalten wie `file.day + " — " + status`. Rein numerische Additionen bleiben numerisch (`5 + "3"` ergibt 8), ein fehlender Wert bleibt fehlend und lässt die Zelle leer.
 
 Typisches Muster — «in den letzten 7 Tagen geändert»:

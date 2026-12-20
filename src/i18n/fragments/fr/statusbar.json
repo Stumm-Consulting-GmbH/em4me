@@ -13,6 +13,7 @@
   "statusbar.theme.tooltipSystem": "Thème : système. Cliquez pour clair.",
   "statusbar.saved": "Enregistré",
   "statusbar.saveFailed": "Échec de l'enregistrement",
+  "statusbar.areaMissing": "Non enregistré : le dossier de la zone est introuvable ou inaccessible. Appuyez sur Ctrl+S pour enregistrer ailleurs.",
   "statusbar.saveConflict": "Non enregistré : le fichier a été modifié entre-temps par une autre voie. Appuyez sur Ctrl+S pour décider.",
   "statusbar.saveConflictKept": "Votre version a été enregistrée. Celle qui a été remplacée se trouve dans l'historique.",
   "statusbar.edit": "Modifier (Ctrl+E)",

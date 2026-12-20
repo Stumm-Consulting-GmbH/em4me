@@ -23,41 +23,88 @@ const ROOT = path.join(__dirname, '..');
 // aller Rechner gemeinsam (Konzept «Verteiltes Arbeitsmodell», Kapitel 5).
 const IMAGE = 'electronuserland/builder:22';
 
-function main() {
+// 4T-003215 (Anforderung 4S-000783, AK10): Der Bau-Zeitpunkt im Dateinamen eines
+// temporären Baus ist Ortszeit (Entscheidung des Product Owners vom 2026-08-07).
+// Der Container lief bis dahin in UTC und stempelte im Winter eine Stunde früher
+// als ein Windows-Bau zur selben Zeit. Er bekommt deshalb die Zeitzone des
+// Rechners als Umgebungs-Variable TZ. Liefert der Rechner keinen gültigen Namen,
+// gibt die Funktion null zurück, und der Bau bricht ab, statt in UTC zu stempeln.
+// Zugelassen sind nur Zeichen eines IANA-Namens (etwa `Europe/Zurich`,
+// `Etc/GMT+5`), weil der Wert in die Befehlszeile von docker run eingeht;
+// `Etc/Unknown` ist die Antwort von ICU, wenn es die Zeitzone nicht kennt.
+const ZEITZONEN_NAME = /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/;
+function zeitzoneDesRechners(auskunft = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  let name;
   try {
-    execSync('docker --version', { stdio: 'ignore' });
+    name = auskunft();
   } catch {
-    console.error(
-      'build-linux-docker: ABBRUCH — Docker ist nicht verfügbar. Der Linux-Bau läuft im ' +
-        'Container (Konzept «Verteiltes Arbeitsmodell», Kapitel 5, Voraussetzungen je Rechner).',
-    );
-    process.exit(1);
+    return null;
   }
+  if (typeof name !== 'string' || !ZEITZONEN_NAME.test(name) || name === 'Etc/Unknown') return null;
+  return name;
+}
 
-  const slot = path.basename(ROOT).replace(/[^A-Za-z0-9_.-]/g, '-');
-  const ziele = process.argv.slice(2).join(' ') || '--linux';
+// Setzt den docker-run-Aufruf zusammen; rein, damit er ohne Docker prüfbar ist.
+// `ziele` sind die durchgereichten Argumente an build-app.js.
+function dockerAufruf({ root, ziele, zeitzone }) {
+  if (!zeitzone) throw new Error('Ohne Zeitzone des Rechners entsteht kein Linux-Bau.');
+  const slot = path.basename(root).replace(/[^A-Za-z0-9_.-]/g, '-');
+  const zielText = ziele.join(' ') || '--linux';
   const kommandos = [
     'git config --global --add safe.directory /project',
     'cd /project',
     'export PATH=/project/node_modules/.bin:$PATH',
     'npm install --no-audit --no-fund',
     'npm run build:renderer',
-    `node scripts/build-app.js ${ziele}`,
+    `node scripts/build-app.js ${zielText}`,
   ].join(' && ');
-  const aufruf = [
+  return [
     'docker run --rm',
-    `-v "${ROOT}:/project"`,
+    `-e TZ=${zeitzone}`,
+    `-v "${root}:/project"`,
     `-v em4me-node-modules-${slot}:/project/node_modules`,
     '-v em4me-electron-cache:/root/.cache/electron',
     '-v em4me-electron-builder-cache:/root/.cache/electron-builder',
     IMAGE,
     `/bin/bash -c "${kommandos}"`,
   ].join(' ');
-  execSync(aufruf, { cwd: ROOT, stdio: 'inherit' });
+}
+
+// 4T-003215: Aufruf, Zeitzonen-Auskunft, Meldung und Beenden sind für die
+// Prüffälle einspritzbar; ohne Angaben gilt der Bestand.
+function main(deps = {}) {
+  const exec = deps.exec || execSync;
+  const fehler = deps.fehler || console.error;
+  const beenden = deps.beenden || ((code) => process.exit(code));
+  const argumente = deps.argumente || process.argv.slice(2);
+
+  const zeitzone = zeitzoneDesRechners(deps.zeitzoneAuskunft);
+  if (!zeitzone) {
+    fehler(
+      'build-linux-docker: ABBRUCH — die Zeitzone des Rechners ist nicht ermittelbar. Der ' +
+        'Container stempelte den Dateinamen sonst in UTC statt in Ortszeit, und das Aufräumen ' +
+        'hielte einen Bau einer anderen Zeitzone für überholt (Konzept «Release-Strecke», Kapitel 5).',
+    );
+    beenden(1);
+    return;
+  }
+
+  try {
+    exec('docker --version', { stdio: 'ignore' });
+  } catch {
+    fehler(
+      'build-linux-docker: ABBRUCH — Docker ist nicht verfügbar. Der Linux-Bau läuft im ' +
+        'Container (Konzept «Verteiltes Arbeitsmodell», Kapitel 5, Voraussetzungen je Rechner).',
+    );
+    beenden(1);
+    return;
+  }
+
+  exec(dockerAufruf({ root: ROOT, ziele: argumente, zeitzone }), { cwd: ROOT, stdio: 'inherit' });
 }
 
 if (require.main === module) {
   main();
 }
 
-module.exports = { main };
+module.exports = { main, zeitzoneDesRechners, dockerAufruf };

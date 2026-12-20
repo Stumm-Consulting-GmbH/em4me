@@ -89,7 +89,35 @@ const {
   TEMP_EXE_PATTERN,
   TEMP_ARTEFAKT_PATTERN,
   tempStempel,
+  tempPlattform,
 } = require('./artefakt-muster');
+
+// 4T-003215 (Anforderung 4S-000783, AK9 und AK10): Teilt temporäre Artefakte in
+// frische und überholte, je Plattform. Frisch ist, was den jüngsten Stempel
+// seiner Plattform trägt; ein jüngerer Bau einer anderen Plattform überholt
+// nichts. Anlass vom 2026-12-13: Ein Linux-Bau mit jüngerem Stempel entfernte
+// die Dateien des Windows-Baus, weil alle Artefakte gegen den einen jüngsten
+// Stempel gehalten wurden. Der Zeitstempel ist zwölfstellig und sortiert als
+// Zeichenkette wie als Zeitpunkt.
+function teileNachPlattform(namen) {
+  const juengsterJe = new Map();
+  for (const name of namen) {
+    const plattform = tempPlattform(name);
+    const stempel = tempStempel(name);
+    if (!juengsterJe.has(plattform) || stempel > juengsterJe.get(plattform))
+      juengsterJe.set(plattform, stempel);
+  }
+  const istFrisch = (name) => tempStempel(name) === juengsterJe.get(tempPlattform(name));
+  return {
+    frisch: namen.filter(istFrisch).sort(),
+    ueberholt: namen.filter((name) => !istFrisch(name)).sort(),
+  };
+}
+
+// Die Stempel einer Namensliste, absteigend und ohne Wiederholung.
+function stempelAbsteigend(namen) {
+  return [...new Set(namen.map(tempStempel))].sort().reverse();
+}
 
 // 4T-000683: Version aus package.json, fuer den Notes-Filter. Ohne lesbare
 // package.json gibt es keinen Build und damit auch keine Notes-Kopie.
@@ -256,13 +284,13 @@ function writeChecksumFiles(names, deps = {}) {
 // aller Treffer liesse den Leser raten, welche Datei die eben gebaute ist, und
 // die Erinnerung verfehlte damit ihren Zweck. Der Zeitstempel im Namen ist
 // zwoelfstellig und sortiert deshalb als Zeichenkette wie als Zeitpunkt.
+//
+// 4T-003215: Frisch ist der jüngste Bau **je Plattform**, wie beim Aufräumen.
+// Der jüngste Windows-Bau neben einem jüngeren Linux-Bau ist kein älterer Stand.
 function meldeTemporaere(namen, log = console.log) {
   if (namen.length === 0) return;
-  const stempelVon = tempStempel;
-  const stempel = [...new Set(namen.map(stempelVon))].sort().reverse();
-  const juengster = stempel[0];
-  const frisch = namen.filter((name) => stempelVon(name) === juengster).sort();
-  const aeltere = namen.length - frisch.length;
+  const { frisch, ueberholt } = teileNachPlattform(namen);
+  const aeltere = ueberholt.length;
 
   log(
     'archive-build: TEMPORAERER BAU — nicht archiviert, weil im Versions-Archiv nur Releases stehen.',
@@ -272,7 +300,7 @@ function meldeTemporaere(namen, log = console.log) {
   if (aeltere > 0) {
     log(
       `archive-build: Daneben liegen ${aeltere} Datei(en) aelterer temporaerer Staende ` +
-        `(${stempel.slice(1).join(', ')}); sie sind nicht der frische Bau.`,
+        `(${stempelAbsteigend(ueberholt).join(', ')}); sie sind nicht der frische Bau.`,
     );
   }
 }
@@ -353,9 +381,16 @@ function raeumeWaisenBlockmaps(verbleibend, deps = {}) {
  * Dateien die gemeinte ist.
  *
  * Entfernt wird ausschliesslich, was das Muster eines temporaeren Artefakts
- * trifft **und** einen aelteren Zeitstempel traegt als der juengste; Releases,
- * Zwischenprodukte und der frische Bau bleiben unberuehrt. Die Blockmap-Beigabe
- * der Setup-Datei geht mit, sonst bliebe sie als Waise liegen.
+ * trifft **und** einen aelteren Zeitstempel traegt als der juengste Bau
+ * **derselben Plattform**; Releases, Zwischenprodukte und der frische Bau jeder
+ * Plattform bleiben unberuehrt. Die Blockmap-Beigabe der Setup-Datei geht mit,
+ * sonst bliebe sie als Waise liegen.
+ *
+ * 4T-003215 (Anforderung 4S-000783, AK9 und AK10): Aufgeräumt wird je
+ * Plattform, Windows (Setup und Portable samt Blockmap), Linux (AppImage und
+ * deb) und macOS (dmg). Ein Linux-Bau, der Minuten nach einem Windows-Bau läuft,
+ * trägt den jüngeren Stempel, überholt den Windows-Bau aber nicht; am 2026-12-13
+ * kostete das Aufräumen über alle Plattformen hinweg zwei Bauten.
  *
  * Best effort, nie ein Abbruch: Eine laufende Programmdatei ist gesperrt und
  * laesst sich nicht entfernen. Das ist ein Hinweis wert, aber kein Grund, einen
@@ -366,10 +401,9 @@ function raeumeTemporaere(entries, deps = {}) {
   const entfernen = deps.entfernen || ((name) => fs.rmSync(path.join(DIST, name)));
   const log = deps.log || console.log;
   const artefakte = entries.filter((name) => TEMP_ARTEFAKT_PATTERN.test(name));
-  const stempel = [...new Set(artefakte.map(tempStempel))].sort().reverse();
-  if (stempel.length <= 1) return { entfernt: [], gescheitert: [] };
+  const { ueberholt } = teileNachPlattform(artefakte);
+  if (ueberholt.length === 0) return { entfernt: [], gescheitert: [] };
 
-  const ueberholt = artefakte.filter((name) => tempStempel(name) !== stempel[0]).sort();
   const entfernt = [];
   const gescheitert = [];
   for (const name of ueberholt) {
@@ -387,7 +421,7 @@ function raeumeTemporaere(entries, deps = {}) {
   if (entfernt.length > 0) {
     log(
       `archive-build: ${entfernt.length} Datei(en) ueberholter temporaerer Staende entfernt ` +
-        `(${stempel.slice(1).join(', ')}); dist/ traegt nur den aktuellen Bau.`,
+        `(${stempelAbsteigend(entfernt).join(', ')}); dist/ traegt nur den aktuellen Bau je Plattform.`,
     );
   }
   return { entfernt, gescheitert };

@@ -221,6 +221,8 @@ FROM ("Proyectos" OR #importante) AND -#archivo-muerto
 
 Semántica de valores: un campo escalar se compara directamente; en un **campo de lista** (p. ej. `tags`), `=` comprueba la pertenencia e `IN` una intersección no vacía. Con un **campo ausente**, `=` e `IN` son falsos, `!=` y `NOT IN` son verdaderos. Solo los campos del nivel superior del frontmatter son consultables; los valores numéricos se comparan numéricamente en las comparaciones de orden (`10` está por encima de `5`).
 
+**Valores de fecha en propiedades:** un texto de la forma `2026-11-15` o `2026-11-15 14:30` cuenta como fecha en hora local en condiciones, ordenación, `min`/`max` y `dateformat`. Si un instante lleva una indicación de zona horaria, es decir `Z` para el tiempo universal o un desfase como `+01:00`, `-05:00` o `+0100`, se lee como exactamente ese instante, se compara en hora local y `dateformat` lo devuelve en hora local: en Europa central, `bis: 2026-11-15T08:00:00Z` da la hora 09:00 con `dateformat(bis, "HH:mm")`. Los valores sin indicación de zona horaria cuentan como hora local; un instante no válido como `2026-11-15T25:00:00Z` sigue siendo texto.
+
 ## Marcadores de posición (`$nombre`)
 
 Un **marcador de posición** `$nombre` representa la elección de un filtro en la cabecera de un [panel](dashboards.md). El nombre consta de letras, cifras y guion bajo y no empieza por una cifra; mayúsculas y minúsculas no cuentan.
@@ -276,7 +278,7 @@ Como **fuente**, el enlace wiki vacío designa ese mismo archivo: `FROM [[]]` re
 - **Los números** se escriben sin comillas (`prio > 2`); **las cadenas** van entre comillas dobles o simples.
 - **Fecha**: `date(today)` (inicio del día), `date(now)`, `date(2026-12-31)` o con hora `date(2026-12-31 14:30)`.
 - **Duración**: `dur(7 days)`, `dur(1 day 2 hours)`, abreviado `dur(2w)`. Unidades: `s`, `min`, `h`, `d`, `w`, `mo`, `y` más las formas largas; un mes cuenta como 30 días, un año como 365 días.
-- **Aritmética**: `+`, `-`, `*`, `/` con la precedencia habitual; fecha ± duración da una fecha, fecha − fecha una duración. Los operadores entre nombres de campo necesitan espacios (`a - 1`, no `a-1` — esto último es un nombre de campo).
+- **Aritmética**: `+`, `-`, `*`, `/` con la precedencia habitual; fecha ± duración da una fecha, fecha − fecha una duración. Entre dos fechas sin hora la duración cuenta días naturales completos, también a través de un cambio de hora: `date(2026-06-12) - date(2025-11-12)` da 212 días sin resto de horas, y una fecha sin hora más días completos vuelve a dar una fecha sin hora. Los operadores entre nombres de campo necesitan espacios (`a - 1`, no `a-1` — esto último es un nombre de campo).
 - **Concatenación de texto**: si `+` no cuadra numéricamente y un lado es una cadena, une las formas de presentación de ambos lados; así surgen columnas compuestas como `file.day + " — " + estado`. Las sumas puramente numéricas siguen siendo numéricas (`5 + "3"` da 8), y un valor ausente sigue ausente y deja la celda vacía.
 
 Un patrón típico — «modificado en los últimos 7 días»:

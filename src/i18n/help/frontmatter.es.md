@@ -97,7 +97,7 @@ mindmap:
 
 La barra Propiedades muestra los campos del frontmatter editables en vivo. El tipo de campo se infiere del valor: texto, lista, fecha, número, booleano o multilínea. Los campos nuevos se crean con «+ Añadir propiedad»; los cambios siguen la configuración de autoguardado.
 
-Un clic en un campo de valor ofrece los valores ya asignados a esa propiedad en el área, en orden alfabético; cada carácter escrito reduce la lista y un valor propio sigue siendo libremente escribible. Si un perfil de propiedades define un conjunto de valores, ambos orígenes aparecen juntos y siguen siendo distinguibles: los valores procedentes de lo existente están marcados como tales. Si la propiedad no aparece en ninguna parte del área, no se muestra ninguna lista. Se puede desactivar en Archivo → Ajustes… → Extensiones.
+Un clic en un campo de valor ofrece los valores ya asignados a esa propiedad en el área, en orden alfabético; cada carácter escrito reduce la lista y un valor propio sigue siendo libremente escribible. Si un perfil de propiedades define un conjunto de valores, ambos orígenes aparecen juntos y siguen siendo distinguibles: los valores procedentes de lo existente están marcados como tales. Si la propiedad no aparece en ninguna parte del área, no se muestra ninguna lista. Se puede desactivar en Archivo → Configuración… → Extensiones.
 
 Al escribir, el bloque se conserva en el viaje de ida y vuelta: comentarios, orden de campos y estilo de los campos no modificados no se reformatean, y los finales de línea CRLF permanecen estables. Las listas de una sola línea entre corchetes se escriben sin espacios interiores (`[a, b]`); una lista escrita como `[ a, b ]` cambia una sola vez a esta forma al guardar por primera vez y después permanece sin cambios.
 

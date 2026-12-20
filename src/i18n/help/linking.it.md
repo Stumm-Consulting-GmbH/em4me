@@ -57,7 +57,7 @@ Una [tabella dati](datatable.md) porta il suo identificatore nel proprio blocco,
 
 Anche sotto una tabella l’identificatore sta su una riga a sé, con una riga vuota prima e dopo; indica allora l’intera tabella. Alla fine di una riga di tabella indica solo quella riga.
 
-L'ancora si presenta in modo diverso a seconda della vista. La vista renderizzata non la mostra affatto: lì il blocco è soltanto una destinazione di salto. La **modalità dal vivo** la sostituisce con un segno discreto a fine riga: passando il puntatore viene indicato l'identificativo e, con un clic, il cursore si porta a fine riga e il testo originale si apre per la modifica. Se il cursore si trova già in quella riga, l'ancora resta visibile come di consueto. Che la modalità dal vivo mostri più della vista renderizzata è voluto: un'ancora è un indirizzo verso cui puntano altri documenti e, riorganizzando un documento, deve restare visibile che esiste. Se lo stesso blocco porta [proprietà](block-properties.md), il loro segno compare accanto.
+L'ancora si presenta in modo diverso a seconda della vista. La vista renderizzata non la mostra affatto: lì il blocco è soltanto una destinazione di salto. La **modalità live** la sostituisce con un segno discreto a fine riga: passando il puntatore viene indicato l'identificativo e, con un clic, il cursore si porta a fine riga e il testo originale si apre per la modifica. Se il cursore si trova già in quella riga, l'ancora resta visibile come di consueto. Che la modalità live mostri più della vista renderizzata è voluto: un'ancora è un indirizzo verso cui puntano altri documenti e, riorganizzando un documento, deve restare visibile che esiste. Se lo stesso blocco porta [proprietà](block-properties.md), il loro segno compare accanto.
 
 Le destinazioni di ancora rotte vengono segnalate dal [linter Markdown](tools.md) nell'editor.
 
@@ -166,7 +166,7 @@ Il nuovo percorso si inserisce nello stesso punto in cui è definito il collegam
 
 Un collegamento tra aree porta **là**, non indietro. Non superano deliberatamente il confine:
 
-- i **collegamenti in entrata**: mostrano solo riferimenti interni alla propria area,
+- i **backlink**: mostrano solo riferimenti interni alla propria area,
 - l’indicatore **«file senza riferimenti in entrata»** delle statistiche dell’area,
 - la **vista a grafo**,
 - la **ricerca sull’intera area**,
@@ -228,4 +228,4 @@ Se l’indirizzo contiene spazi o parentesi, la destinazione viene scritta tra p
 [Voce](<https://example.org/Titolo_(Extra)>)
 ```
 
-Senza selezione, con un contenuto degli appunti non riconoscibile come singolo indirizzo e all’interno delle aree di codice sorgente si applica l’incollaggio normale. Un singolo passo di annullamento ripristina completamente lo stato precedente. L’accesso e l’interruttore sono riportati nella [tabella delle funzioni](functions.md).
+Senza selezione, con un contenuto degli appunti non riconoscibile come singolo indirizzo e all’interno delle aree di codice sorgente si applica l’incollaggio normale. Un singolo passo di annullamento ripristina completamente lo stato precedente. L’accesso e l’interruttore sono riportati nella [tabella delle funzionalità](functions.md).

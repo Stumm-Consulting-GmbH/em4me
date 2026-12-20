@@ -47,6 +47,9 @@ const { MD_EXTENSION_RE, scanOwnParts } = require('../documents/document-parts-i
 const { LAGEN, befund, feldKarte } = require('./record-auftrag-pruefung.js');
 // 4T-002389 (Epic 3E-000265): die Karteikarten einer Kartei-Tabelle.
 const { leseKarteikarten } = require('./record-auftrag-kartei.js');
+// 4T-003206 (Bündel 3E-000494): die Code-Frage der privaten Kommentare vor dem
+// Auslegen eines Datensatz-Blocks mit `%%` (Maske, Wertehilfe, Schreibweg).
+const { stelleCodeFrageSicher } = require('../index/index-kommentare.js');
 
 /**
  * Löst die Tabellen-Angabe einer Anweisung auf den Pfad ihrer Kopf-Datei auf.
@@ -133,6 +136,7 @@ function leseDatensaetze(text, fields) {
   const rumpf = datensatzRumpf(text);
   if (!rumpf) return { records: new Map(), doppelt: new Set() };
   const zeilen = rumpf.rumpf.split('\n').map((z) => (z.endsWith('\r') ? z.slice(0, -1) : z));
+  stelleCodeFrageSicher(rumpf.rumpf);
   const { records } = parseRecordBlock(zeilen.join('\n'), fields);
   const karte = new Map();
   const doppelt = new Set();

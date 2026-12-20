@@ -29,6 +29,13 @@ const {
   sortedTemplateEntries,
   matchFolderRule,
 } = require('../documents/templates');
+const { abschnittSetzen, inhaltsKennung } = require('../../shared/unbekannte-durchreichen');
+
+// Die Regeln tragen keine eigene Kennung; zugeordnet wird über ihren Inhalt.
+const regelKennung = inhaltsKennung((regel) => {
+  const form = normalizeTemplatesConfig({ rules: [regel] });
+  return form ? form.rules[0] : null;
+});
 // 4T-001456 (Epic 3E-000190): Qualifizierung der Vorlage einer Ordner-Regel.
 const { splitAreaLink } = require('../../shared/area-link-syntax');
 
@@ -264,8 +271,10 @@ function registerTemplatesIpc(handle, deps) {
       // Wirkung nach außen.
       const normalized = normalizeTemplatesConfig(config);
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalized) container.settings.templates = normalized;
-        else delete container.settings.templates;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(container.settings, 'templates', normalized, normalizeTemplatesConfig, {
+          kennung: regelKennung,
+        });
         if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });

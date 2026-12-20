@@ -63,6 +63,12 @@ export async function loadAreaBookmarks() {
   // Wechsel koennen dieselben relativen Ziele auf andere Dateien zeigen.
   clearBookmarkExistsCache();
   for (let p = 0; p < state.panes.length; p++) applyBookmarksVisibility(p);
+  // 4T-003205: Wie reloadGeneralBookmarksTree den leeren Zustand nachziehen.
+  // Beim Bereichs-Wechsel (app-broadcasts.js) kommen die Bereichs-Lesezeichen
+  // erst an, nachdem refreshAreaPanels den leeren Zustand schon bestimmt hat;
+  // ohne diesen Aufruf bliebe die Spalten-Fläche ohne Dokument verborgen,
+  // obwohl das Panel etwas zu zeigen hat.
+  updateEmptyState();
 }
 
 // 4T-000612 (Epic 3E-000115, PO-Testbefund EXE 0.91.0.919): Mehr-Fenster-Konsistenz

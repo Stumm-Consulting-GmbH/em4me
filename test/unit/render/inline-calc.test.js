@@ -4,7 +4,7 @@
 // laufen gegen renderMarkdown (Default-Zustand, alles an); die Abgrenzung
 // gegen Critic Markup und markdown-it-attrs ist explizit mitgetestet
 // (Syntax-Verifikation der 4T-000595-Loesung).
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import {
   matchInlineCalcAt,
   findInlineCalcSpans,
@@ -239,5 +239,21 @@ describe('Render-Integration (renderMarkdown, Default-Zustand)', () => {
     const html = renderMarkdown('{= 1+1 =} und {= 2*2 =}', 'de');
     expect(html).toContain('>2</span>');
     expect(html).toContain('>4</span>');
+  });
+});
+
+// 4T-002669 (Epic 3E-000494): Die Inline-Rechnung zeigt die Differenz zweier
+// reiner Daten über eine Zeitumstellung ohne Stunden-Rest (Befund vom
+// 2026-11-12: «211d 23h» statt 212 Tagen unter Europa/Zürich).
+describe('evaluateInlineCalc: Datums-Differenz über eine Zeitumstellung (4T-002669)', () => {
+  const tzVorher = process.env.TZ;
+  afterEach(() => {
+    if (tzVorher === undefined) delete process.env.TZ;
+    else process.env.TZ = tzVorher;
+  });
+
+  it('ergibt 212 Tage ohne Stunden-Rest', () => {
+    process.env.TZ = 'Europe/Zurich';
+    expect(evaluateInlineCalc('date(2026-06-12) - date(2025-11-12)').text).toBe('212d');
   });
 });

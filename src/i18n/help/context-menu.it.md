@@ -1,6 +1,6 @@
 # Menu contestuale dell'editor
 
-Un clic destro nell'editor apre un menu contestuale che rende accessibili i costrutti di formattazione, paragrafo e inserimento direttamente sul testo. È disponibile in modalità sorgente e live. Gli accessi e le scorciatoie predefinite sono nella [tabella delle funzioni](functions.md).
+Un clic destro nell'editor apre un menu contestuale che rende accessibili i costrutti di formattazione, paragrafo e inserimento direttamente sul testo. È disponibile in modalità sorgente e live. Gli accessi e le scorciatoie predefinite sono nella [tabella delle funzionalità](functions.md).
 
 ## Struttura
 

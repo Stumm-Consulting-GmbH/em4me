@@ -21,7 +21,7 @@ De fábrica el historial está **desactivado**. Se activa en tres niveles; gana 
 |---|---|---|
 | Documento | propiedad YAML `history` en el frontmatter | prevalece sobre área y aplicación |
 | Área | archivo de área `Area_Settings.mdda` en la carpeta raíz del área | prevalece sobre el ajuste de la aplicación, vale para todos los documentos del área |
-| Aplicación | Ajustes → Comportamiento → Historial del documento | ajuste base para todo lo demás |
+| Aplicación | Configuración → Comportamiento → Historial del documento | ajuste base para todo lo demás |
 
 El nivel de documento está en el frontmatter:
 
@@ -37,7 +37,7 @@ history: true
 
 ## Paquetes de cambios
 
-Para que guardar con frecuencia (por ejemplo con el guardado automático) no inunde el historial de micro-pasos, la aplicación agrupa los guardados consecutivos en un **paquete de cambios**. Lo controlan dos ventanas de tiempo (Ajustes → Comportamiento):
+Para que guardar con frecuencia (por ejemplo con el guardado automático) no inunde el historial de micro-pasos, la aplicación agrupa los guardados consecutivos en un **paquete de cambios**. Lo controlan dos ventanas de tiempo (Configuración → Comportamiento):
 
 - **Duración máxima del paquete** (predeterminado 5 minutos): después comienza un paquete nuevo, aunque se trabaje sin pausa.
 - **Cierre por inactividad** (predeterminado 2 minutos): tras una pausa sin cambios, el siguiente guardado abre un paquete nuevo.
@@ -53,6 +53,8 @@ Con «Guardar como» no existe este diálogo, porque la sustitución del archivo
 En Linux, solo la comprobación antes de escribir protege un documento al guardar. Si dos EM4me en ejecución guardan casi a la vez el mismo documento, por ejemplo en dos equipos Linux con una carpeta compartida de red, queda una breve ventana de tiempo, normalmente una fracción de segundo, con archivos grandes o carpetas de red lentas también algunos segundos, en la que uno de los dos cambios puede perderse. Lo mismo cabe suponer entre un equipo Windows y uno Linux en la misma carpeta compartida.
 
 **Si un archivo no puede escribirse**, ya sea al guardar, con «Guardar como», al exportar como Markdown portable o al exportar una superficie Canvas a un formato de intercambio, el diálogo «Error al guardar» muestra la ruta y una frase en el idioma de la aplicación sobre el motivo, por ejemplo la falta de permiso de escritura o un disco lleno.
+
+**Si falta la carpeta del área** o no está accesible, por ejemplo tras borrarla en el gestor de archivos, con el comando de flujo de trabajo `delete` con `allow-root` o con una unidad de red desconectada, el guardado no escribe nada. Un diálogo indica que la carpeta falta o no está accesible y que el documento no se ha guardado, y ofrece tres caminos: «Reintentar» guarda en el lugar anterior en cuanto la carpeta vuelve. «Guardar como…» acepta un lugar fuera del área; el archivo nuevo se abre en una aplicación sin área, y el documento de aquí cuenta como guardado. «Cancelar» deja el texto en el editor y el documento marcado como modificado. El guardado automático solo muestra en este caso un aviso en la barra de estado.
 
 **Las vías que escriben en un archivo sin preguntar**, como marcar una tarea en una consulta de tareas, la edición de eventos, el reemplazo en el área, la actualización de enlaces al cambiar un nombre o la reunión de las partes de un documento dividido, no muestran ningún diálogo ante una colisión así. Vuelven a leer el archivo, aplican su cambio al nuevo estado y lo intentan de nuevo sin avisar, como máximo tres veces. Solo después informan de que no se ha escrito nada, por ejemplo con «No se ha escrito: el archivo se modificó desde otro lugar varias veces seguidas. No se ha sobrescrito nada, inténtalo de nuevo.» Si su cambio ya no encaja con el nuevo estado, lo informan de inmediato. Un paso de workflow, en cambio, no lo intenta de nuevo: no escribe nada, y la ejecución se cancela con el motivo (página [Workflows](workflows.md)).
 

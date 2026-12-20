@@ -22,6 +22,7 @@ const { normalizeCalendarConfig } = require('../../shared/calendar/calendar-conf
 const { verborgeneEintraege } = require('../../shared/calendar/calendar-passthrough');
 const { normalizeSidebarVariantList } = require('../../shared/sidebar-variants');
 const { normalizeBookmarksTree, collectBookmarkFilePaths } = require('../../shared/bookmark-tree');
+const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 
 /**
  * Registriert die Kanaele der bereichsgebundenen Funktionen.
@@ -150,8 +151,13 @@ function registerAreaFeaturesIpc(handle, deps) {
       // Wirkung nach außen.
       const normalized = normalizeSidebarVariantList(config);
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalized.length > 0) container.settings.sidebarLayouts = normalized;
-        else delete container.settings.sidebarLayouts;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(
+          container.settings,
+          'sidebarLayouts',
+          normalized,
+          normalizeSidebarVariantList,
+        );
         if (neu && normalized.length === 0) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });
@@ -207,8 +213,8 @@ function registerAreaFeaturesIpc(handle, deps) {
       // Wirkung nach außen.
       const normalized = normalizeBookmarksTree(config);
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalized.length > 0) container.settings.bookmarks = normalized;
-        else delete container.settings.bookmarks;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(container.settings, 'bookmarks', normalized, normalizeBookmarksTree);
         if (neu && normalized.length === 0) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });

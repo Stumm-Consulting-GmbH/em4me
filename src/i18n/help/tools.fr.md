@@ -227,7 +227,7 @@ Le petit palier est prévu pour les colonnes étroites, le grand pour une colonn
 
 Le mode réveil accueille autant de réveils que voulu. À la création, on choisit l'heure, un nom et le motif de répétition : une fois, tous les jours ou certains jours de la semaine. L'heure passe par une commande à chiffres, une saisie invalide est donc impossible. Chaque réveil s'active séparément sans être supprimé ; un réveil unique se désactive après avoir sonné.
 
-Un réveil échu affiche un avis que l'on confirme ou reporte d'une durée réglable (Réglages → Horloge). Si aucune fenêtre de l'application n'est au premier plan, une notification système s'y ajoute ; un clic ramène l'application au premier plan.
+Un réveil échu affiche un avis que l'on confirme ou reporte d'une durée réglable (Paramètres → Horloge). Si aucune fenêtre de l'application n'est au premier plan, une notification système s'y ajoute ; un clic ramène l'application au premier plan.
 
 ### Minuteur et chronomètre
 
@@ -255,7 +255,7 @@ Les réveils et les minuteurs ne se déclenchent que si l'application tourne. Ap
 
 ### Extension
 
-L'horloge relève de l'extension activable « Horloge » (Réglages → Extensions). Désactivée, le panneau, le bouton de la barre d'état, l'entrée de menu et la zone de réglages disparaissent ; aucun réveil ni minuteur n'est alors surveillé.
+L'horloge relève de l'extension activable « Horloge » (Paramètres → Extensions). Désactivée, le panneau, le bouton de la barre d'état, l'entrée de menu et la zone de réglages disparaissent ; aucun réveil ni minuteur n'est alors surveillé.
 
 ## Ligne de titre
 

@@ -221,6 +221,8 @@ FROM ("Projects" OR #important) AND -#archive
 
 Value semantics: a scalar field is compared directly; for a **list field** (e.g. `tags`), `=` checks membership and `IN` checks a non-empty intersection. For a **missing field**, `=` and `IN` are false, `!=` and `NOT IN` are true. Only top-level frontmatter fields are queryable; numeric values compare numerically in ordering comparisons (`10` is above `5`).
 
+**Date values in properties:** A text of the form `2026-11-15` or `2026-11-15 14:30` counts as a date in local time in conditions, sorting, `min`/`max` and `dateformat`. If a point in time carries a time zone designator, that is `Z` for UTC or an offset such as `+01:00`, `-05:00` or `+0100`, it is read as exactly that instant, compared in local time and output in local time by `dateformat`: in Central Europe, `bis: 2026-11-15T08:00:00Z` gives the time 09:00 with `dateformat(bis, "HH:mm")`. Values without a time zone designator count as local time; an invalid point in time such as `2026-11-15T25:00:00Z` stays text.
+
 ## Placeholders (`$name`)
 
 A **placeholder** `$name` stands for the choice of a filter at the top of a [dashboard](dashboards.md). The name consists of letters, digits and underscore and does not begin with a digit; upper and lower case do not matter.
@@ -276,7 +278,7 @@ As a **source**, the empty wiki link means that same file: `FROM [[]]` collects 
 - **Numbers** are written without quotes (`prio > 2`); **strings** go in double or single quotes.
 - **Date**: `date(today)` (start of day), `date(now)`, `date(2026-12-31)` or with a time `date(2026-12-31 14:30)`.
 - **Duration**: `dur(7 days)`, `dur(1 day 2 hours)`, short `dur(2w)`. Units: `s`, `min`, `h`, `d`, `w`, `mo`, `y` plus long forms; a month counts as 30 days, a year as 365 days.
-- **Arithmetic**: `+`, `-`, `*`, `/` with the usual precedence; date ± duration yields a date, date − date a duration. Operators between field names need spaces (`a - 1`, not `a-1` — the latter is a field name).
+- **Arithmetic**: `+`, `-`, `*`, `/` with the usual precedence; date ± duration yields a date, date − date a duration. Between two dates without a time the duration counts whole calendar days, also across a daylight saving change: `date(2026-06-12) - date(2025-11-12)` yields 212 days with no remainder of hours, and a date without a time plus whole days yields a date without a time again. Operators between field names need spaces (`a - 1`, not `a-1` — the latter is a field name).
 - **Text concatenation**: if `+` does not work out numerically and one side is a string, it joins the display forms of both sides; this is how composed columns such as `file.day + " — " + status` come about. Purely numeric additions stay numeric (`5 + "3"` yields 8), and a missing value stays missing and leaves the cell empty.
 
 A typical pattern — "modified within the last 7 days":

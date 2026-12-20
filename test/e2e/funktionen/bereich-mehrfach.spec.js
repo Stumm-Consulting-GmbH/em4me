@@ -25,12 +25,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { hauptSenden, hauptLesen, hauptModulPfad } = require('../helpers/haupt-zugriff');
 
 const BASIS = path.resolve(__dirname, '..', '..', 'fixtures', 'smoke', 'basis.md');
 const NACHFRAGE_TITEL = 'Bereich läuft bereits';
 const TABS0 = '.pane-group[data-pane="0"] .tabbar .tab';
-const STORE = path.resolve(__dirname, '..', '..', '..', 'src', 'main', 'index', 'store.js');
+const STORE = 'src/main/index/store.js';
 
 function makeAreaDir(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `em4me-bm-${name}-`));
@@ -289,7 +289,7 @@ test.describe('BM-01: Nachfrage und zweite Applikation auf demselben Ordner (4T-
           const e = [...indexes.entries()].find(([k]) => pfad.resolve(k) === pfad.resolve(wurzel));
           return e ? { status: e[1].status, halter: [...e[1].ownerKeys] } : null;
         },
-        { wurzel: dir, store: STORE },
+        { wurzel: dir, store: await hauptModulPfad(app, STORE) },
       );
       expect(index.status).toBe('ready');
       expect(index.halter.filter((k) => k.startsWith('area:'))).toHaveLength(1);

@@ -121,6 +121,9 @@ export function zeichneZellen(zustand, bearbeitet, sprache) {
       text: zustand.entwurf[feld.name],
       sprache,
       ...zustand.verweise.optionen(feld),
+      // 4T-003206 (Bündel 3E-000494): Ein Datensatz-Block verbirgt private
+      // Kommentare in den Feld-Werten; in einer Karteikarte ist `%%` Text.
+      kommentare: zustand.daten.karteikarte !== true,
       beiAenderung: (name, text) => {
         if (zustand.entwurf) zustand.entwurf[name] = text;
       },

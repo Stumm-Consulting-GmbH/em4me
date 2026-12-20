@@ -3,7 +3,7 @@
 Les extensions externes sont des paquets créés par vous-même qui étendent le rendu et l'interface de l'application via une interface définie et versionnée (API d'extension v1). Cette page décrit la structure d'un paquet, l'API complète et le chemin de l'installation à l'activation.
 
 > [!warning] Avertissement de sécurité
-> Une extension externe activée est du code tiers avec **un accès complet à vos documents et à toute l'application**. Il n'existe pas de couche de protection technique (pas de bac à sable) ; la protection est votre décision consciente dans la boîte de dialogue d'avertissement. N'activez que des extensions dont vous connaissez la source et dont vous pouvez examiner le code.
+> Une extension externe activée est du code tiers avec **un accès complet à vos documents et à toute l'application**. Il n'existe pas de couche de protection technique (pas de bac à sable) ; la protection est votre décision consciente dans la boîte de dialogue d'avertissement. N'activez que des extensions à la source desquelles vous faites confiance et dont vous connaissez ou pouvez examiner le code.
 
 ## Structure d'un paquet
 
@@ -89,7 +89,7 @@ Le fichier s'exécute dans un environnement propre et vide : `module` et `export
 
 Trois points à trancher d'abord lorsqu'on définit sa propre syntaxe :
 
-- **Le caractère de départ doit être un caractère terminateur.** Les règles en ligne ne sont invoquées qu'à certains caractères ; tout ce qui se trouve entre eux est consommé d'un seul tenant par la règle de texte intégrée. Une règle placée sur un autre caractère ne se déclenche qu'en début de paragraphe et jamais en milieu de phrase. La liste comprend entre autres `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `]`, `^`, `_`, `` ` ``, `{`, `}` et `~` ; une parenthèse, par exemple, n'en fait pas partie.
+- **Le caractère de départ doit être un caractère terminateur.** Les règles en ligne ne sont invoquées qu'à certains caractères ; tout ce qui se trouve entre eux est consommé d'un seul tenant par la règle de texte intégrée. Une règle placée sur un autre caractère ne se déclenche qu'en début de paragraphe et jamais en milieu de phrase. La liste comprend entre autres `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `\`, `]`, `^`, `_`, `` ` ``, `{`, `}` et `~` ; une parenthèse, par exemple, n'en fait pas partie.
 - **Le contenu venant du document appartient à un jeton propre.** L'exemple ci-dessus pousse du balisage tout prêt sous forme de `html_inline` ; c'est sans danger tant que le contenu est constant, comme le smiley ici. Dès que du texte du document entre dans le balisage, il doit être échappé : mieux vaut alors définir son propre jeton avec une règle sous `md.renderer.rules` et laisser l'échappement au moteur de rendu, plutôt que de l'écrire soi-même et de l'oublier quelque part.
 - **La contribution de rendu n'agit pas en mode direct.** Elle s'applique à la vue rendue et à l'export portable ; en mode direct, l'application utilise des décorations d'éditeur, pour lesquelles l'API ne prévoit aucune contribution. Votre syntaxe reste donc non marquée dans l'éditeur.
 

@@ -424,6 +424,15 @@ function legeSpalteAn(text, angaben = {}) {
   });
 }
 
+// 4T-002864 (Bündel 3E-000494): Die Kommentare der Titel-Zeile stehen im Modell
+// nicht im Titel (Story 4S-001261, AK3). Wer die Zeile neu schreibt, hängt sie
+// im Wortlaut hinter Titel und Obergrenze wieder an, damit kein privater
+// Kommentar verloren geht.
+function kommentarAnhang(spalte) {
+  const stuecke = spalte.kommentarStuecke || [];
+  return stuecke.length ? ' ' + stuecke.join(' ') : '';
+}
+
 /**
  * Benennt eine Spalte um. Einzug, Rauten und Abstand der Überschrift bleiben.
  *
@@ -448,7 +457,7 @@ function benenneSpalteUm(text, angaben = {}) {
     // Obergrenze samt ihrem Leerraum, so wie sie im Dokument steht.
     const limit =
       angaben.limitErhalten === true ? spalte.titel.slice(spalte.titelOhneLimit.length) : '';
-    model.zeilen[spalte.titelZeile] = spalte.praefix + titel + limit + cr;
+    model.zeilen[spalte.titelZeile] = spalte.praefix + titel + limit + kommentarAnhang(spalte) + cr;
     return null;
   });
 }
@@ -572,7 +581,11 @@ function setzeSpaltenLimit(text, angaben = {}) {
     if (limit !== null && !(Number.isSafeInteger(limit) && limit >= 1))
       return { code: 'limitUngueltig', detail: String(limit) };
     const roh = model.zeilen[spalte.titelZeile];
-    const nachTitel = ohneCr(roh).slice(spalte.praefix.length + spalte.titel.length);
+    // 4T-002864 (Bündel 3E-000494): Trägt die Zeile Kommentare, ist der Titel
+    // nicht mehr ein Anfangsstück der Zeile; dann folgen die Stücke.
+    const nachTitel = kommentarAnhang(spalte)
+      ? kommentarAnhang(spalte)
+      : ohneCr(roh).slice(spalte.praefix.length + spalte.titel.length);
     const treffer = SPALTEN_LIMIT_RE.exec(spalte.titel);
     const basis = treffer ? treffer[1] : spalte.titel;
     const titel = limit === null ? basis : `${basis} (${limit})`;

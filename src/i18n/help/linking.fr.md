@@ -228,4 +228,4 @@ Si l'adresse contient des espaces ou des parenthèses, la cible est écrite entr
 [Entrée](<https://example.org/Titre_(Complement)>)
 ```
 
-Sans sélection, avec un contenu du presse-papiers qui n'est pas reconnaissable comme une adresse unique, et à l'intérieur des zones de code source, le collage normal s'applique. Une seule annulation rétablit entièrement l'état précédent. L'accès et l'interrupteur figurent dans le [tableau des fonctions](functions.md).
+Sans sélection, avec un contenu du presse-papiers qui n'est pas reconnaissable comme une adresse unique, et à l'intérieur des zones de code source, le collage normal s'applique. Une seule annulation rétablit entièrement l'état précédent. L'accès et l'interrupteur figurent dans le [tableau des fonctionnalités](functions.md).

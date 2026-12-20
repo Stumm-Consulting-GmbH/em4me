@@ -42,6 +42,10 @@ const { werteDes, zellText } = require('./record-auftrag-plan.js');
 const { loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
 const { findeKopfDatei } = require('./record-regel-hilfen.js');
 const { tabellenName } = require('./table-catalog.js');
+// 4T-003206 (Bündel 3E-000494): Die Wertehilfe zeigt die Anzeige-Form eines
+// Datensatz-Blocks ohne private Kommentare; der Schlüssel bleibt der Rohtext,
+// weil er zeichengenau verglichen wird wie im Index.
+const { sichtbarerZellText } = require('../../shared/database/zell-sichtbar.js');
 
 function fehler(code) {
   return { status: 'error', code };
@@ -71,6 +75,11 @@ function spaltenIndex(fields, name) {
   if (typeof name !== 'string') return -1;
   const klein = name.toLowerCase();
   return fields.findIndex((feld) => feld.name.toLowerCase() === klein);
+}
+
+// 4T-003206 (Bündel 3E-000494): In einer Karteikarte ist `%%` Text.
+function anzeigeAus(text, datei) {
+  return (datei.karteikarte === true ? text : sichtbarerZellText(text)).trim();
 }
 
 // Sortiert nach Anzeige-Form ohne Rücksicht auf Groß-/Kleinschreibung; eine
@@ -121,7 +130,7 @@ async function liesDatensatzListe({ fsp, wurzel, sicht, tabelle }) {
         const texte = werteDes(record);
         datensaetze.push({
           kennung,
-          anzeige: anzeigeIndex < 0 ? '' : zellText(texte, anzeigeIndex).trim(),
+          anzeige: anzeigeIndex < 0 ? '' : anzeigeAus(zellText(texte, anzeigeIndex), datei),
           schluessel: schluesselIndex < 0 ? null : zellText(texte, schluesselIndex),
         });
       }

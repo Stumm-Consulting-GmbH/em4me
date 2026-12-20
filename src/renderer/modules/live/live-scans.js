@@ -9,6 +9,9 @@ import { syntaxTree } from '@codemirror/language';
 
 import { calloutTypeKey, containerKind } from '../../../shared/callouts.js';
 import { getDocText } from '../app/api.js';
+// 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors für die
+// Fußnoten-Suche.
+import { computeCommentRanges } from './live-marker-fields.js';
 
 // 4T-000476 (Epic 3E-000088): CommonMark-Destination in spitzen Klammern
 // (<Mein Ziel.md>) — der Lezer-URL-Knoten umfasst die Klammern selbst.
@@ -364,8 +367,61 @@ export function findFootnoteDefinitionText(doc, id) {
   if (!id) return null;
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp('^\\[\\^' + escaped + '\\]:\\s*(.+?)\\s*$', 'm');
-  const m = getDocText(doc).match(re);
-  return m ? m[1] : null;
+  // 4T-002864 (Bündel 3E-000494): gesucht wird im Text mit geleerten
+  // Kommentaren, der Hinweis entsteht aus der Zeile ohne sie.
+  const { geleert, kommentare } = textMitGeleertenKommentaren(doc);
+  const m = geleert.match(re);
+  if (!m) return null;
+  if (!kommentare.length) return m[1];
+  const ende = m.index + m[0].length;
+  const sichtbar = ohneBereiche(getDocText(doc), m.index, ende, kommentare);
+  const ohne = sichtbar.match(re);
+  return ohne ? ohne[1] : null;
+}
+
+// 4T-002864 (Bündel 3E-000494): Eine Fußnoten-Definition in einem privaten
+// Kommentar ergibt weder Hinweis noch Sprungziel, und ein Kommentar in einer
+// Definition steht nicht im Hinweis (Story 4S-001261, AK5). Gesucht wird in
+// einem gleich langen Text, in dem jedes Kommentar-Zeichen außer dem
+// Zeilenumbruch ein Leerzeichen ist; so bleiben alle Stellen, also auch die
+// Sprung-Stelle, die des Dokuments. Die Bereiche kommen aus derselben Erkennung
+// wie das Verbergen im Editor (Code-Spanne, Zaun und `\%%` bleiben, ein
+// unpaariger Marker verbirgt den Rest) und gelten in jedem Schalt-Zustand der
+// Erweiterung «Kommentare». Gemerkt je Dokument-Fassung.
+const geleertCache = new WeakMap(); // doc -> { kommentare, geleert }
+
+function textMitGeleertenKommentaren(doc) {
+  const kommentare = computeCommentRanges(doc);
+  const gemerkt = geleertCache.get(doc);
+  if (gemerkt && gemerkt.kommentare === kommentare) return gemerkt;
+  const text = getDocText(doc);
+  let geleert = text;
+  if (kommentare.length) {
+    const teile = [];
+    let pos = 0;
+    for (const k of kommentare) {
+      teile.push(text.slice(pos, k.from), text.slice(k.from, k.to).replace(/[^\n]/g, ' '));
+      pos = k.to;
+    }
+    teile.push(text.slice(pos));
+    geleert = teile.join('');
+  }
+  const ergebnis = { kommentare, geleert };
+  geleertCache.set(doc, ergebnis);
+  return ergebnis;
+}
+
+// Der Text zwischen `von` und `bis` ohne die Kommentar-Bereiche darin.
+function ohneBereiche(text, von, bis, kommentare) {
+  let out = '';
+  let pos = von;
+  for (const k of kommentare) {
+    if (k.to <= pos || k.from >= bis) continue;
+    if (k.from > pos) out += text.slice(pos, k.from);
+    pos = Math.max(pos, k.to);
+  }
+  if (pos < bis) out += text.slice(pos, bis);
+  return out;
 }
 
 // 4T-000082: Footnote-Definition-Range im Doc suchen. Liefert {from, to} des
@@ -375,8 +431,9 @@ export function findFootnoteDefinitionRange(doc, id) {
   if (!id) return null;
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp('^\\[\\^' + escaped + '\\]:', 'm');
-  const text = getDocText(doc);
-  const m = text.match(re);
+  // 4T-002864 (Bündel 3E-000494): ohne Definitionen in privaten Kommentaren; der
+  // gleich lange Text lässt die Sprung-Stelle unverändert.
+  const m = textMitGeleertenKommentaren(doc).geleert.match(re);
   if (!m) return null;
   return { from: m.index, to: m.index + m[0].length };
 }

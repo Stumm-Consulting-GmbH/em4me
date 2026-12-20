@@ -17,7 +17,7 @@
   "tour.tabs.title": "Varios documentos en paralelo",
   "tour.tabs.text": "Los documentos se abren en pestañas, si quieres en dos columnas en paralelo. Las pestañas que van juntas se reúnen en un grupo con nombre y color propios, se pliegan y se mueven en bloque.",
   "tour.sidebars.title": "Barras laterales y paneles",
-  "tour.sidebars.text": "A izquierda y derecha están las barras laterales con sus paneles: índice, retroenlaces, etiquetas, resultados de búsqueda, favoritos y más. Cada panel puede ir a cualquiera de los dos lados, el orden es libre y una disposición terminada se guarda como variante con nombre.",
+  "tour.sidebars.text": "A izquierda y derecha están las barras laterales con sus paneles: índice, retroenlaces, etiquetas, resultados de búsqueda, marcadores y más. Cada panel puede ir a cualquiera de los dos lados, el orden es libre y una disposición terminada se guarda como variante con nombre.",
   "tour.windows.title": "Ventanas y aplicaciones",
   "tour.windows.text": "Las pestañas se pueden llevar a otra ventana, por ejemplo a un segundo monitor. Además, cada inicio adicional del programa crea una aplicación independiente con sus propias ventanas. El título de la ventana nombra la aplicación y la ventana.",
   "tour.areas.title": "El área como espacio de trabajo",

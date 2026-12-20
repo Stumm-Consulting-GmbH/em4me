@@ -9,7 +9,7 @@ La sintaxis es una notación propia basada en líneas. Se integra como bloque de
 | Símbolo | Significado                                          |
 |---------|------------------------------------------------------|
 | `{\|`   | Inicio de tabla (primera línea del bloque de código) |
-| `\|+`   | Pie de tabla opcional                                |
+| `\|+`   | Título de tabla opcional                             |
 | `\|-`   | Separador entre filas de la tabla                    |
 | `!`     | Celda de encabezado                                  |
 | `\|`    | Celda de datos                                       |

@@ -26,7 +26,9 @@ import {
 // liefert die Nummern, der Renderer-Zustand den effektiven Dokument-Kontext.
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { foldStructureField } from '../editor/folding.js';
-import { extractHeadingText } from '../editor/ueberschriften.js';
+import { extractHeadingText, sichtbareUeberschriften } from '../editor/ueberschriften.js';
+// 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors.
+import { computeCommentRanges } from '../live/live-marker-fields.js';
 import { resolveHeadingNumberingForDoc } from '../heading-numbering.js';
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
 import { reportMenuStateNow } from '../tabs/tabs.js';
@@ -111,7 +113,12 @@ export function getOutlineHeadings(paneIdx) {
   const view = paneEditors[paneIdx];
   if (!view) return [];
   const struct = view.state.field(foldStructureField, false);
-  return struct && Array.isArray(struct.headings) ? struct.headings : [];
+  const alle = struct && Array.isArray(struct.headings) ? struct.headings : [];
+  // 4T-002864 (Bündel 3E-000494): ohne Überschriften in privaten Kommentaren und
+  // mit Titeln ohne Kommentar, wie in der gerenderten Ansicht. Die Falt-Struktur
+  // selbst bleibt unverändert, weil Falten und Rand-Spuren an ihr hängen.
+  const doc = view.state.doc;
+  return alle.length ? sichtbareUeberschriften(doc, alle, computeCommentRanges(doc)) : alle;
 }
 
 export function scheduleOutlineRender(paneIdx) {
@@ -139,14 +146,15 @@ export function renderOutline(paneIdx) {
   const doc = view ? view.state.doc : null;
   // 4T-000471 (Epic 3E-000087): Nummern aus dem Kern, wenn die Erweiterung aktiv
   // ist. Die Marker-Erkennung braucht den Roh-Titel (mit {-}/{+}); der
-  // angezeigte Titel bleibt der bereinigte extractHeadingText.
+  // angezeigte Titel bleibt der bereinigte. 4T-002864 (Bündel 3E-000494): beide
+  // liefert sichtbareUeberschriften ohne private Kommentare.
   let numberByLine = null;
   if (doc && isExtensionActive('heading-numbering')) {
     const fm = readDocFrontmatter(doc);
     const ctx = resolveHeadingNumberingForDoc(fm.data);
     const real = headings.filter((h) => h.fromLine > fm.endLine);
     const nums = computeHeadingNumbers(
-      real.map((h) => ({ level: h.level, rawTitle: extractRawHeadingTitle(doc, h.fromLine) })),
+      real.map((h) => ({ level: h.level, rawTitle: h.rohTitel })),
       ctx,
     );
     numberByLine = new Map();
@@ -165,7 +173,7 @@ export function renderOutline(paneIdx) {
     li.style.paddingLeft = (h.level - 1) * OUTLINE_INDENT_PX + 'px';
     li.dataset.line = String(h.fromLine);
     li.dataset.level = String(h.level);
-    const text = doc ? extractHeadingText(doc, h.fromLine) : `Heading ${h.fromLine}`;
+    const text = doc ? h.titel : `Heading ${h.fromLine}`;
     li.dataset.schluessel = gliederungsSchluessel(vorkommen, h.level, text);
 
     // Ein Platzhalter gleicher Breite hält die Spalte, wo kein Dreieck steht,
@@ -265,16 +273,8 @@ function wendeZuklappenAn(paneIdx) {
 // gemeinsamen Modul editor/ueberschriften.js; der Export bleibt hier bestehen.
 export { extractHeadingText };
 
-// 4T-000471 (Epic 3E-000087): Roh-Titel einer Heading-Zeile OHNE Attribut-/
-// Marker-Strip — die Marker-Erkennung des Nummerierungs-Kerns braucht das
-// unveraenderte Zeilenende (`{-}`/`{+}`). Nur der `#`-Praefix wird entfernt.
-function extractRawHeadingTitle(doc, lineNumber) {
-  if (lineNumber < 1 || lineNumber > doc.lines) return '';
-  const raw = doc.line(lineNumber).text;
-  const atx = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
-  if (atx) return atx[1];
-  return raw.trim();
-}
+// 4T-002864 (Bündel 3E-000494): Der Roh-Titel für die Nummerierung entsteht
+// in editor/ueberschriften.js (sichtbareUeberschriften), ohne Kommentare.
 
 // 4T-000471 (Epic 3E-000087): Frontmatter-Daten und Block-Endzeile des Dokuments.
 // Nur die ersten Zeilen lesen (Frontmatter steht am Datei-Anfang); das haelt
@@ -438,7 +438,11 @@ export function jumpToHeading(paneIdx, lineNumber) {
   if (tab && (tab.viewMode === 'rendered' || tab.viewMode === 'split')) {
     const els = getPaneEls(paneIdx);
     if (els && els.renderedHtml && view) {
-      const text = extractHeadingText(view.state.doc, lineNumber);
+      // 4T-002864 (Bündel 3E-000494): Titel und Vorkommen nach der Liste ohne
+      // private Kommentare, wie die gerenderte Ansicht ihre Anker vergibt.
+      const headings = getOutlineHeadings(paneIdx);
+      const ziel = headings.find((h) => h.fromLine === lineNumber);
+      const text = ziel ? ziel.titel : extractHeadingText(view.state.doc, lineNumber);
       const slug =
         typeof api.slugifyHeading === 'function'
           ? api.slugifyHeading(text)
@@ -448,11 +452,9 @@ export function jumpToHeading(paneIdx, lineNumber) {
       // Vorkommen dieses Slugs die Ziel-Zeile ist, und die tatsaechliche
       // DOM-id ansteuern — vorher landete der Klick immer beim ersten.
       let occurrence = 0;
-      const struct = view.state.field(foldStructureField, false);
-      const headings = struct && Array.isArray(struct.headings) ? struct.headings : [];
       for (const h of headings) {
         if (h.fromLine >= lineNumber) break;
-        const hText = extractHeadingText(view.state.doc, h.fromLine);
+        const hText = h.titel;
         const hSlug =
           typeof api.slugifyHeading === 'function'
             ? api.slugifyHeading(hText)

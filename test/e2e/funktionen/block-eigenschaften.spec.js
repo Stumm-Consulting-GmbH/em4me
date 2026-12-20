@@ -12,6 +12,8 @@
 // geschlossen (BP-08, Nachbesserung F1).
 // 4T-002101: Umbenennen zieht nur Verweise auf das eigene Dokument mit (BP-09).
 // 4T-002100: Umbenennen laesst Schreibmarke und Panel-Auswahl am Block (BP-10).
+// 4T-002575: Ohne Edit-Modus zeigt das Panel nur an und nennt den Grund; die
+// schreibenden Fälle schalten deshalb vorher Bearbeiten ein (BP-11).
 'use strict';
 
 const fs = require('node:fs');
@@ -89,6 +91,18 @@ async function waitForTab(page) {
   await expect(page.locator(SEL.tabs0).first()).toBeVisible();
 }
 
+// 4T-002575 (Bündel 3E-000494): Bearbeiten einschalten. Ohne Edit-Modus
+// schreibt das Panel nichts; geklickt wird nur, wenn die Editor-Hülle noch im
+// Lese-Zustand steht (Muster diagramme-verweise.spec.js).
+async function bearbeitenEin(page) {
+  const huelle = page.locator(SEL.paneSourceEditor0);
+  await expect(huelle).toBeVisible();
+  if (await huelle.evaluate((el) => el.classList.contains('read-only'))) {
+    await page.locator(SEL.btnEdit).click();
+  }
+  await expect(huelle).not.toHaveClass(/read-only/);
+}
+
 function cleanup(workDir) {
   try {
     fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -134,6 +148,7 @@ test.describe('BP-02: Anker anlegen und Eigenschaft speichern', () => {
     try {
       await waitForTab(page);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
       // Cursor in den ankerlosen Absatz setzen -> "Anker anlegen" erscheint.
       await page.locator(SEL.editorContent0).getByText('Block ohne Anker.').click();
       await expect(page.locator(NO_ANCHOR)).toBeVisible();
@@ -226,6 +241,7 @@ test.describe('BP-05: Indikator folgt den Daten (Broadcast, 4T-000365)', () => {
       await waitForTab(page);
       await expect(page.locator(RENDER_INDICATOR)).toHaveCount(0);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
       // Cursor in den Anker-Block -> Panel aktiviert ^blk, Eigenschaft anlegen.
       await page.locator(SEL.editorContent0).getByText('Block mit Anker ohne Daten.').click();
       await expect(page.locator(ADD_BTN)).toBeVisible();
@@ -296,6 +312,7 @@ test.describe('BP-07: Name einer Datentabelle im Panel (4T-002072)', () => {
     try {
       await waitForTab(page);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
       await page.locator(`${SEL.editorContent0} .cm-line`, { hasText: 'columns:' }).click();
       await expect(page.locator(NO_ANCHOR)).toBeVisible();
       await page.locator(CREATE_BTN).click();
@@ -372,6 +389,7 @@ test.describe('BP-07: Name einer Datentabelle im Panel (4T-002072)', () => {
     try {
       await waitForTab(page);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
       await page.locator(`${SEL.editorContent0} .cm-line`, { hasText: 'columns:' }).click();
       await expect(page.locator(ANCHOR_SELECT)).toHaveValue('alt');
       await page.locator(`${SEC} .block-props-rename-btn`).click();
@@ -429,6 +447,7 @@ test.describe('BP-08: Anker anlegen lässt Code-Blöcke geschlossen (4T-002072)'
     try {
       await waitForTab(page);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
 
       // Schreibmarke im Code-Block: die Kennung in einer eigenen Zeile darunter.
       await page.locator(`${SEL.editorContent0} .cm-line`, { hasText: 'let a = 1;' }).click();
@@ -510,6 +529,7 @@ test.describe('BP-09: Umbenennen zieht nur Verweise auf das eigene Dokument mit 
     try {
       await waitForTab(page);
       await sendMenuChannel(app, 'menu:toggleBlockProps');
+      await bearbeitenEin(page);
       await page.locator(SEL.editorContent0).getByText('Ein Absatz.').click();
       await expect(page.locator(ANCHOR_SELECT)).toHaveValue('alt');
       await umbenennen(page, 'neu');
@@ -572,6 +592,73 @@ test.describe('BP-10: Umbenennen lässt Schreibmarke und Auswahl am Block (4T-00
       await page.keyboard.press('Control+z');
       await expect.poll(() => text(page)).toBe(getippt);
       expect(await marke(page)).toBe(5);
+    } finally {
+      await closeApp(app, userData, { force: true });
+      cleanup(workDir);
+    }
+  });
+});
+
+// 4T-002575 (Bündel 3E-000494): In der Quelltext-Ansicht ohne Edit-Modus
+// schrieb das Panel Anker und Eigenschaften in den schreibgeschützten Editor,
+// und Strg+Z nahm es nicht zurück. Ohne Edit-Modus zeigt das Panel jetzt nur
+// an und nennt den Grund; mit dem Stift wird es wieder bearbeitbar, und das
+// Rückgängigmachen wirkt.
+const NUR_LESEN = `${SEC} .block-props-readonly-hint`;
+const UMBENENNEN_KNOPF = `${SEC} .block-props-rename-btn`;
+
+test.describe('BP-11: Ohne Edit-Modus zeigt das Panel nur an (4T-002575)', () => {
+  test('ohne Stift keine Schreib-Bedienelemente und ein Hinweis, das Dokument bleibt unverändert; mit Stift Umbenennen und Strg+Z', async () => {
+    const inhalt = ['# Nur lesen', '', 'Absatz ohne Anker.', '', 'Ein Absatz. ^alt', ''].join('\n');
+    const { workDir, workFile } = makeWorkFile('pmpp-blockprops-bp11-', inhalt);
+    seedBlockData(workFile, {
+      alt: { values: { status: 'offen' }, updated: '2026-12-17T00:00:00Z' },
+      weg: { values: { notiz: 'x' }, updated: '2026-12-17T00:00:00Z' },
+    });
+    const { app, page, userData } = await launchApp({
+      args: [workFile],
+      userData: viewModeProfile('source'),
+    });
+    try {
+      await waitForTab(page);
+      await expect(page.locator(SEL.paneSourceEditor0)).toHaveClass(/read-only/);
+      await sendMenuChannel(app, 'menu:toggleBlockProps');
+
+      // Ohne Stift: Das Panel folgt der Schreibmarke, bietet aber nichts zum
+      // Ändern an und nennt den Grund.
+      await page.locator(SEL.editorContent0).getByText('Ein Absatz.').click();
+      await expect(page.locator(ANCHOR_SELECT)).toHaveValue('alt');
+      await expect(page.locator(NUR_LESEN)).toBeVisible();
+      await expect(page.locator(NUR_LESEN)).toHaveAttribute('data-i18n', 'blockProps.readOnlyHint');
+      await expect(page.locator(UMBENENNEN_KNOPF)).toBeHidden();
+      await expect(page.locator(ADD_BTN)).toBeHidden();
+      await expect(page.locator(`${FIELDS} .properties-field-key`).first()).toBeDisabled();
+      await expect(page.locator(`${ORPHANS} .block-props-orphan-id`)).toHaveText('^weg');
+      await expect(page.locator(`${ORPHANS} .block-props-orphan-assign`)).toHaveCount(0);
+      await expect(page.locator(`${ORPHANS} .block-props-orphan-delete`)).toHaveCount(0);
+      await page.locator(SEL.editorContent0).getByText('Absatz ohne Anker.').click();
+      await expect(page.locator(NO_ANCHOR)).toBeHidden();
+      expect(await text(page)).toBe(inhalt);
+
+      // Stift an: Der Hinweis verschwindet ohne weiteren Klick ins Dokument,
+      // Umbenennen ist da und wirkt, Strg+Z nimmt es zurück.
+      await bearbeitenEin(page);
+      await expect(page.locator(NUR_LESEN)).toBeHidden();
+      await page.locator(SEL.editorContent0).getByText('Ein Absatz.').click();
+      await expect(page.locator(UMBENENNEN_KNOPF)).toBeVisible();
+      await umbenennen(page, 'neu');
+      await expect.poll(() => text(page)).toBe(inhalt.replace('^alt', '^neu'));
+      await page.locator(SEL.editorContent0).getByText('Ein Absatz.').click();
+      await page.keyboard.press('Control+z');
+      await expect.poll(() => text(page)).toBe(inhalt);
+
+      // Stift wieder aus: Der Hinweis kehrt zurück, die Schreib-Knöpfe gehen.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).toHaveClass(/read-only/);
+      await expect(page.locator(NUR_LESEN)).toBeVisible();
+      await expect(page.locator(UMBENENNEN_KNOPF)).toBeHidden();
+      // Auf der Platte steht weiter der Ausgangs-Text.
+      erwarteDateiUnveraendert(workFile, inhalt);
     } finally {
       await closeApp(app, userData, { force: true });
       cleanup(workDir);

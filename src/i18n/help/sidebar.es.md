@@ -57,7 +57,7 @@ Si las alturas definidas requieren en conjunto más espacio del que tiene el lad
 
 ## Altura por panel o por grupo
 
-De qué depende la altura de un bloque se puede elegir (Ajustes → Barra lateral).
+De qué depende la altura de un bloque se puede elegir (Configuración → Barra lateral).
 
 Con **Altura por panel**, cada panel conserva su propia altura. En un grupo de pestañas rige la altura del panel mostrado; al recorrerlo cambia por tanto la altura del bloque y los paneles inferiores se desplazan con él. Es la opción predeterminada.
 
@@ -67,7 +67,7 @@ Los paneles aislados se comportan igual en ambos casos. Las alturas de ambos aju
 
 ## Títulos como símbolo
 
-Los títulos de los paneles pueden cambiarse de texto al símbolo del panel correspondiente (Ajustes → Barra lateral). El cambio afecta por igual a las cabeceras de sección y a las pestañas de paneles agrupados; el nombre del panel sigue disponible como indicación breve y para lectores de pantalla. Como la disposición, el conmutador surte efecto con Aplicar u OK.
+Los títulos de los paneles pueden cambiarse de texto al símbolo del panel correspondiente (Configuración → Barra lateral). El cambio afecta por igual a las cabeceras de sección y a las pestañas de paneles agrupados; el nombre del panel sigue disponible como indicación breve y para lectores de pantalla. Como la disposición, el conmutador surte efecto con Aplicar u OK.
 
 ## Índice
 

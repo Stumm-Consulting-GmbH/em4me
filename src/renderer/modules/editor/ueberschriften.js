@@ -16,6 +16,7 @@
 import { syntaxTree } from '@codemirror/language';
 
 const UEBERSCHRIFT_KNOTEN = /^(?:ATX|Setext)Heading([1-6])$/;
+const ATX_ZEILE = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
 
 // Ebene eines Knotens im Lezer-Baum, 0 für alles, was keine Überschrift ist.
 export function ueberschriftEbene(nodeName) {
@@ -28,14 +29,62 @@ export function ueberschriftEbene(nodeName) {
 // übernommen, dort weiter exportiert.)
 export function extractHeadingText(doc, lineNumber) {
   if (lineNumber < 1 || lineNumber > doc.lines) return '';
-  const lineObj = doc.line(lineNumber);
-  let raw = lineObj.text;
+  return titelAusZeile(doc.line(lineNumber).text);
+}
+
+// 4T-002864 (Bündel 3E-000494): die Bereinigung von extractHeadingText für einen
+// gegebenen Zeilentext, damit sie auch für die Zeile ohne Kommentare gilt.
+function titelAusZeile(zeile) {
   // 4T-000202: trailing Attribut-Block ({#id}/{.klasse}, markdown-it-attrs)
   // gehoert nicht in den Outline-Titel — der Render strippt ihn ebenso.
-  raw = raw.replace(/\{[^\s{}][^{}]*\}[ \t]*$/, '');
-  const atx = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
+  const raw = zeile.replace(/\{[^\s{}][^{}]*\}[ \t]*$/, '');
+  const atx = ATX_ZEILE.exec(raw);
   if (atx) return atx[1].trim();
   return raw.trim();
+}
+
+// 4T-000471 (Epic 3E-000087): Roh-Titel einer Heading-Zeile OHNE Attribut-/
+// Marker-Strip, weil die Marker-Erkennung des Nummerierungs-Kerns das
+// unveränderte Zeilenende (`{-}`/`{+}`) braucht. Nur der `#`-Präfix fällt weg.
+// 4T-002864 (Bündel 3E-000494): von Panel und Live-Ansicht hierher geholt,
+// statt zweimal gleich zu stehen.
+function rohTitelAusZeile(zeile) {
+  const atx = ATX_ZEILE.exec(zeile);
+  if (atx) return atx[1];
+  return zeile.trim();
+}
+
+// 4T-002864 (Bündel 3E-000494): Die Überschriften einer Falt-Struktur so, wie
+// die gerenderte Ansicht sie zeigt (Story 4S-001261, AK1). Eine Überschrift,
+// deren erstes Zeichen in einem `%%`-Kommentar liegt, fällt weg; Kommentare im
+// Titel werden herausgeschnitten, bevor Titel (`titel`) und Roh-Titel für die
+// Nummerierung (`rohTitel`) entstehen. So wirkt ein `{-}` auch vor einem
+// Kommentar am Zeilenende. Die Bereiche (`kommentare`) reicht der Aufrufer aus
+// computeCommentRanges (live/live-marker-fields.js), derselben Erkennung wie
+// das Verbergen im Editor, gültig in jedem Schalt-Zustand der Erweiterung
+// «Kommentare»; das Modul bleibt so ohne Fenster-Abhängigkeit. Das Ergebnis
+// wird je Dokument-Fassung und Liste gemerkt, weil Inhaltsverzeichnis und
+// aktive Zeile bei jeder Cursor-Bewegung fragen.
+const sichtbarCache = new WeakMap(); // doc -> { headings, kommentare, liste }
+
+export function sichtbareUeberschriften(doc, headings, kommentare) {
+  const gemerkt = sichtbarCache.get(doc);
+  if (gemerkt && gemerkt.headings === headings && gemerkt.kommentare === kommentare) {
+    return gemerkt.liste;
+  }
+  const liste = [];
+  for (const h of headings) {
+    if (h.fromLine < 1 || h.fromLine > doc.lines) continue;
+    const zeile = doc.line(h.fromLine);
+    const ansatz = zeile.from + (zeile.text.length - zeile.text.trimStart().length);
+    if (kommentare.some((k) => k.from <= ansatz && k.to > ansatz)) continue;
+    const text = kommentare.length
+      ? ohneKommentare(doc, zeile.from, zeile.to, kommentare)
+      : zeile.text;
+    liste.push({ ...h, titel: titelAusZeile(text), rohTitel: rohTitelAusZeile(text) });
+  }
+  sichtbarCache.set(doc, { headings, kommentare, liste });
+  return liste;
 }
 
 // Quelltext eines Bereichs ohne die Kommentar-Bereiche darin (die Pipeline

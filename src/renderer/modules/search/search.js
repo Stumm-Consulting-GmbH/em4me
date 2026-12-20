@@ -37,6 +37,8 @@ import { setzeErsetzenModus } from './search-panel.js';
 // 4T-002217 (Epic 3E-000355): Zeigen einer Fundstelle der Lese-Ansicht, ein
 // Blatt-Modul ohne Importe; search-jump.js nutzt denselben Weg.
 import { zeigeFundstelleInDerLeseAnsicht } from './search-fundstelle.js';
+// 4T-003207: Ersatz am ganzen Text, dieselbe Regel wie im Bereich.
+import { ersetzungenAmOrt } from '../../../shared/ersetzen-kern.js';
 // 4T-001893 (Epic 3E-000324): Suchraum der Mindmap-Ansicht. Das Modul ist ein
 // Blatt ohne Rückweg hierher; die Karte der Spalte reicht mindmap-pane.js ein.
 import {
@@ -793,16 +795,16 @@ export function closeSearchBar() {
 // vollstaendiger Treffer des aktuellen Suchmusters ist. Schutz gegen
 // veraltete Offsets in einem Restfenster (z.B. Aenderung zwischen
 // Invalidierung und Klick); bei Mismatch wird re-searcht statt ersetzt.
-export function isStillFullMatch(matchText) {
+// 4T-003207: Pruefung und Ersatz am ganzen Text (ersetzungenAmOrt im Kern).
+function ersetzungenImDokument(view, treffer) {
   let regex;
   try {
     regex = buildRegex(search.query, search.useRegex, search.caseSensitive);
   } catch {
-    return false;
+    return null;
   }
-  regex.lastIndex = 0;
-  const m = regex.exec(matchText);
-  return !!m && m.index === 0 && m[0].length === matchText.length;
+  const text = getDocText(view.state.doc);
+  return ersetzungenAmOrt(text, treffer, regex, search.replacement, search.useRegex);
 }
 
 export function replaceCurrentMatch() {
@@ -813,19 +815,18 @@ export function replaceCurrentMatch() {
   const view = paneEditors[state.activePaneIndex];
   if (!view) return;
   const m = search.matches[search.currentIndex];
-  const matchText = view.state.doc.sliceString(m.from, m.to);
   // R5-01: niemals blind alte Offsets dispatchen.
-  if (!isStillFullMatch(matchText)) {
+  const changes = ersetzungenImDokument(view, [m]);
+  if (changes === null) {
     performSearch();
     return;
   }
-  const replaceText = computeReplacement(matchText);
   // 4T-000484 (Epic 3E-000088): userEvent-Annotation — der Ersetzen-Klick kommt
   // aus der Such-Leiste (kein Tipp-Ereignis im Editor); ohne Annotation
   // verschmilzt die Transaktion mit dem vorherigen Historien-Ereignis.
   // 'input.replace' ist der CodeMirror-Standard-Wert fuer Ersetzungen.
   view.dispatch({
-    changes: { from: m.from, to: m.to, insert: replaceText },
+    changes: changes[0],
     userEvent: 'input.replace',
   });
   // Doc geaendert -> der updateListener invalidiert search.matches (R5-01);
@@ -882,19 +883,11 @@ export function replaceAllMatches() {
   if (!view || search.matches.length === 0) return;
   // R5-01 (4T-000171): jeden Treffer gegen den aktuellen Doc-Stand
   // verifizieren; bei einem einzigen Mismatch Re-Search statt Replace.
-  for (const m of search.matches) {
-    if (!isStillFullMatch(view.state.doc.sliceString(m.from, m.to))) {
-      performSearch();
-      return;
-    }
+  const changes = ersetzungenImDokument(view, search.matches);
+  if (changes === null) {
+    performSearch();
+    return;
   }
-  const changes = search.matches
-    .slice()
-    .reverse()
-    .map((m) => {
-      const matchText = view.state.doc.sliceString(m.from, m.to);
-      return { from: m.from, to: m.to, insert: computeReplacement(matchText) };
-    });
   const count = changes.length;
   // 4T-000484 (Epic 3E-000088): siehe replaceCurrentMatch — eigener Historien-
   // Eintrag; 'input.replace.all' ist der CodeMirror-Standard-Wert.
@@ -906,16 +899,6 @@ export function replaceAllMatches() {
       : t('search.replaceCountMany').replace('{n}', String(count));
   showStatusbarHint('', { text, duration: 1500 });
   performSearch();
-}
-
-export function computeReplacement(matchText) {
-  if (!search.useRegex) return search.replacement;
-  try {
-    const regex = buildRegex(search.query, true, search.caseSensitive);
-    return matchText.replace(regex, search.replacement);
-  } catch {
-    return search.replacement;
-  }
 }
 
 export function refreshSearchIfVisible(opts = {}) {

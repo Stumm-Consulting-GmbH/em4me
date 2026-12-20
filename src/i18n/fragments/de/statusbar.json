@@ -13,6 +13,7 @@
   "statusbar.theme.tooltipSystem": "Theme: System. Klicken für Hell.",
   "statusbar.saved": "Gespeichert",
   "statusbar.saveFailed": "Speichern fehlgeschlagen",
+  "statusbar.areaMissing": "Nicht gespeichert: Der Ordner des Bereichs fehlt oder ist nicht erreichbar. Zum Speichern an anderem Ort Strg+S drücken.",
   "statusbar.saveConflict": "Nicht gespeichert: Die Datei wurde inzwischen auf anderem Weg geändert. Zum Entscheiden Strg+S drücken.",
   "statusbar.saveConflictKept": "Eigene Fassung gespeichert. Die überschriebene liegt in der Historie.",
   "statusbar.edit": "Bearbeiten (Strg+E)",

@@ -66,6 +66,7 @@ const {
   gesperrteFelder,
 } = require('../../shared/database/record-check-eval.js');
 const { werteDes, zellText } = require('./record-auftrag-plan.js');
+const { regelTexte } = require('../../shared/database/zell-sichtbar.js');
 const { leseTabellenBestand, dateiFuerKennung } = require('./record-auftrag-bestand.js');
 const {
   createDatabaseCatalogCache,
@@ -188,9 +189,13 @@ function zeileDes(bestand, editable, kennung) {
   if (!fundort.ok) return { aenderbar: false, gesperrt: [] };
   const datei = bestand.dateien.find((d) => d.pfad === fundort.pfad);
   const texte = werteDes(datei.records.get(id));
+  // Bedingungen sehen im Datensatz-Block den sichtbaren Text, wie die Maske.
   const kontext = baueRegelKontext(
     bestand.fields,
-    bestand.fields.map((_feld, i) => zellText(texte, i)),
+    regelTexte(
+      bestand.fields.map((_feld, i) => zellText(texte, i)),
+      datei.karteikarte !== true,
+    ),
   );
   if (editable !== null && wertePruefregel(editable, { kontext }).erfuellt !== true)
     return { aenderbar: false, gesperrt: [] };

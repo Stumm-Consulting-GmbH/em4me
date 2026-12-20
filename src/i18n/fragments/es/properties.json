@@ -4,6 +4,7 @@
   "blockProps.toggleTitle": "Mostrar u ocultar las propiedades de bloque",
   "blockProps.untitledHint": "Las propiedades de bloque solo están disponibles después de guardar el archivo por primera vez.",
   "blockProps.suspendedHint": "Las propiedades de bloque están suspendidas porque el archivo complementario está dañado.",
+  "blockProps.readOnlyHint": "La edición está desactivada. Con el lápiz de la barra de estado se pueden cambiar anclas y propiedades.",
   "blockProps.rename": "Renombrar ancla",
   "blockProps.noAnchor": "Este bloque aún no tiene un ancla.",
   "blockProps.createAnchor": "Crear ancla",

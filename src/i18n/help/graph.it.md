@@ -21,9 +21,9 @@ L'albero risponde alla domanda sull'**ordine** che la rete lascia aperta: che co
 
 **La radice** è inizialmente la pagina iniziale dell'area; se non ne è impostata alcuna, l'albero si radica nel file che era attivo all'apertura della vista. Si cambia in due modi: tramite l'indicazione della radice nella barra degli strumenti, che apre la stessa selezione per nome di «Apri file tramite il nome», oppure tramite la voce «Come radice dell'albero dei collegamenti» nel menu contestuale di un file nel pannello dell'area. La radice scelta vale per la scheda aperta; la pagina iniziale non ne è toccata.
 
-**Ogni file compare esattamente una volta.** Se è raggiungibile per piu vie, si colloca sulla sua via **piu breve** verso la radice; a parita di lunghezza decide il genitore alfabeticamente primo. Un file che non trova dove se lo aspetta si trova quindi piu in alto. I cicli non producono ripetizioni.
+**Ogni file compare esattamente una volta.** Se è raggiungibile per più vie, si colloca sulla sua via **più breve** verso la radice; a parità di lunghezza decide il genitore alfabeticamente primo. Un file che non trova dove se lo aspetta si trova quindi più in alto. I cicli non producono ripetizioni.
 
-**L'apertura procede a passi:** all'apertura è visibile il primo livello, i livelli piu profondi con un clic sul triangolo; «Espandi tutto» e «Comprimi tutto» agiscono sull'intero albero. Il numero dopo un nome indica i suoi figli. Un clic sul nome apre il file.
+**L'apertura procede a passi:** all'apertura è visibile il primo livello, i livelli più profondi con un clic sul triangolo; «Espandi tutto» e «Comprimi tutto» agiscono sull'intero albero. Il numero dopo un nome indica i suoi figli. Un clic sul nome apre il file.
 
 **Il piè di pagina** indica il numero di file **non** raggiungibili da questa radice. Non è un errore ma una proprietà del suo materiale: l'albero mostra ciò che pende sotto la radice, non l'intera area. Se non esiste alcun file di questo tipo, la riga scompare.
 

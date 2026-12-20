@@ -32,7 +32,7 @@ Una scheda creata **a partire da un'altra** si apre immediatamente alla sua dest
 
 Se un'azione apre più file in una volta, essi si dispongono dietro l'origine nel loro ordine. Se il file di destinazione è già aperto, viene attivata solo la sua scheda; l'ordine della barra non cambia mai per questo.
 
-Tutte le aperture **senza** origine si collocano come sempre alla fine della barra: finestra di dialogo dei file, tavolozza dei comandi, segnalibri, pannelli, elenco dei file dell'area, oltre al manuale e alle impostazioni.
+Tutte le aperture **senza** origine si collocano come sempre alla fine della barra: finestra di dialogo dei file, palette dei comandi, segnalibri, pannelli, elenco dei file dell'area, oltre al manuale e alle impostazioni.
 
 Quando si chiude il documento attivo, torna attivo il documento della stessa colonna che era attivo prima di esso; se nel frattempo è stato chiuso anche quello, quello attivo ancora prima, e solo quando nessuno di essi è più aperto, quello adiacente nella barra. Lo stesso vale per il manuale e le impostazioni: dopo «OK» o «Annulla» torna attivo il documento che era attivo prima di loro.
 
@@ -109,7 +109,7 @@ La domanda compare su ogni percorso che apre un'area, per esempio da «Apri area
 
 ### Limiti rigidi
 
-All'interno di un'applicazione di area, l'area è il confine: la finestra di apertura parte nell'area e respinge una selezione esterna, «Recenti» mostra solo file dell'area, «Salva con nome» accetta solo destinazioni nell'area, e nemmeno tramite trascinamento entra un file estraneo. I file aperti dal gestore file si aprono sempre in un'applicazione senza area.
+All'interno di un'applicazione di area, l'area è il confine: la finestra di apertura parte nell'area e respinge una selezione esterna, «Recenti» mostra solo file dell'area, «Salva con nome» accetta solo destinazioni nell'area, e nemmeno tramite trascinamento entra un file estraneo. L'unica eccezione: se la cartella dell'area manca o non è raggiungibile, «Salva con nome» accetta anche una destinazione fuori dall'area, perché nessun testo vada perso. Il nuovo file si apre in un'applicazione senza area; appena la cartella torna, il confine vale di nuovo. I file aperti dal gestore file si aprono sempre in un'applicazione senza area.
 
 I collegamenti la cui destinazione si trova fuori dall'area sono contrassegnati con una sottolineatura di avviso; il suggerimento mostra il percorso completo della destinazione. Un clic non apre la destinazione ma segnala il motivo nella barra di stato. Anche le immagini incorporate compaiono solo se il loro file si trova nell'area; dettagli nella pagina [Immagini](images.md).
 

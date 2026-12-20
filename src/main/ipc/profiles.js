@@ -18,7 +18,12 @@ const {
   attachHeritageHints,
   assignedProfileNames,
   DEFAULT_ASSIGN_FIELD,
+  normalizeBindings,
 } = require('../../shared/property-profiles');
+const { abschnittSetzen, inhaltsKennung } = require('../../shared/unbekannte-durchreichen');
+
+// Die Bindungen tragen keine eigene Kennung; zugeordnet wird über ihren Inhalt.
+const bindungsKennung = inhaltsKennung((bindung) => normalizeBindings([bindung])[0]);
 const { injectEventProfile } = require('../../shared/events/events-core.js');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter');
 const { createProfileCatalogCache, loadProfileCatalog } = require('../documents/profile-catalog');
@@ -116,8 +121,14 @@ function registerProfilesIpc(handle, deps) {
       // Wirkung nach außen.
       const normalized = normalizeProfilesConfig(config);
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalized) container.settings.propertyProfiles = normalized;
-        else delete container.settings.propertyProfiles;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(
+          container.settings,
+          'propertyProfiles',
+          normalized,
+          normalizeProfilesConfig,
+          { kennung: bindungsKennung },
+        );
         if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });

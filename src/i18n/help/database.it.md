@@ -179,6 +179,7 @@ Le regole sono volutamente brevi, perché il file è un archivio tecnico:
 - Non esiste una **riga di intestazione**. Le celle corrispondono ai campi della definizione, nell'ordine; quell'ordine è il contratto. Aggiungere, riordinare ed eliminare un campo portano quindi con sé le celle tramite la sezione «Campi» della panoramica (sezione «Modificare i campi in seguito»).
 - Conta solo la colonna 0. Una riga rientrata è sempre contenuto, anche se sembra un marcatore.
 - Se una riga deve iniziare essa stessa con `|` oppure `!`, viene preceduta da una barra rovesciata: `\| così un valore inizia con una barra`.
+- Un valore può contenere un commento privato tra marcatori `%%` (pagina [Costrutti in linea](inline.md), sezione «Commenti»). Maschere, interrogazioni e dashboard mostrano e valutano il valore senza di esso: un numero con commento resta un numero, e un campo obbligatorio che contiene solo un commento conta come vuoto. Nel file il commento resta al suo posto.
 
 **Non si perde mai un carattere.** Se un record ha troppe poche celle, i campi restanti rimangono vuoti; se ne ha troppe, quelle in eccesso restano intatte. Entrambi i casi vengono segnalati, ma nulla viene scritto via in silenzio — è l'unico errore che un archivio di dati non deve commettere.
 
@@ -326,6 +327,8 @@ Dopo di esse si trova l'azione **«Mostra nel documento di tabella»**. Apre il 
 | `boolean` | casella di controllo |
 
 Un valore che non corrisponde al suo tipo riceve invece il semplice inserimento di testo, perché si possa vedere e correggere ciò che sta nel file; un inserimento numerico lo scarterebbe altrimenti in silenzio.
+
+In lettura la maschera mostra un valore senza il suo commento privato. In modifica l’inserimento lo contiene insieme al commento, così che questo si conservi; un numero, una data o un’ora con commento riceve per questo il semplice inserimento di testo. La casella di controllo conserva il commento quando la si commuta.
 
 **«Salva»** scrive la modifica e torna alla lettura, **«Scarta»** torna allo stato letto senza scrivere nulla. Vengono scritti solo i campi modificati. Se non si è modificato nulla, non c'è nulla da salvare, e la barra di stato lo segnala.
 

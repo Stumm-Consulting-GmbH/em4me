@@ -3,7 +3,7 @@
 Las extensiones externas son paquetes creados por ti que amplían el renderizado y la interfaz de la aplicación a través de una interfaz definida y versionada (API de extensiones v1). Esta página describe la estructura del paquete, la API completa y el camino desde la instalación hasta la activación.
 
 > [!warning] Aviso de seguridad
-> Una extensión externa activada es código de terceros con **acceso completo a tus documentos y a toda la aplicación**. No existe una capa técnica de protección (sin sandbox); la protección es tu decisión consciente en el diálogo de advertencia. Activa solo extensiones cuya fuente conozcas y cuyo código puedas revisar.
+> Una extensión externa activada es código de terceros con **acceso completo a tus documentos y a toda la aplicación**. No existe una capa técnica de protección (sin sandbox); la protección es tu decisión consciente en el diálogo de advertencia. Activa solo extensiones de cuya fuente te fíes y cuyo código conozcas o puedas revisar.
 
 ## Estructura del paquete
 
@@ -89,7 +89,7 @@ El archivo se ejecuta en un entorno propio y vacío: existen `module` y `exports
 
 Tres puntos que conviene resolver primero al definir una sintaxis propia:
 
-- **El carácter inicial debe ser un carácter terminador.** Las reglas en línea solo se invocan en determinados caracteres; todo lo que queda entre ellos lo consume de una pieza la regla de texto integrada. Una regla situada en otro carácter solo se activa al principio del párrafo y nunca en mitad de la frase. La lista incluye, entre otros, `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `]`, `^`, `_`, `` ` ``, `{`, `}` y `~`; un paréntesis, por ejemplo, no está entre ellos.
+- **El carácter inicial debe ser un carácter terminador.** Las reglas en línea solo se invocan en determinados caracteres; todo lo que queda entre ellos lo consume de una pieza la regla de texto integrada. Una regla situada en otro carácter solo se activa al principio del párrafo y nunca en mitad de la frase. La lista incluye, entre otros, `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `\`, `]`, `^`, `_`, `` ` ``, `{`, `}` y `~`; un paréntesis, por ejemplo, no está entre ellos.
 - **El contenido procedente del documento va en un token propio.** El ejemplo anterior inserta marcado ya terminado como `html_inline`; eso es inofensivo mientras el contenido sea constante, como aquí el smiley. En cuanto texto del documento entra en el marcado, hay que escaparlo: conviene entonces definir un token propio con una regla en `md.renderer.rules` y dejar el escapado al motor de renderizado, en lugar de escribirlo uno mismo y olvidarlo en algún sitio.
 - **La contribución de renderizado no actúa en el modo directo.** Surte efecto en la vista renderizada y en la exportación portable; en el modo directo la aplicación usa decoraciones del editor, para las que la API no prevé ninguna contribución. Tu sintaxis queda sin marcar en el editor.
 

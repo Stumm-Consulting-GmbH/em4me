@@ -98,6 +98,9 @@ import { cellSegments } from '../../../shared/query/result-display.js';
 import { FORMULA_LIBRARY_OFF_KEY } from '../../../shared/query/formula-library.js';
 import { appendSegments } from '../query/display-list-table.js';
 import { baueFeldElement } from './masken-felder.js';
+// 4T-003206 (Bündel 3E-000494): Werte und Bedingungen rechnen im Datensatz-Block
+// mit dem sichtbaren Text, ohne private Kommentare.
+import { sichtbarerZellText } from '../../../shared/database/zell-sichtbar.js';
 import { markiereFeld } from './masken-speichern.js';
 
 // Die Marke eines Wertes im Satz im Markdown-Text: Anfang, laufende Nummer,
@@ -377,6 +380,7 @@ function zeichneSegmente(container, liste, u) {
           beiVerweisKlick: u.navigation ? u.navigation.beiVerweisKlick : null,
           beiAenderung: u.beiAenderung,
           gesperrt: u.gesperrt.has(segment.name),
+          kommentare: u.kommentare,
         }),
       );
       markiereFeld(element, u.seite.befunde);
@@ -452,6 +456,9 @@ export function zeichneKoerper(
     pfadStellen: [],
     gemeldet: new Set(),
     zeilenVersatz: daten.koerper.zeilenVersatz || 0,
+    // 4T-003206 (Bündel 3E-000494): Ein Datensatz-Block verbirgt private
+    // Kommentare in den Feld-Werten; in einer Karteikarte ist `%%` Text.
+    kommentare: daten.karteikarte !== true,
   };
   const fragePfade = (texte) => {
     if (u.pfadStellen.length === 0 || !pfade) return;
@@ -468,7 +475,10 @@ export function zeichneKoerper(
   const rechne = () => {
     if (u.werte.length > 0 || u.bereiche.length > 0) {
       const texte = texteDesStands(daten.fields, daten.zellen, seite.entwurf);
-      const kontext = baueWertKontext(daten.fields, texte);
+      // 4T-003206: gerechnet wird am sichtbaren Text; die Pfad-Frage bekommt den
+      // Rohtext, die Lese-Stufe legt ihn selbst aus.
+      const sichtbar = u.kommentare ? texte.map(sichtbarerZellText) : texte;
+      const kontext = baueWertKontext(daten.fields, sichtbar);
       for (const { knoten, segment } of u.werte)
         if (segment.pfad !== true) fuelleWert(knoten, segment, kontext);
       for (const { knoten, segment } of u.bereiche)

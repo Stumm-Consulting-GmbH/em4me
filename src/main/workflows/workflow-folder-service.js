@@ -65,6 +65,7 @@ const {
   readWorkflowFolder,
   resolveWorkflowsFolder,
 } = require('./workflow-folder.js');
+const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 
 const EXTENSION_ID = 'workflows';
 const GLOBAL_KEY = 'workflows.folder';
@@ -175,8 +176,8 @@ function createWorkflowFolderService(deps) {
     try {
       const normalisiert = normalizeWorkflowsConfig(config);
       const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
-        if (normalisiert) container.settings.workflows = normalisiert;
-        else delete container.settings.workflows;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(container.settings, 'workflows', normalisiert, normalizeWorkflowsConfig);
         if (neu && !normalisiert) return null; // nichts anzulegen
         return container;
       });

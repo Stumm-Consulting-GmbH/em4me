@@ -137,6 +137,8 @@ describe('Datei-Beobachtung: Kopie von außen mit gleicher Änderungszeit (4T-00
     const f = fenster();
     let aufrufe = 0;
     const warnungen = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const gescheitert = () =>
+      warnungen.mock.calls.some((z) => String(z[0]).includes('Prüfung gescheitert'));
     try {
       beobachtung = createFileWatching({
         windows: () => {
@@ -150,14 +152,13 @@ describe('Datei-Beobachtung: Kopie von außen mit gleicher Änderungszeit (4T-00
       const neu = '# Neu\n\nNeuer Inhalt\n';
       kopiereMitZeit(datei, neu, ALT);
       expect(await warteBis(() => aufrufe >= 1)).toBe(true);
-      await pause(800);
+      // 4T-003127: Gewartet wird auf den Eintrag der gescheiterten Prüfung, nicht
+      // eine feste Zeit. Erst danach ist die Kette für die nächste Prüfung frei.
+      expect(await warteBis(gescheitert)).toBe(true);
       kopiereMitZeit(datei, neu, new Date());
       expect(await warteBis(() => f.meldungen.length > 0)).toBe(true);
       await pause(800);
       expect(f.meldungen).toEqual([['file:changed', datei]]);
-      expect(warnungen.mock.calls.some((z) => String(z[0]).includes('Prüfung gescheitert'))).toBe(
-        true,
-      );
     } finally {
       warnungen.mockRestore();
     }

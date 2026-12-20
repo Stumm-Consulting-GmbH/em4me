@@ -109,7 +109,7 @@ La question apparaît sur chaque chemin qui ouvre une zone, par exemple via « O
 
 ### Limites strictes
 
-Au sein d'une application de zone, la zone est la limite : le dialogue d'ouverture démarre dans la zone et rejette une sélection extérieure, « Récents » n'affiche que les fichiers de la zone, « Enregistrer sous » n'accepte que des cibles dans la zone, et aucun fichier étranger n'entre par glisser-déposer. Les fichiers ouverts depuis le gestionnaire de fichiers s'ouvrent toujours dans une application sans zone.
+Au sein d'une application de zone, la zone est la limite : le dialogue d'ouverture démarre dans la zone et rejette une sélection extérieure, « Récents » n'affiche que les fichiers de la zone, « Enregistrer sous » n'accepte que des cibles dans la zone, et aucun fichier étranger n'entre par glisser-déposer. La seule exception : si le dossier de la zone est introuvable ou inaccessible, « Enregistrer sous » accepte aussi une cible hors de la zone, afin qu'aucun texte ne soit perdu. Le nouveau fichier s'ouvre dans une application sans zone ; dès que le dossier est de retour, la limite s'applique de nouveau. Les fichiers ouverts depuis le gestionnaire de fichiers s'ouvrent toujours dans une application sans zone.
 
 Les liens dont la cible se trouve hors de la zone sont marqués d'un soulignement d'avertissement ; l'info-bulle indique le chemin complet de la cible. Un clic n'ouvre pas la cible mais signale la raison dans la barre d'état. Les images intégrées, elles aussi, n'apparaissent que si leur fichier se trouve dans la zone ; détails sur la page [Images](images.md).
 
@@ -221,7 +221,7 @@ La fonction peut être désactivée en tant qu'extension « Espaces de travail �
 
 Chaque document s'ouvre à l'endroit où vous l'avez quitté en dernier. La première ligne visible et le curseur sont mémorisés. C'est le même endroit dans chaque vue : si vous passez de la vue rendue à la vue source ou au mode direct, la même ligne se trouve en haut, et il en va de même au retour. Si vous passez d'un document ouvert à un autre, le curseur revient lui aussi à sa place. Il n'y a rien à régler.
 
-L'endroit est mémorisé dès que vous marquez une courte pause, et au plus tard à la fermeture de l'onglet, de la fenêtre ou de l'application. Il survit à un redémarrage : les onglets restaurés au démarrage s'ouvrent eux aussi à leur endroit, et si la restauration de session est désactivée, un document s'ouvre à son endroit la prochaine fois que vous l'ouvrez. Un favori ouvre un document fermé à son endroit ; si le document est déjà ouvert, il passe au premier plan et reste là où il est.
+L'endroit est mémorisé dès que vous marquez une courte pause, et au plus tard à la fermeture de l'onglet, de la fenêtre ou de l'application. Il survit à un redémarrage : les onglets restaurés au démarrage s'ouvrent eux aussi à leur endroit, et si la restauration de session est désactivée, un document s'ouvre à son endroit la prochaine fois que vous l'ouvrez. Un signet ouvre un document fermé à son endroit ; si le document est déjà ouvert, il passe au premier plan et reste là où il est.
 
 **Une cible visée a la priorité.** Si vous ouvrez un document avec une cible précise, il s'ouvre à la cible et non à l'endroit mémorisé : par un lien vers un titre ou un bloc, un résultat de recherche, une entrée du panneau « Rétroliens », un rappel ou un résultat de tâche avec une ligne.
 

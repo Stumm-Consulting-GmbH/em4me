@@ -36,6 +36,8 @@ import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-000991 (Epic 3E-000196): bookmarks.js ist in den Feature-Ordner bookmarks/
 // geteilt.
 import { applyBookmarksVisibility } from '../bookmarks/bookmarks.js';
+// 4T-003205: Die Bedingung «hat Lesezeichen» steht nur dort (beide Abschnitte).
+import { hasAnyBookmarks } from '../bookmarks/bookmarks-tree.js';
 import { refreshSearchIfVisible } from '../search/search.js';
 
 // 4T-000989: Laufzeit-Zyklen des Ordners. views (Kern) ruft renderTabbar/
@@ -497,6 +499,9 @@ async function speichereImHintergrund(tab, pfad) {
   // automatische Speichern versucht es wieder. Anders als beim Speichern von
   // Hand bleibt es still, denn im Hintergrund wäre ein Hinweis Rauschen.
   if (res && res.reason === 'busy') return 'uebersprungen';
+  // 4T-003204: Der Ordner des Bereichs fehlt. Kein Dialog im Hintergrund; der
+  // Hinweis nennt den Grund, das Speichern von Hand zeigt den Ausweg.
+  if (res && res.code === 'bereichFehlt') return 'bereichFehlt';
   if (!res || !res.ok) throw new Error((res && res.error) || 'save failed');
   // 4T-001923 (AK9): Erwartung auf den geschriebenen Stand; die Aenderungs-
   // Markierung faellt nur, wenn der Puffer ihm gleicht.
@@ -523,6 +528,7 @@ export async function performAutoSave() {
   let failed = false;
   let konflikt = false;
   let splitOffen = false;
+  let bereichFehlt = false;
   let definitionOffen = false;
   for (let p = 0; p < state.panes.length; p++) {
     for (let i = 0; i < state.panes[p].tabs.length; i++) {
@@ -538,6 +544,7 @@ export async function performAutoSave() {
         if (ergebnis === 'gespeichert') savedAny = true;
         else if (ergebnis === 'konflikt') konflikt = true;
         else if (ergebnis === 'split') splitOffen = true;
+        else if (ergebnis === 'bereichFehlt') bereichFehlt = true;
         else if (ergebnis === 'definition') definitionOffen = true;
       } catch (err) {
         console.error('Auto-Save fehlgeschlagen:', pfad, err);
@@ -554,6 +561,9 @@ export async function performAutoSave() {
     // Ebenfalls handlungs-bedürftig: Ohne den Hinweis bliebe unerklärlich,
     // warum ein Reiter geändert stehen bleibt, während die anderen speichern.
     showStatusbarHint('statusbar.splitPending', { error: true, duration: 6000 });
+  } else if (bereichFehlt) {
+    // 4T-003204: handlungs-bedürftig wie die beiden darüber.
+    showStatusbarHint('statusbar.areaMissing', { error: true, duration: 6000 });
   } else if (definitionOffen) {
     // 4T-002539: dieselbe Lage wie beim Teilen, mit eigenem Grund.
     showStatusbarHint('database.textChange.pendingHint', { error: true, duration: 6000 });
@@ -648,10 +658,12 @@ export function updateEmptyState() {
     // 4T-000330 (PO-Testbefund): beides haengt an den Panel-SCHALTERN, nicht
     // mehr an der blossen Existenz — ausgeschaltete Panels blenden die
     // Sidebar im Empty-State aus.
-    const hasBookmarks =
-      state.bookmarks && Array.isArray(state.bookmarks.tree) && state.bookmarks.tree.length > 0;
+    // 4T-003205: «hat Lesezeichen» umfasst beide Abschnitte, allgemein und
+    // Bereich, wie im Panel selbst (applyBookmarksVisibility). Die eigene
+    // Prüfung nur des allgemeinen Baums verbarg die Fläche, wenn allein
+    // Bereichs-Lesezeichen vorlagen.
     const bookmarksWanted =
-      hasBookmarks && !!(state.bookmarks.visibleByPane[0] || state.bookmarks.visibleByPane[1]);
+      hasAnyBookmarks() && !!(state.bookmarks.visibleByPane[0] || state.bookmarks.visibleByPane[1]);
     const areaWanted = !!state.areaPath && (areaPanelVisiblePref(0) || areaPanelVisiblePref(1));
     // 4T-000527 (PO-Testbefund 2026-07-11): das Erinnerungs-Panel ist bereichs-
     // weit und soll im geoeffneten Bereich auch ohne offene Datei sichtbar

@@ -652,6 +652,16 @@ export function createEditorState(opts = {}) {
         if (update.selectionSet && state.blockProps && state.blockProps.visibleByPane[pIdx]) {
           scheduleBlockPropsCursorUpdate(pIdx);
         }
+        // 4T-002575 (Bündel 3E-000494): Der Stift (Edit-Modus) schaltet den
+        // Schreibschutz des Editors um, ohne den Text zu ändern. Das Panel
+        // sperrt und entsperrt seine Bedienelemente danach ohne weiteren Anstoß.
+        if (
+          update.state.readOnly !== update.startState.readOnly &&
+          state.blockProps &&
+          state.blockProps.visibleByPane[pIdx]
+        ) {
+          scheduleBlockPropsRender(pIdx);
+        }
         // 4T-000072: Selektionswechsel aktualisiert die Word-Count-Anzeige
         // direkt (Selektionstext ist klein, kein Debounce noetig).
         if (update.selectionSet && pIdx === state.activePaneIndex) {

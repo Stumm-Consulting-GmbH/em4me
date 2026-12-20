@@ -13,6 +13,7 @@
   "statusbar.theme.tooltipSystem": "Tema: sistema. Clicca per chiaro.",
   "statusbar.saved": "Salvato",
   "statusbar.saveFailed": "Salvataggio non riuscito",
+  "statusbar.areaMissing": "Non salvato: la cartella dell'area manca o non è raggiungibile. Premi Ctrl+S per salvare altrove.",
   "statusbar.saveConflict": "Non salvato: il file è stato modificato nel frattempo per un'altra via. Premi Ctrl+S per decidere.",
   "statusbar.saveConflictKept": "La tua versione è stata salvata. Quella sovrascritta si trova nella cronologia.",
   "statusbar.edit": "Modifica (Ctrl+E)",

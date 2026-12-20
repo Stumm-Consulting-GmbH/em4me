@@ -17,6 +17,7 @@
 const { findPercentCommentRanges, stripPercentComments, markerStellen } = require('./comments.js');
 const { extractFrontmatter } = require('../frontmatter.js');
 const { steuerAnweisungEnde } = require('./comments-block-regel.js');
+const { zaunOeffnung } = require('../fence-level.js');
 
 // Obergrenzen für den Abgleich in Sonder-Blöcken, gezählt in Rechenschritten
 // (Zeichen der Original-Zeile mal Zeichen der bereinigten Zeile): je Zeile und,
@@ -363,14 +364,32 @@ function leeren(text, sauberGeber) {
   for (const b of stellen) umbruchStellen(rumpf, b.from, b.to, kopfLaenge, umbrueche);
   const budget = { rest: MAX_ABGLEICH_DOKUMENT };
   const abgeglichen = new Uint8Array(stueckeLeer.length);
+  // Ganz geleerte Zeilen mit Marker im Code-Stück (4T-003209, Nr. 13).
+  const hart = new Uint8Array(stueckeLeer.length);
   const aus = stueckeLeer.map((stueck, k) => {
     if (k % 2 === 1) return stueck;
     // Diese Zeile hat allein die Fließtext-Regel geändert, oder gar keine.
     if (stueckeSauber[k] === stueckeFliess[k]) return stueck;
     abgeglichen[k] = 1;
+    // 4T-003209, Nr. 13: Die Zell-Regel eines Sonder-Blocks (etwa ein
+    // Datensatz-Block) lässt Code-Stücke wörtlich stehen, ein Marker darin ist
+    // kein Kommentar. Die Marker-Stellen des Abgleichs kennen Code-Stücke
+    // nicht und paaren diesen Marker mit dem öffnenden eines Kommentars
+    // dahinter; eine Lesart konnte dann das Wort im Kommentar halten und das
+    // gleiche sichtbare Wort leeren. Ein unmaskierter Marker in der bereinigten
+    // Zeile ist genau einer, den die Regel als Code stehen ließ. Trägt die
+    // Zeile dazu einen Backtick, gilt die sichere Seite: Sie wird ganz geleert,
+    // und ihre Umbrüche zu den Nachbarzeilen sind gesperrt
+    // (sonderBlockUmbrueche). Die Bedingung mit dem Backtick hält
+    // Mermaid-Steuer-Anweisungen, die ebenfalls in der bereinigten Zeile
+    // stehen, aus dieser Regel heraus.
+    if (stueck.includes('`') && markerStellen(stueckeSauber[k]).length > 0) {
+      hart[k] = 1;
+      return INNEN.repeat(stueck.length);
+    }
     return zeileAngleichen(stueck, stueckeSauber[k], INNEN, budget);
   });
-  sonderBlockUmbrueche(aus, abgeglichen, kopfLaenge, umbrueche);
+  sonderBlockUmbrueche(aus, abgeglichen, kopfLaenge, umbrueche, stueckeLeer, hart);
   return fertig(kopf + aus.join(''));
 }
 
@@ -412,13 +431,49 @@ function leeren(text, sauberGeber) {
 // davon ein Fall. Sichere Seite wie oben: Beginnt eine Zeile hinter ihrer
 // Einrückung mit einem eigenen Kommentar und endet die Zeile davor mit einem,
 // gilt auch dieser Umbruch als gesperrt, auf jeder Ebene.
+//
+// 4T-003209, Nr. 14: Hinter einem Marker ohne Partner sind die Folgezeilen
+// eines Sonder-Blocks bis zum Block-Ende geleert, die Zeile des Schluss-Zauns
+// aber nicht, und am Ende einer Zelle eines Zell-Blocks nicht die Zeile, mit
+// der die nächste Zelle beginnt (`|`, `!`, `{|`). Der Umbruch davor blieb frei;
+// ein Muster für Leerraum ersetzte ihn, der Zaun rückte an die Zeile davor,
+// der Block schloss nicht mehr, und der Rest des Dokuments wurde Rumpf des
+// Blocks. Dieser Umbruch ist deshalb auch gesperrt, wenn die abgeglichene
+// Zeile davor mit dem Füllzeichen endet, ihre rohe Fassung (`roh`) dort aber
+// nicht mit einem Marker endet, und die Zeile danach ein Zaun oder ein
+// Zell-Anfang ist. Endet die Zeile davor mit einem Marker, ist der Kommentar
+// auf ihr geschlossen, und der Umbruch bleibt frei wie bisher. Zeilen nur aus
+// Vorspann dazwischen werden mit geleert, die Zeile danach bleibt, wie sie
+// ist. Restlücke: Steht ein Marker ohne Partner als letztes Zeichen vor dem
+// Zaun, bleibt der Umbruch frei; der private Rest ist dann leer.
+//
+// 4T-003209, Nr. 13: Eine Zeile, die `leeren` wegen eines Markers im
+// Code-Stück ganz geleert hat (`hart`), sperrt beide Umbrüche zu ihren
+// Nachbarzeilen mit Inhalt, unabhängig davon, womit diese beginnen oder enden.
+// Die Nachbarzeilen bleiben, wie sie sind.
 const NUR_VORSPANN = /^[ \t>]+$/;
 const VORSPANN = /^[ \t>]*/;
+// Ob eine Zeile hinter ihrem Vorspann ein Schluss-Zaun (Zaun ohne Infostring)
+// oder ein Zell-Anfang ist. Den Zaun erkennt die gemeinsame Regel in
+// fence-level.js (Wächter test/unit/zaun-kopien.test.js); der Vorspann ist hier
+// schon abgetrennt, die Einrückung also null.
+const ZELL_ANFANG = /^(?:\{\||[|!])/;
+function zaunOderZelle(stueck) {
+  const rest = stueck.slice(VORSPANN.exec(stueck)[0].length);
+  if (ZELL_ANFANG.test(rest)) return true;
+  const oeffnung = zaunOeffnung(rest);
+  return oeffnung !== null && oeffnung.sprache === '';
+}
 function beginntGeleert(stueck) {
   const ab = VORSPANN.exec(stueck)[0].length;
   return ab < stueck.length && stueck[ab] === INNEN;
 }
-function sonderBlockUmbrueche(stuecke, abgeglichen, versatz, umbrueche) {
+// Ob eine rohe Zeile mit einem unmaskierten Marker endet.
+function endetMitMarker(zeile) {
+  const marker = markerStellen(zeile);
+  return marker.length > 0 && marker[marker.length - 1] + 2 === zeile.length;
+}
+function sonderBlockUmbrueche(stuecke, abgeglichen, versatz, umbrueche, roh, hart) {
   let pos = 0;
   // Index, Anfang und Ende der letzten Zeile mit Inhalt.
   let davor = -1;
@@ -430,14 +485,22 @@ function sonderBlockUmbrueche(stuecke, abgeglichen, versatz, umbrueche) {
     if (k % 2 === 0 && NUR_VORSPANN.test(stueck)) {
       vorspannZeilen.push(k);
     } else if (k % 2 === 0 && stueck.length) {
-      if (
+      const kommentar =
         davor >= 0 &&
         (abgeglichen[davor] || abgeglichen[k]) &&
         stuecke[davor].endsWith(INNEN) &&
-        beginntGeleert(stueck)
-      ) {
-        stuecke[k] = stueck.replace(VORSPANN, (v) => INNEN.repeat(v.length));
-        for (const z of vorspannZeilen) stuecke[z] = INNEN.repeat(stuecke[z].length);
+        beginntGeleert(stueck);
+      const zaun =
+        davor >= 0 &&
+        abgeglichen[davor] &&
+        stuecke[davor].endsWith(INNEN) &&
+        !endetMitMarker(roh[davor]) &&
+        zaunOderZelle(stueck);
+      const geleert = davor >= 0 && (hart[davor] || hart[k]);
+      if (kommentar || zaun || geleert) {
+        if (kommentar) stuecke[k] = stueck.replace(VORSPANN, (v) => INNEN.repeat(v.length));
+        if (kommentar || zaun)
+          for (const z of vorspannZeilen) stuecke[z] = INNEN.repeat(stuecke[z].length);
         let i = folgeAb;
         for (let j = davor + 1; j < k; j++) {
           if (j % 2 === 1)

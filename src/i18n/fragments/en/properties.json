@@ -4,6 +4,7 @@
   "blockProps.toggleTitle": "Show/hide block properties",
   "blockProps.untitledHint": "Block properties are available only after the file has been saved for the first time.",
   "blockProps.suspendedHint": "Block properties are suspended because the companion file is corrupt.",
+  "blockProps.readOnlyHint": "Editing is switched off. Use the pencil in the status bar to change anchors and properties.",
   "blockProps.rename": "Rename anchor",
   "blockProps.noAnchor": "This block does not have an anchor yet.",
   "blockProps.createAnchor": "Create anchor",

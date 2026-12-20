@@ -179,6 +179,7 @@ Les règles sont volontairement brèves, car le fichier est un stockage techniqu
 - Il n'y a **pas de ligne d'en-tête**. Les cellules correspondent aux champs de la définition, dans l'ordre ; cet ordre est le contrat. Ajouter, réordonner et supprimer un champ entraînent donc les cellules par la section « Champs » de la vue d’ensemble (section « Modifier les champs après coup »).
 - Seule la colonne 0 compte. Une ligne indentée est toujours du contenu, même si elle ressemble à un marqueur.
 - Si une ligne doit elle-même commencer par `|` ou `!`, elle est précédée d'une barre oblique inverse : `\| voici comment une valeur commence par une barre`.
+- Une valeur peut porter un commentaire privé entre des marqueurs `%%` (page [Constructions en ligne](inline.md), section « Commentaires »). Les formulaires, les requêtes et les tableaux de bord affichent et évaluent la valeur sans lui : un nombre avec un commentaire reste un nombre, et un champ obligatoire ne contenant qu’un commentaire compte comme vide. Dans le fichier, le commentaire reste en place.
 
 **Aucun caractère n'est jamais perdu.** Si un enregistrement a trop peu de cellules, les champs restants demeurent vides ; s'il en a trop, les cellules excédentaires restent intactes. Les deux cas sont signalés, mais rien n'est écrit en silence — c'est la seule faute qu'un magasin de données ne doit pas commettre.
 
@@ -326,6 +327,8 @@ Derrière elles figure l'action **« Afficher dans le document de table »**. El
 | `boolean` | case à cocher |
 
 Une valeur qui ne correspond pas à son type reçoit à la place la simple saisie de texte, afin que vous puissiez voir et corriger ce qui figure dans le fichier ; une saisie numérique l'écarterait sinon en silence.
+
+En lecture, le formulaire affiche une valeur sans son commentaire privé. En modification, la saisie la contient avec le commentaire, afin qu’il soit conservé ; un nombre, une date ou une heure avec un commentaire reçoit pour cela la simple saisie de texte. La case à cocher conserve le commentaire quand on la bascule.
 
 **« Enregistrer »** écrit la modification et revient à la lecture, **« Abandonner »** revient sans rien écrire à l'état lu. Seuls les champs que vous avez modifiés sont écrits. Si vous n'avez rien modifié, il n'y a rien à enregistrer, et la barre d'état le signale.
 

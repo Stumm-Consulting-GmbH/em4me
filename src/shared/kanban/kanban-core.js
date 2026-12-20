@@ -199,14 +199,25 @@ function zeileZuOffset(quelle, offset) {
 function kommentarLage(zeilen, bereiche) {
   const innen = new Array(zeilen.length).fill(false);
   const ende = new Map();
-  const geschlossen = bereiche.filter((b) => b.closed);
-  if (geschlossen.length === 0) return { innen, ende };
+  // 4T-002864 (Bündel 3E-000494): je Zeile die Kommentare, die in ihr beginnen,
+  // als Spalten-Spanne der Zeile; ein unpaariger reicht bis zum Zeilenende.
+  const stuecke = new Map();
+  if (bereiche.length === 0) return { innen, ende, stuecke };
   const anfang = [];
   let stelle = 0;
   for (const zeile of zeilen) {
     anfang.push(stelle);
     stelle += zeile.length + 1;
   }
+  let a = 0;
+  for (const b of bereiche) {
+    while (a + 1 < anfang.length && anfang[a + 1] <= b.from) a++;
+    const laenge = ohneCr(zeilen[a]).length;
+    const liste = stuecke.get(a) || [];
+    liste.push({ von: b.from - anfang[a], bis: Math.min(b.to - anfang[a], laenge) });
+    stuecke.set(a, liste);
+  }
+  const geschlossen = bereiche.filter((b) => b.closed);
   let z = 0;
   for (const b of geschlossen) {
     while (z + 1 < anfang.length && anfang[z + 1] <= b.from) z++;
@@ -218,10 +229,34 @@ function kommentarLage(zeilen, bereiche) {
     }
     if (bisZeile > vonZeile) ende.set(vonZeile, bisZeile);
   }
-  return { innen, ende };
+  return { innen, ende, stuecke };
 }
 
-const KEINE_KOMMENTARE = { innen: [], ende: new Map() };
+const KEINE_KOMMENTARE = { innen: [], ende: new Map(), stuecke: new Map() };
+
+// 4T-002864 (Bündel 3E-000494): Der sichtbare Titel einer Spalte ohne die
+// Kommentare, die in seiner Zeile beginnen (Story 4S-001261, AK3), und die
+// Kommentar-Stücke im Wortlaut für das Zurückschreiben. Steht vor einem
+// herausgeschnittenen Stück Leerraum und danach Leerraum oder das Zeilenende,
+// fällt der Leerraum davor mit weg; so liest sich `Doing %%x%% (3)` wie
+// `Doing (3)`. Ein unpaariger Marker verbirgt nur den Rest seiner Zeile, die
+// Struktur der Tafel bleibt (Entscheidung der Steuerung, Option A).
+function sichtbarerTitel(text, ab, spannen) {
+  if (!spannen) return { titel: text.slice(ab), kommentarStuecke: [] };
+  let titel = '';
+  let pos = ab;
+  const kommentarStuecke = [];
+  for (const { von, bis } of spannen) {
+    if (von < pos) continue;
+    titel += text.slice(pos, von);
+    kommentarStuecke.push(text.slice(von, bis));
+    pos = bis;
+    if (/^\s|^$/.test(text.slice(pos))) titel = titel.trimEnd();
+  }
+  // Der Präfix nimmt den Abstand nach den Rauten auf; Leerraum am Anfang kann
+  // nur von einem Kommentar am Titel-Anfang stammen und fällt mit ihm weg.
+  return { titel: (titel + text.slice(pos)).trimStart(), kommentarStuecke };
+}
 
 /**
  * Der Einstellungs-Block am Dateiende als unangetasteter Rest.
@@ -448,15 +483,12 @@ function lesSpalten(zeilen, von, bis, kommentare = KEINE_KOMMENTARE) {
     if (inZaun) continue;
     const treffer = UEBERSCHRIFT_RE.exec(text);
     if (treffer) {
-      koepfe.push({
-        zeile: i,
-        // Der Rohtext vor dem Titel — Einzug, Rauten und Abstand. Eine
-        // Umbenennung schreibt ihn unverändert wieder hin, statt die Zeile in
-        // eine Normalform zu bringen.
-        praefix: treffer[1] + treffer[2] + treffer[3],
-        raute: treffer[2],
-        titel: treffer[4],
-      });
+      // Der Rohtext vor dem Titel — Einzug, Rauten und Abstand. Eine
+      // Umbenennung schreibt ihn unverändert wieder hin, statt die Zeile in
+      // eine Normalform zu bringen.
+      const praefix = treffer[1] + treffer[2] + treffer[3];
+      const sichtbar = sichtbarerTitel(text, praefix.length, kommentare.stuecke.get(i));
+      koepfe.push({ zeile: i, praefix, raute: treffer[2], ...sichtbar });
     }
   }
   return koepfe.map((kopf, nr) => {
@@ -471,6 +503,9 @@ function lesSpalten(zeilen, von, bis, kommentare = KEINE_KOMMENTARE) {
       titelZeile: kopf.zeile,
       praefix: kopf.praefix,
       raute: kopf.raute,
+      // 4T-002864 (Bündel 3E-000494): die Kommentare der Titel-Zeile im
+      // Wortlaut; leer, wenn die Zeile keinen trägt.
+      kommentarStuecke: kopf.kommentarStuecke,
       endeZeile,
       erledigt: kennzeichen !== null,
       erledigtZeile: kennzeichen ? kennzeichen.zeile : null,

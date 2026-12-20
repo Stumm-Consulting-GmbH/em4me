@@ -21,7 +21,7 @@ Il linter segnala con discrezione dieci difetti tipici nell'editor (viste Sorgen
 
 ## Correzione ortografica
 
-La correzione ortografica segnala le parole errate nell'editor (vista sorgente e vista dal vivo). È disattivata di fabbrica e si attiva in Impostazioni → Correzione ortografica.
+La correzione ortografica segnala le parole errate nell'editor (vista sorgente e vista live). È disattivata di fabbrica e si attiva in Impostazioni → Correzione ortografica.
 
 Il controllo usa il correttore del sistema operativo. L'applicazione non porta con sé alcun dizionario proprio e non ne scarica nessuno; senza connessione di rete il controllo funziona allo stesso modo.
 

@@ -10,7 +10,7 @@ import { getPaneEls, state } from '../app/app-state.js';
 import { fieldDefinitionHint } from '../../../shared/property-profiles.js';
 import { isValidBlockAnchorId } from '../../../shared/block-anchors.js';
 import { applyFieldHint, defaultValueForType } from './properties-types.js';
-import { activePathForPane } from './block-props-context.js';
+import { activePathForPane, isReadOnlyForPane } from './block-props-context.js';
 // 4T-001185 (Epic 3E-000221): Marke der abgeleiteten Felder aus dem gemeinsamen
 // Modul beider Panels.
 import { istAbgeleitetesFeld } from './properties-neue-typen.js';
@@ -117,7 +117,12 @@ function readValuesFromDom(els) {
 
 // --- Speichern (Debounce + Flush) -------------------------------------------
 
+// 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus und in Lese-Ansichten plant
+// keine Feld-Eingabe ein Speichern ein. Eine vorher eingeplante Eingabe holt
+// flushPendingSave dagegen weiter nach, damit nichts verloren geht, was mit
+// eingeschaltetem Edit-Modus getippt wurde.
 export function scheduleSaveBlockProps(paneIdx) {
+  if (isReadOnlyForPane(paneIdx)) return;
   const timers = state.blockProps.saveTimers;
   if (timers[paneIdx]) clearTimeout(timers[paneIdx]);
   state.blockProps.saveContext[paneIdx] = {

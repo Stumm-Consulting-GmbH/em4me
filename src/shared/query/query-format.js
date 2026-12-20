@@ -106,30 +106,105 @@ function recordRefText(v) {
 }
 
 // ISO-artiger Datums-String (JJJJ-MM-TT, optional Uhrzeit mit T oder
-// Leerzeichen). Bewusst lokal interpretiert (kein UTC-Shift wie bei
-// new Date('JJJJ-MM-TT')), damit Frontmatter-Daten und Datei-Zeiten in
-// derselben Zeitachse liegen.
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+// Leerzeichen). Ohne Zeitzonen-Angabe bewusst lokal interpretiert (kein
+// UTC-Shift wie bei new Date('JJJJ-MM-TT')), damit Frontmatter-Daten und
+// Datei-Zeiten in derselben Zeitachse liegen.
+//
+// 4T-002735 (Bündel 3E-000494): Ein Ausdruck für beide Lesarten. Hinter den
+// Sekunden dürfen Sekunden-Bruchteile stehen (Gruppe 7), hinter der Uhrzeit
+// eine Zeitzonen-Angabe `Z`, `+HH:MM`, `-HH:MM` oder `+HHMM` (Gruppe 8). Eine
+// Zeitzonen-Angabe gibt es nur zusammen mit einer Uhrzeit; ein reines Datum
+// mit `Z` trifft den Ausdruck nicht. Welche Lesart gilt, entscheiden die
+// beiden Funktionen darunter, nicht der Ausdruck.
+const ISO_DATE_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-function parseIsoLocalMs(s) {
-  const m = ISO_DATE_RE.exec(String(s).trim());
-  if (!m) return null;
-  const d = new Date(
-    parseInt(m[1], 10),
-    parseInt(m[2], 10) - 1,
-    parseInt(m[3], 10),
-    m[4] ? parseInt(m[4], 10) : 0,
-    m[5] ? parseInt(m[5], 10) : 0,
-    m[6] ? parseInt(m[6], 10) : 0,
-  );
+// Bestandteile eines Treffers als Zahlen.
+function isoTeile(m) {
+  return {
+    jahr: parseInt(m[1], 10),
+    monat: parseInt(m[2], 10),
+    tag: parseInt(m[3], 10),
+    stunde: m[4] ? parseInt(m[4], 10) : 0,
+    minute: m[5] ? parseInt(m[5], 10) : 0,
+    sekunde: m[6] ? parseInt(m[6], 10) : 0,
+  };
+}
+
+// Ortszeit-Lesart: der bisherige Weg, unverändert. Die Bestandteile gehen
+// ungeprüft in new Date; ein Überlauf wie `2026-02-30` wird dort wie seit
+// jeher zum Folgetag weitergezählt.
+function ortszeitMs(m) {
+  const t = isoTeile(m);
+  const d = new Date(t.jahr, t.monat - 1, t.tag, t.stunde, t.minute, t.sekunde);
   const ms = d.getTime();
   return Number.isFinite(ms) ? ms : null;
 }
 
-// Datum-Koerzierung: Datums-Wert oder ISO-artiger String -> Epoch-ms.
+function istSchaltjahr(jahr) {
+  return (jahr % 4 === 0 && jahr % 100 !== 0) || jahr % 400 === 0;
+}
+
+const TAGE_JE_MONAT = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function tageImMonat(jahr, monat) {
+  return monat === 2 && istSchaltjahr(jahr) ? 29 : TAGE_JE_MONAT[monat - 1];
+}
+
+// 4T-002735: Lesart mit Zeitzonen-Angabe. Der Wert ist genau der genannte
+// Augenblick: die Bestandteile in Weltzeit, abzüglich des Versatzes. Anders
+// als die Ortszeit-Lesart prüft sie jeden Bestandteil; ein ungültiger
+// Zeitpunkt wie Stunde 25 oder Monat 13 ist kein Datum. setUTCFullYear statt
+// des Jahres-Arguments von Date.UTC, weil Date.UTC zweistellige Jahre auf
+// 19xx abbildet.
+function zeitzonenMs(m) {
+  const t = isoTeile(m);
+  if (t.monat < 1 || t.monat > 12) return null;
+  if (t.tag < 1 || t.tag > tageImMonat(t.jahr, t.monat)) return null;
+  if (t.stunde > 23 || t.minute > 59 || t.sekunde > 59) return null;
+  // Bruchteil auf Millisekunden: `.1` sind 100, `.12` sind 120 Millisekunden.
+  const bruchMs = m[7] ? parseInt(m[7].padEnd(3, '0'), 10) : 0;
+  let versatzMin = 0;
+  if (m[8] !== 'Z') {
+    const ziffern = m[8].slice(1).replace(':', '');
+    const vStunden = parseInt(ziffern.slice(0, 2), 10);
+    const vMinuten = parseInt(ziffern.slice(2, 4), 10);
+    if (vStunden > 23 || vMinuten > 59) return null;
+    versatzMin = (m[8][0] === '-' ? -1 : 1) * (vStunden * 60 + vMinuten);
+  }
+  const d = new Date(0);
+  d.setUTCFullYear(t.jahr, t.monat - 1, t.tag);
+  d.setUTCHours(t.stunde, t.minute, t.sekunde, bruchMs);
+  const ms = d.getTime() - versatzMin * 60000;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// Ortszeit-Erkennung: JJJJ-MM-TT[(T| )HH:MM[:SS]] ohne Zeitzonen-Angabe und
+// ohne Sekunden-Bruchteile, gelesen in Ortszeit. Für Stellen, deren Format
+// keine Zeitzone kennt (Datenbank-Spalten und -Masken, Termine der Aufgaben):
+// Ein Wert mit Zeitzonen-Angabe ist dort kein Datum, wie vor 4T-002735.
+function parseIsoLocalMs(s) {
+  const m = ISO_DATE_RE.exec(String(s).trim());
+  if (!m || m[7] !== undefined || m[8] !== undefined) return null;
+  return ortszeitMs(m);
+}
+
+// 4T-002735 (Bündel 3E-000494): Erkennung der Abfrage-Werte. Ohne
+// Zeitzonen-Angabe genau parseIsoLocalMs; mit ihr der genannte Augenblick,
+// Sekunden-Bruchteile eingeschlossen. Bruchteile ohne Zeitzonen-Angabe bleiben
+// wie bisher Text, damit sich kein Wert ohne Zeitzone ändert.
+function parseIsoDateMs(s) {
+  const m = ISO_DATE_RE.exec(String(s).trim());
+  if (!m) return null;
+  if (m[8] !== undefined) return zeitzonenMs(m);
+  return m[7] === undefined ? ortszeitMs(m) : null;
+}
+
+// Datum-Koerzierung: Datums-Wert oder ISO-artiger String -> Epoch-ms. Seit
+// 4T-002735 samt Zeitpunkten mit Zeitzonen-Angabe.
 function coerceDateMs(v) {
   if (isDate(v)) return v.ms;
-  if (typeof v === 'string') return parseIsoLocalMs(v);
+  if (typeof v === 'string') return parseIsoDateMs(v);
   return null;
 }
 
@@ -235,6 +310,56 @@ function dateToIsoString(ms) {
   const datePart = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   if (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0) return datePart;
   return `${datePart} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+// 4T-002669 (Epic 3E-000494): Kalender-Rechnung reiner Daten. Ein reines
+// Datum (JJJJ-MM-TT, file.day, today usw.) ist lokale Mitternacht. Zwischen
+// zwei Mitternächten über eine Zeitumstellung liegen keine ganzen 24 Stunden,
+// eine Differenz in Millisekunden trug deshalb einen Stunden-Rest
+// («518d 1h» statt 518 Tagen), und ein reines Datum plus ganze Tage landete
+// auf 01:00 statt auf Mitternacht. Darum rechnet die Engine zwei reine Daten in
+// Kalendertagen; echte Zeitpunkte rechnen weiter die verstrichene Zeit.
+//
+// «Rein» heißt: Der Wert ist genau die Mitternacht, die new Date für sein
+// eigenes lokales Kalenderdatum liefert. Das deckt auch Zonen, in denen
+// Mitternacht ausfällt und new Date 01:00 liefert; bei doppelter Mitternacht
+// gilt nur das erste Auftreten. Ein Zeitpunkt, der genau auf lokale
+// Mitternacht fällt, rechnet wie ein reines Datum; das deckt sich mit der
+// Anzeige in dateToIsoString, die ihn schon ohne Uhrzeit zeigt.
+//
+// Bekannte Grenze: Das Werte-Modell trägt kein Typ-Feld «reines Datum». Ist die
+// echte Spanne zwischen reinem Datum und Zeitpunkt zufällig ein ganzes
+// Vielfaches von 24 Stunden über eine Umstellung, führt die Rück-Addition an
+// das reine Datum zur Mitternacht statt zum Zeitpunkt. Für Zeitpunkte mit
+// Zeitzonen-Angabe (parseIsoDateMs, 4T-002735) gilt dieselbe Regel: Fällt ein
+// solcher Zeitpunkt genau auf lokale Mitternacht, etwa `2026-11-15T23:00:00Z`
+// in Mitteleuropa, rechnet er wie ein reines Datum, gleich wie ein Zeitpunkt
+// ohne Zeitzonen-Angabe auf Mitternacht.
+function istReinesDatum(ms) {
+  if (!Number.isFinite(ms)) return false;
+  const d = new Date(ms);
+  return ms === new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+// 4T-002669 (Epic 3E-000494): Differenz zweier reiner Daten in Millisekunden,
+// immer ein ganzes, auch negatives Vielfaches von 24 Stunden. Date.UTC dient
+// nur als Tageszähler über die lokalen Kalender-Felder, nie als UTC-Deutung.
+function kalenderTageDifferenzMs(aMs, bMs) {
+  const a = new Date(aMs);
+  const b = new Date(bMs);
+  return (
+    Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) -
+    Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
+  );
+}
+
+// 4T-002669 (Epic 3E-000494): reines Datum plus n ganze Tage (n auch negativ)
+// als lokale Mitternacht des Ziel-Tages; null, wenn das Ergebnis kein
+// gültiger Zeitpunkt ist.
+function kalenderTageAddieren(ms, n) {
+  const d = new Date(ms);
+  const ziel = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
+  return Number.isFinite(ziel) ? ziel : null;
 }
 
 // 4T-000432 (Epic 3E-000081): ISO-8601-Kalenderwoche eines Zeitpunkts (lokal):
@@ -527,12 +652,18 @@ module.exports = {
   messageValue,
   concatRich,
   parseIsoLocalMs,
+  // 4T-002735 (Bündel 3E-000494): Erkennung samt Zeitzonen-Angabe.
+  parseIsoDateMs,
   coerceDateMs,
   coerceNumber,
   coerceBool,
   truthy,
   equalsValue,
   dateToIsoString,
+  // 4T-002669 (Epic 3E-000494): Kalender-Rechnung reiner Daten.
+  istReinesDatum,
+  kalenderTageDifferenzMs,
+  kalenderTageAddieren,
   isoWeekOf,
   formatDateMs,
   // 4T-001072 (Epic 3E-000211): Zahlen- und Währungs-Formatierung.

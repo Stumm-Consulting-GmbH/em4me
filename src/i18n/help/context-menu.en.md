@@ -1,6 +1,6 @@
 # Editor context menu
 
-A right-click in the editor opens a context menu that makes the formatting, paragraph and insert constructs available directly at the text. It is available in source and live mode. The access paths and default shortcuts are listed in the [functions table](functions.md).
+A right-click in the editor opens a context menu that makes the formatting, paragraph and insert constructs available directly at the text. It is available in source and live mode. The access paths and default shortcuts are listed in the [features table](functions.md).
 
 ## Structure
 

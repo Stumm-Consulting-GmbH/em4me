@@ -57,6 +57,8 @@ const { bufferOverlayBridge, bufferEditBridge } = require('./preload-buffer-over
 const { workflowsBridge } = require('./preload-workflows.js');
 // 4T-002649 (Epic 3E-000416): Wege in den Einstellungs-Speicher.
 const { settingsBridge } = require('./preload-settings.js');
+// 4T-003204 (Bündel 3E-000494): Rückfragen und Meldungen rund ums Speichern.
+const { speicherDialogeBruecke } = require('./preload-speichern-dialoge.js');
 // 4T-002068 (Epic 3E-000344): Bild-Umwandlung der Anzeige; Grenze und
 // Begründung im Kopf des Moduls.
 const { resolveImagesForBase, mindmapBilderAufloesen } = require('./preload-images.js');
@@ -192,8 +194,9 @@ contextBridge.exposeInMainWorld('api', {
   // alles Uebrige waehlt der Anwender im Dialog des Betriebssystems.
   printToSystemPrinter: () => ipcRenderer.invoke('print:system'),
 
-  // Dialog-Helfer fuer Dirty-State und Konflikt-Strategie
-  confirmCloseDirty: (opts) => ipcRenderer.invoke('dialog:confirmCloseDirty', opts),
+  // Dialog-Helfer fuer Dirty-State, Konflikt-Strategie, Schreib-Fehler und
+  // fehlenden Bereich (seit 4T-003204 eigenes Modul).
+  ...speicherDialogeBruecke(ipcRenderer),
   // 4T-000512 (Epic 3E-000092): Lösch-Bestätigung eines Ereignis-Eintrags.
   eventsConfirmDelete: (entryText) => ipcRenderer.invoke('events:confirmDelete', entryText),
   // 4T-001851 (Epic 3E-000110): Rueckfrage vor dem Loeschen einer nicht leeren
@@ -203,9 +206,6 @@ contextBridge.exposeInMainWorld('api', {
   // Frontmatter-Rueckschreiben in nicht geoeffnete Quell-Dateien.
   eventsQuery: (query) => ipcRenderer.invoke('events:query', query),
   eventsApplyFrontmatterEdit: (params) => ipcRenderer.invoke('events:applyFrontmatterEdit', params),
-  confirmConflict: (opts) => ipcRenderer.invoke('dialog:confirmConflict', opts),
-  // 4T-002875: Angabe `{ pfad, code, satz?, roh? }` statt eines fertigen Textes.
-  showSaveError: (angabe) => ipcRenderer.invoke('dialog:showSaveError', angabe),
 
   // Window-Close-Bestaetigung: Renderer ruft dies, sobald alle dirtigen Tabs
   // gespeichert oder verworfen sind und das Fenster zugehen darf.

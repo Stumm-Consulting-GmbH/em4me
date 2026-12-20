@@ -44,7 +44,8 @@ const MAIN = fs.readFileSync(path.join(REPO, 'src', 'main', 'main.js'), 'utf8');
 // datatable-csv-export.
 // Auf dem Epic-Zweig 3E-000269 seit 4T-002958 dazu die acht Kanäle der Gruppen
 // database-paket-export und database-paket-import.
-const REGISTERED_COUNT = 318;
+// Seit 4T-003204 dazu dialog:showAreaMissing, erklärt.
+const REGISTERED_COUNT = 319;
 // Obergrenze der Übergangs-Liste: ihre Länge am 2026-11-21 (163). Sie darf nur
 // sinken; 4T-002649 hat theme:setPref und workflow:setFolder erklärt,
 // 4T-002650 settings:get, settings:set und drei Add-on-Kanäle (Art `keys`).

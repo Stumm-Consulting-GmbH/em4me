@@ -50,6 +50,7 @@ const {
 // 4T-002361 (Epic 3E-000371): Unbekannte Inhalte der Kalender-Sektion beim
 // Schreiben durchreichen. Blatt in shared/ ohne Rueckimport — kein Zyklus.
 const { unbekannteDurchreichen } = require('../../shared/calendar/calendar-passthrough');
+const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 // 4T-001457 (Epic 3E-000190): Aus-Zustand der Erweiterung area-links.
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
 // 4T-001787 (Epic 3E-000255, E9): Vorgabe und Gültigkeits-Regel des
@@ -468,9 +469,15 @@ function createAreaConfig(deps) {
       if (normalisiert.overviewOnOpen === true) sektion.overviewOnOpen = true;
       const ordner = gesetzterSperrOrdner(optionen, bewahrterOrdner);
       if (ordner !== null) sektion.lockFolderName = ordner;
-      const leer = Object.keys(sektion).length === 0;
+      // 4T-002528: Was diese Fassung in der Sektion nicht kennt, bleibt stehen.
+      const abgelegt = abschnittSetzen(
+        container.settings,
+        'database',
+        sektion,
+        normalisiereDatenbankKonfig,
+      );
+      const leer = abgelegt === null || Object.keys(abgelegt).length === 0;
       if (leer) delete container.settings.database;
-      else container.settings.database = sektion;
       if (neu && leer) return null; // nichts anzulegen
       return container;
     });
@@ -518,8 +525,15 @@ function createAreaConfig(deps) {
     // 4T-002946 (Weg W17): über den einen Schreiber, wie die Schwester-Schreiber
     // der Start-Seite und der Datenbank-Sektion.
     const ergebnis = await aendereBereichsEinstellungen(rootPath, (container, { neu }) => {
-      if (eintraege.length > 0) container.settings.areaLinks = eintraege;
-      else delete container.settings.areaLinks;
+      // 4T-002528: Was diese Fassung nicht kennt, bleibt stehen; ein Eintrag
+      // ist an seinem Kürzel kenntlich.
+      abschnittSetzen(
+        container.settings,
+        'areaLinks',
+        eintraege,
+        (wert) => normalizeAreaLinks(wert, { selfRoot: rootPath }),
+        { kennung: (e) => (e && typeof e.prefix === 'string' ? e.prefix.trim() : '') },
+      );
       if (neu && eintraege.length === 0) return null; // nichts anzulegen
       return container;
     });

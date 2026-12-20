@@ -10,8 +10,11 @@
    Eigenschafts-Zeilen teilen die .properties-field-*-Optik des Dokument-
    Properties-Editors; hier nur die block-spezifischen Teile: Anker-Leiste,
    Anker-anlegen-Hinweis, Duplikat-Warnung und Verwaisten-Abschnitt. */
+/* 4T-002575 (Bündel 3E-000494): Begründung «nur lesen» unter der Anker-Leiste,
+   in der Optik der übrigen Panel-Hinweise. */
 .block-props-empty,
-.block-props-suspended {
+.block-props-suspended,
+.block-props-readonly-hint {
   padding: 8px 12px;
   color: var(--fg-muted);
   font-size: 0.85em;
@@ -19,6 +22,7 @@
 }
 .block-props-empty[hidden],
 .block-props-suspended[hidden],
+.block-props-readonly-hint[hidden],
 .block-props-anchorbar[hidden],
 .block-props-no-anchor[hidden],
 .block-props-duplicate[hidden],

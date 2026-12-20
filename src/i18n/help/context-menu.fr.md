@@ -1,6 +1,6 @@
 # Menu contextuel de l'éditeur
 
-Un clic droit dans l'éditeur ouvre un menu contextuel qui rend les constructions de mise en forme, de paragraphe et d'insertion accessibles directement sur le texte. Il est disponible en mode source et en mode live. Les accès et les raccourcis par défaut figurent dans le [tableau des fonctions](functions.md).
+Un clic droit dans l'éditeur ouvre un menu contextuel qui rend les constructions de mise en forme, de paragraphe et d'insertion accessibles directement sur le texte. Il est disponible en mode source et en mode live. Les accès et les raccourcis par défaut figurent dans le [tableau des fonctionnalités](functions.md).
 
 ## Structure
 

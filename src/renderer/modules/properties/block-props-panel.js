@@ -20,6 +20,7 @@
 // block-props-anchors.
 'use strict';
 
+import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
 import { applySidebarVisibility } from '../panels/panels.js';
@@ -41,7 +42,13 @@ import {
   refreshProfileResolution,
 } from './properties-types.js';
 import { openFieldSuggestMenu } from './properties-suggest.js';
-import { activePathForPane, computeContext, isReadOnlyForPane } from './block-props-context.js';
+import {
+  activePathForPane,
+  computeContext,
+  isReadOnlyForPane,
+  istLeseAnsichtFuerPane,
+  nurLesenGrundFuerPane,
+} from './block-props-context.js';
 import { buildFieldRow, buildFields, refreshKeyDatalist } from './block-props-fields.js';
 import {
   flushPendingSave,
@@ -104,18 +111,33 @@ export async function renderBlockProps(paneIdx) {
 // Eigenschafts-Felder werden nur neu gebaut, wenn der aktive Anker wechselt oder
 // `reloadFields` gesetzt ist — sonst gingen laufende Feld-Eingaben bei jeder
 // Doc-Aenderung verloren.
+// 4T-002575 (Bündel 3E-000494): Der aktive Anker folgt der Schreibmarke, wo es
+// eine gibt, also auch ohne Edit-Modus (istLeseAnsichtFuerPane). Wechselt die
+// Bedingung «nur lesen», etwa mit dem Stift, werden die Felder neu gebaut,
+// damit ihre Sperre folgt; eine noch eingeplante Eingabe wird vorher
+// gespeichert, weil der Neubau sie sonst verwürfe.
+const letzteNurLesen = [];
+
 function syncActive(paneIdx, opts = {}) {
+  const nurLesen = isReadOnlyForPane(paneIdx);
+  const nurLesenGewechselt =
+    letzteNurLesen[paneIdx] !== undefined && letzteNurLesen[paneIdx] !== nurLesen;
+  letzteNurLesen[paneIdx] = nurLesen;
+  if (nurLesenGewechselt) flushPendingSave(paneIdx);
   const ctx = computeContext(paneIdx);
   const prev = state.blockProps.activeAnchorByPane[paneIdx];
   let nextActive;
-  if (isReadOnlyForPane(paneIdx)) {
+  if (istLeseAnsichtFuerPane(paneIdx)) {
     nextActive = prev && ctx.anchorsInText.includes(prev) ? prev : ctx.anchorsInText[0] || null;
   } else {
     nextActive = ctx.cursorAnchor;
   }
   const changed = nextActive !== prev;
   if (changed) state.blockProps.activeAnchorByPane[paneIdx] = nextActive;
-  refreshView(paneIdx, { ctx, rebuildFields: changed || !!opts.reloadFields });
+  refreshView(paneIdx, {
+    ctx,
+    rebuildFields: changed || !!opts.reloadFields || nurLesenGewechselt,
+  });
 }
 
 export function scheduleBlockPropsCursorUpdate(paneIdx) {
@@ -160,6 +182,9 @@ function refreshView(paneIdx, opts = {}) {
   const ctx = opts.ctx || computeContext(paneIdx);
   const readOnly = isReadOnlyForPane(paneIdx);
   const active = state.blockProps.activeAnchorByPane[paneIdx];
+  // 4T-002575 (Bündel 3E-000494): sichtbare Begründung, warum die Bedienelemente
+  // fehlen oder gesperrt sind.
+  zeigeNurLesenGrund(els, nurLesenGrundFuerPane(paneIdx));
 
   // Schluessel-Vorschlaege aus dem Dokument-Bestand nachziehen (Entscheidung 1).
   refreshKeyDatalist(paneIdx, els, ctx.data);
@@ -193,7 +218,29 @@ function refreshView(paneIdx, opts = {}) {
   updateBlockPropsToggleButton();
 }
 
+// 4T-002575 (Bündel 3E-000494): Hinweis-Zeile «nur lesen» unter der
+// Anker-Leiste. Sie entsteht beim ersten Bedarf im Abschnitt selbst, weil die
+// memoisierten Panel-Elemente (getPaneEls) sie nicht führen. Das Merkmal
+// data-i18n trägt den Text beim Sprachwechsel mit (Muster 4T-002129).
+function zeigeNurLesenGrund(els, key) {
+  let hinweis = els.blockPropsSection.querySelector('.block-props-readonly-hint');
+  if (!key) {
+    if (hinweis) hinweis.hidden = true;
+    return;
+  }
+  if (!hinweis) {
+    hinweis = document.createElement('div');
+    hinweis.className = 'block-props-readonly-hint';
+    els.blockPropsAnchorbar.after(hinweis);
+  }
+  hinweis.setAttribute('data-i18n', key);
+  hinweis.textContent = t(key);
+  hinweis.hidden = false;
+}
+
 function hideAll(els) {
+  const hinweis = els.blockPropsSection.querySelector('.block-props-readonly-hint');
+  if (hinweis) hinweis.hidden = true;
   els.blockPropsEmpty.hidden = true;
   els.blockPropsSuspended.hidden = true;
   els.blockPropsAnchorbar.hidden = true;
@@ -243,6 +290,9 @@ export function addBlockPropsField(paneIdx) {
 // 4T-000449: Feld aus einem Vorschlag anlegen (Definitions-Typ und Default
 // bei Profil-Feldern; Dokument-Schlüssel starten als Text-Feld).
 function addBlockFieldFromSuggestion(paneIdx, suggestion) {
+  // 4T-002575 (Bündel 3E-000494): Das Menü kann offen sein, während der
+  // Edit-Modus ausgeschaltet wird.
+  if (isReadOnlyForPane(paneIdx)) return;
   const els = getPaneEls(paneIdx);
   if (!els || !els.blockPropsFields) return;
   const def = suggestion.def || null;
@@ -293,6 +343,8 @@ async function applyBlockProfileFill(paneIdx, target) {
 }
 
 function appendCustomBlockPropsField(paneIdx) {
+  // 4T-002575 (Bündel 3E-000494): Sperre wie beim Vorschlag oben.
+  if (isReadOnlyForPane(paneIdx)) return;
   const els = getPaneEls(paneIdx);
   if (!els || !els.blockPropsFields) return;
   const existing = new Set();

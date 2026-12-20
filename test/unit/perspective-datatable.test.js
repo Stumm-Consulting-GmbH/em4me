@@ -6,7 +6,7 @@
 // HTML-Bausteine (Viewer-Grid, Portable-Tabelle) ergänzt.
 // 4T-000420 (Epic 3E-000079): typ-gerechte Vergleicher, Ansichts-Sortierung
 // und Zeilen-Filter (gefilterte Aggregate) ergänzt.
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 // 4T-000986 (Epic 3E-000196): Modul-Familie geschnitten; die Namen kommen
 // direkt aus dem jeweiligen Modul (Kern, berechnete Spalten, Ansicht,
 // HTML). Die geprüften Fälle bleiben unverändert.
@@ -919,5 +919,26 @@ describe('perspective-datatable — Name in der Kopf-Angabe table (4T-002072)', 
     expect(convertPerspectiveDatatableBlockToHtml('table: a b\ncolumns: A:number\n| 1 |')).toBe(
       null,
     );
+  });
+});
+
+// 4T-002669 (Epic 3E-000494): Ein berechnetes Feld rechnet mit derselben
+// Ausdrucks-Engine wie Abfrage und Inline-Rechnung; die Differenz zweier reiner
+// Daten trägt deshalb auch hier über eine Zeitumstellung keinen Stunden-Rest.
+describe('perspective-datatable — Datums-Differenz über eine Zeitumstellung (4T-002669)', () => {
+  const tzVorher = process.env.TZ;
+  afterEach(() => {
+    if (tzVorher === undefined) delete process.env.TZ;
+    else process.env.TZ = tzVorher;
+  });
+
+  it('berechnetes Feld zeigt 518 Tage ohne Stunden-Rest und ein reines Datum', () => {
+    process.env.TZ = 'Europe/Zurich';
+    const model = parseOk(
+      'columns: A:number, Dauer:text = date(2026-11-12) - date(2025-06-12), Frist:text = date(2025-03-01) + dur(60 d)\n| 1 |',
+    );
+    const zeile = computeComputedCells(model).get(model.rows[0]);
+    expect(zeile[1]).toEqual({ value: '518d', error: null });
+    expect(zeile[2]).toEqual({ value: '2025-04-30', error: null });
   });
 });

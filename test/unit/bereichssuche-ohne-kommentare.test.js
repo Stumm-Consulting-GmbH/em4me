@@ -454,7 +454,50 @@ describe('Kommentar und gleiches sichtbares Wort, reguläre Ausdrücke (4T-00304
     }
   });
 
-  it('Fall 10: ersetzt mit Blick nach vorn auch ohne Kommentar, statt nur zu zählen', async () => {
+  // 4T-003209, Nr. 14: Hinter einem Marker ohne Partner sind die Folgezeilen
+  // eines Sonder-Blocks bis zum Block-Ende geleert, der Schluss-Zaun nicht.
+  // Der Umbruch vor dem Zaun gehört zum privaten Rest; ohne Sperre rückte der
+  // Zaun an die Zeile davor, der Block schlösse nicht mehr, und der Text
+  // dahinter würde Rumpf des Blocks.
+  it('Fall 9i: hält den Schluss-Zaun eines Abfrage-Blocks hinter einem Marker ohne Partner auf eigener Zeile', async () => {
+    const k = `${P}offen\nweiter`;
+    const text = '```perspective-query\nFROM x ' + k + '\n```\nRest\n';
+    const aus = await regexErsatz(text, '\\s+(?=```\\n)', '_', [k]);
+    expect(aus).toBe('```perspective-query\nFROM x_' + k + '\n```\nRest\n');
+  });
+
+  // 4T-003209, Nr. 14: Dieselbe Form am Ende einer Zelle eines Zell-Blocks.
+  // Der Anfang der nächsten Zelle bleibt auf eigener Zeile.
+  it('Fall 9j: hält den Anfang der nächsten Zelle eines Datensatz-Blocks hinter einem Marker ohne Partner auf eigener Zeile', async () => {
+    const k = `${P}offen\nweiter`;
+    const text = '```perspective-records\n| a\nx ' + k + '\n| b\n```\n';
+    const aus = await regexErsatz(text, '\\s+(?=\\| b)', '_', [k]);
+    expect(aus).toBe('```perspective-records\n| a\nx_' + k + '\n| b\n```\n');
+  });
+
+  // 4T-003209, Nr. 13: In einer Zell-Zeile steht ein Marker in einem
+  // Code-Stück vor einem privaten Kommentar. Die Zell-Regel lässt das
+  // Code-Stück wörtlich stehen, die Marker-Stellen des Abgleichs kennen es
+  // nicht; eine Lesart hielt dann das Wort im Kommentar und leerte das gleiche
+  // sichtbare. Die Zeile wird auf der sicheren Seite ganz geleert, ihre
+  // Umbrüche zu den Nachbarzeilen sind gesperrt.
+  it('Fall 9k: findet und ersetzt in einer Zell-Zeile mit Marker im Code-Stück kein Wort des Kommentars', async () => {
+    const zeile = `| \`abc ${P}\` ${P}Preis${P} Preis`;
+    const text = '```perspective-records\n' + zeile + '\n```\nPreis draußen\n';
+    const root = makeRoot();
+    const ziel = write(root, 'datensaetze.md', text);
+    const res = await suche(root, 'Preis');
+    expect(res.treffer.map((t) => t.sprung.offset)).toEqual([text.lastIndexOf('Preis')]);
+    expect(await sucheUndErsetze(root, ziel, { muster: 'Preis', ersetzung: 'Wert' })).toBe(
+      text.replace('Preis draußen', 'Wert draußen'),
+    );
+    const aus = kommentarSperre(text);
+    expect(aus.leer.split('\n')[1]).toBe('\u0000'.repeat(zeile.length));
+    const erster = text.indexOf('\n');
+    expect(aus.umbrueche).toEqual([erster, text.indexOf('\n', erster + 1)]);
+  });
+
+  it('Fall 10:ersetzt mit Blick nach vorn auch ohne Kommentar, statt nur zu zählen', async () => {
     const aus = await regexErsatz('Wort Ende, Wort Mitte\n', 'Wort(?= Ende)', 'X', []);
     expect(aus).toBe('X Ende, Wort Mitte\n');
   });
@@ -756,6 +799,18 @@ describe('Leeren der Kommentare: Länge und Zeilen bleiben', () => {
         expect(aus.umbrueche).toEqual([t.indexOf('\n', ab)]);
         expect(aus.leer.slice(ab, ab + k.length)).toBe(k.replace(/[^\n]/g, '\u0000'));
       }
+    });
+
+    // 4T-003209, Nr. 12: Sichere Seite auf oberster Ebene eines Sonder-Blocks.
+    // Beginnt eine eingerückte Zeile hinter ihrer Einrückung mit einem eigenen
+    // Kommentar und endet die Zeile davor mit einem, ist der Umbruch dazwischen
+    // gesperrt, und die Einrückung wird mit geleert.
+    it('Fall 9l: sperrt im Diagramm-Block den Umbruch vor einer eingerückten Zeile, die mit einem Kommentar beginnt', () => {
+      const t = '```mermaid\ngraph TD ' + `${P}a${P}\n    ${P}b${P}` + '\n```\n';
+      const aus = kommentarSperre(t);
+      expect(aus.umbrueche).toEqual(stellen(t, '\n    ').slice(0, 1));
+      expect(aus.leer.split('\n')[1].startsWith('graph TD ')).toBe(true);
+      expect(aus.leer.split('\n')[2]).toBe('\u0000'.repeat(9));
     });
 
     it('lässt in einem Abfrage-Block den Umbruch hinter sichtbarem Text frei', () => {

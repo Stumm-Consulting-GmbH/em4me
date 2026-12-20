@@ -13,6 +13,7 @@ const NO_PATH_CHANNELS = [
   'canvas:austauschBericht',
   'dialog:confirmCloseDirty',
   'dialog:confirmConflict',
+  'dialog:showAreaMissing',
   'dialog:showSaveError',
   'events:confirmDelete',
   'html:katexStyles',

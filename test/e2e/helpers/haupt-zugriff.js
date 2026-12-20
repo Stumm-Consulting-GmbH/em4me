@@ -49,6 +49,19 @@
 // gebunden und trifft beide Fassungen. Der Baustein ruft nur `.evaluate` auf
 // seinem Ziel auf und braucht dafür keinen eigenen Zweig.
 //
+// **Das laufende Modul statt einer Kopie** (4T-003220). Will ein Fall ein Modul
+// des Hauptprozesses befragen, muss er genau die Datei laden, die die Anwendung
+// geladen hat. Der Pfad im Repositorium ist das nur am Quellstand; gegen eine
+// gebaute Programmdatei (EM4ME_PROGRAMMDATEI) läuft das Modul aus dem gepackten
+// Archiv, und der Pfad im Repositorium lädt eine zweite, leere Instanz. Der
+// Fall wird dann rot, obwohl die Anwendung richtig arbeitet, oder er prüft still
+// das falsche Modul. `hauptModulPfad` liefert den Pfad des laufenden Moduls auf
+// demselben Weg für beide Fälle: `app.getAppPath()` ist am Quellstand der
+// Projekt-Ordner und in der Programmdatei das Archiv `app.asar`, das `src/`
+// unverändert trägt. Ist das Modul dort nicht geladen, scheitert der Fall mit
+// einer Meldung, die es nennt. Den Gebrauch hält test/unit/haupt-modul-pfad.test.js
+// fest.
+//
 // **Spur.** Jedes Abfangen schreibt eine Zeile mit dem festen Präfix
 // `HAUPT-ZUGRIFF` in die Ausgabe des Falls; Playwright führt sie in der
 // Lauf-Ausgabe und im JSON-Bericht. Im grünen Normalfall erscheint nichts. So
@@ -120,4 +133,38 @@ async function hauptLesen(ziel, fn, arg) {
   );
 }
 
-module.exports = { hauptSenden, hauptLesen, LESE_HOECHSTZAHL, SPUR_PRAEFIX };
+/**
+ * Pfad eines Moduls, das der Hauptprozess der laufenden Anwendung geladen hat.
+ * Der Rumpf eines folgenden `hauptLesen` lädt es damit über `createRequire`
+ * und bekommt die laufende Instanz, am Quellstand wie an der Programmdatei.
+ *
+ * @param {import('@playwright/test').ElectronApplication} app
+ *   Anwendungs-Objekt aus `launchApp` (kein Fenster-Griff).
+ * @param {string} modul Pfad ab der Wurzel mit Schrägstrichen, etwa
+ *   `src/main/index/store.js`.
+ * @returns {Promise<string>} Schlüssel des Moduls im Modul-Zwischenspeicher.
+ */
+async function hauptModulPfad(app, modul) {
+  const lage = await hauptLesen(
+    app,
+    ({ app: anwendung }, rel) => {
+      const npath = process.getBuiltinModule('node:path');
+      const ziel = npath.join(anwendung.getAppPath(), ...rel.split('/'));
+      const { cache } = process.getBuiltinModule('node:module').createRequire(ziel);
+      // Windows unterscheidet die Schreibung des Laufwerks nicht, der
+      // Zwischenspeicher schon; zurück geht sein eigener Schlüssel.
+      const form = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+      return { ziel, geladen: Object.keys(cache).find((p) => form(p) === form(ziel)) || null };
+    },
+    modul,
+  );
+  if (!lage.geladen) {
+    throw new Error(
+      `Das Modul ${modul} ist im Hauptprozess nicht geladen (gesucht: ${lage.ziel}). ` +
+        'Ein Laden von hier aus ergäbe eine zweite, leere Instanz statt der laufenden.',
+    );
+  }
+  return lage.geladen;
+}
+
+module.exports = { hauptSenden, hauptLesen, hauptModulPfad, LESE_HOECHSTZAHL, SPUR_PRAEFIX };

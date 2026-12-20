@@ -35,6 +35,9 @@ const { runListEnter } = await import('../../../src/renderer/modules/editor/edit
 const { handleTableEnter } = await import('../../../src/renderer/modules/editor/editor-keymaps.js');
 const lebenszyklus =
   await import('../../../src/renderer/modules/extensions/extension-lifecycle.js');
+// 4T-002396: eingestellter Satz der Status-Zeichen.
+const { TASK_STATE_DEFAULTS, configureTaskStates } =
+  await import('../../../src/shared/markdown/plugins.js');
 
 const offen = [];
 
@@ -342,6 +345,77 @@ describe('4T-001977: nummerierte Aufgaben-Liste (AK2 bis AK8)', () => {
     expect(runListEnter(view)).toBe(false);
     eingabe(view);
     expect(text(view)).toBe('- [x] a\n- [ ] ');
+  });
+});
+
+// 4T-002396: Aufgabe mit einem Status-Zeichen statt `[ ]` oder `[x]`. Die
+// Eingabetaste am Zeilenende setzt mit einer offenen Aufgabe fort, in Listen
+// mit Aufzählungszeichen und in nummerierten Listen, für jedes Zeichen des
+// Standard-Satzes (src/shared/markdown/plugins/tasks.js), für `x` und für ein
+// selbst angelegtes Status-Zeichen.
+describe('4T-002396: Aufgabe mit Status-Zeichen (AK1 bis AK3)', () => {
+  const STANDARD_SATZ = ['/', '-', '>', '?', '!', '*', '»', 'x'];
+
+  afterEach(() => {
+    configureTaskStates(TASK_STATE_DEFAULTS);
+  });
+
+  for (const zeichen of STANDARD_SATZ) {
+    it(`4T-002396 Aufzählung mit [${zeichen}]: neue offene Aufgabe`, () => {
+      const view = ansicht(`- [${zeichen}] a`);
+      expect(eingabe(view)).toBe(true);
+      expect(text(view)).toBe(`- [${zeichen}] a\n- [ ] `);
+      expect(marke(view)).toEqual([2, 6]);
+    });
+
+    it(`4T-002396 nummeriert mit [${zeichen}]: neue offene Aufgabe mit nächster Nummer`, () => {
+      const view = ansicht(`1. [${zeichen}] a`);
+      expect(eingabe(view)).toBe(true);
+      expect(text(view)).toBe(`1. [${zeichen}] a\n2. [ ] `);
+      expect(marke(view)).toEqual([2, 7]);
+    });
+  }
+
+  it('4T-002396 «Markiert» im Notiz-Feld wie im Haupt-Editor', () => {
+    const view = ansicht('- [*] a', { notiz: true });
+    eingabe(view);
+    expect(text(view)).toBe('- [*] a\n- [ ] ');
+  });
+
+  it('4T-002396 «Markiert» ohne «Listen-Struktur» wie mit', async () => {
+    await listenStruktur(false);
+    const view = ansicht('1. [*] a\n2. [ ] b', { marke: [1, 8] });
+    eingabe(view);
+    expect(text(view)).toBe('1. [*] a\n2. [ ] \n3. [ ] b');
+  });
+
+  it('4T-002396 «Markiert» mit Folgezeile: Kästchen und Rückstrich in einer Transaktion', () => {
+    const doc = '- [*] a\\\n  b';
+    const view = ansicht(doc, { marke: [1, 8] });
+    eingabe(view);
+    expect(text(view)).toBe('- [*] a\n- [ ] \n  b');
+    undo(view);
+    expect(text(view)).toBe(doc);
+  });
+
+  it('4T-002396 selbst angelegtes Status-Zeichen', () => {
+    configureTaskStates([
+      ...TASK_STATE_DEFAULTS,
+      { char: '%', label: 'Eigener Status', color: '#123456', enabled: true, type: 'TODO' },
+    ]);
+    const aufzaehlung = ansicht('- [%] a');
+    expect(eingabe(aufzaehlung)).toBe(true);
+    expect(text(aufzaehlung)).toBe('- [%] a\n- [ ] ');
+    const nummeriert = ansicht('1. [%] a');
+    expect(eingabe(nummeriert)).toBe(true);
+    expect(text(nummeriert)).toBe('1. [%] a\n2. [ ] ');
+  });
+
+  it('4T-002396 Zeichen außerhalb des eingestellten Satzes bleibt Text', () => {
+    const view = ansicht('- [%] a');
+    expect(runListEnter(view)).toBe(false);
+    eingabe(view);
+    expect(text(view)).toBe('- [%] a\n- ');
   });
 });
 

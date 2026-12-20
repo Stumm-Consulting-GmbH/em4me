@@ -3,7 +3,7 @@
 Le estensioni esterne sono pacchetti creati da te che estendono il rendering e l'interfaccia dell'app tramite un'interfaccia definita e versionata (API delle estensioni v1). Questa pagina descrive la struttura del pacchetto, l'API completa e il percorso dall'installazione all'attivazione.
 
 > [!warning] Avviso di sicurezza
-> Un'estensione esterna attivata è codice di terze parti con **pieno accesso ai tuoi documenti e all'intera app**. Non esiste un livello tecnico di protezione (nessuna sandbox); la protezione è la tua decisione consapevole nella finestra di avviso. Attiva solo estensioni di cui conosci la fonte e di cui puoi esaminare il codice.
+> Un'estensione esterna attivata è codice di terze parti con **pieno accesso ai tuoi documenti e all'intera app**. Non esiste un livello tecnico di protezione (nessuna sandbox); la protezione è la tua decisione consapevole nella finestra di avviso. Attiva solo estensioni della cui fonte ti fidi e di cui conosci o puoi esaminare il codice.
 
 ## Struttura del pacchetto
 
@@ -89,7 +89,7 @@ Il file viene eseguito in un ambiente proprio e vuoto: esistono `module` ed `exp
 
 Tre punti da chiarire per primi quando si definisce una sintassi propria:
 
-- **Il carattere iniziale deve essere un carattere terminatore.** Le regole inline vengono invocate solo in corrispondenza di determinati caratteri; tutto ciò che sta in mezzo viene consumato in un solo blocco dalla regola di testo integrata. Una regola posta su un altro carattere scatta solo a inizio paragrafo e mai a metà frase. L'elenco comprende tra gli altri `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `]`, `^`, `_`, `` ` ``, `{`, `}` e `~`; una parentesi tonda, ad esempio, non ne fa parte.
+- **Il carattere iniziale deve essere un carattere terminatore.** Le regole inline vengono invocate solo in corrispondenza di determinati caratteri; tutto ciò che sta in mezzo viene consumato in un solo blocco dalla regola di testo integrata. Una regola posta su un altro carattere scatta solo a inizio paragrafo e mai a metà frase. L'elenco comprende tra gli altri `!`, `#`, `$`, `%`, `&`, `*`, `+`, `-`, `:`, `<`, `=`, `>`, `@`, `[`, `\`, `]`, `^`, `_`, `` ` ``, `{`, `}` e `~`; una parentesi tonda, ad esempio, non ne fa parte.
 - **Il contenuto che proviene dal documento va in un token proprio.** L'esempio sopra inserisce markup già pronto come `html_inline`; è innocuo finché il contenuto è costante, come qui lo smiley. Non appena del testo del documento finisce nel markup, va sottoposto a escaping: meglio allora definire un token proprio con una regola in `md.renderer.rules` e lasciare l'escaping al motore di rendering, invece di scriverlo a mano e dimenticarlo da qualche parte.
 - **Il contributo di rendering non agisce nella modalità diretta.** Ha effetto nella vista renderizzata e nell'esportazione portabile; nella modalità diretta l'applicazione usa decorazioni dell'editor, per le quali l'API non prevede alcun contributo. La tua sintassi resta quindi non marcata nell'editor.
 

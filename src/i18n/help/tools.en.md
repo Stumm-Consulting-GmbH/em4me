@@ -64,7 +64,7 @@ The question mark in the search bar opens a regex quick reference; the most impo
 
 ## Search and replace
 
-In edit mode (default `Ctrl+H`) a replace row appears. With the regex toggle active, backreferences work in the replacement text: `$1`, `$2` for capture groups. "Replace All" is a single transaction, one `Ctrl+Z` undoes everything together. In an open area the same row works across the whole area instead of just the open file; see “Inside an area”.
+In edit mode (default `Ctrl+H`) a replace row appears. With the regex toggle active, backreferences work in the replacement text: `$1`, `$2` for capture groups. "Replace All" is a single transaction, one `Ctrl+Z` undoes everything together. In an open area the same row works across the whole area instead of just the open file; see “Within an area”.
 
 ```text
 Search:   (\d{2})\.(\d{2})\.(\d{4})

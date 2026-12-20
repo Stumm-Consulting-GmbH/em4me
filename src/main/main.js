@@ -428,6 +428,11 @@ function areaRootForEvent(event) {
   return area ? area.rootPath : null;
 }
 
+// 4T-003204 (Bündel 3E-000494): Zustellung an eine Applikation ohne Bereich.
+// Der Start-Ablauf entsteht erst nach registerIpc; bis dahin bleibt sie leer,
+// und der Aufruf tut nichts.
+let zustellenOhneBereich = null;
+
 function registerIpc() {
   // 4T-000999/4T-001000 (Epic 3E-000196): Alle Kanal-Gruppen liegen in eigenen
   // Modulen unter ipc/ und registrieren ihre Handler selbst ueber die hier
@@ -480,6 +485,10 @@ function registerIpc() {
     senderCheck,
     isMarkdownPath,
     pushRecent,
+    // 4T-003204: spät gebunden (Kopf von registerIpc).
+    oeffneOhneBereich: (dateien) => {
+      if (typeof zustellenOhneBereich === 'function') zustellenOhneBereich(dateien);
+    },
     fullVersion,
     MAX_EMBED_BYTES,
     saveGuard,
@@ -568,7 +577,7 @@ function registerIpc() {
 // bleiben allein die Registrierungen der App-Ereignisse als duenne
 // Weiterleitungen dorthin. Der Speicher bleibt Zustand von main.js und
 // wandert nur hinter Funktionen (getStore/setStore).
-const { starteApp, zweitInstanz } = createStartup({
+const { starteApp, zweitInstanz, deliverExternalFiles } = createStartup({
   ...wiring,
   getStore: () => store,
   setStore: (geladen) => {
@@ -579,6 +588,8 @@ const { starteApp, zweitInstanz } = createStartup({
   appRegistry,
   portablerBetrieb,
 });
+// 4T-003204: Die Zustellung an eine Applikation ohne Bereich wird jetzt gebunden.
+zustellenOhneBereich = deliverExternalFiles;
 
 app.on('second-instance', (_event, argv, workingDirectory) => {
   zweitInstanz(argv, workingDirectory);

@@ -27,7 +27,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
-const { hauptLesen } = require('../helpers/haupt-zugriff');
+const { hauptLesen, hauptModulPfad } = require('../helpers/haupt-zugriff');
 
 const BASIS = path.resolve(__dirname, '..', '..', 'fixtures', 'smoke', 'basis.md');
 const ORDNER = 20;
@@ -62,10 +62,11 @@ const beobachter = (app) =>
 
 // Index-Eintrag der Wurzel aus dem Haupt-Prozess: Zahl der Einträge für den
 // Ordner und die Halter-Schlüssel des einen Eintrags.
-// Das Modul wird über seinen absoluten Pfad geladen und trifft damit dieselbe
-// Instanz im Modul-Zwischenspeicher des Haupt-Prozesses.
-const STORE = path.resolve(__dirname, '..', '..', '..', 'src', 'main', 'index', 'store.js');
-const indexLage = (app, dir) =>
+// Das Modul wird über den Pfad geladen, unter dem es im Haupt-Prozess läuft
+// (hauptModulPfad), und trifft damit dieselbe Instanz, auch gegen die
+// Programmdatei.
+const STORE = 'src/main/index/store.js';
+const indexLage = async (app, dir) =>
   hauptLesen(
     app,
     (_e, { wurzel, store }) => {
@@ -81,7 +82,7 @@ const indexLage = (app, dir) =>
         status: treffer.length ? treffer[0][1].status : null,
       };
     },
-    { wurzel: dir, store: STORE },
+    { wurzel: dir, store: await hauptModulPfad(app, STORE) },
   );
 
 // Wartet, bis die Beobachter-Zahl eine Sekunde lang unverändert über dem

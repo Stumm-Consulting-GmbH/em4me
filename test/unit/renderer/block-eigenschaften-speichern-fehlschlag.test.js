@@ -72,7 +72,9 @@ const speichern = await import('../../../src/renderer/modules/properties/block-p
 
 const PFAD = 'C:/bereich/doku.md';
 const TEXT = 'Erster Absatz ^a1\n\nZweiter Absatz ^b2\n';
-const tab = { path: PFAD, content: TEXT };
+// 4T-002575 (Bündel 3E-000494): Edit-Modus eingeschaltet; ohne ihn zeigt das
+// Panel nur an und schreibt nicht.
+const tab = { path: PFAD, content: TEXT, editMode: true };
 let platte;
 let antwort;
 

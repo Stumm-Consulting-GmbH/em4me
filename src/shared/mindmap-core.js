@@ -25,6 +25,9 @@
 // Renderer-Bundle nutzbar (belegt durch panel-outline.js), also ohne Wirkung
 // auf die Ladbarkeit dieses Moduls.
 const { extractFrontmatter } = require('./markdown/frontmatter.js');
+// 4T-002864 (Bündel 3E-000494): die Erkennung privater Kommentare, dieselbe wie
+// in Anzeige und Export; prozessneutral wie der Kopfbereich-Helfer.
+const { stripPercentComments } = require('./markdown/plugins/comments.js');
 // Die Anordnung liegt seit 4T-001049 in einer eigenen Datei. Sie wird hier
 // durchgereicht, damit Aufrufer weiterhin **einen** Einstieg haben.
 const { layoutMindmap, teileWurzelKinder, LAYOUT_VORGABEN } = require('./mindmap-anordnung.js');
@@ -346,7 +349,10 @@ function mindmapAusDokument(text, md, opts = {}) {
   const quelle = text == null ? '' : String(text);
   const fm = extractFrontmatter(quelle);
   const zeilenVersatz = fm.raw ? fm.raw.split('\n').length - 1 : 0;
-  return mindmapAusMarkdown(fm.body, md, { ...opts, zeilenVersatz });
+  // 4T-002864 (Bündel 3E-000494): Was in einem privaten Kommentar steht, wird
+  // kein Knoten und steht in keinem Titel (Story 4S-001261, AK3). Entfernt wird
+  // zeilentreu, die Quellzeilen der übrigen Knoten bleiben also stimmig.
+  return mindmapAusMarkdown(stripPercentComments(fm.body), md, { ...opts, zeilenVersatz });
 }
 
 module.exports = {

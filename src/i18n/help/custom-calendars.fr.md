@@ -225,11 +225,11 @@ Hors de la période de validité d'une table (section « Modèles à structure v
 La valeur compte dans les deux sens depuis le point zéro. Chaque position indique le nombre d’unités entièrement écoulées, compté à partir de 0, la plus petite comprise ; le point zéro lui-même est donc `0-0-0`. Avant le point zéro, la même forme s’applique avec l’abréviation de direction.
 
 ```text
-@{Calendrier : 0-0-0}             le point zéro lui-même
-@{Calendrier : 0-1-18}            un mois et dix-huit jours après
-@{Calendrier : 1-5-0}             un an et cinq mois après
-@{Calendrier : 0-0-15 avant GL}   quinze jours avant
-@{Calendrier : 1-0-0 avant GL}    un an avant
+@{Calendrier: 0-0-0}              le point zéro lui-même
+@{Calendrier: 0-1-18}             un mois et dix-huit jours après
+@{Calendrier: 1-5-0}              un an et cinq mois après
+@{Calendrier: 0-0-15 avant GL}    quinze jours avant
+@{Calendrier: 1-0-0 avant GL}     un an avant
 ```
 
 Depuis cette version, les valeurs postérieures au point zéro comptent aussi à partir de 0 dans la plus petite position ; une valeur saisie auparavant est donc lue un jour plus tard qu’avant.

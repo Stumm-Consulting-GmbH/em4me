@@ -31,6 +31,7 @@
 'use strict';
 
 const { zellenNachFeldern } = require('../../shared/database/record-block.js');
+const { sichtbarerZellText, regelTexte } = require('../../shared/database/zell-sichtbar.js');
 const {
   anzeigeSpalte,
   kennungFuer,
@@ -89,7 +90,11 @@ function zellenDes(record, fields, texte) {
   return zellenNachFeldern(record, fields).map((zelle, i) => {
     if (zelle.fehlt || zelle.text === texte[i]) return zelle;
     const value = typeof zelle.value === 'string' ? zelle.value.replace(/\n+$/, '') : zelle.value;
-    return { ...zelle, text: texte[i], value };
+    // 4T-003206 (Bündel 3E-000494): Ein sichtbarer Text verliert denselben
+    // Trennabstand wie Text und Wert.
+    if (typeof zelle.sichtbar !== 'string') return { ...zelle, text: texte[i], value };
+    const sichtbar = zelle.sichtbar.replace(/\n+$/, '');
+    return { ...zelle, text: texte[i], sichtbar, value };
   });
 }
 
@@ -97,10 +102,13 @@ function zellenDes(record, fields, texte) {
 // Anzeige-Spalte, wenn es einen gibt. Dieselbe Konvention wie im Regel-Werk
 // (Lösch-Schutz, Schlüssel-Regel, Bearbeitbarkeit): Eine Spalte aus Leerraum
 // benennt nichts.
-function anzeigeVon(fields, spalte, texte, id) {
+function anzeigeVon(fields, spalte, texte, id, kommentare) {
   if (spalte === null) return id;
   const index = fields.findIndex((feld) => feld.name.toLowerCase() === spalte.toLowerCase());
-  const text = index < 0 ? '' : texte[index];
+  // 4T-003206 (Bündel 3E-000494): Der Kopf der Maske zeigt im Datensatz-Block
+  // den sichtbaren Text, in einer Karteikarte den Text des Kopf-Blocks.
+  const roh = index < 0 ? '' : texte[index];
+  const text = kommentare ? sichtbarerZellText(roh) : roh;
   return text.trim() === '' ? id : `${id} (${text})`;
 }
 
@@ -306,6 +314,9 @@ async function liesDatensatz({
     const datei = bestand.dateien.find((d) => d.pfad === fundort.pfad);
     const record = datei.records.get(id);
     const texte = texteDes(record, fields);
+    // Bedingungen sehen im Datensatz-Block den sichtbaren Text, wie die
+    // Prüfregeln der Maske und die Schreib-Schnittstelle.
+    const regel = regelTexte(texte, datei.karteikarte !== true);
     return {
       ...allgemein,
       kennung: id,
@@ -314,9 +325,9 @@ async function liesDatensatz({
       // ihr Dokument; die Maske bietet dann «Karteikarte öffnen».
       karteikarte: datei.karteikarte === true,
       zeile: zeileIn(datei, record),
-      anzeige: anzeigeVon(fields, spalte, texte, id),
-      editable: bearbeitbarkeit(definition, fields, texte),
-      gesperrteFelder: feldSperrenDes(fields, texte),
+      anzeige: anzeigeVon(fields, spalte, texte, id, datei.karteikarte !== true),
+      editable: bearbeitbarkeit(definition, fields, regel),
+      gesperrteFelder: feldSperrenDes(fields, regel),
       zellen: zellenDes(record, fields, texte),
       erwartet: erwartungAus(fields, texte),
     };

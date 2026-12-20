@@ -179,6 +179,7 @@ Las reglas son breves a propósito, porque el archivo es almacenamiento técnico
 - No hay **fila de encabezado**. Las celdas corresponden a los campos de la definición, en orden; ese orden es el contrato. Por eso, añadir, reordenar y eliminar un campo arrastran las celdas a través de la sección «Campos» del resumen (sección «Cambiar campos a posteriori»).
 - Solo cuenta la columna 0. Una línea con sangría es siempre contenido, aunque parezca un marcador.
 - Si una línea debe empezar ella misma por `|` o `!`, se le antepone una barra invertida: `\| así empieza un valor con una barra`.
+- Un valor puede llevar un comentario privado entre marcadores `%%` (página [Construcciones en línea](inline.md), sección «Comentarios»). Los formularios, las consultas y los paneles muestran y evalúan el valor sin él: un número con comentario sigue siendo un número, y un campo obligatorio que solo contiene un comentario cuenta como vacío. En el archivo el comentario permanece.
 
 **Nunca se pierde un carácter.** Si un registro tiene demasiadas pocas celdas, los campos restantes quedan vacíos; si tiene demasiadas, las sobrantes permanecen intactas. Ambos casos se informan, pero nada se escribe en silencio — ese es el único fallo que un almacén de datos no debe cometer.
 
@@ -326,6 +327,8 @@ Detrás de ellas está la acción **«Mostrar en el documento de tabla»**. Abre
 | `boolean` | casilla de verificación |
 
 Un valor que no encaja con su tipo recibe en su lugar la entrada de texto simple, para que usted vea y corrija lo que figura en el archivo; una entrada numérica lo descartaría si no en silencio.
+
+En lectura, el formulario muestra un valor sin su comentario privado. Al editar, la entrada lo contiene junto con el comentario para que se conserve; un número, una fecha o una hora con comentario recibe para ello la entrada de texto simple. La casilla de verificación conserva el comentario al cambiarla.
 
 **«Guardar»** escribe el cambio y vuelve a la lectura, **«Descartar»** vuelve sin escribir nada al estado leído. Solo se escriben los campos que usted ha cambiado. Si no ha cambiado nada, no hay nada que guardar, y la barra de estado lo indica.
 
@@ -546,7 +549,7 @@ Si una acción de la sección «Campos» del resumen cambia la **definición de 
 
 ### Cuando un registro ya está bloqueado
 
-La aplicación nunca sobrescribe en silencio. Informa de **quién** tiene el registro, **en qué equipo** y **desde cuándo**, y le deja a usted dos caminos: **solo leer** el registro o **forzar** el bloqueo.
+La aplicación nunca sobrescribe en silencio. Informa de **quién** tiene el registro, **en qué equipo** y **desde cuándo**, y le deja a usted dos caminos: **solo consultar** el registro o **romper** el bloqueo.
 
 En el formulario este aviso aparece como el bloque **«El registro está bloqueado»**, y el formulario sigue en modo de lectura. **«Solo consultar»** cierra el bloque. **«Romper el bloqueo»** solo aparece cuando ha transcurrido el plazo indicado abajo, y tras romperlo lleva directamente a la edición; si el bloqueo ha cambiado entretanto, la ruptura se rechaza, y el bloque muestra los datos leídos de nuevo.
 

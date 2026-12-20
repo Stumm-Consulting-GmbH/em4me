@@ -179,6 +179,7 @@ The rules are kept short, because the file is technical storage:
 - There is **no header row**. The cells stand for the fields of the definition, in order; that order is the contract. Adding, reordering and deleting a field therefore carry the cells along through the section «Fields» of the overview (section «Changing fields later»).
 - Only column 0 counts. An indented line is always content, even if it looks like a marker.
 - If a line is to begin with `|` or `!` itself, it is preceded by a backslash: `\| this is how a value starts with a bar`.
+- A value may carry a private comment between `%%` markers (page [Inline constructs](inline.md), section «Comments»). Forms, queries and dashboards show and evaluate the value without it: a number with a comment stays a number, and a required field holding only a comment counts as empty. In the file the comment stays in place.
 
 **No character is ever lost.** If a record has too few cells, the remaining fields stay empty; if it has too many, the surplus ones are left untouched. Both are reported, but nothing is silently written away — that is the one mistake a data store must not make.
 
@@ -326,6 +327,8 @@ Behind them stands the action **«Show in table document»**. It opens the table
 | `boolean` | check box |
 
 A value that does not match its type gets the plain text input instead, so that you can see and correct what stands in the file; a number input would otherwise drop it silently.
+
+In reading mode the form shows a value without its private comment. When editing, the input holds it together with the comment so that the comment is kept; a number, date or time with a comment gets the plain text input for this. The check box keeps the comment when toggled.
 
 **«Save»** writes the change and returns to reading, **«Discard»** returns to the state that was read without writing anything. Only the fields you have changed are written. If you have changed nothing, there is nothing to save, and the status bar says so.
 

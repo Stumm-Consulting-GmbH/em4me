@@ -43,6 +43,28 @@ function tempStempel(name) {
   return (String(name).match(TEMP_ARTEFAKT_PATTERN) || [])[1] || '';
 }
 
+// 4T-003215 (Anforderung 4S-000783, AK9 und AK10): Plattform eines temporären
+// Artefakts nach seiner Endung, die Blockmap-Beigabe zählt zur Programmdatei.
+// Das Aufräumen in archive-build.js gilt je Plattform: Ein Linux-Bau, der nach
+// einem Windows-Bau läuft, trägt den jüngeren Stempel, überholt ihn aber nicht.
+// Die Kennungen folgen FREIGEGEBENE_PLATTFORMEN unten; macOS trägt `macos` wie in
+// readme-plattformen.js. '' bei Nicht-Treffer.
+const TEMP_PLATTFORM_JE_ENDUNG = Object.freeze({
+  exe: 'windows',
+  AppImage: 'linux',
+  deb: 'linux',
+  dmg: 'macos',
+});
+function tempPlattform(name) {
+  const text = String(name);
+  if (!TEMP_ARTEFAKT_PATTERN.test(text)) return '';
+  const endung = text
+    .replace(/\.blockmap$/, '')
+    .split('.')
+    .pop();
+  return TEMP_PLATTFORM_JE_ENDUNG[endung] || '';
+}
+
 // 4T-001318: Die freigegebenen Plattformen und der Artefaktsatz, den eine Version
 // von ihnen tragen muss. Die Muster oben sagen, WELCHE Namen ein Artefakt sein
 // KANN; diese Menge sagt, welche eine Version HABEN MUSS — die Frage, die von
@@ -146,6 +168,7 @@ module.exports = {
   TEMP_EXE_PATTERN,
   TEMP_ARTEFAKT_PATTERN,
   tempStempel,
+  tempPlattform,
   FREIGEGEBENE_PLATTFORMEN,
   vergleicheVersion,
   erwarteteArtefakte,

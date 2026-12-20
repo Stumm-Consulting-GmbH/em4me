@@ -20,7 +20,7 @@ Capitolo in forma Setext
 
 ### Numerazione automatica
 
-I titoli possono essere numerati automaticamente con numeri gerarchici (1, poi 1.1, 1.2, e così via). I numeri appaiono nel riquadro di rendering, nella modalità dal vivo, nella struttura e nelle esportazioni; il testo sorgente resta invariato.
+I titoli possono essere numerati automaticamente con numeri gerarchici (1, poi 1.1, 1.2, e così via). I numeri appaiono nel riquadro di rendering, nella modalità live, nella struttura e nelle esportazioni; il testo sorgente resta invariato.
 
 Il controllo avviene su tre livelli che si sostituiscono in questo ordine: il singolo titolo prima del documento, il documento prima dell'impostazione globale. A livello globale, l'impostazione «Numera i titoli» attiva la numerazione e fissa il livello iniziale (H1 o H2). Per documento, la chiave di frontmatter `numbered-headings` sostituisce l'impostazione globale:
 

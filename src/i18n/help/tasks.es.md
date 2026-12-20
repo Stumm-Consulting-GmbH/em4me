@@ -119,8 +119,8 @@ Comportamiento en detalle: la base de cálculo es el vencimiento, en su defecto 
 
 Al cambiar de estado, la aplicación escribe marcadores de fecha en la línea — cada uno de los tres automatismos se puede desactivar por separado en la sección de configuración **Tareas**:
 
-- **Hecho** (`✅`): al cambiar a un estado de tipo Hecha; el cambio de vuelta retira de nuevo la fecha. El día de hoy es una propuesta: en el diálogo de edición se puede elegir otro día o quitar la fecha, y el automatismo no lo sobrescribe hasta el siguiente cambio de estado.
-- **Cancelado** (`❌`): igual para el tipo Cancelada.
+- **Hecho** (`✅`): al cambiar a un estado de tipo Hecho; el cambio de vuelta retira de nuevo la fecha. El día de hoy es una propuesta: en el diálogo de edición se puede elegir otro día o quitar la fecha, y el automatismo no lo sobrescribe hasta el siguiente cambio de estado.
+- **Cancelado** (`❌`): igual para el tipo Cancelado.
 - **Creado** (`➕`): al convertir una línea en tarea mediante el comando «Lista de tareas» (desactivado por defecto).
 
 El automatismo escribe solo la fecha, sin hora.

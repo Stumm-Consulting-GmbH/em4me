@@ -17,7 +17,7 @@
   "tour.tabs.title": "Plusieurs documents côte à côte",
   "tour.tabs.text": "Les documents s'ouvrent en onglets, au besoin sur deux colonnes côte à côte. Les onglets qui vont ensemble se réunissent en un groupe nommé avec sa propre couleur, se replient et se déplacent d'un bloc.",
   "tour.sidebars.title": "Barres latérales et panneaux",
-  "tour.sidebars.text": "À gauche et à droite se trouvent les barres latérales avec leurs panneaux : table des matières, rétroliens, tags, résultats de recherche, favoris et d'autres encore. Chaque panneau peut aller d'un côté comme de l'autre, l'ordre est libre, et une disposition aboutie se conserve comme variante nommée.",
+  "tour.sidebars.text": "À gauche et à droite se trouvent les barres latérales avec leurs panneaux : table des matières, rétroliens, tags, résultats de recherche, signets et d'autres encore. Chaque panneau peut aller d'un côté comme de l'autre, l'ordre est libre, et une disposition aboutie se conserve comme variante nommée.",
   "tour.windows.title": "Fenêtres et applications",
   "tour.windows.text": "Les onglets se détachent dans une autre fenêtre, par exemple sur un second écran. Au-delà, chaque démarrage supplémentaire du programme crée une application indépendante avec ses propres fenêtres. Le titre de la fenêtre nomme l'application et la fenêtre.",
   "tour.areas.title": "La zone comme espace de travail",

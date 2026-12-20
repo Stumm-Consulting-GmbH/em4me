@@ -35,10 +35,37 @@ export function docTextForPane(paneIdx) {
 }
 
 // Lese-Ansichten: Handbuch-Tabs und der reine Render-Modus haben keinen aktiven
-// Editier-Cursor; das Panel zeigt dann nur an (Konzept-Entscheidung 5).
-export function isReadOnlyForPane(paneIdx) {
+// Editier-Cursor; der aktive Anker folgt dort nicht der Schreibmarke, sondern
+// der Auswahl im Dropdown (Konzept-Entscheidung 5).
+// 4T-002575 (Bündel 3E-000494): Auszug aus isReadOnlyForPane. Diese Frage
+// betrifft nur die Folge der Schreibmarke; ob das Panel schreiben darf,
+// beantwortet allein isReadOnlyForPane.
+export function istLeseAnsichtFuerPane(paneIdx) {
   const tab = activeTabForPane(paneIdx);
   return !!(tab && (tab.manualPage || tab.viewMode === 'rendered'));
+}
+
+// Bedingung «nur lesen» des Panels: In Lese-Ansichten zeigt das Panel nur an
+// (Konzept-Entscheidung 5).
+// 4T-002575 (Bündel 3E-000494): ebenso ohne eingeschalteten Edit-Modus (Stift
+// in der Statusleiste aus), mit demselben Zustand `tab.editMode`, an dem
+// Formatieren, Zeitstempel und Profil-Abfrage das Schreiben sperren. Vorher
+// schrieb das Panel in der Quelltext-Ansicht ohne Bearbeiten in den Text, und
+// der schreibgeschützte Editor nahm die Änderung mit Strg+Z nicht zurück. Jeder
+// Schreibweg des Panels fragt diese eine Stelle ab.
+export function isReadOnlyForPane(paneIdx) {
+  const tab = activeTabForPane(paneIdx);
+  return !!(tab && (istLeseAnsichtFuerPane(paneIdx) || !tab.editMode));
+}
+
+// 4T-002575 (Bündel 3E-000494): Schlüssel der sichtbaren Begründung, warum das
+// Panel nur anzeigt, oder null, wenn es schreiben darf. Handbuch-Seiten nennen
+// ihren eigenen Grund; sonst ist es der ausgeschaltete Edit-Modus, auch in der
+// Lese-Ansicht, in der der Edit-Modus stets aus ist.
+export function nurLesenGrundFuerPane(paneIdx) {
+  if (!isReadOnlyForPane(paneIdx)) return null;
+  const tab = activeTabForPane(paneIdx);
+  return tab && tab.manualPage ? 'manual.editDisabled' : 'blockProps.readOnlyHint';
 }
 
 export function cursorLineForPane(paneIdx) {
@@ -51,13 +78,15 @@ export function cursorLineForPane(paneIdx) {
 // Anker-Kontext der aktiven Datei: Anker im Text (Dropdown-Reihenfolge),
 // Duplikate, verwaiste Daten-IDs (Daten ohne Anker im Text) und der Anker unter
 // dem Cursor (null in Lese-Ansichten oder bei einem Block ohne Anker).
+// 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus hat die Quelltext-Ansicht eine
+// Schreibmarke; der Anker unter ihr bleibt deshalb bestimmt.
 export function computeContext(paneIdx) {
   const text = docTextForPane(paneIdx);
   const { order, duplicates } = extractBlockAnchors(text);
   const inText = new Set(order);
   const data = state.blockProps.dataByPane[paneIdx] || {};
   const orphans = Object.keys(data).filter((id) => !inText.has(id));
-  const cursorAnchor = isReadOnlyForPane(paneIdx)
+  const cursorAnchor = istLeseAnsichtFuerPane(paneIdx)
     ? null
     : blockAnchorForLine(text, cursorLineForPane(paneIdx));
   return { anchorsInText: order, duplicates, orphans, cursorAnchor, data };

@@ -31,7 +31,7 @@ Plusieurs fichiers glissés en même temps produisent plusieurs références. Co
 
 ## Où le fichier est rangé
 
-L'emplacement se règle dans Réglages → Pièces jointes et peut en outre être défini par zone (Réglages → Zone actuelle → Pièces jointes). Lorsqu'un livre est ouvert, ce bloc s'appelle **Livre actuel**, lorsqu'une bibliothèque est ouverte **Bibliothèque actuelle**.
+L'emplacement se règle dans Paramètres → Pièces jointes et peut en outre être défini par zone (Paramètres → Zone actuelle → Pièces jointes). Lorsqu'un livre est ouvert, ce bloc s'appelle **Livre actuel**, lorsqu'une bibliothèque est ouverte **Bibliothèque actuelle**.
 
 | Emplacement | Où va le fichier |
 |---|---|

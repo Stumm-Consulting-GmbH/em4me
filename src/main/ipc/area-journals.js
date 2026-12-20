@@ -16,6 +16,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { isInsideArea } = require('../area/area-path');
 const { normalizeJournalsConfig } = require('../../shared/journal-core');
+const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 // 4T-001406 (Epic 3E-000244): die Nachpflege-Regel liegt in einem eigenen Modul.
 const { ergaenzeJournalProperties } = require('../../shared/journal-nachpflege');
 const selbstSchreib = require('../documents/self-write');
@@ -128,8 +129,8 @@ function registerJournalIpc(handle, deps) {
       // Wirkung nach außen.
       const normalized = normalizeJournalsConfig(config);
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalized) container.settings.journals = normalized;
-        else delete container.settings.journals;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(container.settings, 'journals', normalized, normalizeJournalsConfig);
         if (neu && !normalized) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });

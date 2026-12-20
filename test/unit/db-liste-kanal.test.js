@@ -457,6 +457,15 @@ describe('database:liste: Änderbarkeit je Zeile (4T-002250, S3, AK3)', () => {
     expect(antwort.nichtAenderbar).toEqual(['r-00002']);
   });
 
+  it('wertet je Zeile den sichtbaren Text ohne private Kommentare aus (Bündel 3E-000494)', async () => {
+    const text = BELEGE.replace('| gebucht', '| gebucht %%Rückfrage an Anna%%')
+      .replace('| offen', '| offen %%prüfen%%')
+      .replace('    - name: titel', `    - name: titel\n      editable: 'status = "offen"'`);
+    const antwort = await frage(belegBestand(text), ['r-00001', 'r-00002', 'r-00003']);
+    expect(antwort.nichtAenderbar).toEqual(['r-00002']);
+    expect(antwort.gesperrteFelder).toEqual({ 'r-00003': ['titel'] });
+  });
+
   it('wertet nur die genannten Kennungen aus, ohne Doppel, und ohne Kennungen keine', async () => {
     const b = belegBestand();
     expect((await frage(b, ['r-00001', 'r-00002', 'r-00002'])).nichtAenderbar).toEqual(['r-00002']);

@@ -69,6 +69,10 @@ const {
 const { dateiFuerKennung, kennungVorhanden } = require('./record-auftrag-bestand.js');
 // 4T-002389 (Epic 3E-000265): der Text einer Karteikarte.
 const { schreibeKarteikarte } = require('../../shared/database/karteikarte-schreiben.js');
+// 4T-003206 (Bündel 3E-000494): Ein Pflicht-Feld allein aus privaten Kommentaren
+// ist im Datensatz-Block leer, wie in Maske und Tabellen-Anzeige.
+const { sichtbarerZellText } = require('../../shared/database/zell-sichtbar.js');
+const { istKarteiForm } = require('../../shared/database/table-definition.js');
 
 // Die Art des Belegs zur Art der Anweisung. Beide Vokabulare tragen dieselben
 // drei Wörter; die Zuordnung steht trotzdem ausgeschrieben da, weil sie ein
@@ -311,9 +315,12 @@ function pruefePflichtAmErgebnis(schritte) {
       const treffer = karte.get(name.toLowerCase());
       if (treffer) texte[treffer.index] = text;
     }
+    const definition = schritt.bestand.definition;
+    const kommentare = !(definition && istKarteiForm(definition));
     schritt.bestand.fields.forEach((feld, i) => {
       if (feld.required !== true) return;
-      if (!istNichtGesetzt(zellText(texte, i), feld.type)) return;
+      const text = zellText(texte, i);
+      if (!istNichtGesetzt(kommentare ? sichtbarerZellText(text) : text, feld.type)) return;
       lagen.push(
         befund(LAGEN.pflichtFehlt, {
           position: schritt.anweisung.position,

@@ -114,4 +114,4 @@ updated: 2026-07-18 12:04
 
 Both fields can be switched on independently and their names are freely selectable. The format is either date only or date and time, always in local time. An existing creation time is never overwritten; the modification time moves along with every save. If a save sets a new modification time, a `Ctrl+Z` right afterwards takes back the time together with the last change before it, also after automatic saving.
 
-Missing fields are only created when the corresponding option is active. Otherwise only fields that are already present in the block are maintained, and the document stays unchanged apart from that. Access and switch are listed in the [functions table](functions.md).
+Missing fields are only created when the corresponding option is active. Otherwise only fields that are already present in the block are maintained, and the document stays unchanged apart from that. Access and switch are listed in the [features table](functions.md).

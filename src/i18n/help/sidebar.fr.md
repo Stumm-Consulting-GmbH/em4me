@@ -1,10 +1,10 @@
 # Barre latérale
 
-La barre latérale regroupe les panneaux de l'app — des signets, de la table des matières et de la zone, en passant par les propriétés, les tags et les rétroliens, jusqu'au calendrier, aux rappels et au graphe du fichier (la liste complète figure dans le [tableau des fonctions](functions.md)). Chaque colonne dispose d'une zone de barre latérale à gauche et à droite du contenu. La visibilité des panneaux se règle par colonne ; la disposition des panneaux (côté, ordre, groupes) vaut pour toute l'application. En revanche, l'onglet d'un groupe actuellement au premier plan appartient à la colonne : deux colonnes côte à côte peuvent afficher des panneaux différents dans le même groupe, et les autres fenêtres restent inchangées.
+La barre latérale regroupe les panneaux de l'app — des signets, de la table des matières et de la zone, en passant par les propriétés, les tags et les rétroliens, jusqu'au calendrier, aux rappels et au graphe du fichier (la liste complète figure dans le [tableau des fonctionnalités](functions.md)). Chaque colonne dispose d'une zone de barre latérale à gauche et à droite du contenu. La visibilité des panneaux se règle par colonne ; la disposition des panneaux (côté, ordre, groupes) vaut pour toute l'application. En revanche, l'onglet d'un groupe actuellement au premier plan appartient à la colonne : deux colonnes côte à côte peuvent afficher des panneaux différents dans le même groupe, et les autres fenêtres restent inchangées.
 
 ## Afficher et masquer les panneaux
 
-Chaque panneau possède une icône dans la barre d'état et une entrée dans le sous-menu Affichage → Barre latérale → Panneaux (raccourcis par défaut dans l'[aperçu des raccourcis](shortcuts.md)) ; le commutateur agit sur la colonne active. Les deux emplacements présentent les mêmes panneaux dans le même ordre ; l'ordre se réorganise librement sous Paramètres → Ordre des panneaux et agit à la fois sur le menu et la barre d'état. Le contenu des différents panneaux est décrit dans le [tableau des fonctions](functions.md) ainsi que sur les pages [Mise en relation](linking.md) (tags, rétroliens, liens sortants), [Frontmatter et propriétés](frontmatter.md), [Notes du document](notes.md) (panneau Notes) et [Applications, fenêtres et zones](apps-windows.md) (panneau de zone).
+Chaque panneau possède une icône dans la barre d'état et une entrée dans le sous-menu Affichage → Barre latérale → Panneaux (raccourcis par défaut dans l'[aperçu des raccourcis](shortcuts.md)) ; le commutateur agit sur la colonne active. Les deux emplacements présentent les mêmes panneaux dans le même ordre ; l'ordre se réorganise librement sous Paramètres → Ordre des panneaux et agit à la fois sur le menu et la barre d'état. Le contenu des différents panneaux est décrit dans le [tableau des fonctionnalités](functions.md) ainsi que sur les pages [Mise en relation](linking.md) (tags, rétroliens, liens sortants), [Frontmatter et propriétés](frontmatter.md), [Notes du document](notes.md) (panneau Notes) et [Applications, fenêtres et zones](apps-windows.md) (panneau de zone).
 
 ## Réduire et développer les colonnes
 
@@ -57,7 +57,7 @@ Si les hauteurs définies exigent ensemble plus de place que le côté n'en offr
 
 ## Hauteur par panneau ou par groupe
 
-Ce dont dépend la hauteur d'un bloc est réglable (Réglages → Barre latérale).
+Ce dont dépend la hauteur d'un bloc est réglable (Paramètres → Barre latérale).
 
 Avec **Hauteur par panneau**, chaque panneau conserve sa propre hauteur. Dans un groupe d'onglets, c'est la hauteur du panneau affiché qui s'applique ; parcourir le groupe modifie donc la hauteur du bloc, et les panneaux situés en dessous se déplacent avec lui. C'est le réglage par défaut.
 
@@ -67,7 +67,7 @@ Les panneaux isolés se comportent de la même façon dans les deux cas. Les hau
 
 ## Titres en symbole
 
-Les titres des panneaux peuvent passer du texte au symbole du panneau concerné (Réglages → Barre latérale). Le changement vaut aussi bien pour les en-têtes de section que pour les onglets des panneaux groupés ; le nom du panneau reste disponible en infobulle et pour les lecteurs d'écran. Comme la disposition, le commutateur prend effet avec Appliquer ou OK.
+Les titres des panneaux peuvent passer du texte au symbole du panneau concerné (Paramètres → Barre latérale). Le changement vaut aussi bien pour les en-têtes de section que pour les onglets des panneaux groupés ; le nom du panneau reste disponible en infobulle et pour les lecteurs d'écran. Comme la disposition, le commutateur prend effet avec Appliquer ou OK.
 
 ## Table des matières
 

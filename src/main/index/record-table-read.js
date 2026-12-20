@@ -93,6 +93,10 @@ const { logicalNameFor } = require('./link-graph.js');
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
 // 4T-002388: der zweite Lese-Weg für Kartei-Tabellen; er lädt dieses Modul nicht.
 const { leseKarteikarten, karteiUnveraendert } = require('./record-kartei-read.js');
+// 4T-003206 (Bündel 3E-000494): Werte und Anzeige-Form eines Datensatz-Blocks am
+// sichtbaren Text, ohne private Kommentare; Karteikarten bleiben beim Rohtext.
+const { sichtbarerZellText } = require('../../shared/database/zell-sichtbar.js');
+const { stelleCodeFrageSicher } = require('./index-kommentare.js');
 
 const LINK_TYPE = 'link';
 
@@ -238,6 +242,13 @@ function typedValue(type, text) {
   return value;
 }
 
+// 4T-003206 (Bündel 3E-000494): der Wert einer Zelle des Datensatz-Blocks, am
+// sichtbaren Text ausgelegt wie in der Tabellen-Anzeige. Nicht für Karteikarten,
+// deren Lese-Weg `typedValue` unverändert bekommt.
+function visibleValue(type, text) {
+  return typedValue(type, sichtbarerZellText(text));
+}
+
 /**
  * Legt das Dokument einer Tabelle aus.
  *
@@ -254,7 +265,10 @@ function parseDocument(text, head) {
   const block = istKarteiForm(definition) ? null : datensatzRumpf(text);
   // Ohne `fields`: Pflicht und Feld-Regeln wirken beim Lesen nicht auf den Wert
   // einer Abfrage, und ihre Auswertung kostete hier nur Zeit.
-  const parsed = block && block.rolle === ROLLE_KOPF ? parseRecordBlock(block.rumpf, null) : null;
+  const istKopf = block && block.rolle === ROLLE_KOPF;
+  // 4T-003206 (Bündel 3E-000494): Code bleibt Code, bevor ein Wert mit `%%` gelesen wird.
+  if (istKopf) stelleCodeFrageSicher(block.rumpf);
+  const parsed = istKopf ? parseRecordBlock(block.rumpf, null) : null;
   const displayField = anzeigeSpalte(definition);
   const displayIndex = columnIndex(fields, displayField);
   const keyIndexes = Array.isArray(definition.key)
@@ -283,9 +297,10 @@ function parseDocument(text, head) {
       // Verweise löst die Ergebnis-Stufe auf; der Platzhalter hält die
       // Reihenfolge der Definition in der Zuordnung.
       const isRef = type === LINK_TYPE || type === VERWEIS_TYP;
-      values.set(fields[i].name.toLowerCase(), isRef ? null : typedValue(type, cell(i)));
+      values.set(fields[i].name.toLowerCase(), isRef ? null : visibleValue(type, cell(i)));
     }
-    const display = displayIndex >= 0 ? cell(displayIndex).trim() : '';
+    // 4T-003206: Die Anzeige-Form ist sichtbarer Text; `texts` bleibt der Rohtext.
+    const display = displayIndex >= 0 ? sichtbarerZellText(cell(displayIndex)).trim() : '';
     const entry = {
       id: record.id,
       display: display === '' ? null : display,
@@ -590,6 +605,9 @@ function entwurfAlsDatensatz(root, tableRef, kennung, entwurf) {
   const values = new Map(gespeichert ? gespeichert.values : []);
   const refs = new Map(gespeichert ? gespeichert.refs : []);
   const texte = entwurf && typeof entwurf === 'object' ? entwurf : {};
+  // 4T-003206 (Bündel 3E-000494): Der Entwurf eines Datensatz-Blocks wird wie
+  // der gelesene Stand am sichtbaren Text ausgelegt, der einer Karteikarte nicht.
+  const auslegen = istKarteiForm(table.definition) ? typedValue : visibleValue;
   const deps = new Map();
   for (const field of table.definition.fields) {
     const name = field.name.toLowerCase();
@@ -603,7 +621,7 @@ function entwurfAlsDatensatz(root, tableRef, kennung, entwurf) {
       const resolved = recordRef(targetOf(root, entry, field, stand, deps), text);
       values.set(name, resolved.value);
       refs.set(name, resolved.ref);
-    } else values.set(name, typedValue(field.type, text));
+    } else values.set(name, auslegen(field.type, text));
   }
   const spalte = table.definition.display;
   const anzeige = spalte ? values.get(spalte.toLowerCase()) : null;

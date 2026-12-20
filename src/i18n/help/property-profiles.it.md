@@ -35,7 +35,7 @@ Attributi per definizione:
 | `options` | facoltativo: indicazioni proprie del tipo in un sotto-oggetto, vedi la tabella seguente |
 | `fields` | facoltativo: definizioni figlie annidate secondo lo stesso schema; servite da `object` e `objectlist`. Su un altro tipo restano ammesse ma senza effetto |
 
-Un campo `multistring` con `values` è automaticamente una scelta multipla. **Il nome del campo è l'unica indicazione obbligatoria**: ogni altra indicazione è facoltativa e i file di profilo esistenti restano validi senza modifiche. `valuesFrom`, `options` e i `fields` annidati fanno già parte del formato, ma in questa versione non vengono ancora valutati (sezione «Limiti»). Le definizioni singole difettose (ad esempio un tipo sconosciuto o un nome di campo duplicato) sospendono solo sé stesse; le altre definizioni del profilo restano efficaci. L'elenco dei profili nelle impostazioni mostra gli avvisi per esteso sotto il profilo interessato — con la definizione coinvolta, l'indicazione errata e ciò che era atteso al suo posto, per le definizioni figlie con il percorso verso il campo genitore — e apre il file del profilo con un clic.
+Un campo `multistring` con `values` è automaticamente una scelta multipla. **Il nome del campo è l'unica indicazione obbligatoria**: ogni altra indicazione è facoltativa e i file di profilo esistenti restano validi senza modifiche. I `fields` annidati fanno già parte del formato, ma vengono valutati solo con i tipi strutturati (sezione «Limiti»). Le definizioni singole difettose (ad esempio un tipo sconosciuto o un nome di campo duplicato) sospendono solo sé stesse; le altre definizioni del profilo restano efficaci. L'elenco dei profili nelle impostazioni mostra gli avvisi per esteso sotto il profilo interessato — con la definizione coinvolta, l'indicazione errata e ciò che era atteso al suo posto, per le definizioni figlie con il percorso verso il campo genitore — e apre il file del profilo con un clic.
 
 ### Opzioni proprie del tipo
 
@@ -80,7 +80,7 @@ Se una fonte manca, è vuota o non è valutabile, il **campo resta utilizzabile*
 
 I documenti si assegnano tramite un campo del frontmatter; il nome del campo è configurabile per area (predefinito `class`). Il valore è un nome di profilo o un elenco di più nomi di profili:
 
-Un documento trova inoltre il suo profilo tramite un'**etichetta** o la sua **cartella**, senza che vi debba figurare un campo di assegnazione. Queste assegnazioni appartengono all'area e si impostano in Impostazioni → Profili delle proprietà: una riga per profilo, con le sue etichette e i suoi percorsi di cartella.
+Un documento trova inoltre il suo profilo tramite un'**etichetta** o la sua **cartella**, senza che vi debba figurare un campo di assegnazione. Queste assegnazioni appartengono all'area e si impostano in Impostazioni → Profili di proprietà: una riga per profilo, con le sue etichette e i suoi percorsi di cartella.
 
 - **Etichetta**: conta allo stesso modo dal blocco di metadati (`tags`) e dal testo (`#etichetta`) — per l'assegnazione un'etichetta è un'etichetta. Anche una modifica non salvata ha effetto immediato.
 - **Cartella**: un percorso collegato include le sue sottocartelle, così che una successiva suddivisione non debba essere mantenuta. Il percorso relativo all'area viene confrontato su nomi di cartella interi; «10 Progetti Archivio» non ricade quindi sotto «10 Progetti».
@@ -189,7 +189,7 @@ In alto la sezione mostra i campi presenti nel documento; sotto, l'area espandib
 
 **Un campo che il documento non porta ancora resta fuori finché è vuoto.** La semplice espansione non scrive dunque nulla nel blocco di metadati; solo un valore inserito o l'acquisizione rende il campo un campo del documento.
 
-Con un blocco di metadati difettoso l'area non compare — lì vale lo stesso avviso che per «Aggiungi proprietà». Non compare nemmeno senza un profilo vigente né con l'estensione «Profili delle proprietà» disattivata; un'area vuota o un segnaposto non compaiono mai.
+Con un blocco di metadati difettoso l'area non compare — lì vale lo stesso avviso che per «Aggiungi proprietà». Non compare nemmeno senza un profilo vigente né con l'estensione «Profili di proprietà» disattivata; un'area vuota o un segnaposto non compaiono mai.
 
 **Tre accessi** portano al modulo: l'area espandibile stessa, il comando «Aprire il modulo dei campi del documento» e la voce «Aprire il modulo dei campi» nel menu contestuale della scheda. Gli ultimi due rendono visibile la sezione se è nascosta, espandono l'area e la portano nella parte visibile; la voce del menu contestuale riguarda la scheda su cui si è fatto clic e la attiva prima.
 
@@ -215,7 +215,7 @@ Due casi fanno eccezione:
 
 Da quel momento il blocco inserito è contenuto ordinario — si può modificare, ampliare con colonne, ordinamento o limite, spostare ed eliminare come ogni altra query. Un documento che lo contiene è così anche una vista salvata: si può denominare, collegare e segnalibrare. Per contro: la query rispecchia l'assegnazione **al momento della generazione**. Se in seguito si aggiunge un collegamento, il blocco già scritto non lo segue; allora lo si genera di nuovo o lo si completa a mano.
 
-Il comando scompare con l'estensione «Profili delle proprietà» disattivata.
+Il comando scompare con l'estensione «Profili di proprietà» disattivata.
 
 ## Campi derivati
 

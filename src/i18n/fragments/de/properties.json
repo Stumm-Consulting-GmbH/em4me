@@ -4,6 +4,7 @@
   "blockProps.toggleTitle": "Block-Eigenschaften ein-/ausblenden",
   "blockProps.untitledHint": "Block-Eigenschaften sind erst nach dem ersten Speichern der Datei verfügbar.",
   "blockProps.suspendedHint": "Die Block-Eigenschaften sind ausgesetzt, weil die Begleitdatei defekt ist.",
+  "blockProps.readOnlyHint": "Bearbeiten ist ausgeschaltet. Mit dem Stift in der Statusleiste lassen sich Anker und Eigenschaften ändern.",
   "blockProps.rename": "Anker umbenennen",
   "blockProps.noAnchor": "Dieser Block hat noch keinen Anker.",
   "blockProps.createAnchor": "Anker anlegen",

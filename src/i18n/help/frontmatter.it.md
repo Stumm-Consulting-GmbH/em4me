@@ -114,4 +114,4 @@ updated: 2026-07-18 12:04
 
 Entrambi i campi si attivano in modo indipendente e i loro nomi sono liberamente selezionabili. Il formato è a scelta solo data oppure data e ora, sempre in ora locale. Una data di creazione esistente non viene mai sovrascritta; la data di modifica segue ogni salvataggio. Se un salvataggio scrive una nuova data di modifica, un `Ctrl+Z` subito dopo annulla questa data insieme all'ultima modifica precedente, anche dopo il salvataggio automatico.
 
-I campi mancanti vengono creati solo se la relativa opzione è attiva. Altrimenti vengono aggiornati soltanto i campi già presenti nel blocco e il documento resta per il resto invariato. L’accesso e l’interruttore sono riportati nella [tabella delle funzioni](functions.md).
+I campi mancanti vengono creati solo se la relativa opzione è attiva. Altrimenti vengono aggiornati soltanto i campi già presenti nel blocco e il documento resta per il resto invariato. L’accesso e l’interruttore sono riportati nella [tabella delle funzionalità](functions.md).

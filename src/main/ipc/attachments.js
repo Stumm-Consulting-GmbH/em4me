@@ -12,6 +12,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const attachmentPath = require('../documents/attachment-path');
+const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 const { isInsideArea } = require('../area/area-path');
 
 /**
@@ -185,8 +186,13 @@ function registerAttachmentsIpc(handle, deps) {
       // Wirkung nach außen.
       const normalisiert = config ? attachmentPath.normalisiereAnlagenKonfig(config) : null;
       const ergebnis = await aendereBereichsEinstellungen(area.rootPath, (container, { neu }) => {
-        if (normalisiert) container.settings.attachments = normalisiert;
-        else delete container.settings.attachments;
+        // 4T-002528: Was diese Fassung im Abschnitt nicht kennt, bleibt stehen.
+        abschnittSetzen(
+          container.settings,
+          'attachments',
+          normalisiert,
+          attachmentPath.normalisiereAnlagenKonfig,
+        );
         if (neu && !normalisiert) return null; // nichts gesetzt und keine Datei: nichts anzulegen
         return container;
       });

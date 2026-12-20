@@ -1,6 +1,6 @@
 # Exporter et importer les paramètres
 
-Sa propre installation représente du travail : jeux de couleurs, raccourcis clavier, disposition de la barre de format, boutons et macros personnels, agencement de la barre latérale, règles de modèles, favoris. Cette installation peut être **écrite dans un fichier** et **relue** ailleurs — sur un deuxième ordinateur, après une réinstallation ou comme sauvegarde avant une refonte importante. Les deux chemins se trouvent dans le menu Fichier → Paramètres : « Exporter… » et « Importer… ». La fonction fait partie de l'extension « Export et import des paramètres » ; à l'état désactivé, le sous-menu disparaît.
+Sa propre installation représente du travail : jeux de couleurs, raccourcis clavier, disposition de la barre de format, boutons et macros personnels, agencement de la barre latérale, règles de modèles, signets. Cette installation peut être **écrite dans un fichier** et **relue** ailleurs — sur un deuxième ordinateur, après une réinstallation ou comme sauvegarde avant une refonte importante. Les deux chemins se trouvent dans le menu Fichier → Paramètres : « Exporter… » et « Importer… ». La fonction fait partie de l'extension « Export et import des paramètres » ; à l'état désactivé, le sous-menu disparaît.
 
 Un troisième cas d'usage se place à côté sur un pied d'égalité et n'a rien à voir avec la sauvegarde : la **transmission d'un seul [système de calendrier](custom-calendars.md)** d'une [zone](apps-windows.md) à une autre.
 
@@ -25,7 +25,7 @@ Ces types de données sont au choix :
 | Disposition de la barre latérale | choix des panneaux, ordre, groupes d'onglets et largeurs, avec vos propres variantes de disposition |
 | Dossier et règles de modèles | le dossier de modèles et la chaîne ordonnée des règles de dossier |
 | Dossier de workflows | le [dossier de workflows](workflows.md) de l'application ; il agit dès l'import |
-| Favoris | l'arborescence des signets généraux, avec dossiers et entrées |
+| Signets | l'arborescence des signets généraux, avec dossiers et entrées |
 | Systèmes de calendrier de la zone | les blocs de chronologies de la zone ouverte |
 
 ### Choisir un seul système de calendrier
@@ -86,7 +86,7 @@ Rien n'est passé sous silence : chaque écart au cas simple figure dans l'aper�
 
 > Est ajouté ce que vous avez créé comme objet nommé. Est remplacé ce qui est un réglage ou un agencement.
 
-Sont donc ajoutés vos propres jeux de couleurs, vos thèmes de diapositives personnalisés, les macros, les variantes de disposition de la barre latérale, les modes de travail personnalisés, les favoris et les blocs de calendrier : ils se placent **à côté** de l'existant, et le fonds présent n'est pas touché. Sont remplacés les paramètres, l'attribution des raccourcis clavier, la barre de format, les règles de modèles, le dossier de workflows et l'état des extensions : une valeur ne connaît pas de pluriel, et deux agencements entrelacés en donneraient un troisième que personne n'a mis en place.
+Sont donc ajoutés vos propres jeux de couleurs, vos thèmes de diapositives personnalisés, les macros, les variantes de disposition de la barre latérale, les modes de travail personnalisés, les signets et les blocs de calendrier : ils se placent **à côté** de l'existant, et le fonds présent n'est pas touché. Sont remplacés les paramètres, l'attribution des raccourcis clavier, la barre de format, les règles de modèles, le dossier de workflows et l'état des extensions : une valeur ne connaît pas de pluriel, et deux agencements entrelacés en donneraient un troisième que personne n'a mis en place.
 
 Un dossier de modèles ou de workflows situé dans le dossier du programme ou dans celui de ses paramètres, extensions et fichiers de langue n'est pas repris : l'aperçu indique le type de données comme ignoré, avec la raison, et les autres types de données arrivent comme choisis. L'autorisation d'exécuter des scripts ne vient jamais du fichier : elle reste telle qu'elle est réglée ici, et l'aperçu la mentionne lorsque le fichier prévoit autre chose.
 

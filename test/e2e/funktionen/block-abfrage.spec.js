@@ -120,6 +120,9 @@ test.describe('BQ-02: Block-Abfrage — Panel-Aenderung invalidiert die sichtbar
       await page.keyboard.press('Control+Alt+ArrowRight');
       const pane1 = page.locator('.pane-group[data-pane="1"]');
       await expect(pane1).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(pane1.locator('.pane-source-editor')).not.toHaveClass(/read-only/);
       await expect(items).toHaveCount(1, { timeout: 15000 });
 
       // Block-Eigenschaften-Panel in der aktiven Pane 2 oeffnen, Cursor in den

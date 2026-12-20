@@ -228,4 +228,4 @@ If the address contains spaces or brackets, the target is written in the angle f
 [Entry](<https://example.org/Title_(Extra)>)
 ```
 
-Without a selection, with clipboard content that is not recognisable as a single address, and inside source code areas normal pasting applies. A single undo step reverts the conversion completely. Access and switch are listed in the [functions table](functions.md).
+Without a selection, with clipboard content that is not recognisable as a single address, and inside source code areas normal pasting applies. A single undo step reverts the conversion completely. Access and switch are listed in the [features table](functions.md).

@@ -48,7 +48,11 @@
 'use strict';
 
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
-const { parseTableDefinition } = require('../../shared/database/table-definition.js');
+const {
+  parseTableDefinition,
+  istKarteiForm,
+} = require('../../shared/database/table-definition.js');
+const { regelTexte } = require('../../shared/database/zell-sichtbar.js');
 const { anzeigeSpalte } = require('../../shared/database/record-identity.js');
 const {
   baueRegelKontext,
@@ -168,7 +172,10 @@ function pruefe({ schritte }) {
     if (angaben.editable === null && angaben.feldBedingt.length === 0) continue;
 
     const texte = vorgefundeneTexte(schritt);
-    const kontext = baueRegelKontext(bestand.fields, texte);
+    // Bedingungen sehen im Datensatz-Block den sichtbaren Text ohne private
+    // Kommentare, wie Maske und Anzeige (`regelTexte`).
+    const kommentare = !(bestand.definition && istKarteiForm(bestand.definition));
+    const kontext = baueRegelKontext(bestand.fields, regelTexte(texte, kommentare));
     const geprueft =
       angaben.editable === null ? null : wertePruefregel(angaben.editable, { kontext });
     if (geprueft === null || geprueft.erfuellt) {

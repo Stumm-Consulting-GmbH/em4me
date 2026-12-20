@@ -43,6 +43,16 @@ import { loeseBeschriftung } from '../../../shared/database/beschriftung.js';
 import { zellWert } from '../../../shared/database/record-values.js';
 import { BOOLEAN_MARK } from '../../../shared/markdown/perspective-records-html.js';
 import { VERWEIS_ARTEN, legeVerweisZelleAus } from '../../../shared/database/record-verweis.js';
+// 4T-003206 (Bündel 3E-000494): Im Datensatz-Block zeigt das Feld seinen Wert ohne
+// private Kommentare, wie die Tabellen-Anzeige; die Eingabe trägt den Rohtext,
+// und das Häkchen behält einen Kommentar beim Umschalten. Die Code-Frage des
+// Scanners meldet das eingeführte Modul an.
+import {
+  hatKommentar,
+  sichtbarerZellText,
+  umgeschalteterHaken,
+} from '../../../shared/database/zell-sichtbar.js';
+import '../app/kommentar-code-frage.js';
 
 export const MODUS_LESEN = 'lesen';
 export const MODUS_BEARBEITEN = 'bearbeiten';
@@ -116,10 +126,17 @@ export function befundText(befund) {
 
 // Passt ein nicht leerer Zell-Text zu seinem Typ? Die Auslegung ist die eine
 // aus `record-values.js`; ein leerer Text ist bei jedem Typ gültig.
-function passtZumTyp(feld, text) {
+// 4T-003206 (Bündel 3E-000494): Mit `kommentare` zählt der sichtbare Text. Eine
+// Zahl, ein Datum oder eine Uhrzeit mit Kommentar bleibt dennoch eine
+// Text-Eingabe mit dem Rohtext, wie im Gitter, weil die typisierte Eingabe den
+// Kommentar verlöre; der Wahrheitswert bleibt ein Häkchen.
+function passtZumTyp(feld, text, kommentare = false) {
   const typ = typVon(feld);
-  if (String(text || '').trim() === '') return true;
-  return zellWert(typ, String(text)).error === null;
+  const roh = String(text || '');
+  if (roh.trim() === '') return true;
+  if (!kommentare || !hatKommentar(roh)) return zellWert(typ, roh).error === null;
+  if (typ === 'number' || typ === 'date' || typ === 'time') return false;
+  return zellWert(typ, sichtbarerZellText(roh)).error === null;
 }
 
 /**
@@ -127,14 +144,15 @@ function passtZumTyp(feld, text) {
  *
  * @param {object} feld Feld der Definition.
  * @param {string} text Zell-Text.
+ * @param {boolean} [kommentare] 4T-003206: Wert eines Datensatz-Blocks.
  * @returns {'checkbox'|'textarea'|'number'|'date'|'time'|'text'}
  */
-export function steuerArt(feld, text) {
+export function steuerArt(feld, text, kommentare = false) {
   const typ = typVon(feld);
   if (typ === 'multiline') return 'textarea';
   // Ein Text, der nicht zum Typ passt, bleibt als Text bearbeitbar; sonst ginge
   // er in der typisierten Eingabe verloren (Modul-Kopf).
-  if (!passtZumTyp(feld, text)) return 'text';
+  if (!passtZumTyp(feld, text, kommentare)) return 'text';
   if (typ === 'boolean') return 'checkbox';
   return EINGABE_TYP[typ] || 'text';
 }
@@ -145,12 +163,14 @@ export function steuerArt(feld, text) {
  *
  * @param {object} feld Feld der Definition.
  * @param {string} text Zell-Text.
+ * @param {boolean} [kommentare] 4T-003206: Wert eines Datensatz-Blocks.
  * @returns {string|boolean}
  */
-export function eingabeAusZellText(feld, text) {
+export function eingabeAusZellText(feld, text, kommentare = false) {
   const roh = typeof text === 'string' ? text : '';
-  const art = steuerArt(feld, roh);
-  if (art === 'checkbox') return zellWert('boolean', roh).value === true;
+  const art = steuerArt(feld, roh, kommentare);
+  if (art === 'checkbox')
+    return zellWert('boolean', kommentare ? sichtbarerZellText(roh) : roh).value === true;
   // Datum, Uhrzeit und Zahl werden für die Auslegung beschnitten
   // (`zellWert`); die Browser-Eingaben nehmen keinen Leerraum an.
   if (art === 'number' || art === 'date' || art === 'time') return roh.trim();
@@ -162,9 +182,11 @@ export function eingabeAusZellText(feld, text) {
  *
  * @param {object} feld Feld der Definition.
  * @param {Element} element Das Steuerelement (oder das Feld-Element, das es trägt).
+ * @param {string} [rohVorher] 4T-003206: Zell-Text vor der Eingabe; ein Häkchen
+ *   behält dessen private Kommentare.
  * @returns {string}
  */
-export function zellTextAusEingabe(feld, element) {
+export function zellTextAusEingabe(feld, element, rohVorher) {
   const steuer =
     element && element.matches && element.matches('.db-form-input')
       ? element
@@ -172,7 +194,12 @@ export function zellTextAusEingabe(feld, element) {
         ? element.querySelector('.db-form-input')
         : null;
   if (!steuer) return '';
-  if (steuer.type === 'checkbox') return steuer.checked ? 'x' : '';
+  if (steuer.type === 'checkbox')
+    return typeof rohVorher === 'string'
+      ? umgeschalteterHaken(rohVorher, steuer.checked)
+      : steuer.checked
+        ? 'x'
+        : '';
   const art = steuer.dataset ? steuer.dataset.formControl : '';
   const wert = String(steuer.value == null ? '' : steuer.value);
   if (art === 'number' || art === 'date' || art === 'time') return wert.trim();
@@ -183,9 +210,15 @@ export function zellTextAusEingabe(feld, element) {
 
 // Der lesende Anzeige-Text einer Zelle, nach der Regel der Tabellen-Anzeige:
 // Haken statt `x`, Nachkommastellen der Spalte, sonst der Rohtext.
-function leseText(feld, zelle) {
+// 4T-003206 (Bündel 3E-000494): mit `kommentare` der sichtbare Text der Zelle.
+function leseText(feld, zelle, kommentare = false) {
   if (!zelle) return '';
-  const text = typeof zelle.text === 'string' ? zelle.text : '';
+  const roh = typeof zelle.text === 'string' ? zelle.text : '';
+  const text = !kommentare
+    ? roh
+    : typeof zelle.sichtbar === 'string'
+      ? zelle.sichtbar
+      : sichtbarerZellText(roh);
   if (zelle.error) return text;
   const typ = typVon(feld);
   if (typ === 'boolean') return zelle.value === true ? BOOLEAN_MARK : '';
@@ -199,8 +232,8 @@ function leseText(feld, zelle) {
   return text;
 }
 
-function baueSteuerelement(feld, text, beschriftung) {
-  const art = steuerArt(feld, text);
+function baueSteuerelement(feld, text, beschriftung, kommentare = false) {
+  const art = steuerArt(feld, text, kommentare);
   let steuer;
   if (art === 'textarea') {
     steuer = el('textarea', 'db-form-input');
@@ -212,7 +245,7 @@ function baueSteuerelement(feld, text, beschriftung) {
   steuer.dataset.formControl = art;
   steuer.name = feld.name;
   steuer.setAttribute('aria-label', beschriftung);
-  const wert = eingabeAusZellText(feld, text);
+  const wert = eingabeAusZellText(feld, text, kommentare);
   if (art === 'checkbox') steuer.checked = wert === true;
   else steuer.value = wert;
   if (art === 'number') {
@@ -258,6 +291,9 @@ function baueSteuerelement(feld, text, beschriftung) {
  * @param {boolean} [p.gesperrt] 4T-002312: Das Feld ist nach seiner
  *   Bearbeitbarkeits-Bedingung gesperrt (`gesperrteFelder` der Antwort); im
  *   Bearbeiten steht es dann lesend, mit Titel, und meldet keine Änderung.
+ * @param {boolean} [p.kommentare] 4T-003206: Der Wert stammt aus einem
+ *   Datensatz-Block; gezeigt wird er ohne private Kommentare. Bei einer
+ *   Karteikarte nicht gesetzt, dort ist `%%` Text.
  * @returns {HTMLElement} Das Element `.db-form-field`.
  */
 export function baueFeldElement({
@@ -272,6 +308,7 @@ export function baueFeldElement({
   ziele,
   beiVerweisKlick = null,
   gesperrt = false,
+  kommentare = false,
 }) {
   const name = String((feld && feld.name) || '');
   const typ = typVon(feld);
@@ -305,18 +342,23 @@ export function baueFeldElement({
   }
 
   const zellText = typeof text === 'string' ? text : zelle && zelle.text ? String(zelle.text) : '';
+  // 4T-003206: Was das Feld lesend zeigt, ohne private Kommentare.
+  const sichtbar = kommentare ? sichtbarerZellText(zellText) : zellText;
   const verweis = typ === 'record' ? verweisLage(feld, ziele) : null;
   if (verweis === 'ohneZiel') {
     // 4T-001942 (B2): Ohne auffindbare Ziel-Tabelle gibt es nichts, woraus die
     // Wertehilfe schöpfen könnte; das Feld ist lesend, auch im Bearbeiten, und
     // nennt den Grund. Der Wert bleibt im Entwurf unverändert stehen.
     wurzel.classList.add('db-form-ref-notable');
-    wurzel.appendChild(el('div', 'db-form-value', zellText));
+    wurzel.appendChild(el('div', 'db-form-value', sichtbar));
     wurzel.appendChild(el('div', 'db-form-ref-hint', t('database.form.refNoTable')));
   } else if (modus === MODUS_BEARBEITEN && !sperre) {
-    const steuer = baueSteuerelement(feld || { name }, zellText, beschriftung);
+    const steuer = baueSteuerelement(feld || { name }, zellText, beschriftung, kommentare);
     if (typeof beiAenderung === 'function') {
-      const melde = () => beiAenderung(name, zellTextAusEingabe(feld, steuer));
+      // 4T-003206: Der Rohtext reist allein in diesem Abschluss, nie im DOM;
+      // in einer Karteikarte gibt es keinen Kommentar zu erhalten.
+      const vorher = kommentare ? zellText : undefined;
+      const melde = () => beiAenderung(name, zellTextAusEingabe(feld, steuer, vorher));
       steuer.addEventListener('input', melde);
       steuer.addEventListener('change', melde);
     }
@@ -325,14 +367,14 @@ export function baueFeldElement({
       haengeWertehilfeAn(wurzel, steuer, () => ladeZiele(feld));
     }
   } else if (verweis === 'bereit') {
-    wurzel.appendChild(verweisAnzeige(zellText, ziele, beiVerweisKlick));
+    wurzel.appendChild(verweisAnzeige(sichtbar, ziele, beiVerweisKlick));
   } else {
     // Lesend: der Wert als Text, über `textContent` und nie als Auszeichnung —
     // der Inhalt einer Zelle ist Text des Anwenders.
     const anzeige =
       typeof text === 'string' && zelle && text !== zelle.text
-        ? text
-        : leseText(feld, zelle || { text: zellText, value: null, error: null });
+        ? sichtbar
+        : leseText(feld, zelle || { text: zellText, value: null, error: null }, kommentare);
     wurzel.appendChild(el('div', 'db-form-value', anzeige));
   }
 

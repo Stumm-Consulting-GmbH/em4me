@@ -1,6 +1,6 @@
 # Exportar e importar la configuración
 
-La instalación propia es trabajo: esquemas de color, atajos de teclado, la ocupación de la barra de formato, botones y macros propios, la disposición de la barra lateral, reglas de plantillas, favoritos. Esa instalación puede **escribirse en un archivo** y **volver a leerse** en otro sitio: en un segundo equipo, tras una reinstalación o como copia de seguridad antes de una remodelación mayor. Ambos caminos están en el menú Archivo → Configuración: «Exportar…» e «Importar…». La función pertenece a la extensión «Exportación e importación de la configuración»; en el estado desactivado, el submenú desaparece.
+La instalación propia es trabajo: esquemas de color, atajos de teclado, la ocupación de la barra de formato, botones y macros propios, la disposición de la barra lateral, reglas de plantillas, marcadores. Esa instalación puede **escribirse en un archivo** y **volver a leerse** en otro sitio: en un segundo equipo, tras una reinstalación o como copia de seguridad antes de una remodelación mayor. Ambos caminos están en el menú Archivo → Configuración: «Exportar…» e «Importar…». La función pertenece a la extensión «Exportación e importación de la configuración»; en el estado desactivado, el submenú desaparece.
 
 Un tercer caso de uso figura junto a ellos en igualdad de condiciones y nada tiene que ver con la copia de seguridad: la **transmisión de un solo [sistema de calendario](custom-calendars.md)** de un [área](apps-windows.md) a otra.
 
@@ -25,7 +25,7 @@ Estos tipos de datos están a elección:
 | Disposición de la barra lateral | elección de paneles, orden, grupos de pestañas y anchuras, junto con las variantes de disposición propias |
 | Carpeta y reglas de plantillas | la carpeta de plantillas y la cadena ordenada de las reglas de carpeta |
 | Carpeta de workflows | la [carpeta de workflows](workflows.md) de toda la aplicación; surte efecto en cuanto se importa |
-| Favoritos | el árbol de los marcadores generales, con carpetas y entradas |
+| Marcadores | el árbol de los marcadores generales, con carpetas y entradas |
 | Sistemas de calendario del área | los bloques de cronologías del área abierta |
 
 ### Elegir un solo sistema de calendario

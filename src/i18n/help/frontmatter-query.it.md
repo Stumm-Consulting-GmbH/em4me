@@ -221,6 +221,8 @@ FROM ("Progetti" OR #importante) AND -#archivio
 
 Semantica dei valori: un campo scalare si confronta direttamente; in un **campo elenco** (ad es. `tags`), `=` verifica l'appartenenza e `IN` un'intersezione non vuota. Con un **campo mancante**, `=` e `IN` sono falsi, `!=` e `NOT IN` sono veri. Solo i campi del livello superiore del frontmatter sono interrogabili; i valori numerici si confrontano numericamente nei confronti di ordine (`10` sta sopra `5`).
 
+**Valori di data nelle proprietà:** un testo della forma `2026-11-15` o `2026-11-15 14:30` vale come data in ora locale in condizioni, ordinamento, `min`/`max` e `dateformat`. Se un istante porta un'indicazione di fuso orario, cioè `Z` per il tempo universale o uno scostamento come `+01:00`, `-05:00` o `+0100`, viene letto come esattamente quell'istante, confrontato in ora locale e restituito in ora locale da `dateformat`: in Europa centrale, `bis: 2026-11-15T08:00:00Z` dà l'ora 09:00 con `dateformat(bis, "HH:mm")`. I valori senza indicazione di fuso orario valgono come ora locale; un istante non valido come `2026-11-15T25:00:00Z` resta testo.
+
 ## Segnaposto (`$nome`)
 
 Un **segnaposto** `$nome` sta per la scelta di un filtro in testa a una [dashboard](dashboards.md). Il nome è fatto di lettere, cifre e trattino basso e non inizia con una cifra; maiuscole e minuscole non contano.
@@ -276,7 +278,7 @@ Come **fonte**, il link wiki vuoto indica lo stesso file: `FROM [[]]` raccoglie 
 - **I numeri** si scrivono senza virgolette (`prio > 2`); **le stringhe** vanno tra virgolette doppie o singole.
 - **Data**: `date(today)` (inizio giornata), `date(now)`, `date(2026-12-31)` o con orario `date(2026-12-31 14:30)`.
 - **Durata**: `dur(7 days)`, `dur(1 day 2 hours)`, in breve `dur(2w)`. Unità: `s`, `min`, `h`, `d`, `w`, `mo`, `y` più le forme lunghe; un mese conta come 30 giorni, un anno come 365 giorni.
-- **Aritmetica**: `+`, `-`, `*`, `/` con la precedenza consueta; data ± durata dà una data, data − data una durata. Gli operatori tra nomi di campo richiedono spazi (`a - 1`, non `a-1` — quest'ultimo è un nome di campo).
+- **Aritmetica**: `+`, `-`, `*`, `/` con la precedenza consueta; data ± durata dà una data, data − data una durata. Tra due date senza ora la durata conta giorni di calendario interi, anche attraverso un cambio d'ora: `date(2026-06-12) - date(2025-11-12)` dà 212 giorni senza resto di ore, e una data senza ora più giorni interi dà di nuovo una data senza ora. Gli operatori tra nomi di campo richiedono spazi (`a - 1`, non `a-1` — quest'ultimo è un nome di campo).
 - **Concatenazione di testo**: se `+` non torna numericamente e un lato è una stringa, unisce le forme di visualizzazione di entrambi i lati; così nascono colonne composte come `file.day + " — " + stato`. Le addizioni puramente numeriche restano numeriche (`5 + "3"` dà 8), e un valore mancante resta mancante e lascia la cella vuota.
 
 Uno schema tipico — «modificato negli ultimi 7 giorni»:
@@ -472,7 +474,7 @@ DISPLAY pie
 - **Risultato vuoto**: se la query non trova alcun file né alcun record, appare una breve nota al posto di un'area vuota.
 - **Query non valida**: un errore di sintassi mostra un avviso di errore con la posizione al posto di un risultato.
 
-Le tre viste Renderizzato, Diviso e Dal vivo mostrano lo stesso risultato. Nella vista solo sorgente il blocco resta visibile come codice.
+Le tre viste Renderizzato, Diviso e Live mostrano lo stesso risultato. Nella vista solo sorgente il blocco resta visibile come codice.
 
 ## Ambito di ricerca
 

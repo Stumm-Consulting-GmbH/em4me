@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   archiveBuild,
   archivOrdner,
@@ -477,6 +478,90 @@ describe('4T-000921: temporaerer Bau', () => {
     // Bau gemeldet, nicht aufgeraeumt.
     expect(melde).not.toHaveBeenCalled();
     expect(raeume).not.toHaveBeenCalled();
+  });
+});
+
+// 4T-003215 (Bündel 3E-000494, Anforderung 4S-000783 AK9 und AK10): Das
+// Aufräumen gilt je Plattform. Am 2026-12-13 entfernte ein Linux-Bau mit
+// jüngerem Stempel die Dateien des Windows-Baus, weil das Aufräumen alle
+// temporären Artefakte gegen den einen jüngsten Stempel hielt. Überholt ist ein
+// temporärer Bau erst, wenn ein jüngerer derselben Plattform vorliegt.
+describe('4T-003215: Aufräumen und Meldung je Plattform', () => {
+  const { tempPlattform } = createRequire(import.meta.url)('../../scripts/artefakt-muster.js');
+  const WIN_ALT = [
+    'EM4me-T-1.170.0-202612131000-Portable.exe',
+    'EM4me-T-1.170.0-202612131000-Setup.exe',
+    'EM4me-T-1.170.0-202612131000-Setup.exe.blockmap',
+  ];
+  const WIN_NEU = [
+    'EM4me-T-1.170.0-202612131130-Portable.exe',
+    'EM4me-T-1.170.0-202612131130-Setup.exe',
+    'EM4me-T-1.170.0-202612131130-Setup.exe.blockmap',
+  ];
+  const LINUX_ALT = ['EM4me-T-1.170.0-202612131100.AppImage', 'EM4me-T-1.170.0-202612131100.deb'];
+  const LINUX_NEU = ['EM4me-T-1.170.0-202612131200.AppImage', 'EM4me-T-1.170.0-202612131200.deb'];
+  const raeume = (bestand) => {
+    const entfernt = [];
+    const ergebnis = raeumeTemporaere(bestand, {
+      entfernen: (name) => entfernt.push(name),
+      log: () => {},
+    });
+    return { entfernt: entfernt.sort(), ergebnis };
+  };
+
+  it('ordnet jedem temporären Artefakt seine Plattform zu, samt Blockmap', () => {
+    expect(tempPlattform('EM4me-T-1.170.0-202612131000-Portable.exe')).toBe('windows');
+    expect(tempPlattform('EM4me-T-1.170.0-202612131000-Setup.exe.blockmap')).toBe('windows');
+    expect(tempPlattform('EM4me-T-1.170.0-202612131000.AppImage')).toBe('linux');
+    expect(tempPlattform('EM4me-T-1.170.0-202612131000.deb')).toBe('linux');
+    expect(tempPlattform('EM4me-T-1.170.0-202612131000.dmg')).toBe('macos');
+    // Kein temporäres Artefakt, keine Plattform.
+    expect(tempPlattform('EM4me-1.170.0.AppImage')).toBe('');
+    expect(tempPlattform('builder-debug.yml')).toBe('');
+  });
+
+  // (a) Windows-Bau, danach Linux-Bau mit jüngerem Stempel.
+  it('(a) ein jüngerer Linux-Bau lässt die Windows-Dateien stehen', () => {
+    const { entfernt } = raeume([...WIN_ALT, ...LINUX_NEU]);
+    expect(entfernt).toEqual([]);
+  });
+
+  // (b) Linux-Bau, danach Windows-Bau mit jüngerem Stempel.
+  it('(b) ein jüngerer Windows-Bau lässt die Linux-Pakete stehen', () => {
+    const { entfernt } = raeume([...LINUX_ALT, ...WIN_NEU]);
+    expect(entfernt).toEqual([]);
+  });
+
+  // (c) Zwei Windows-Bauten: unverändert geht der ältere samt Blockmap.
+  it('(c) von zwei Windows-Bauten geht der ältere samt Blockmap', () => {
+    const { entfernt, ergebnis } = raeume([...WIN_ALT, ...WIN_NEU]);
+    expect(entfernt).toEqual([...WIN_ALT].sort());
+    expect(ergebnis.gescheitert).toEqual([]);
+  });
+
+  // (d) Zwei Linux-Bauten und ein älterer Windows-Bau.
+  it('(d) von zwei Linux-Bauten geht nur der ältere, der Windows-Bau bleibt', () => {
+    const { entfernt } = raeume([...WIN_ALT, ...LINUX_ALT, ...LINUX_NEU]);
+    expect(entfernt).toEqual([...LINUX_ALT].sort());
+  });
+
+  it('meldet den jüngsten Bau jeder Plattform als frisch', () => {
+    const zeilen = [];
+    meldeTemporaere(
+      [
+        'EM4me-T-1.170.0-202612131000-Portable.exe',
+        'EM4me-T-1.170.0-202612131000-Setup.exe',
+        ...LINUX_ALT,
+        ...LINUX_NEU,
+      ],
+      (zeile) => zeilen.push(zeile),
+    );
+    const text = zeilen.join('\n');
+    expect(text).toContain('dist\\EM4me-T-1.170.0-202612131000-Portable.exe');
+    expect(text).toContain('dist\\EM4me-T-1.170.0-202612131200.AppImage');
+    // Nur der ältere Linux-Bau ist ein älterer Stand.
+    expect(text).toContain('2 Datei(en) aelterer temporaerer Staende (202612131100)');
+    expect(text).not.toContain('dist\\EM4me-T-1.170.0-202612131100.deb');
   });
 });
 

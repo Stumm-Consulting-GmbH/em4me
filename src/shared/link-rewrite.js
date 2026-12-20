@@ -85,52 +85,18 @@ const {
 // 4T-003143 (Epic 3E-000488): Auflösung eines geschriebenen Ziels zu einem Ort,
 // Beginn des Dateinamens im Ziel und die Regel der Bild-Angaben stehen seither
 // in link-rewrite-pfad.js, aus Budget-Gründen nach Fachlichkeit geschnitten.
+// 4T-003208 (Epic 3E-000494): dazu der relative Pfad und die Erkennung des
+// Ordnerwechsels (4T-000847), weil auch der Weg der Bild-Angaben sie braucht.
 const {
   toPosix,
   posixBasename,
   posixDirname,
   loeseRelativ,
+  posixRelative,
+  movedToOtherDir,
   dateinamenStart,
   neuerNameMitEndung,
 } = require('./link-rewrite-pfad.js');
-
-// 4T-000847 (Epic 3E-000147): Relativer '/'-Pfad von einem Verzeichnis zu einer
-// Datei; beide Eingaben sind absolute Pfade in beliebiger Trenner-Schreibweise.
-// Reine String-Operation wie die übrigen Helfer hier (kein node:path); die
-// gemeinsame Wurzel wird case-insensitiv und NFC-normalisiert bestimmt, weil
-// das Dateisystem der App ebenso vergleicht. Ohne gemeinsame Wurzel (etwa ein
-// anderes Laufwerk) gibt es keinen relativen Pfad; dann liefert die Funktion
-// null und der Aufrufer bleibt beim bisherigen Weg.
-function posixRelative(fromDir, toPath) {
-  const from = toPosix(fromDir)
-    .split('/')
-    .filter((seg) => seg !== '' && seg !== '.');
-  const to = toPosix(toPath)
-    .split('/')
-    .filter((seg) => seg !== '' && seg !== '.');
-  if (to.length === 0) return null;
-  const name = to[to.length - 1];
-  const toDir = to.slice(0, -1);
-  let shared = 0;
-  while (
-    shared < from.length &&
-    shared < toDir.length &&
-    normalizeNameKey(from[shared]) === normalizeNameKey(toDir[shared])
-  ) {
-    shared++;
-  }
-  if (shared === 0) return null;
-  const up = new Array(from.length - shared).fill('..');
-  return [...up, ...toDir.slice(shared), name].join('/');
-}
-
-// 4T-000847: Hat die Operation die Datei in ein anderes Verzeichnis bewegt? Nur
-// dann greift die Pfad-Nachführung; beim reinen Umbenennen bleibt das
-// Verzeichnis gleich und der Bestands-Weg (Basename ersetzen) entscheidet
-// unverändert.
-function movedToOtherDir(r) {
-  return normalizeNameKey(posixDirname(r.oldAbs)) !== normalizeNameKey(posixDirname(r.newAbs));
-}
 
 // URI-Dekodierung mit Fallback (wie der Klick-/Index-Pfad): ungueltige Kodierung
 // wird unveraendert weitergereicht.

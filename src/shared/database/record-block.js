@@ -59,6 +59,9 @@
 const { baueHinweis } = require('./table-hinweise.js');
 const { kennungFuer, nummerAus } = require('./record-identity.js');
 const { zellWert, CELL_ERRORS } = require('./record-values.js');
+// 4T-003206 (Bündel 3E-000494): Wert und Befund einer Zelle am sichtbaren Text,
+// ohne private Kommentare; der Text der Datei bleibt unverändert.
+const { zellWertSichtbar, sichtbarerZellText } = require('./zell-sichtbar.js');
 // 4T-001931 (Epic 3E-000256): der eine Auswerter der Prüfregeln, prozess-neutral.
 const { baueRegelKontext, pruefeFeldRegeln } = require('./record-check-eval.js');
 const { DB_DEFAULT_COLUMN_TYPE } = require('./table-columns.js');
@@ -401,9 +404,14 @@ function legeWerteAus(records, fields) {
         cell.error = null;
         return;
       }
-      const { value, error } = zellWert(felder[i].type || DB_DEFAULT_COLUMN_TYPE, cell.text);
+      // 4T-003206 (Bündel 3E-000494): ausgelegt wird der sichtbare Text, wie die
+      // Tabellen-Anzeige ihn zeigt. `sichtbar` reist für Maske und Liste mit,
+      // nur bei einer Zelle mit Kommentar; sonst ist der Text der sichtbare.
+      const typ = felder[i].type || DB_DEFAULT_COLUMN_TYPE;
+      const { value, error, sichtbar } = zellWertSichtbar(typ, cell.text);
       cell.value = value;
       cell.error = error;
+      if (sichtbar !== cell.text) cell.sichtbar = sichtbar;
     });
     markierePflicht(record, felder);
     if (mitRegeln) markiereRegeln(record, felder);
@@ -436,7 +444,9 @@ function wertTexte(record) {
 function markierePflicht(record, felder) {
   record.cells.forEach((cell, i) => {
     if (i >= felder.length || felder[i].required !== true) return;
-    if (felder[i].type === 'boolean' || String(cell.text).trim() !== '') return;
+    // 4T-003206 (Bündel 3E-000494): Ein Wert allein aus Kommentaren ist leer.
+    const sichtbar = typeof cell.sichtbar === 'string' ? cell.sichtbar : String(cell.text);
+    if (felder[i].type === 'boolean' || sichtbar.trim() !== '') return;
     cell.error = CELL_ERRORS.required;
     cell.value = null;
   });
@@ -446,7 +456,8 @@ function markierePflicht(record, felder) {
 // Schreib-Schnittstelle benutzt. Geprüft wird nur ein Wert ohne Befund; einen
 // Typ-Fehler und eine fehlende Pflicht-Angabe meldet die Zelle bereits.
 function markiereRegeln(record, felder) {
-  const texte = wertTexte(record);
+  // 4T-003206 (Bündel 3E-000494): Die Regeln sehen den sichtbaren Text.
+  const texte = wertTexte(record).map(sichtbarerZellText);
   const kontext = baueRegelKontext(felder, texte);
   record.cells.forEach((cell, i) => {
     if (i >= felder.length || cell.error !== null || cell.value === null) return;
@@ -477,13 +488,18 @@ function zellenNachFeldern(record, fields) {
       return { name: feld.name, text: '', value, error, fehlt: true };
     }
     const cell = cells[i];
-    return {
+    const zelle = {
       name: feld.name,
       text: cell.text,
       value: cell.value === undefined ? null : cell.value,
       error: cell.error === undefined ? null : cell.error,
       fehlt: false,
     };
+    // 4T-003206 (Bündel 3E-000494): der Text ohne private Kommentare, nur bei
+    // einer Zelle mit Kommentar (`legeWerteAus`); fehlt er, ist der Text der
+    // sichtbare.
+    if (cell.sichtbar !== undefined) zelle.sichtbar = cell.sichtbar;
+    return zelle;
   });
 }
 

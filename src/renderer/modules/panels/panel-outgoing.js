@@ -33,6 +33,9 @@ import { normalizedAnchorId, scrollToAnchorAfterOpen } from '../views/anchor-nav
 // derselben wie der Klick in Ansicht und Editor.
 import { folgeVerweis } from '../views/link-navigation.js';
 import { isAllEmpty, persistSetting } from '../views/views.js';
+// 4T-002864 (Bündel 3E-000494): Der Quelltext ohne private Kommentare, zeilentreu
+// und nach derselben Regel wie der Export aus der Quelltext-Ansicht.
+import { quelltextFuerExport } from '../views/quelltext-export.js';
 // 4T-001749 (Epic 3E-000289): Verweis-Karten einer Canvas-Flaeche erscheinen in
 // den ausgehenden Verweisen. Die Erkennung der Angabe kommt aus derselben
 // geteilten Quelle, aus der auch der Bereichs-Index und der Umbenennungs-Nachzug
@@ -368,7 +371,10 @@ export function renderOutgoingLinks(paneIdx) {
     els.outgoingStatus.textContent = t('outgoing.empty');
     return;
   }
-  const links = extractOutgoingLinks(tab.content || '');
+  // 4T-002864 (Bündel 3E-000494): Ein Verweis in einem privaten Kommentar ist
+  // kein ausgehender Verweis (Story 4S-001261, AK2). Die Kommentare werden
+  // zeilentreu entfernt, die Zeilen der übrigen Verweise bleiben also stimmig.
+  const links = extractOutgoingLinks(quelltextFuerExport(tab.content || ''));
   if (links.length === 0) {
     els.outgoingStatus.hidden = false;
     els.outgoingStatus.textContent = t('outgoing.empty');

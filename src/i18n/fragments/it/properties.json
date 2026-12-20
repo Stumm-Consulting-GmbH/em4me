@@ -4,6 +4,7 @@
   "blockProps.toggleTitle": "Mostra o nascondi le proprietà del blocco",
   "blockProps.untitledHint": "Le proprietà del blocco sono disponibili solo dopo il primo salvataggio del file.",
   "blockProps.suspendedHint": "Le proprietà del blocco sono sospese perché il file associato è danneggiato.",
+  "blockProps.readOnlyHint": "La modifica è disattivata. Con la matita nella barra di stato si possono cambiare ancore e proprietà.",
   "blockProps.rename": "Rinomina ancora",
   "blockProps.noAnchor": "Questo blocco non ha ancora un'ancora.",
   "blockProps.createAnchor": "Crea ancora",

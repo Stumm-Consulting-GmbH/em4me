@@ -73,7 +73,8 @@
 const {
   isDate,
   isDur,
-  parseIsoLocalMs,
+  // 4T-002735 (Bündel 3E-000494): Erkennung samt Zeitzonen-Angabe.
+  parseIsoDateMs,
   coerceDateMs,
   coerceNumber,
   truthy,
@@ -87,6 +88,10 @@ const {
   isRecordRef,
   // 4T-002449 (Epic 3E-000378): Meldungs-Wert einer Formel.
   isMessage,
+  // 4T-002669 (Epic 3E-000494): Kalender-Rechnung reiner Daten.
+  istReinesDatum,
+  kalenderTageDifferenzMs,
+  kalenderTageAddieren,
 } = require('./query-format.js');
 // 4T-002449: Nachschlagen über Kern-Liste und schaltbare Funktions-Gruppen.
 const { lookupFunction } = require('./query-functions.js');
@@ -141,8 +146,8 @@ function orderValues(aRaw, bRaw) {
   if (typeof a === 'string' && typeof b === 'string') {
     // Beide ISO-Daten -> chronologisch (deckt Frontmatter-Datum gegen
     // Frontmatter-Datum ab, ohne dass eine Seite ein Datums-Wert ist).
-    const am = parseIsoLocalMs(a);
-    const bm = parseIsoLocalMs(b);
+    const am = parseIsoDateMs(a);
+    const bm = parseIsoDateMs(b);
     if (am !== null && bm !== null) return am < bm ? -1 : am > bm ? 1 : 0;
     // Beide Zahl-Strings -> numerisch ('10' liegt ueber '5', nicht davor);
     // Frontmatter-Zahlen kommen aus dem Index als Strings an.
@@ -344,7 +349,10 @@ function evaluateExpression(node, ctx) {
       // yesterday, sow/eow/som/eom/soy/eoy) rechnen relativ zu ctx.now.
       const rel = /^[a-z]+$/.test(node.value) ? relativeDateMs(node.value, now) : null;
       if (rel !== null) return { kind: 'date', ms: rel };
-      const ms = parseIsoLocalMs(node.value);
+      // 4T-002735: dieselbe Erkennung wie für Feld-Werte. Ein Literal mit
+      // Zeitzonen-Angabe weist heute schon der Parser ab (DATE_CONTENT_RE in
+      // perspective-query.js); die Literale selbst trägt eine andere Anforderung.
+      const ms = parseIsoDateMs(node.value);
       return ms === null ? null : { kind: 'date', ms };
     }
     case 'dur':
@@ -434,14 +442,29 @@ function evaluateExpression(node, ctx) {
   }
 }
 
+// 4T-002669 (Epic 3E-000494): Datum plus Dauer. Ein reines Datum plus ein
+// ganzes Vielfaches von 24 Stunden geht den Kalender-Weg und bleibt lokale
+// Mitternacht, damit «Start + (Ende − Start) = Ende» über eine Zeitumstellung
+// hält (Begründung bei istReinesDatum in query-format.js). Ein Zeitpunkt, eine
+// Dauer mit Tagesbruchteil oder ein ungültiges Ergebnis bleiben bei der
+// Millisekunden-Rechnung.
+function datumPlusDauerMs(datumMs, dauerMs) {
+  const tage = dauerMs / (24 * 60 * 60 * 1000);
+  if (istReinesDatum(datumMs) && Number.isInteger(tage)) {
+    const ziel = kalenderTageAddieren(datumMs, tage);
+    if (ziel !== null) return ziel;
+  }
+  return datumMs + dauerMs;
+}
+
 function evaluateArith(op, a, b) {
   if (op === 'add') {
     // 4T-001074 (Epic 3E-000211): Segment-Verkettung, sobald eine Seite ausgezeichnet
     // ist. VOR allen anderen Zweigen, denn ein Rich-Wert ist ein Anzeige-Wert und
     // darf nie in einen numerischen Weg geraten (Werte-Modell in query-format.js).
     if (isRich(a) || isRich(b)) return concatRich(a, b);
-    if (isDate(a) && isDur(b)) return { kind: 'date', ms: a.ms + b.ms };
-    if (isDur(a) && isDate(b)) return { kind: 'date', ms: b.ms + a.ms };
+    if (isDate(a) && isDur(b)) return { kind: 'date', ms: datumPlusDauerMs(a.ms, b.ms) };
+    if (isDur(a) && isDate(b)) return { kind: 'date', ms: datumPlusDauerMs(b.ms, a.ms) };
     if (isDur(a) && isDur(b)) return { kind: 'dur', ms: a.ms + b.ms };
     if (typeof a === 'string' && typeof b === 'string') return a + b;
     const an = coerceNumber(a);
@@ -459,8 +482,15 @@ function evaluateArith(op, a, b) {
     return null;
   }
   if (op === 'sub') {
-    if (isDate(a) && isDur(b)) return { kind: 'date', ms: a.ms - b.ms };
-    if (isDate(a) && isDate(b)) return { kind: 'dur', ms: a.ms - b.ms };
+    if (isDate(a) && isDur(b)) return { kind: 'date', ms: datumPlusDauerMs(a.ms, -b.ms) };
+    // 4T-002669 (Epic 3E-000494): Zwei reine Daten ergeben ganze Kalendertage
+    // ohne Stunden-Rest; sonst die echte Spanne in Millisekunden.
+    if (isDate(a) && isDate(b)) {
+      if (istReinesDatum(a.ms) && istReinesDatum(b.ms)) {
+        return { kind: 'dur', ms: kalenderTageDifferenzMs(a.ms, b.ms) };
+      }
+      return { kind: 'dur', ms: a.ms - b.ms };
+    }
     if (isDur(a) && isDur(b)) return { kind: 'dur', ms: a.ms - b.ms };
     const an = coerceNumber(a);
     const bn = coerceNumber(b);
@@ -503,8 +533,8 @@ function orderForSort(aRaw, bRaw) {
   const a = refText(aRaw);
   const b = refText(bRaw);
   if (typeof a === 'string' && typeof b === 'string') {
-    const am = parseIsoLocalMs(a);
-    const bm = parseIsoLocalMs(b);
+    const am = parseIsoDateMs(a);
+    const bm = parseIsoDateMs(b);
     if (am !== null && bm !== null) return am < bm ? -1 : am > bm ? 1 : 0;
     // Zahl-Strings numerisch, wie orderValues (konsistente Ordnung in
     // WHERE-Vergleich und SORT).

@@ -170,6 +170,9 @@ test.describe('PP-05: Block-Panel mit denselben Definitionen (F-106)', () => {
       });
       const SEC = `${PANE0} .sidebar-blockprops`;
       await expect(page.locator(SEC)).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).not.toHaveClass(/read-only/);
       // Cursor in den Anker-Block; Auflösung muss geladen sein (Hook an der
       // Properties-Sektion, auch bei geschlossenem Properties-Panel gesetzt).
       await page.locator(SEL.editorContent0).getByText('Absatz mit Anker.').click();
@@ -238,6 +241,9 @@ test.describe('PP-05: Block-Panel mit denselben Definitionen (F-106)', () => {
       });
       const SEC = `${PANE0} .sidebar-blockprops`;
       await expect(page.locator(SEC)).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).not.toHaveClass(/read-only/);
       await page.locator(SEL.editorContent0).getByText('Block mit Anker.').click();
       const select = page.locator(`${SEC} .properties-field-value-select`);
       await expect(select).toBeVisible();
@@ -587,6 +593,9 @@ test.describe('PP-09: Komplett-Übernahme im Block-Panel (F-106)', () => {
       });
       const SEC = `${PANE0} .sidebar-blockprops`;
       await expect(page.locator(SEC)).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).not.toHaveClass(/read-only/);
       await page.locator(SEL.editorContent0).getByText('Absatz mit Anker.').click();
       await expect(page.locator(`${SEC} .block-props-add-btn`)).toBeVisible();
       await expect(page.locator(PANEL)).toHaveAttribute('data-profiles', 'on');

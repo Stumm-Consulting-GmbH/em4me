@@ -297,10 +297,44 @@ function kommentarSchutzAus(roh, leer, umbrueche) {
   return { suchText: leer.split('\u0000').join(' '), gesperrt };
 }
 
+/**
+ * 4T-003207: Der Ersatz für die Treffer der Dokument-Suche (search.js), am
+ * ganzen Text geprüft und gebildet. Vorher wurde der Ausdruck auf den
+ * herausgelösten Fund allein angewandt: Ein Blick nach vorn oder hinten und
+ * eine Wortgrenze am Rand sahen dort den Nachbartext nicht, die Prüfung
+ * scheiterte, und «Alle ersetzen» brach still ganz ab; `\d*` setzte den
+ * Ersatz doppelt ein. Jetzt läuft derselbe Ausdruck genau ab dem Beginn jedes
+ * Treffers (`ausdruckAmOrt`), und die Rückverweise wertet `ersetzungFuer` am
+ * Treffer im ganzen Text aus, wie beim Ersetzen im Bereich.
+ *
+ * @param {string} text Ganzer Dokumenttext, unverändert seit der Suche.
+ * @param {Array<{from: number, to: number}>} treffer Treffer der Suche.
+ * @param {RegExp} regex Der Ausdruck der Suche.
+ * @param {string} ersetzung Ersetzungs-Text.
+ * @param {boolean} regexModus Ohne Ausdrucks-Deutung gilt der Text wörtlich.
+ * @returns {Array<{from: number, to: number, insert: string}>|null} Die
+ *   Änderungen in umgekehrter Reihenfolge (eine Transaktion), oder null, sobald
+ *   an einer Stelle kein vollständiger Treffer mehr steht (Text geändert).
+ */
+function ersetzungenAmOrt(text, treffer, regex, ersetzung, regexModus) {
+  const amOrt = ausdruckAmOrt(regex);
+  const sichtbar = (von, bis) => text.slice(von, bis);
+  const changes = [];
+  for (const { from, to } of treffer) {
+    amOrt.lastIndex = from;
+    const m = amOrt.exec(text);
+    if (!m || m.index !== from || from + m[0].length !== to) return null;
+    const insert = regexModus ? ersetzungFuer(m, ersetzung, sichtbar) : ersetzung;
+    changes.push({ from, to, insert });
+  }
+  return changes.reverse();
+}
+
 module.exports = {
   baueSuchAusdruck,
   fundstellen,
   ersetzungFuer,
+  ersetzungenAmOrt,
   kommentarSchutzAus,
   wendeErsetzungenAn,
 };

@@ -11,6 +11,8 @@ import { computeHeadingNumbers } from '../../../shared/heading-numbers.js';
 import { extractFrontmatter } from '../../../shared/markdown/frontmatter.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { foldStructureField } from '../editor/folding.js';
+import { sichtbareUeberschriften } from '../editor/ueberschriften.js';
+import { computeCommentRanges } from './live-marker-fields.js';
 import { resolveHeadingNumberingForDoc } from '../heading-numbering.js';
 
 // 4T-000471 (Epic 3E-000087): Nummern-Praefix einer Ueberschrift im Live-Modus
@@ -35,16 +37,6 @@ export class HeadingNumberWidget extends WidgetType {
   }
 }
 
-// 4T-000471: Roh-Titel einer Heading-Zeile OHNE Marker-/Attribut-Strip fuer die
-// Marker-Erkennung des Kerns (nur der #-Praefix wird entfernt).
-function liveRawHeadingTitle(doc, lineNumber) {
-  if (lineNumber < 1 || lineNumber > doc.lines) return '';
-  const raw = doc.line(lineNumber).text;
-  const atx = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
-  if (atx) return atx[1];
-  return raw.trim();
-}
-
 // 4T-000471: Nummern-Map (fromLine -> Nummer) fuer den aktuellen Zustand. Nutzt
 // die volle Heading-Liste aus der foldStructure (die Zaehlung muss auch
 // ausserhalb des Viewports stimmen). null, wenn die Erweiterung aus ist oder
@@ -56,7 +48,14 @@ export function computeLiveHeadingNumbers(state, frontmatterEndLine) {
   // Pseudo-Ueberschriften im Frontmatter-Block ausschliessen: Lezer parst
   // `schluessel: wert` + `---` als Setext-Heading. Der Render-Pfad trennt die
   // Frontmatter ab; hier filtern wir sie analog aus der Zaehlung.
-  const hs = all.filter((h) => h.fromLine > frontmatterEndLine);
+  // 4T-002864 (Bündel 3E-000494): Dieselbe Liste wie im Inhaltsverzeichnis, ohne
+  // Überschriften in privaten Kommentaren und mit dem Roh-Titel ohne Kommentar;
+  // so stimmen die Nummern beider Orte überein, und ein `{-}` vor einem
+  // Kommentar am Zeilenende wirkt. Gefiltert wird danach, damit der Merker in
+  // ueberschriften.js dieselbe Liste wie das Inhaltsverzeichnis sieht.
+  const hs = sichtbareUeberschriften(state.doc, all, computeCommentRanges(state.doc)).filter(
+    (h) => h.fromLine > frontmatterEndLine,
+  );
   if (hs.length === 0) return null;
   const fmData =
     frontmatterEndLine > 0
@@ -64,7 +63,7 @@ export function computeLiveHeadingNumbers(state, frontmatterEndLine) {
       : null;
   const ctx = resolveHeadingNumberingForDoc(fmData);
   const nums = computeHeadingNumbers(
-    hs.map((h) => ({ level: h.level, rawTitle: liveRawHeadingTitle(state.doc, h.fromLine) })),
+    hs.map((h) => ({ level: h.level, rawTitle: h.rohTitel })),
     ctx,
   );
   const map = new Map();

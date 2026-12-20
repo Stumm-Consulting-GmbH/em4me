@@ -25,7 +25,11 @@
 'use strict';
 
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
-const { parseTableDefinition } = require('../../shared/database/table-definition.js');
+const {
+  parseTableDefinition,
+  istKarteiForm,
+} = require('../../shared/database/table-definition.js');
+const { regelTexte } = require('../../shared/database/zell-sichtbar.js');
 const {
   baueRegelKontext,
   pruefeFeldRegeln,
@@ -111,7 +115,10 @@ function pruefe({ schritte, ersetzungen }) {
   for (const schritt of schritte) {
     const { anweisung, bestand } = schritt;
     if (anweisung.art !== ART_ANLEGEN && anweisung.art !== ART_AENDERN) continue;
-    const texte = resultierendeTexte(schritt, frueher);
+    // Bedingungen sehen im Datensatz-Block den sichtbaren Text ohne private
+    // Kommentare, wie Maske und Anzeige (`regelTexte`).
+    const kommentare = !(bestand.definition && istKarteiForm(bestand.definition));
+    const texte = regelTexte(resultierendeTexte(schritt, frueher), kommentare);
     const kontext = baueRegelKontext(bestand.fields, texte);
     const stelle = { position: anweisung.position, tabelle: anweisung.tabelle, id: schritt.id };
 

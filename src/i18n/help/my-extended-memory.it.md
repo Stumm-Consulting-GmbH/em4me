@@ -32,7 +32,7 @@ Tre casi portano a un messaggio invece che a una voce:
 
 Ogni riga porta un riferimento temporale e una breve selezione: per un'area il numero di file Markdown, per un libro il numero di capitoli, per una libreria il numero di libri e, in ogni caso, lo spazio occupato.
 
-**I dati non vengono aggiornati di continuo.** Sono rilevati nel momento in cui il contenitore viene aggiunto e poi solo su vostra richiesta: «Rileva di nuovo» legge il contenitore un'altra volta e fissa un nuovo riferimento temporale. Per questo il riferimento compare su ogni riga: dice a quale momento si riferiscono i dati. Chi ha lavorato una settimana in un'area vede qui dapprima i dati della settimana precedente; un clic li porta a oggi.
+**I dati non vengono aggiornati di continuo.** Sono rilevati nel momento in cui il contenitore viene aggiunto e poi solo su vostra richiesta: «Rileva di nuovo» legge il contenitore un'altra volta e fissa un nuovo riferimento temporale. Per questo il riferimento compare su ogni riga: dice a quale momento si riferiscono i dati. Chi ha lavorato una settimana in un'area vede qui dapprima i dati di due settimane fa; un clic li porta a oggi.
 
 Uno **spazio di lavoro** non ha dati chiave né pulsante di rilevamento: non è una cartella, ma una composizione. Ciò che compone sta nella sua riga e nella vista di dettaglio: i contenitori a cui è collegato, il numero delle sue finestre e il numero dei **documenti aperti** in esse.
 

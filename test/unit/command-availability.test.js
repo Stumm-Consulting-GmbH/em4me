@@ -71,8 +71,8 @@ const PALETTE_QUELLE = fs.readFileSync(
 // mal vier Belegungen aufgezählt. In der Grundgesamtheit KONTEXTE stehen beide
 // auf false.
 const LAGE_FELDER = ['inDatentabelle', 'diagrammGewaehlt'];
-// Die vier Belegungen der beiden Lage-Felder.
-const LAGE_BELEGUNGEN = [
+// Die vier Belegungen zweier Felder, der Lage-Felder wie der Verlaufs-Felder.
+const BELEGUNGEN = [
   [false, false],
   [true, false],
   [false, true],
@@ -154,21 +154,44 @@ function liestUngenanntesFeld(bedingung) {
   return false;
 }
 
-// 4T-002562: Eine Lage-Belegung wird für eine Auswertung am Kontext selbst
-// gesetzt und danach wieder auf false gestellt, statt je Belegung eine Kopie
-// des Kontexts zu bauen. Die Kopien waren die Kosten der beiden Lage-Fälle:
+// 4T-002562: Eine Belegung zweier Felder wird für eine Auswertung am Kontext
+// selbst gesetzt und danach wieder auf false gestellt, statt je Belegung eine
+// Kopie des Kontexts zu bauen. Die Kopien waren die Kosten der beiden Lage-Fälle:
 // rund 44 Millionen neue Objekte je Lauf. Die Fälle einer Datei laufen
 // nacheinander, und das finally stellt den Kontext auch nach einer Ausnahme
 // zurück; KONTEXTE trägt nach jeder Auswertung wieder seine Grund-Belegung.
-function inLageBelegung(ctx, inDatentabelle, diagrammGewaehlt, auswertung) {
-  ctx.inDatentabelle = inDatentabelle;
-  ctx.diagrammGewaehlt = diagrammGewaehlt;
+// 4T-003127: gemeinsam für die Lage-Felder und die Verlaufs-Felder, damit das
+// Kopier-Muster nicht mit dem nächsten Feld-Paar zurückkehrt. Je Paar schreibt
+// ein eigener Setzer mit festen Feld-Namen: Mit `ctx[feld] = …` für beide Paare
+// brauchte das zweite gemessen das Dreifache des ersten.
+const setzeLage = (ctx, a, b) => {
+  ctx.inDatentabelle = a;
+  ctx.diagrammGewaehlt = b;
+};
+const setzeVerlauf = (ctx, a, b) => {
+  ctx.kannZurueck = a;
+  ctx.kannVor = b;
+};
+function inBelegung(ctx, setze, [a, b], auswertung) {
+  setze(ctx, a, b);
   try {
     return auswertung(ctx);
   } finally {
-    ctx.inDatentabelle = false;
-    ctx.diagrammGewaehlt = false;
+    setze(ctx, false, false);
   }
+}
+// Nennt die Bedingung eines der beiden Felder?
+const nennt = (bedingung, felder) => bedingung.felder.some((f) => felder.includes(f));
+const inGrundBelegung = (felder) => KONTEXTE.every((c) => felder.every((f) => c[f] === false));
+
+// Antwortet eine Bedingung bei irgendeiner Belegung der beiden Felder anders als
+// bei der Grund-Belegung? Voraussetzung: inGrundBelegung der beiden Felder.
+const WECHSEL = BELEGUNGEN.filter(([a, b]) => a || b);
+function empfindlich(setze, pruefe) {
+  return KONTEXTE.some((ctx) => {
+    const grund = pruefe(ctx);
+    return WECHSEL.some((w) => inBelegung(ctx, setze, w, pruefe) !== grund);
+  });
 }
 
 function kontext(teil) {
@@ -394,26 +417,18 @@ describe('Bedingungs-Katalog (4T-001635)', () => {
   // 5000 ms; einzeln und ohne Last brauchte er 4768 ms. Jetzt ist die
   // Grund-Belegung der Kontext selbst (in KONTEXTE stehen beide Lage-Felder auf
   // false, der Fall stellt das fest), und die drei übrigen Belegungen setzt
-  // inLageBelegung am Kontext und stellt sie danach zurück. Der Vergleich der
+  // inBelegung am Kontext und stellt sie danach zurück. Der Vergleich der
   // Grund-Belegung mit sich selbst entfällt: Er verglich zwei inhaltsgleiche
   // Eingaben und konnte bei keiner Bedingung anschlagen, die bei gleicher
   // Eingabe gleich antwortet, auch bei einer nicht, die fremde Felder liest.
   // Dass die Grund-Belegung nach jedem verändernden Fall wieder steht, stellen
   // die drei Fälle an ihrem Ende fest.
-  const LAGE_WECHSEL = LAGE_BELEGUNGEN.filter(([a, d]) => a || d);
-  function lageEmpfindlich(pruefe) {
-    return KONTEXTE.some((ctx) => {
-      const grund = pruefe(ctx);
-      return LAGE_WECHSEL.some(([a, d]) => inLageBelegung(ctx, a, d, pruefe) !== grund);
-    });
-  }
+  const lageEmpfindlich = (pruefe) => empfindlich(setzeLage, pruefe);
 
   it('Bedingungen ohne Lage-Feld sind gegen beide Lage-Felder unempfindlich', () => {
     // Voraussetzung der Grund-Belegung: in KONTEXTE stehen beide Lage-Felder auf false.
     expect(KONTEXTE.some((c) => c.inDatentabelle || c.diagrammGewaehlt)).toBe(false);
-    const ohneLage = AVAILABILITY_CATALOG.filter(
-      (b) => !b.felder.some((f) => LAGE_FELDER.includes(f)),
-    );
+    const ohneLage = AVAILABILITY_CATALOG.filter((b) => !nennt(b, LAGE_FELDER));
     expect(ohneLage.length).toBe(AVAILABILITY_CATALOG.length - 2);
     const befunde = ohneLage.filter((b) => lageEmpfindlich(b.pruefe)).map((b) => b.name);
     expect(befunde, 'Bedingungen, die still ein Lage-Feld lesen').toEqual([]);
@@ -437,13 +452,11 @@ describe('Bedingungs-Katalog (4T-001635)', () => {
   // Basis mal vier Belegungen der Lage-Felder aufgezählt. Geprüft wird wie oben,
   // dass keine ein Feld außerhalb ihrer Liste liest, und dazu ihr Ausdruck.
   //
-  // 4T-002562: Die Belegung setzt inLageBelegung am Kontext, statt eine Kopie zu
+  // 4T-002562: Die Belegung setzt inBelegung am Kontext, statt eine Kopie zu
   // bauen, und der Schlüssel ist die Zahl aus belegungsSchluessel; alle vier
   // Belegungen bleiben, weil der Fall auch freie und gesperrte Lagen zählt.
   it('die beiden Lage-Bedingungen, aufgezählt über Basis mal vier Belegungen', () => {
-    const mitLage = AVAILABILITY_CATALOG.filter((b) =>
-      b.felder.some((f) => LAGE_FELDER.includes(f)),
-    );
+    const mitLage = AVAILABILITY_CATALOG.filter((b) => nennt(b, LAGE_FELDER));
     expect(mitLage.map((b) => b.name)).toEqual(['datentabelleAenderbar', 'diagrammAenderbar']);
     const soll = {
       datentabelleAenderbar: (c) =>
@@ -479,7 +492,7 @@ describe('Bedingungs-Katalog (4T-001635)', () => {
         }
       };
       for (const ctx of KONTEXTE) {
-        for (const [a, d] of LAGE_BELEGUNGEN) inLageBelegung(ctx, a, d, auswerten);
+        for (const w of BELEGUNGEN) inBelegung(ctx, setzeLage, w, auswerten);
       }
       expect(falsch, `${b.name}: Ausdruck weicht ab`).toBe(0);
       expect(frei, `${b.name}: gibt nie frei`).toBeGreaterThan(0);
@@ -495,43 +508,40 @@ describe('Bedingungs-Katalog (4T-001635)', () => {
   // Jede Bedingung ohne Verlaufs-Feld antwortet bei jeder Belegung beider
   // Felder wie bei beiden auf false. Zweitens: Die beiden Verlaufs-Bedingungen
   // lesen genau ihr Feld.
-  function verlaufEmpfindlich(pruefe) {
-    return KONTEXTE.some((ctx) => {
-      const grund = pruefe({ ...ctx, kannZurueck: false, kannVor: false });
-      return LAGE_BELEGUNGEN.some(
-        ([z, v]) => pruefe({ ...ctx, kannZurueck: z, kannVor: v }) !== grund,
-      );
-    });
-  }
+  //
+  // 4T-003127: Beide Fälle bauten je Bedingung, Kontext und Belegung eine Kopie
+  // des Kontexts. Jetzt setzen sie die Belegung am Kontext, wie die Lage-Fälle
+  // seit 4T-002562 und mit derselben Hilfsfunktion; dieselben Vergleiche bleiben.
+  const verlaufEmpfindlich = (pruefe) => empfindlich(setzeVerlauf, pruefe);
 
   it('Bedingungen ohne Verlaufs-Feld sind gegen beide Verlaufs-Felder unempfindlich', () => {
-    const ohne = AVAILABILITY_CATALOG.filter(
-      (b) => !b.felder.some((f) => VERLAUF_FELDER.includes(f)),
-    );
+    expect(inGrundBelegung(VERLAUF_FELDER)).toBe(true);
+    const ohne = AVAILABILITY_CATALOG.filter((b) => !nennt(b, VERLAUF_FELDER));
     expect(ohne.length).toBe(AVAILABILITY_CATALOG.length - 2);
     const befunde = ohne.filter((b) => verlaufEmpfindlich(b.pruefe)).map((b) => b.name);
     expect(befunde, 'Bedingungen, die still ein Verlaufs-Feld lesen').toEqual([]);
     // Gegenprobe: eine Bedingung, die still ein Verlaufs-Feld liest, fällt auf.
     expect(verlaufEmpfindlich((c) => !!c.hasTab && !c.kannVor)).toBe(true);
+    expect(inGrundBelegung(VERLAUF_FELDER)).toBe(true);
   });
 
   it('die beiden Verlaufs-Bedingungen lesen genau ihr Feld', () => {
-    const mit = AVAILABILITY_CATALOG.filter((b) =>
-      b.felder.some((f) => VERLAUF_FELDER.includes(f)),
-    );
+    const mit = AVAILABILITY_CATALOG.filter((b) => nennt(b, VERLAUF_FELDER));
     expect(mit.map((b) => [b.name, b.felder])).toEqual([
       ['navZurueck', ['kannZurueck']],
       ['navVor', ['kannVor']],
     ]);
     let falsch = 0;
     for (const ctx of KONTEXTE) {
-      for (const [z, v] of LAGE_BELEGUNGEN) {
-        const c = { ...ctx, kannZurueck: z, kannVor: v };
-        if (isAvailable('navZurueck', c) !== z) falsch += 1;
-        if (isAvailable('navVor', c) !== v) falsch += 1;
+      for (const [z, v] of BELEGUNGEN) {
+        inBelegung(ctx, setzeVerlauf, [z, v], (c) => {
+          if (isAvailable('navZurueck', c) !== z) falsch += 1;
+          if (isAvailable('navVor', c) !== v) falsch += 1;
+        });
       }
     }
     expect(falsch, 'Verlaufs-Bedingungen lesen mehr als ihr Feld').toBe(0);
+    expect(inGrundBelegung(VERLAUF_FELDER)).toBe(true);
   });
 
   it('wertet jede Bedingung an ihrer freigebenden und ihrer sperrenden Lage aus', () => {

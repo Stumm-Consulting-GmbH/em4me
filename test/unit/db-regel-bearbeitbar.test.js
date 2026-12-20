@@ -677,3 +677,68 @@ describe('Bearbeitbarkeit am Feld: die Schreib-Schnittstelle (4T-002312, AK2)', 
     ]);
   });
 });
+
+describe('Bearbeitbarkeit: private Kommentare in der Zelle (Zweitblick Runde 2, Bündel 3E-000494)', () => {
+  // Die Bedingung sieht im Datensatz-Block den sichtbaren Text, wie Maske und
+  // Anzeige; ein Kommentar macht einen gebuchten Beleg nicht änderbar.
+  const GEBUCHT_MIT_KOMMENTAR = ['r-00002', 'B-2', 'gebucht %%Rückfrage an Anna%%'];
+
+  it('weist das Ändern eines gebuchten Belegs mit Kommentar im Status ab', async () => {
+    const { wurzel, pfad, s } = belege(MIT_MELDUNG, [OFFEN, GEBUCHT_MIT_KOMMENTAR]);
+    const vorher = lies(pfad);
+
+    const ergebnis = await s.fuehreAuftragAus(wurzel, {
+      anweisungen: [aendere('r-00002', gelesen(GEBUCHT_MIT_KOMMENTAR), { nummer: 'B-2a' })],
+    });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(nahte(ergebnis)).toEqual([gesperrt()]);
+    expect(lies(pfad)).toBe(vorher);
+  });
+
+  it('lässt das Ändern eines offenen Belegs mit Kommentar im Status zu', async () => {
+    const offen = ['r-00001', 'B-1', 'offen %%prüfen%%'];
+    const { wurzel, pfad, s } = belege([`  editable: 'status = "offen"'`], [offen]);
+
+    const ergebnis = await s.fuehreAuftragAus(wurzel, {
+      anweisungen: [aendere('r-00001', gelesen(offen), { nummer: 'B-1a' })],
+    });
+
+    expect(ergebnis.ok).toBe(true);
+    expect(lies(pfad)).toContain('| offen %%prüfen%%');
+  });
+
+  it('liest in einer Karteikarte `%%` als Text: der Status ist dann nicht «gebucht»', async () => {
+    const wurzel = bereich();
+    const definition = kopfDefinition(MIT_MELDUNG);
+    definition.splice(1, 0, '  storage: cards');
+    const kopf = lege(wurzel, 'Beleg/Beleg.md', ['---', ...definition, '---', ''].join('\n'));
+    const karte = (id, nummer, status) =>
+      lege(
+        wurzel,
+        `Beleg/${nummer}.md`,
+        ['---', `db-record: ${id}`, `nummer: ${nummer}`, `status: ${status}`, '---', ''].join('\n'),
+      );
+    const mitKommentar = karte('r-00001', 'B-1', 'gebucht %%intern%%');
+    const gebucht = karte('r-00002', 'B-2', 'gebucht');
+    const pruefNaht = erzeugePruefNaht({
+      regeln: [bearbeitbarRegel],
+      tabellenSicht: sichtMit(kopf),
+      fsp,
+    });
+    const s = schnittstelle({ pruefNaht });
+    const auftrag = (id, erwartet, nummer) =>
+      s.fuehreAuftragAus(wurzel, {
+        anweisungen: [aendere(id, erwartet, { nummer }, { tabelle: 'Beleg/Beleg.md' })],
+      });
+
+    const frei = await auftrag('r-00001', { nummer: 'B-1', status: 'gebucht %%intern%%' }, 'B-1a');
+    expect(frei.ok, JSON.stringify(frei.lagen)).toBe(true);
+    expect(lies(mitKommentar)).toContain('nummer: B-1a');
+
+    // Gegenprobe: ohne Kommentar greift die Bedingung auch in der Karteikarte.
+    const gesperrte = await auftrag('r-00002', { nummer: 'B-2', status: 'gebucht' }, 'B-2a');
+    expect(nahte(gesperrte).map((naht) => naht.code)).toEqual([REGEL_LAGEN.nichtBearbeitbar]);
+    expect(lies(gebucht)).toContain('nummer: B-2\n');
+  });
+});

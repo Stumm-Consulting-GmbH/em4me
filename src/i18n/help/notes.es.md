@@ -10,7 +10,7 @@ Una nota pertenece siempre al documento activo. Un documento aún **sin nombre**
 
 ## Escribir y vista previa
 
-El campo de entrada acepta Markdown. Un conmutador en la cabecera del panel alterna entre **edición** y una **vista previa renderizada** del texto de la nota. La vista previa está activa al principio; que un panel se abra en edición o en vista previa lo determina «Mostrar la vista previa de notas por defecto» (Ajustes → Apariencia). El conmutador vale por columna y para la sesión en curso.
+El campo de entrada acepta Markdown. Un conmutador en la cabecera del panel alterna entre **edición** y una **vista previa renderizada** del texto de la nota. La vista previa está activa al principio; que un panel se abra en edición o en vista previa lo determina «Mostrar la vista previa de notas por defecto» (Configuración → Apariencia). El conmutador vale por columna y para la sesión en curso.
 
 Así puede verse una nota:
 

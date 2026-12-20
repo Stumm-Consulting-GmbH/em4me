@@ -187,6 +187,20 @@ function feldTextOhneKommentare(text) {
   return stripPercentComments(text);
 }
 
+/**
+ * 4T-003206 (Bündel 3E-000494): Stellt sicher, dass die Code-Frage des Scanners
+ * der privaten Kommentare angemeldet ist, bevor ein Feld-Wert mit `%%` am
+ * sichtbaren Text ausgelegt wird (`zell-sichtbar.js`). Der Zerleger meldet sie
+ * beim ersten Laden an; ohne ihn gälte die sichere Seite des Scanners, und ein
+ * Marker in Code verbürge den Rest des Werts.
+ *
+ * @param {string} [text] Ist er angegeben und ohne `%%`, geschieht nichts.
+ */
+function stelleCodeFrageSicher(text) {
+  if (typeof text === 'string' && !text.includes('%%')) return;
+  zerleger();
+}
+
 module.exports = {
   feldTextMitGeleertenKommentaren,
   feldTextOhneKommentare,
@@ -194,6 +208,7 @@ module.exports = {
   kommentarSperre,
   regelStand,
   setzeKommentarRegel,
+  stelleCodeFrageSicher,
   textMitGeleertenKommentaren,
   textOhnePrivateKommentare,
   zeilenOhneKommentare,

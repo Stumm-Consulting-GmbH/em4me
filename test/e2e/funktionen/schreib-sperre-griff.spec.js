@@ -26,34 +26,17 @@
 // Anwendung, Ergebnis» in 4T-002923) prüfte den Zahlenwert mit einer eigenen
 // Datei; dieser Fall nimmt die Sperre über das Modul selbst, damit genau die
 // Werte des Moduls geprüft sind (Plan-Punkt 3). Das Modul wird im Hauptprozess
-// über `createRequire` geladen (Muster bereich-mehrfach.spec.js).
+// über `createRequire` geladen, unter dem Pfad, unter dem es dort läuft
+// (`hauptModulPfad`, 4T-003220): gegen die Programmdatei also das gepackte Modul
+// und nicht das des Repositoriums.
 'use strict';
 
-const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
-const { hauptLesen } = require('../helpers/haupt-zugriff');
+const { hauptLesen, hauptModulPfad } = require('../helpers/haupt-zugriff');
 
-const SPERRE = path.resolve(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src',
-  'main',
-  'documents',
-  'schreib-sperre.js',
-);
-const ATOMIC = path.resolve(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src',
-  'main',
-  'documents',
-  'atomic-write.js',
-);
+const SPERRE = 'src/main/documents/schreib-sperre.js';
+const ATOMIC = 'src/main/documents/atomic-write.js';
 
 test.describe('4T-002923: kurze Schreib-Sperre an der Laufzeit der Anwendung', () => {
   test('SPERRE-GRIFF-01: exklusiver Griff hält, Löschen beim Schließen wirkt', async () => {
@@ -120,7 +103,10 @@ test.describe('4T-002923: kurze Schreib-Sperre an der Laufzeit der Anwendung', (
             nfs.rmSync(ordner, { recursive: true, force: true });
           }
         },
-        { sperreModul: SPERRE, atomicModul: ATOMIC },
+        {
+          sperreModul: await hauptModulPfad(app, SPERRE),
+          atomicModul: await hauptModulPfad(app, ATOMIC),
+        },
       );
       console.log('SPERRE-GRIFF ' + JSON.stringify(ergebnis));
       expect(ergebnis.griffFassung).toBe(true);

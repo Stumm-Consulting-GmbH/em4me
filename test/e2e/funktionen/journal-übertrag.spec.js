@@ -45,7 +45,7 @@ const { launchApp, closeApp } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
 const { pressUntil, pressUntilVisible, oeffneEinstellungsSeite } = require('../helpers/eingabe');
 const { leseJsonOderNull } = require('../helpers/dateien');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { hauptSenden, hauptLesen, hauptModulPfad } = require('../helpers/haupt-zugriff');
 const { menuZustand, menuEintrag } = require('../helpers/menu-zustand');
 
 const ZEIT = { timeout: 15000 };
@@ -56,7 +56,7 @@ const PALETTE_ITEM = '.command-palette-item';
 const BEFEHL = 'Offene Aufgaben in den aktuellen Journal-Eintrag';
 const AUSWAHL = '#template-select-modal';
 // Puffer-Schicht des Hauptprozesses (JU-15).
-const OVERLAY = path.resolve(__dirname, '..', '..', '..', 'src', 'main', 'index', 'overlay.js');
+const OVERLAY = 'src/main/index/overlay.js';
 const UEBERTRAGEN = '»'; // Zeichen des Status «Übertragen» (»)
 
 // Lokales Datum als yyyy-MM-dd, verschoben um `tage` (konsistent zum
@@ -388,16 +388,17 @@ test.describe('JU-15: Befehl nach dem Übertrag bei offenen Reitern, Ansicht «G
       // des neu geladenen Reiters, und er gleicht dem Platten-Stand. Er stellt
       // sich erst Sekunden nach dem Übertrag ein; gewartet wird auf ihn, nicht
       // auf eine feste Zeit.
+      const overlay = await hauptModulPfad(app, OVERLAY);
       await expect
         .poll(
           () =>
             hauptLesen(
               app,
-              (_e, { overlay, abs }) => {
-                const laden = process.getBuiltinModule('node:module').createRequire(overlay);
-                return laden(overlay).bufferTextFor(abs);
+              (_e, { modul, abs }) => {
+                const laden = process.getBuiltinModule('node:module').createRequire(modul);
+                return laden(modul).bufferTextFor(abs);
               },
-              { overlay: OVERLAY, abs: datei(areaRoot, heute) },
+              { modul: overlay, abs: datei(areaRoot, heute) },
             ),
           ZEIT,
         )

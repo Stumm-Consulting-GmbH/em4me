@@ -14,7 +14,7 @@ Los documentos nuevos que nunca se han guardado (pestañas sin título con conte
 
 El almacenamiento solo actúa al cerrar la aplicación o una ventana, no al cerrar una sola pestaña (Ctrl+W); un borrador individual se descarta deliberadamente mediante el diálogo de guardado. Los archivos ya guardados no se ven afectados y conservan su diálogo de guardado al salir.
 
-Desactivación en «Ajustes → Comportamiento» con «Conservar los documentos nuevos sin guardar al salir» (predeterminado: activado).
+Desactivación en «Configuración → Comportamiento» con «Conservar los documentos nuevos sin guardar al salir» (predeterminado: activado).
 
 ## Ventanas
 
@@ -109,7 +109,7 @@ La pregunta aparece en cada camino que abre un área, por ejemplo desde «Abrir 
 
 ### Límites estrictos
 
-Dentro de una aplicación de área, el área es el límite: el diálogo de apertura empieza en el área y rechaza una selección externa, «Recientes» solo muestra archivos del área, «Guardar como» solo acepta destinos dentro del área, y tampoco entra ningún archivo ajeno por arrastrar y soltar. Los archivos del gestor de archivos se abren siempre en una aplicación sin área.
+Dentro de una aplicación de área, el área es el límite: el diálogo de apertura empieza en el área y rechaza una selección externa, «Recientes» solo muestra archivos del área, «Guardar como» solo acepta destinos dentro del área, y tampoco entra ningún archivo ajeno por arrastrar y soltar. La única excepción: si la carpeta del área falta o no está accesible, «Guardar como» acepta también un destino fuera de ella, para que no se pierda ningún texto. El archivo nuevo se abre en una aplicación sin área; en cuanto la carpeta vuelve, el límite rige de nuevo. Los archivos del gestor de archivos se abren siempre en una aplicación sin área.
 
 Los enlaces cuyo destino está fuera del área se marcan con un subrayado de advertencia; la información sobre herramientas muestra la ruta completa del destino. Un clic no abre el destino, sino que informa del motivo en la barra de estado. También las imágenes incrustadas aparecen solo si su archivo está dentro del área; detalles en la página [Imágenes](images.md).
 
@@ -221,7 +221,7 @@ La función puede desactivarse como extensión «Espacios de trabajo»: desapare
 
 Cada documento se abre en el lugar donde lo dejó por última vez. Se recuerdan la primera línea visible y el cursor. Es el mismo lugar en todas las vistas: si cambia de la vista renderizada a la vista de código o al modo en vivo, arriba está la misma línea, y lo mismo ocurre al volver. Si cambia entre documentos abiertos, también el cursor vuelve a su sitio. No hay nada que configurar.
 
-El lugar se recuerda en cuanto hace una breve pausa y, a más tardar, al cerrar la pestaña, la ventana o la aplicación. Sobrevive a un reinicio: también las pestañas restauradas al iniciar se abren en su lugar, y si la restauración de sesión está desactivada, un documento se abre en su lugar la próxima vez que lo abra. Un favorito abre un documento cerrado en su lugar; si el documento ya está abierto, pasa al frente y se queda donde está.
+El lugar se recuerda en cuanto hace una breve pausa y, a más tardar, al cerrar la pestaña, la ventana o la aplicación. Sobrevive a un reinicio: también las pestañas restauradas al iniciar se abren en su lugar, y si la restauración de sesión está desactivada, un documento se abre en su lugar la próxima vez que lo abra. Un marcador abre un documento cerrado en su lugar; si el documento ya está abierto, pasa al frente y se queda donde está.
 
 **Un destino buscado tiene prioridad.** Si abre un documento con un destino concreto, se abre en el destino y no en el lugar recordado: mediante un enlace a un encabezado o a un bloque, un resultado de búsqueda, una entrada del panel «Retroenlaces», un recordatorio o un resultado de tarea con línea.
 

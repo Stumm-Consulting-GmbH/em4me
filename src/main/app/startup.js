@@ -526,7 +526,7 @@ function createStartup(deps) {
     }
   }
 
-  return { starteApp, zweitInstanz };
+  return { starteApp, zweitInstanz, deliverExternalFiles };
 }
 
 module.exports = { createStartup, gibWartendeZweitstartDateien };

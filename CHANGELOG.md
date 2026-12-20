@@ -14,6 +14,214 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.166.1.8541] - 2026-12-20 — Dokument retten, wenn der Bereichs-Ordner fehlt, Anker nur beim Bearbeiten änderbar, Inhaltsverzeichnis ohne private Kommentare, dazu zehn weitere Fehlerbehebungen
+
+Zug
+3E-000490,
+der erste Fehler-Zug von Ende Dezember 2026, mit dem Mitglied
+3E-000494,
+dem Bündel dieses Zuges. Es bringt dreizehn Änderungen an der Anwendung, vom
+Ausweg beim Speichern, wenn der Ordner des Bereichs fehlt, bis zu Berichtigungen
+in vier Sprachfassungen, dazu eine Behebung am Linux-Bau, und zieht das Handbuch
+an sieben Seiten nach (Abschluss-Anteil in
+4T-003212).
+
+**Was der Zug als Ganzes zeigt:** Fehlt der Ordner eines Bereichs oder ist er
+nicht erreichbar, sagt die Anwendung das beim Speichern und bietet einen Ort
+außerhalb des Bereichs an, so dass der Text nicht verloren geht. Das Panel
+«Block-Eigenschaften» ändert ohne eingeschaltetes Bearbeiten nichts mehr. Das
+Inhaltsverzeichnis, die Outgoing-Links, die Mindmap-Ansicht, die Spalten-Titel
+der Kanban-Tafel, der Fußnoten-Hinweis und die Masken der Datenbank zeigen
+private Kommentare nicht mehr. Einstellungen eines Bereichs, die eine neuere
+Fassung abgelegt hat, bleiben erhalten. «Ersetzen» mit «Regulärer Ausdruck»
+ersetzt jeden gezeigten Treffer, das Ersetzen im Bereich lässt den Umbruch vor
+dem Ende eines Blocks stehen, und ein Verweis mit Ordner-Anteil folgt einem
+verschobenen Bild. Abfragen erkennen Zeitpunkte mit Zeitzonen-Angabe, und der
+Abstand zweier Daten zählt auch über eine Zeitumstellung ganze Tage. Drei
+Einträge ändern sichtbares Verhalten und sind als **Verhaltensänderung**
+gekennzeichnet. Neue Funktionen bringt der Zug nicht.
+
+### Behoben
+
+- **Dokument retten, wenn der Ordner des Bereichs fehlt** (`4T-003204`). Vorher
+  erschien beim Speichern nur der Dialog «Schreibfehler», und «Speichern unter…»
+  wies jeden Ort außerhalb des verschwundenen Bereichs ab; das Dokument ließ
+  sich nicht mehr speichern. Ursache: Die Bereichs-Grenze galt auch dann, wenn
+  es ihren Ordner nicht mehr gab. Jetzt sagt ein Dialog, dass der Ordner fehlt
+  oder nicht erreichbar ist, etwa nach dem Löschen im Dateimanager oder bei
+  einem getrennten Netzlaufwerk, und dass nicht gespeichert wurde. «Erneut
+  versuchen» speichert am bisherigen Ort, sobald der Ordner wieder da ist.
+  «Speichern unter…» nimmt einen Ort außerhalb an; die neue Datei öffnet sich in
+  einer Applikation ohne Bereich, und das Dokument im bisherigen Fenster gilt
+  als gespeichert, solange währenddessen nichts getippt wurde. «Abbrechen» lässt
+  den Text ungespeichert im Editor. Das automatische Speichern zeigt nur einen
+  Hinweis in der Statusleiste. Ist der Ordner wieder da, gilt die Grenze sofort
+  wieder; solange er vorhanden ist, bleibt alles wie bisher.
+- **Anker und Eigenschaften nur mit eingeschaltetem Bearbeiten änderbar**
+  (`4T-002575`). Vorher legte das Panel «Block-Eigenschaften» in der
+  Quellcode-Ansicht auch ohne eingeschaltetes Bearbeiten Anker an, benannte sie
+  um und schrieb Feldwerte, und Strg+Z nahm das dort nicht zurück. Ursache: Das
+  Panel prüfte nur die Ansicht und nicht, ob das Bearbeiten eingeschaltet ist.
+  Jetzt zeigt es Anker und Eigenschaften dann nur an und nennt den Grund in
+  einer Hinweis-Zeile, auch in der Lese-Ansicht; der Sprung zu einem Anker
+  bleibt möglich. **Verhaltensänderung:** Wer Anker oder Block-Eigenschaften
+  ändern will, schaltet zuerst das Bearbeiten ein, mit dem Stift in der
+  Statusleiste oder mit Strg+E.
+- **Masken der Datenbank zeigen private Kommentare nicht mehr** (`4T-003206`).
+  Vorher stand ein privater Kommentar im Wert eines Datensatzes lesend in der
+  Einzel-Maske, in der Listen-Maske und in den Wert-Platzhaltern, und eine Zahl
+  mit Kommentar galt als falscher Typ. Ursache: Die Masken lasen den Rohtext der
+  Zelle. Jetzt zeigen Masken, Abfragen und Dashboards den Wert ohne Kommentar
+  und prüfen seinen Typ am sichtbaren Text, auch bei ausgeschalteter Erweiterung
+  «Kommentare». Beim Bearbeiten steht der Kommentar in der Eingabe und bleibt in
+  der Datei; das Kontrollkästchen behält ihn beim Umschalten. Ausgenommen sind
+  Karteikarten: Ihre Felder stehen im Frontmatter, dort ist `%%` gewöhnlicher
+  Text. **Verhaltensänderung:** Ein Pflichtfeld, das nur einen privaten
+  Kommentar enthält, gilt als leer.
+- **Einstellungen einer neueren Fassung bleiben im Bereich erhalten**
+  (`4T-002528`). Arbeiteten zwei Programmfassungen im selben Bereich, löschte
+  die ältere beim Ändern einer Einstellung still, was die neuere in den
+  betroffenen Abschnitten zusätzlich abgelegt hatte, etwa bei Journalen,
+  Bereichs-Lesezeichen, Varianten der Sidebar, Eigenschafts-Profilen oder
+  Vorlagen-Regeln. Ursache: Die Anwendung schrieb einen Abschnitt nur mit den
+  Angaben zurück, die sie selbst kennt. Jetzt bleiben unbekannte Angaben stehen.
+  Angezeigt werden sie nicht, und wer den ganzen Eintrag entfernt, entfernt sie
+  mit. Bei einer Vorlagen-Regel oder Profil-Bindung, die selbst geändert wird,
+  gehen die unbekannten Angaben dieses einen Eintrags weiter verloren. Der
+  Schutz wirkt in dieser Fassung und in späteren, nicht in älteren.
+- **«Ersetzen» mit «Regulärer Ausdruck» ersetzt jeden gezeigten Treffer**
+  (`4T-003207`). In einem Dokument außerhalb eines geöffneten Bereichs tat
+  «Ersetzen» bei einem Ausdruck, der seine Umgebung mitprüft, etwa
+  `foo(?=bar)`, nichts, und «Alle ersetzen» ließ solche Treffer stehen; bei
+  einem Ausdruck, der auch leeren Text trifft, etwa `x?`, stand der Ersatz
+  doppelt da. Ursache: Das Ersetzen wertete den Ausdruck am herausgeschnittenen
+  Treffer statt an seiner Stelle im Text aus. Jetzt wird jeder gezeigte Treffer
+  genau einmal ersetzt, und die gemeldete Zahl stimmt. Im Bereich ist das seit
+  1.165.1 so.
+- **Ersetzen im Bereich lässt Blöcke und private Kommentare heil**
+  (`4T-003209`). Stand in einem Abfrage-Block oder Datenblock ein `%%` ohne
+  Schließung, konnte ein Ausdruck für Leerraum den Umbruch vor dem Ende des
+  Blocks ersetzen; der Block schloss nicht mehr, und der folgende Text geriet
+  hinein. Außerdem konnte in einer Datensatz-Zeile mit einem `%%` in einem
+  Code-Stück ein Wort aus einem privaten Kommentar als Treffer erscheinen.
+  Ursache: Die Suche sperrte den Umbruch nicht und ordnete die Marker einer
+  solchen Zeile falsch zu. Jetzt bleibt der Umbruch stehen, und eine solche
+  Zeile bleibt von Suche und Ersetzen im Bereich ganz ausgenommen, also auch mit
+  ihrem sichtbaren Text.
+- **Verweis mit Ordner-Anteil folgt einem verschobenen Bild** (`4T-003208`).
+  Verschob der Workflow-Befehl `move` ein Bild oder eine andere Datei, die kein
+  Markdown-Dokument ist, in einen anderen Ordner, behielt ein Wiki-Verweis wie
+  `![[bilder/bild.png]]` den alten Ordner und zeigte ins Leere. Ursache: Das
+  Nachziehen ersetzte nur den Dateinamen. Jetzt zeigt der Verweis auf den neuen
+  Ort, geschrieben relativ zum verweisenden Dokument, etwa
+  `![[archiv/bild.png]]`. Ein Verweis nur mit dem Dateinamen bleibt, wie er ist.
+  Beim Verschieben eines ganzen Ordners werden Verweise auf die Bilder darin
+  weiterhin nicht nachgezogen.
+- **Zeitpunkte mit Zeitzonen-Angabe in Abfragen** (`4T-002735`). Ein Wert wie
+  `2026-11-15T10:00:00Z` in einer Eigenschaft galt in einer Abfrage als Text:
+  Eine Bedingung wie `bis < date(now)` traf nie zu, `dateformat` blieb leer, und
+  `max` lieferte nichts. Ursache: Die Erkennung kannte nur Werte ohne Zeitzone.
+  Jetzt gilt ein Zeitpunkt mit `Z` oder einem Versatz wie `+01:00` als genau
+  dieser Augenblick und wird in lokaler Zeit verglichen und ausgegeben. Werte
+  ohne Zeitzonen-Angabe gelten unverändert als lokale Zeit, ein ungültiger
+  Zeitpunkt bleibt Text. Die Schreibweise von `date(…)` in der Abfrage selbst ist
+  unverändert und nimmt keine Zeitzone an.
+- **Abstand zweier Daten zählt ganze Tage** (`4T-002669`). Lag eine
+  Zeitumstellung zwischen zwei Daten ohne Uhrzeit, trug der Abstand eine Stunde
+  zu viel oder zu wenig: `date(2026-06-12) - date(2025-11-12)` ergab «211d 23h»
+  statt «212d». Ebenso bekam ein Datum plus ganze Tage eine Uhrzeit. Ursache:
+  Gerechnet wurde mit der vergangenen Zeit statt mit Kalendertagen. Jetzt
+  ergeben zwei Daten ohne Uhrzeit ganze Tage, und ein Datum ohne Uhrzeit plus
+  oder minus ganze Tage bleibt ein Datum ohne Uhrzeit, in Abfragen,
+  Inline-Berechnungen und berechneten Feldern der Datentabelle. Zeitpunkte mit
+  Uhrzeit behalten die tatsächlich vergangene Zeit.
+- **Eingabetaste nach einer Aufgabe mit Status-Zeichen** (`4T-002396`). Am Ende
+  einer Aufgabe mit einem Status-Zeichen wie `[/]`, `[!]` oder `[*]` setzte die
+  Eingabetaste die Liste ohne Kästchen fort. Ursache: Die Erkennung kannte nur
+  die offene und die mit `x` erledigte Aufgabe. Jetzt entsteht eine neue offene
+  Aufgabe `[ ]`, in Aufzählungen und nummerierten Listen und auch bei selbst
+  angelegten Status-Zeichen. Am Ende einer Folgezeile einer solchen Aufgabe geht
+  die Liste wie bisher ohne Kästchen weiter.
+- **Panel «Lesezeichen» ohne geöffnetes Dokument** (`4T-003205`). Trug ein
+  Bereich nur Bereichs-Lesezeichen, konnte das eingeschaltete Panel ohne
+  geöffnetes Dokument verborgen bleiben. Ursache: Die Sidebar fragte nur die
+  allgemeinen Lesezeichen ab. Jetzt ist das eingeschaltete Panel sichtbar,
+  sobald einer der beiden Abschnitte ein Lesezeichen trägt; ohne jedes
+  Lesezeichen bleibt es wie bisher verborgen.
+- **Sprachfassungen berichtigt** (`4T-003210`). Das englische, französische,
+  spanische und italienische Handbuch ist an Stellen berichtigt, die unklar,
+  falsch übersetzt oder uneinheitlich benannt waren. Die Oberfläche nennt
+  Lesezeichen jetzt durchgehend «Marcadores» im Spanischen und «Signets» im
+  Französischen, vorher teils «Favoritos» und «Favoris». Die Schalter der
+  Kanban-Tafel heißen im Menü wie in den Einstellungen: im Spanischen «Mostrar
+  fechas de forma relativa», im Französischen «Étiquettes en pied de carte» und
+  «Afficher les échéances en relatif», im Italienischen «Tag a piè di scheda»
+  und «Mostra le scadenze in forma relativa». Die Einträge stehen an derselben
+  Stelle wie bisher.
+
+### Geändert
+
+- **Inhaltsverzeichnis folgt dem Dokument** (`4T-002864`).
+  **Verhaltensänderung:** Eine Überschrift in einem privaten Kommentar erscheint
+  im Inhaltsverzeichnis nicht mehr und ist dort nicht mehr anspringbar;
+  Kommentar-Text fehlt in den Titeln, und die Gliederungs-Nummern stimmen mit
+  dem Dokument überein. Vorher zeigte das Inhaltsverzeichnis solche
+  Überschriften samt ihrem Text und zählte sie mit. Ebenso zeigen die
+  Outgoing-Links, die Mindmap-Ansicht, die Spalten-Titel der Kanban-Tafel und
+  der Fußnoten-Hinweis im Live-Modus keinen privaten Kommentar mehr. Beim
+  Umbenennen einer Kanban-Spalte bleibt der Kommentar in der Datei stehen und
+  steht danach am Ende der Titel-Zeile. Das gilt auch bei ausgeschalteter
+  Erweiterung «Kommentare».
+
+### Dokumentation
+
+- **Handbuch zum Bündel** (`4T-003211`, `4T-003204`, `4T-002575`, `4T-003206`,
+  `4T-002735`, `4T-002669`, `4T-002864`, `4T-003208`), in allen fünf
+  Sprachfassungen. Die Seite «Dokument-Historie» beschreibt den Dialog bei
+  fehlendem Bereichs-Ordner, «Applikationen, Fenster und Bereiche» die Ausnahme
+  von der Bereichs-Grenze und «Workflows» den Ausweg nach dem Löschen der Wurzel
+  (`4T-003204`); «Workflows» nennt dazu die Verweise beim Wechsel des Ordners
+  (`4T-003208`). «Block-Eigenschaften» nennt das Bearbeiten als Voraussetzung
+  (`4T-002575`), «Datenbank» private Kommentare in Werten (`4T-003206`),
+  «Perspective-Abfrage» die Zeitzonen-Angabe (`4T-002735`) und die Dauer
+  zwischen zwei Daten (`4T-002669`), und «Inline-Konstrukte» die Ansichten neben
+  dem Dokument (`4T-002864`). Keine neue Seite; die Struktur von Menüs,
+  Einstellungen und Handbuch-Überblick bleibt unverändert.
+- Das englische, französische, spanische und italienische Handbuch sind nach
+  einer Durchsicht berichtigt (`4T-003210`).
+
+### i18n
+
+- Sieben neue Schlüssel in allen fünf Sprachen, gezählt am Unterschied der
+  Fragmente des Epic-Zweigs gegen `618d99f39`: sechs für den fehlenden
+  Bereichs-Ordner (`save.areaMissingTitle`, `save.areaMissingMessage`,
+  `save.areaMissingRetry`, `save.areaMissingSaveAs`, `save.areaMissingCancel`,
+  `statusbar.areaMissing`, `4T-003204`) und `blockProps.readOnlyHint` für das
+  Panel «Block-Eigenschaften» (`4T-002575`).
+- Berichtigte Werte (`4T-003210`): 25 im Französischen, 22 im Spanischen und
+  sechs im Italienischen, für die Benennung der Lesezeichen und der Schalter der
+  Kanban-Tafel in Menü, Befehlen, Hilfe und Rundgang. Der Prüffall
+  `test/unit/i18n/bezeichnungen-einheitlich.test.js` hält die Benennung fest.
+
+### Intern
+
+- **Linux-Bau löscht keine Windows-Dateien mehr** (`4T-003215`). Der Bau im
+  Container stempelte temporäre Bauten in Weltzeit und das Aufräumen verglich
+  beide Plattformen miteinander, so dass ein Bau die Dateien der anderen
+  Plattform entfernen konnte. `scripts/build-linux-docker.js` gibt dem Container
+  die Zeitzone des Rechners mit und bricht ohne sie ab; `scripts/archive-build.js`
+  räumt je Plattform auf, zugeordnet über `tempPlattform` in
+  `scripts/artefakt-muster.js`. Für Anwender ändert sich nichts.
+- **Neue Bausteine.** `src/shared/unbekannte-durchreichen.js` führt unbekannte
+  Einträge und Felder der Bereichsdatei mit (`4T-002528`);
+  `src/shared/database/zell-sichtbar.js` liefert den sichtbaren Text einer
+  Datensatz-Zelle (`4T-003206`); `src/main/area/bereichs-wurzel.js`,
+  `src/main/preload-speichern-dialoge.js` und
+  `src/renderer/modules/views/speicher-fehler.js` tragen den Ausweg bei
+  fehlendem Bereichs-Ordner, und `src/main/documents/datei-arten.js` führt die
+  Datei-Arten des Dialogs «Speichern unter», aus `src/main/ipc/files.js`
+  verlegt (`4T-003204`).
+
 ## [1.166.0.8336] - 2026-12-17 — Stufe 6 der Datenbank: Felder nachträglich ändern, Daten als CSV austauschen, Datenbank als Paket weitergeben
 
 Zug

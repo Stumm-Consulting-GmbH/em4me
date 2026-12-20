@@ -163,7 +163,10 @@ function ablaufAbgewiesen(
 ) {
   const name = auswertung && auswertung.name;
   const optionen = (auswertung && auswertung.optionen) || {};
-  const ablauf = name === 'e2e' || (name === 'ausschnitt' && Boolean(optionen.ablauf));
+  const ablauf =
+    name === 'e2e' ||
+    name === 'e2e-programmdatei' ||
+    (name === 'ausschnitt' && Boolean(optionen.ablauf));
   if (!ablauf || entscheidung.erlaubt) return false;
   ausgabe(abweisungsText('anwendung', entscheidung));
   return true;

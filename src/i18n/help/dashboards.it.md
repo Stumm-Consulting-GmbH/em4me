@@ -182,7 +182,7 @@ Un blocco dashboard che sta a sua volta in un blocco di codice esterno resta tes
 
 ## Viste, stampa ed esportazione
 
-- **Viste:** Renderizzato, Diviso e Dal vivo mostrano la stessa dashboard con gli stessi valori. Nella modalità Dal vivo il blocco si apre a testo sorgente non appena il cursore lo tocca, e si richiude in dashboard quando lo si lascia. Nella vista solo sorgente resta codice.
+- **Viste:** Renderizzato, Diviso e Live mostrano la stessa dashboard con gli stessi valori. Nella modalità Live il blocco si apre a testo sorgente non appena il cursore lo tocca, e si richiude in dashboard quando lo si lascia. Nella vista solo sorgente resta codice.
 - **Incorporamento:** Una dashboard in un documento o in una sezione incorporati compare come nell'originale, e i suoi campi di selezione restano utilizzabili, perché una scelta non modifica nulla del documento.
 - **Aggiornamento dal vivo:** I file nuovi, modificati ed eliminati si riflettono sui riquadri non appena l'indice li ha registrati, così come le modifiche non salvate di un file aperto.
 - **La stampa e l'esportazione PDF** mostrano i riquadri con la **scelta attuale** dei filtri, nella loro disposizione e senza i campi di selezione. I grafici vi compaiono chiari, anche se l'applicazione funziona in scuro.
@@ -245,4 +245,4 @@ Una dashboard funzionante sui file della Demo-Area compare nella sua pagina «17
 - **`!zeile` non porta indicazioni,** e un riquadro non ha un'altezza da scegliere; l'altezza segue il suo contenuto.
 - **Il grafico di un riquadro è un'immagine senza comandi;** un clic su di esso non apre alcun risultato. I risultati di un elenco o di una tabella invece sono cliccabili come nel testo corrente.
 - **La scelta dei filtri non viene salvata.** Chi vuole vedere stabilmente un certo stato lo fissa come preselezione nel blocco.
-- **Una dashboard in una citazione o in un elenco** può perdere la scelta dei suoi filtri al passaggio alla modalità Dal vivo e tornare alla preselezione.
+- **Una dashboard in una citazione o in un elenco** può perdere la scelta dei suoi filtri al passaggio alla modalità Live e tornare alla preselezione.

@@ -11,7 +11,7 @@
 // wird über den vollen Dateinamen samt Endung gesucht, wie die Anwendung es
 // anzeigt; Bild-Einbettungen `![…](…)` mit beliebiger Endung ziehen nach.
 // Verweise auf Markdown-Dokumente ziehen unverändert nach (AK3).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -225,5 +225,188 @@ describe('Rückstrich, Ordner-Sprung und gleichnamige Bilder (4T-003143)', () =>
   it('Unterseiten-Form /bilder/bild.png ist kein Bild-Pfad und bleibt stehen', () => {
     const text = '![[/bilder/bild.png]]\n';
     expect(nachzug(text, [BILD], undefined, WURZEL)).toBe(text);
+  });
+});
+
+// 4T-003208 (Epic 3E-000494, Story 4S-000231 AK9, Story 4S-001102 AK3): Wird ein
+// Bild in einen anderen Ordner verschoben (Ablauf-Befehl `move`), zieht ein
+// Wiki-Verweis mit Ordner-Anteil auf den neuen Ort nach, geschrieben relativ
+// zum Ordner des verweisenden Dokuments wie ein Markdown-Verweis. Bis dahin
+// bekam er nur den neuen Dateinamen, der alte Ordner-Anteil blieb stehen, und
+// der Verweis zeigte ins Leere. Alias, Anker und der Trenner der bisherigen
+// Schreibweise bleiben; ein Verweis nur mit Dateinamen bleibt unverändert; ein
+// neuer Ort außerhalb der Grenze lässt den Verweis stehen.
+describe('Bild verschieben zieht Wiki-Verweise mit Ordner-Anteil nach (4T-003208)', () => {
+  const R = String.raw;
+  const VERSCHOBEN = umbenennung('/bereich/bilder/bild.png', '/bereich/archiv/bild.png');
+  const verschieben = (text, contextPath = '/bereich/Notiz.md', angaben = WURZEL) =>
+    nachzug(text, [VERSCHOBEN], contextPath, angaben);
+
+  it('V1: Dokument im Bereich, ![[bilder/bild.png]] zeigt auf den neuen Ordner', () => {
+    expect(verschieben('![[bilder/bild.png]]\n')).toBe('![[archiv/bild.png]]\n');
+    const kopf = '---\ncover: "[[bilder/bild.png]]"\n---\n\nText\n';
+    expect(verschieben(kopf)).toBe('---\ncover: "[[archiv/bild.png]]"\n---\n\nText\n');
+  });
+
+  it('V2: Dokument in einem Unterordner bekommt den Weg relativ zu seinem Ordner', () => {
+    expect(verschieben('![[bilder/bild.png]]\n', UNTEN)).toBe('![[../archiv/bild.png]]\n');
+    expect(verschieben('![[../bilder/bild.png]]\n', UNTEN)).toBe('![[../archiv/bild.png]]\n');
+  });
+
+  it('V3: Rückstrich-Schreibweise und führendes ./ bleiben erhalten', () => {
+    expect(verschieben(R`![[bilder\bild.png]]` + '\n')).toBe(R`![[archiv\bild.png]]` + '\n');
+    expect(verschieben(R`![[bilder\bild.png]]` + '\n', UNTEN)).toBe(
+      R`![[..\archiv\bild.png]]` + '\n',
+    );
+    expect(verschieben(R`![[.\bilder\bild.png]]` + '\n')).toBe(R`![[.\archiv\bild.png]]` + '\n');
+    expect(verschieben('![[./bilder/bild.png]]\n')).toBe('![[./archiv/bild.png]]\n');
+    // Gemischte Trenner gelten nicht als Rückstrich-Schreibweise.
+    expect(verschieben(R`![[..\bilder/bild.png]]` + '\n', UNTEN)).toBe('![[../archiv/bild.png]]\n');
+    // Steigt der neue Weg nach oben, entfällt das führende ./ vor dem ../.
+    expect(verschieben('![[./bilder/bild.png]]\n', UNTEN)).toBe('![[../archiv/bild.png]]\n');
+  });
+
+  it('V4: Alias und Anker bleiben stehen', () => {
+    expect(verschieben('![[bilder/bild.png|300]]\n')).toBe('![[archiv/bild.png|300]]\n');
+    expect(verschieben('[[bilder/bild.png#oben|Abbildung]]\n')).toBe(
+      '[[archiv/bild.png#oben|Abbildung]]\n',
+    );
+  });
+
+  it('V5: ein Verweis nur mit Dateinamen bleibt unverändert und zählt nicht als Treffer', () => {
+    const text = '![[bild.png]] und ![[bild.png|200]]\n';
+    const r = computeLinkRewrites(text, {
+      renames: [VERSCHOBEN],
+      contextPath: '/bereich/Notiz.md',
+      ...WURZEL,
+    });
+    expect(r.newContent).toBe(text);
+    expect(r.hits).toEqual([]);
+  });
+
+  it('V6: liegt der neue Ort außerhalb der Grenze, bleibt der Verweis stehen', () => {
+    const r = umbenennung('/daten/bereich/bilder/bild.png', '/daten/anderswo/bild.png');
+    const text = '![[bilder/bild.png]]\n';
+    const imBereich = { bereichsWurzel: '/daten/bereich' };
+    expect(nachzug(text, [r], '/daten/bereich/Notiz.md', imBereich)).toBe(text);
+    // Ohne gemeinsame Wurzel (anderes Laufwerk) gibt es keinen relativen Weg.
+    const laufwerk = {
+      oldBase: 'bild',
+      newBase: 'bild',
+      oldAbs: 'C:\\bereich\\bilder\\bild.png',
+      newAbs: 'D:\\archiv\\bild.png',
+    };
+    expect(
+      nachzug(text, [laufwerk], 'C:\\bereich\\Notiz.md', { bereichsWurzel: 'C:\\bereich' }),
+    ).toBe(text);
+  });
+
+  it('V7: Verschieben und Umbenennen zugleich', () => {
+    const r = umbenennung('/bereich/bilder/bild.png', '/bereich/archiv/foto.png');
+    expect(nachzug('![[bilder/bild.png]]\n', [r], undefined, WURZEL)).toBe(
+      '![[archiv/foto.png]]\n',
+    );
+    expect(nachzug('![[bilder/bild.png]]\n', [r], UNTEN, WURZEL)).toBe('![[../archiv/foto.png]]\n');
+    // Ein Verweis nur mit Dateinamen bekommt allein den neuen Namen.
+    expect(nachzug('![[bild.png]]\n', [r], undefined, WURZEL)).toBe('![[foto.png]]\n');
+  });
+
+  it('V8: Markdown-Verweis und Leinwand-Angabe ziehen wie bisher nach', () => {
+    expect(verschieben('![x](bilder/bild.png)\n')).toBe('![x](archiv/bild.png)\n');
+    expect(verschieben('![x](../bilder/bild.png)\n', UNTEN)).toBe('![x](../archiv/bild.png)\n');
+    const flaeche = (wert) =>
+      ['```perspective-canvas', `!karte k1 x=0 y=0 b=200 h=100 bild=${wert}`, '```', ''].join('\n');
+    expect(verschieben(flaeche('bilder/bild.png'))).toBe(flaeche('archiv/bild.png'));
+  });
+
+  // Auflage der Steuerung: Der geschriebene Verweis löst über die Auflösung der
+  // Anwendung (src/main/index/ziel-aufloesung.js, Weg der Einbettung) auf das
+  // verschobene Bild auf, auch wenn an anderer Stelle im Bereich ein
+  // gleichnamiger Ordner `archiv` mit einem gleichnamigen Bild liegt. Der
+  // zweite Ordner liegt bewusst unter dem Ordner des tieferen Dokuments: Ein
+  // vom Bereich aus geschriebenes `archiv/bild.png` träfe von dort das falsche
+  // Bild.
+  describe('V9: der geschriebene Verweis löst auf das verschobene Bild auf', () => {
+    let basis;
+    let bereich;
+    const { loeseZielDreistufig } = require('../../src/main/index/ziel-aufloesung.js');
+    const subpages = require('../../src/shared/subpages.js');
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+
+    const schreibe = (rel, inhalt = 'png') => {
+      const p = path.join(bereich, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, inhalt);
+      return p;
+    };
+
+    beforeAll(() => {
+      basis = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-bild-verschieben-'));
+      bereich = path.join(basis, 'bereich');
+      schreibe('Notiz.md', '# n\n');
+      schreibe('notizen/Notiz.md', '# n\n');
+      // Stand nach dem Verschieben: das Bild liegt im neuen Ordner.
+      schreibe('archiv/bild.png');
+      schreibe('notizen/archiv/bild.png');
+    });
+
+    afterAll(() => {
+      fs.rmSync(basis, { recursive: true, force: true });
+    });
+
+    // Nachzug wie im Hauptprozess nach dem Verschieben: Die Auskunft nennt
+    // jede Datei mit dem alten Namen außer dem alten Pfad, also auch das
+    // verschobene Bild an seinem neuen Ort.
+    const nachzugEcht = (dokument, text) => {
+      const alt = path.join(bereich, 'bilder', 'bild.png');
+      const neu = path.join(bereich, 'archiv', 'bild.png');
+      const r = { oldBase: 'bild', newBase: 'bild', oldAbs: alt, newAbs: neu };
+      return computeLinkRewrites(text, {
+        renames: [r],
+        contextPath: path.join(bereich, ...dokument.split('/')),
+        bereichsWurzel: bereich,
+        gleichnamige: [neu, path.join(bereich, 'notizen', 'archiv', 'bild.png')],
+      }).newContent;
+    };
+
+    // Die Namens-Suche als Attrappe meldet beide Bilder; erreicht die
+    // Auflösung sie, ist das Ergebnis mehrdeutig und kein Bild.
+    const aufloesen = (dokument, ziel) => {
+      const beide = [
+        path.join(bereich, 'archiv', 'bild.png'),
+        path.join(bereich, 'notizen', 'archiv', 'bild.png'),
+      ];
+      return loeseZielDreistufig({
+        basePath: path.join(bereich, ...dokument.split('/')),
+        ziel,
+        areaRoot: bereich,
+        kind: 'image',
+        subpages,
+        resolveWikiTargetInIndex: () => ({ status: 'ready', candidates: beide, konflikt: beide }),
+        mehrdeutigMelden: true,
+      });
+    };
+
+    const zielVon = (text) => /!\[\[([^\]|#]+)/.exec(text)[1];
+
+    it('V9a: Dokument im Bereich (aus V1)', async () => {
+      const text = nachzugEcht('Notiz.md', '![[bilder/bild.png]]\n');
+      expect(text).toBe('![[archiv/bild.png]]\n');
+      expect(await aufloesen('Notiz.md', zielVon(text))).toEqual({
+        ok: true,
+        abs: path.join(bereich, 'archiv', 'bild.png'),
+      });
+    });
+
+    it('V9b: Dokument im Unterordner neben einem gleichnamigen Ordner (aus V2)', async () => {
+      const text = nachzugEcht('notizen/Notiz.md', '![[bilder/bild.png]]\n');
+      expect(text).toBe('![[../archiv/bild.png]]\n');
+      expect(await aufloesen('notizen/Notiz.md', zielVon(text))).toEqual({
+        ok: true,
+        abs: path.join(bereich, 'archiv', 'bild.png'),
+      });
+    });
   });
 });

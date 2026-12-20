@@ -4,6 +4,7 @@
   "blockProps.toggleTitle": "Afficher ou masquer les propriétés de bloc",
   "blockProps.untitledHint": "Les propriétés de bloc ne sont disponibles qu'après le premier enregistrement du fichier.",
   "blockProps.suspendedHint": "Les propriétés de bloc sont suspendues car le fichier compagnon est corrompu.",
+  "blockProps.readOnlyHint": "La modification est désactivée. Le crayon de la barre d’état permet de modifier les ancres et les propriétés.",
   "blockProps.rename": "Renommer l'ancre",
   "blockProps.noAnchor": "Ce bloc n'a pas encore d'ancre.",
   "blockProps.createAnchor": "Créer une ancre",

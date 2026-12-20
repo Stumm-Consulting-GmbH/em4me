@@ -471,3 +471,70 @@ describe('Prüfregeln hinter der Verweis-Regel: die ersetzte Kennung zählt (4T-
     expect(lies(position)).toBe(vorher);
   });
 });
+
+describe('Prüfregeln: private Kommentare in der Zelle (Zweitblick Runde 2, Bündel 3E-000494)', () => {
+  // Die Regeln sehen im Datensatz-Block den sichtbaren Text, wie Maske und
+  // Anzeige; geschrieben wird der Rohtext samt Kommentar.
+  it('nimmt einen Wert an, dessen sichtbarer Teil die Feld-Regel erfüllt', async () => {
+    const { wurzel, pfad, s } = kurse();
+
+    const ergebnis = await s.fuehreAuftragAus(wurzel, {
+      anweisungen: [
+        aendere('Kurs.md', 'r-00001', KURS_1_GELESEN, {
+          Kuerzel: 'ÖKO %%intern%%',
+          Plaetze: '12 %%Warteliste%%',
+        }),
+      ],
+    });
+
+    expect(ergebnis.ok).toBe(true);
+    expect(lies(pfad)).toContain('| ÖKO %%intern%%');
+    expect(lies(pfad)).toContain('| 12 %%Warteliste%%');
+  });
+
+  it('weist einen Wert ab, dessen sichtbarer Teil die Feld-Regel verletzt', async () => {
+    const { wurzel, pfad, s } = kurse();
+    const vorher = lies(pfad);
+
+    const ergebnis = await s.fuehreAuftragAus(wurzel, {
+      anweisungen: [aendere('Kurs.md', 'r-00001', KURS_1_GELESEN, { Kuerzel: 'Öko1 %%intern%%' })],
+    });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(nahte(ergebnis).map((naht) => naht.code)).toEqual([REGEL_LAGEN.pruefregelVerletzt]);
+    expect(lies(pfad)).toBe(vorher);
+  });
+
+  it('liest in einer Karteikarte `%%` als Text: derselbe Wert verletzt die Feld-Regel', async () => {
+    const wurzel = bereich();
+    const definition = [...KURS_DEFINITION];
+    definition.splice(1, 0, '  storage: cards');
+    const kopf = lege(wurzel, 'Kurs/Kurs.md', ['---', ...definition, '---', ''].join('\n'));
+    const karte = lege(
+      wurzel,
+      'Kurs/Ökologie.md',
+      [
+        '---',
+        'db-record: r-00001',
+        ...Object.entries(KURS_1_GELESEN).map(([feld, wert]) => `${feld}: ${wert}`),
+        '---',
+        '',
+      ].join('\n'),
+    );
+    const s = mitRegeln([pruefregelnRegel], sichtMit(kopf));
+    const auftrag = (Kuerzel) =>
+      s.fuehreAuftragAus(wurzel, {
+        anweisungen: [aendere('Kurs/Kurs.md', 'r-00001', KURS_1_GELESEN, { Kuerzel })],
+      });
+    const vorher = lies(karte);
+
+    const abgewiesen = await auftrag('ÖKO %%intern%%');
+    expect(nahte(abgewiesen).map((naht) => naht.code)).toEqual([REGEL_LAGEN.pruefregelVerletzt]);
+    expect(lies(karte)).toBe(vorher);
+
+    // Gegenprobe: Ohne Kommentar nimmt dieselbe Karteikarte den Wert an.
+    const angenommen = await auftrag('ÖKX');
+    expect(angenommen.ok, JSON.stringify(angenommen.lagen)).toBe(true);
+    expect(lies(karte)).toContain('Kuerzel: ÖKX');
+  });
+});

@@ -12,6 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { isInsideArea } = require('../area/area-path');
+const { bereichFehltFuer, speichernUnterGrenze } = require('../area/bereichs-wurzel');
 const { darfBereichLesen } = require('../area/area-link-resolve');
 // 4T-002069: Schalter der Erweiterung area-links an der Lese-Grenze.
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
@@ -52,36 +53,9 @@ const { weiseGeschuetztesZielAb } = require('./protected-dialog-target');
 // Require-Cache).
 const markSelfWriting = selbstSchreib.merke;
 
-// 4T-001805 (Epic 3E-000292): Die Datei-Arten des Speichern-Dialogs.
-//
-// Bis hierher war 'file:saveAs' auf Markdown festgelegt — Filter-Liste und
-// Vorschlags-Endung standen im Handler. Die Ausgabe einer Canvas-Flaeche
-// braucht eine andere Endung und einen eigenen Filter-Eintrag; ein ZWEITER
-// Speicher-Weg daneben haette Bereichs-Grenze, Ueberschreib-Weg und
-// Fehler-Antwort ein zweites Mal gebaut. Parametrisiert wird deshalb der
-// vorhandene Kanal, und zwar ueber eine abgezaehlte Tafel: Der Anzeige-Prozess
-// nennt eine Kennung, nicht eine Dialog-Beschreibung.
-//
-// 'historie' und 'zuletzt' gehoeren zur Art und nicht zum Aufrufer: Ein
-// Austausch-Erzeugnis ist kein Dokument der Anwendung (Architektur-Entscheidung
-// des Epics), bekommt deshalb keine Begleitdatei der Historie und steht nicht
-// in «Zuletzt geoeffnet».
-const DATEI_ARTEN = Object.freeze({
-  markdown: Object.freeze({
-    endung: 'md',
-    endungen: Object.freeze(['md', 'markdown', 'mdown', 'mkd']),
-    filterKey: 'dialog.filterMarkdown',
-    historie: true,
-    zuletzt: true,
-  }),
-  jsonCanvas: Object.freeze({
-    endung: 'canvas',
-    endungen: Object.freeze(['canvas']),
-    filterKey: 'dialog.filterJsonCanvas',
-    historie: false,
-    zuletzt: false,
-  }),
-});
+// 4T-001805: Die Datei-Arten des Speichern-Dialogs stehen seit 4T-003204 in
+// documents/datei-arten.js (Schnitt wegen des Zeilen-Budgets dieser Datei).
+const { DATEI_ARTEN } = require('../documents/datei-arten');
 
 /**
  * Registriert die Datei-Kanaele.
@@ -133,6 +107,10 @@ function registerFilesIpc(handle, deps) {
     // 4T-002827: Pruefung des im Dialog gewaehlten Ziels gegen die
     // geschuetzten Ordner (channel-guard.js).
     checkTarget,
+    // 4T-003204: Zustellung einer Datei an eine Applikation ohne Bereich
+    // (Muster «Dateien von außen», startup.js). Spät gebunden, deshalb eine
+    // Funktion, die einen ungesetzten Zustand aushält.
+    oeffneOhneBereich,
   } = deps;
 
   const {
@@ -383,10 +361,19 @@ function registerFilesIpc(handle, deps) {
       if (force && expected === null) {
         return { ok: false, code: 'force-ohne-stand', error: 'force-ohne-stand' };
       }
+      const owner = senderWindow(event);
+      // 4T-003204 (Bündel 3E-000494): Fehlt der Ordner des gebundenen Bereichs
+      // oder ist er nicht erreichbar, wird nichts geschrieben, und der eigene
+      // Code führt im Anzeige-Prozess zum Dialog mit dem Ausweg. Geprüft wird
+      // bei jedem Aufruf neu und vor dem Vorlauf, der sonst mit einem anderen
+      // Ausgang antwortete. Das Hintergrund-Speichern bekommt denselben Code
+      // und zeigt keinen Dialog.
+      if (await bereichFehltFuer(areaOfWindow(owner), absolute)) {
+        return { ok: false, code: 'bereichFehlt', error: 'bereichFehlt' };
+      }
       // 4T-000331 (Epic 3E-000060): Basis fuer das Aenderungsprotokoll VOR dem
       // Ueberschreiben lesen (nur bei aktiver Historisierung; Aufloesung
       // Datei > Bereich > App aus 4T-000332).
-      const owner = senderWindow(event);
       const recordHistory = (await resolveHistoryFor(owner, absolute, normalized)).effective;
       const standVorher = await readStateForSave(absolute);
       const vorpruefung = await pruefeUndPlane(standVorher, absolute, normalized, expected);
@@ -681,7 +668,15 @@ function registerFilesIpc(handle, deps) {
     // Wenn der Tab keinen Pfad hat, lokalisierten "Unbenannt"-Stamm plus der
     // Endung der Art als Default vorschlagen (z.B. "Unbenannt.md" auf Deutsch).
     let defaultPath = suggestedPath || `${tForWindow(owner, 'save.untitled')}.${art.endung}`;
-    if (area) {
+    // 4T-003204 (Bündel 3E-000494): Fehlt der Ordner des Bereichs, gilt die
+    // Grenze für diesen Aufruf nicht, damit der Text einen Ort findet; sie ist
+    // die eine benannte Ausnahme der Bereichs-Grenze (4S-000252, AK8). Das Ziel
+    // bestimmt allein der Datei-Dialog des Systems; aus dem Vorschlag des
+    // Fensters zählt nur der Dateiname (Einzelheiten in area/bereichs-wurzel.js).
+    const grenze = await speichernUnterGrenze(area);
+    if (area && grenze.fehlt()) {
+      defaultPath = path.join(grenze.ordner(), path.basename(defaultPath));
+    } else if (area) {
       if (!suggestedPath) {
         defaultPath = path.join(
           area.rootPath,
@@ -708,7 +703,10 @@ function registerFilesIpc(handle, deps) {
       // fehler als {ok:false, error} statt throw (Entwicklungsrichtlinien §3).
       if (dlgResult.canceled || !dlgResult.filePath) return { ok: false, canceled: true };
       const absolute = path.resolve(dlgResult.filePath);
-      if (area && !isInsideArea(area.rootPath, absolute)) {
+      // 4T-003204: Ein Ziel außerhalb nur, solange die Wurzel jetzt noch fehlt;
+      // ist sie während des offenen Dialogs zurückgekehrt, gilt die Grenze.
+      const ausserhalb = await grenze.ausserhalbErlaubt(absolute);
+      if (area && !ausserhalb && !isInsideArea(area.rootPath, absolute)) {
         await dialog.showMessageBox(owner || undefined, {
           type: 'warning',
           title: tForWindow(owner, 'area.outsideTitle'),
@@ -735,7 +733,8 @@ function registerFilesIpc(handle, deps) {
         // Benutzerordner vor. Ein bloßer Dateiname führte in den abgewiesenen
         // Ordner zurück, weil der Dialog (portabel: die Hülle in
         // app/portabler-betrieb.js) den zuletzt gewählten Ordner einsetzt.
-        defaultPath = path.join(area ? area.rootPath : os.homedir(), path.basename(absolute));
+        // 4T-003204: bei fehlender Wurzel der Ersatz-Ordner statt der Wurzel.
+        defaultPath = path.join(grenze.ordner() || os.homedir(), path.basename(absolute));
         continue;
       }
       try {
@@ -799,7 +798,9 @@ function registerFilesIpc(handle, deps) {
               const res = await ersetzeVerglichen(absolute, text, {
                 erwartet: stand.ok ? stand.text : '',
                 markSelfWriting,
-                bereichsWurzel: area ? area.rootPath : null,
+                // 4T-003204: Ein Ziel außerhalb des fehlenden Bereichs hat keine
+                // Bereichs-Wurzel.
+                bereichsWurzel: ausserhalb ? null : area ? area.rootPath : null,
               });
               if (!res.ok) return res;
               ueberschrieben = plan.previousText;
@@ -812,6 +813,17 @@ function registerFilesIpc(handle, deps) {
         );
         if (!ausgang.ok) return { ...bausteinAntwort(owner, ausgang), pfad: absolute };
         if (art.zuletzt) pushRecent(absolute);
+        if (ausserhalb) {
+          // 4T-003204 (Entscheidung zu T4): Die neue Datei öffnet sich in einer
+          // Applikation ohne Bereich, nur bei der Dokument-Art, nie bei einem
+          // Austausch-Erzeugnis. Der Reiter im Bereichs-Fenster behält seinen
+          // Pfad; der Anzeige-Prozess erkennt den Fall am Merkmal. Ein Ziel
+          // außerhalb ist keine Karteikarte dieses Bereichs; die Prüfung entfällt.
+          if (art === DATEI_ARTEN.markdown && typeof oeffneOhneBereich === 'function') {
+            oeffneOhneBereich([absolute]);
+          }
+          return { ok: true, path: absolute, ausserhalbBereich: true };
+        }
         // 4T-002404: dieselbe Meldung wie beim Speichern (Begründung dort).
         const karteiBefunde = await pruefeKarteikarte(owner, absolute, text);
         // 4T-002400: derselbe Beleg wie beim Speichern, gegen den überschriebenen

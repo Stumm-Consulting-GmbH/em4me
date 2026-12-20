@@ -705,6 +705,31 @@ function registerDialogsIpc(handle, deps) {
       buttons: ['OK'],
     });
   });
+
+  // 4T-003204 (Bündel 3E-000494): Der Ordner des Bereichs fehlt oder ist nicht
+  // erreichbar, das Dokument ist nicht gespeichert. Drei feste Knöpfe, die
+  // Abfolge danach steuert der Anzeige-Prozess. Der Text behauptet bewusst kein
+  // Löschen. Liefert 'retry' | 'saveAs' | 'cancel'; Escape ist «Abbrechen».
+  handle('dialog:showAreaMissing', async (event, angabe) => {
+    const owner = senderWindow(event);
+    const t = (k) => tForWindow(owner, k);
+    const pfad = angabe && typeof angabe.pfad === 'string' ? angabe.pfad : '';
+    const result = await dialog.showMessageBox(owner || undefined, {
+      type: 'warning',
+      title: t('save.areaMissingTitle'),
+      message: t('save.areaMissingMessage'),
+      detail: pfad,
+      buttons: [
+        t('save.areaMissingRetry'),
+        t('save.areaMissingSaveAs'),
+        t('save.areaMissingCancel'),
+      ],
+      defaultId: 1,
+      cancelId: 2,
+      noLink: true,
+    });
+    return ['retry', 'saveAs', 'cancel'][result.response] || 'cancel';
+  });
 }
 
 module.exports = { registerDialogsIpc };

@@ -468,6 +468,9 @@ test.describe('SP-07: Felder der Block-Eigenschaften beim Sprachwechsel (4T-0021
     };
     try {
       await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus zeigt das Block-Panel nur an.
+      await page.locator(SEL.btnEdit).click();
+      await expect(page.locator(SEL.paneSourceEditor0)).not.toHaveClass(/read-only/);
       const sprache = await zweitesFenster(app, page);
       await page.locator(`${sek} .block-props-anchor-select`).selectOption('abc');
       const wert = page.locator(`${sek} .properties-field-value input`).first();

@@ -27,6 +27,11 @@
 'use strict';
 
 const { zellWert } = require('../../shared/database/record-values.js');
+// 4T-003206 (Bündel 3E-000494): Typ und Pflicht eines Datensatz-Blocks werden am
+// sichtbaren Text geprüft, ohne private Kommentare; geschrieben wird der Rohtext.
+const { sichtbarerZellText } = require('../../shared/database/zell-sichtbar.js');
+const { istKarteiForm } = require('../../shared/database/table-definition.js');
+const { stelleCodeFrageSicher } = require('../index/index-kommentare.js');
 // Die drei Arten tragen dieselben Wörter wie das Zurückschreiben und wie das
 // Beleg-Format; ein zweites Vokabular für dieselben drei Vorgänge wäre eine
 // Übersetzungs-Schicht ohne Gegenwert (Begründung im Kopf von record-write.js).
@@ -499,7 +504,9 @@ function istNichtGesetzt(text, typ) {
 }
 
 // Die Prüfung EINER Anweisung gegen die Definition ihrer Tabelle.
-function pruefeAnweisung(anweisung, felder, karte, lagen) {
+// 4T-003206 (Bündel 3E-000494): `kommentare` gilt für einen Datensatz-Block;
+// dann zählt der sichtbare Text. In einer Karteikarte ist `%%` Text.
+function pruefeAnweisung(anweisung, felder, karte, lagen, kommentare = false) {
   const stelle = { position: anweisung.position, tabelle: anweisung.tabelle, id: anweisung.id };
   // Gelöscht wird ein ganzer Datensatz; es gibt keinen Wert, der zu prüfen wäre.
   if (anweisung.art === ART_LOESCHEN) return;
@@ -513,7 +520,8 @@ function pruefeAnweisung(anweisung, felder, karte, lagen) {
       continue;
     }
     const typ = treffer.feld.type;
-    const { error } = zellWert(typ, text);
+    const sichtbar = kommentare && typeof text === 'string' ? sichtbarerZellText(text) : text;
+    const { error } = zellWert(typ, sichtbar);
     if (error !== null) {
       lagen.push(
         befund(LAGEN.typVerletzt, { ...stelle, feld: treffer.feld.name, typ, wert: text }),
@@ -524,7 +532,7 @@ function pruefeAnweisung(anweisung, felder, karte, lagen) {
     // beim Ändern wie beim Anlegen. Ob der Datensatz NACH der Änderung noch ein
     // anderes Pflicht-Feld leer lässt, prüft `pruefePflichtAmErgebnis` unter den
     // Sperren, weil es dafür den vorgefundenen Stand braucht.
-    if (treffer.feld.required === true && istNichtGesetzt(text, typ))
+    if (treffer.feld.required === true && istNichtGesetzt(sichtbar, typ))
       lagen.push(befund(LAGEN.pflichtFehlt, { ...stelle, feld: treffer.feld.name }));
   }
 
@@ -570,7 +578,10 @@ function pruefeWerte(anweisungen, tabellen) {
     // Eine Tabelle, die gar nicht aufgelöst werden konnte, hat ihre eigene Lage
     // bereits bekommen; hier gibt es nichts zu prüfen.
     if (!tabelle) continue;
-    pruefeAnweisung(anweisung, tabelle.fields, tabelle.karte, lagen);
+    // 4T-003206 (Bündel 3E-000494): die Herkunft aus der Definition der Tabelle.
+    const kommentare = !(tabelle.definition && istKarteiForm(tabelle.definition));
+    if (kommentare) stelleCodeFrageSicher(JSON.stringify(anweisung.werte || {}));
+    pruefeAnweisung(anweisung, tabelle.fields, tabelle.karte, lagen, kommentare);
     pruefeErwartungsFelder(anweisung, tabelle.karte, lagen);
   }
   return lagen;

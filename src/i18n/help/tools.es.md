@@ -227,7 +227,7 @@ El nivel pequeño está pensado para columnas estrechas, el grande para una colu
 
 El modo alarma admite tantas alarmas como se quiera. Al crear una se eligen la hora, un nombre y el patrón de repetición: una vez, a diario o en días concretos de la semana. La hora pasa por un control de dígitos, de modo que una entrada inválida no es posible. Cada alarma se activa por separado sin borrarla; una alarma única se desactiva tras sonar.
 
-Una alarma vencida muestra un aviso que se puede confirmar o posponer una duración configurable (Ajustes → Reloj). Si ninguna ventana de la aplicación está en primer plano se añade una notificación del sistema; al pulsarla la aplicación pasa al frente.
+Una alarma vencida muestra un aviso que se puede confirmar o posponer una duración configurable (Configuración → Reloj). Si ninguna ventana de la aplicación está en primer plano se añade una notificación del sistema; al pulsarla la aplicación pasa al frente.
 
 ### Temporizador y cronómetro
 
@@ -255,7 +255,7 @@ Las alarmas y los temporizadores solo suenan con la aplicación en marcha. Con l
 
 ### Extensión
 
-El reloj pertenece a la extensión conmutable «Reloj» (Ajustes → Extensiones). Desactivada, desaparecen el panel, el botón de la barra de estado, la entrada de menú y el área de ajustes; tampoco se vigilan alarmas ni temporizadores.
+El reloj pertenece a la extensión conmutable «Reloj» (Configuración → Extensiones). Desactivada, desaparecen el panel, el botón de la barra de estado, la entrada de menú y el área de ajustes; tampoco se vigilan alarmas ni temporizadores.
 
 ## Línea de título
 

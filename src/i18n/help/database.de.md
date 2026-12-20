@@ -179,6 +179,7 @@ Die Regeln sind knapp gehalten, weil die Datei technische Ablage ist:
 - Es gibt **keine Kopfzeile**. Die Zellen stehen der Reihe nach für die Felder der Definition; die Reihenfolge dort ist der Vertrag. Hinzufügen, Umsortieren und Löschen eines Feldes ziehen die Zellen deshalb über den Abschnitt «Felder» der Übersicht mit (Abschnitt «Felder nachträglich ändern»).
 - Nur Spalte 0 zählt. Eine eingerückte Zeile ist immer Inhalt, auch wenn sie wie ein Marker aussieht.
 - Soll eine Zeile selbst mit `|` oder `!` beginnen, wird ihr ein Rückstrich vorangestellt: `\| so beginnt ein Wert mit einem Strich`.
+- Ein Wert darf einen privaten Kommentar zwischen `%%`-Markern tragen (Seite [Inline-Konstrukte](inline.md), Abschnitt «Kommentare»). Masken, Abfragen und Dashboards zeigen und werten den Wert ohne ihn: Eine Zahl mit Kommentar bleibt eine Zahl, ein Pflichtfeld nur mit Kommentar gilt als leer. In der Datei bleibt der Kommentar stehen.
 
 **Es geht nie ein Zeichen verloren.** Hat ein Datensatz zu wenige Zellen, bleiben die übrigen Felder leer; hat er zu viele, bleiben die überzähligen unangetastet stehen. Beides wird gemeldet, aber nichts wird stillschweigend weggeschrieben — das ist der eine Fehler, den ein Datenspeicher nicht machen darf.
 
@@ -326,6 +327,8 @@ Dahinter steht der Handgriff **«Im Tabellen-Dokument zeigen»**. Er öffnet die
 | `boolean` | Kontrollkästchen |
 
 Ein Wert, der nicht zu seinem Typ passt, bekommt stattdessen die einfache Texteingabe, damit Sie sehen und berichtigen können, was in der Datei steht; eine Zahleneingabe verwürfe ihn sonst stillschweigend.
+
+Lesend zeigt die Maske einen Wert ohne seinen privaten Kommentar. Beim Bearbeiten steht er samt Kommentar in der Eingabe, damit er erhalten bleibt; eine Zahl, ein Datum oder eine Uhrzeit mit Kommentar bekommt dafür die einfache Texteingabe. Das Kontrollkästchen behält den Kommentar beim Umschalten.
 
 **«Speichern»** schreibt die Änderung und kehrt ins Lesen zurück, **«Verwerfen»** kehrt ohne zu schreiben zum gelesenen Stand zurück. Geschrieben werden allein die Felder, die Sie geändert haben. Haben Sie nichts geändert, gibt es nichts zu speichern, und die Statuszeile sagt das.
 

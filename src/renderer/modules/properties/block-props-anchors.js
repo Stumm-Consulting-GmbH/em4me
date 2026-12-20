@@ -29,6 +29,7 @@ import {
   cursorLineForPane,
   docTextForPane,
   isReadOnlyForPane,
+  istLeseAnsichtFuerPane,
 } from './block-props-context.js';
 import { flushPendingSave, schreibeBlockDaten } from './block-props-save.js';
 
@@ -79,13 +80,15 @@ export function buildAnchorSelect(els, ctx, active) {
 // Springt zum gewaehlten Anker: setzt den Cursor auf die Anker-Zeile (loest die
 // Cursor-Folge aus). In Lese-Ansichten ohne Cursor wird der aktive Anker direkt
 // gesetzt.
+// 4T-002575 (Bündel 3E-000494): Der Sprung ändert keinen Text; ohne Edit-Modus
+// setzt er deshalb wie bisher die Schreibmarke und fragt nur die Lese-Ansicht.
 export function jumpToAnchor(paneIdx, anchorId) {
   if (!anchorId) return;
   const view = paneEditors[paneIdx];
   const text = docTextForPane(paneIdx);
   const { lineById } = extractBlockAnchors(text);
   const line = lineById.get(anchorId);
-  if (view && line && !isReadOnlyForPane(paneIdx)) {
+  if (view && line && !istLeseAnsichtFuerPane(paneIdx)) {
     const pos = view.state.doc.line(line).to;
     view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
     view.focus();
@@ -217,6 +220,13 @@ export function startRename(paneIdx, els) {
 }
 
 async function applyRename(paneIdx, oldId, newId) {
+  // 4T-002575 (Bündel 3E-000494): Zwischen dem Start des Umbenennens und der
+  // Bestätigung kann der Edit-Modus ausgeschaltet worden sein; dann bleiben
+  // Begleitdatei und Text unberührt.
+  if (isReadOnlyForPane(paneIdx)) {
+    viewHooks.refreshView(paneIdx, { rebuildFields: true });
+    return;
+  }
   const view = paneEditors[paneIdx];
   const path = activePathForPane(paneIdx);
   // Kollision: das Ziel existiert bereits im Text.
@@ -331,7 +341,11 @@ export function buildOrphans(paneIdx, els, orphans, ctx, readOnly) {
   }
 }
 
+// 4T-002575 (Bündel 3E-000494): Zuordnen und Löschen fragen die Sperre selbst
+// ab; die Bedienelemente fehlen ohne Edit-Modus zwar, eine vor dem Umschalten
+// gebaute Zeile könnte aber noch stehen.
 async function assignOrphan(paneIdx, orphanId, targetId) {
+  if (isReadOnlyForPane(paneIdx)) return;
   const path = activePathForPane(paneIdx);
   if (!path || !isValidBlockAnchorId(targetId)) return;
   const store = state.blockProps.dataByPane[paneIdx];
@@ -350,6 +364,7 @@ async function assignOrphan(paneIdx, orphanId, targetId) {
 }
 
 async function deleteOrphan(paneIdx, orphanId) {
+  if (isReadOnlyForPane(paneIdx)) return;
   const path = activePathForPane(paneIdx);
   if (!path) return;
   const store = state.blockProps.dataByPane[paneIdx];

@@ -276,8 +276,10 @@ describe('perspective-query-eval — Funktions-Katalog', () => {
     expect(tage('days(dur(48 days))')).toBe(48);
     // Spanne OHNE Zeitumstellung: exakt 48 Tage.
     expect(tage('days(date(2026-06-18) - date(2026-05-01))')).toBe(48);
-    // Spanne ÜBER die Umstellung (Ende März): lokal 47 Tage und 23 Stunden.
-    // Ein Abschneiden lieferte hier 47 — der eigentliche Grund für die Rundung.
+    // Spanne ÜBER die Umstellung (Ende März): bis 4T-002669 lokal 47 Tage und
+    // 23 Stunden, ein Abschneiden lieferte hier 47, der eigentliche Grund für
+    // die Rundung. Seit 4T-002669 rechnen zwei reine Daten in Kalendertagen;
+    // die Rundung bleibt für Spannen mit echten Zeitpunkten.
     // In einer Zone ohne Sommerzeit sind es exakt 48; der Fall bleibt grün,
     // prüft dort aber nur die Grundrechnung.
     expect(tage('days(date(2026-04-18) - date(2026-03-01))')).toBe(48);

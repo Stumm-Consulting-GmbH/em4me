@@ -32,7 +32,7 @@ Tres casos llevan a un mensaje en lugar de a una entrada:
 
 Cada fila lleva una marca de tiempo y una breve selección: en un área el número de archivos Markdown, en un libro el número de capítulos, en una estantería el número de libros, y en cada caso el almacenamiento ocupado.
 
-**Las cifras no se mantienen al día de forma continua.** Se recopilan al añadir el contenedor y después solo cuando usted lo pide: «Volver a recopilar» lee el contenedor de nuevo y fija una nueva marca de tiempo. Por eso la marca figura en cada fila: dice a qué momento se refieren las cifras. Quien haya trabajado una semana en un área ve aquí primero las cifras de la semana anterior; un clic las pone al día de hoy.
+**Las cifras no se mantienen al día de forma continua.** Se recopilan al añadir el contenedor y después solo cuando usted lo pide: «Volver a recopilar» lee el contenedor de nuevo y fija una nueva marca de tiempo. Por eso la marca figura en cada fila: dice a qué momento se refieren las cifras. Quien haya trabajado una semana en un área ve aquí primero las cifras de hace dos semanas; un clic las pone al día de hoy.
 
 Un **espacio de trabajo** no tiene cifras clave ni botón de recopilación: no es una carpeta, sino una composición. Lo que compone figura en su fila y en la vista de detalle: los contenedores a los que está vinculado, el número de sus ventanas y el número de **documentos abiertos** en ellas.
 

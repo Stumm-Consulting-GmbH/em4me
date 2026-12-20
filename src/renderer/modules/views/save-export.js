@@ -60,6 +60,16 @@ import { updateHistoryStatus } from './history-status.js';
 
 import { invalidatePaneRenderCache, reloadFile, renderPaneContent } from './pane-render.js';
 import { renderTabbar } from './tabbar.js';
+import {
+  BEREICH_FEHLT,
+  ausnahmeAlsAntwort,
+  istStillerAbbruch,
+  findeReiterOrt,
+  frageBereichFehlt,
+  meldeSpeicherFehlschlag,
+  uebernimmAusserhalb,
+  verdrahteSpeicherFehler,
+} from './speicher-fehler.js';
 // 4T-000989: Laufzeit-Zyklus save-export <-> views (Kern). Der Kern ruft
 // stampTabTimestamps im Auto-Save-Pfad, save-export ruft Hinweis, Persistenz
 // und die Frontmatter-Transformation; beide Richtungen sind reine
@@ -202,57 +212,19 @@ export function speichernVonHandOffen(pfad) {
   return !!reihe && reihe.vonHand > 0;
 }
 
-// 4T-002875 (Epic 3E-000451, Plan-Punkte 5 und 11): Die Meldung eines
-// Fehlschlags beim Speichern, bei «Speichern unter» und bei den beiden Exporten.
-// «Belegt» (`busy`) ist ein vorübergehender Zustand des Schreib-Bausteins und
-// erscheint als Hinweis in der Statusleiste mit dem gemeinsamen Satz; der Reiter
-// bleibt dabei geändert, weil der Aufrufer false zurückgibt. Jeder andere
-// Fehlschlag geht als Angabe mit Pfad und Code an den Fehler-Dialog des
-// Hauptprozesses (`dialog:showSaveError` in src/main/ipc/dialogs.js), der dazu
-// einen Satz in der Sprache der Anwendung bildet. Der rohe Fehler-Text reist nur
-// als `roh` fürs Protokoll mit und erscheint nie im Dialog.
-export function speicherFehlerAngabe(pfad, antwort) {
-  const a = antwort && typeof antwort === 'object' ? antwort : {};
-  const angabe = { pfad: typeof pfad === 'string' ? pfad : '', code: 'unknown' };
-  if (typeof a.code === 'string' && a.code) angabe.code = a.code;
-  else if (typeof a.reason === 'string' && a.reason) angabe.code = a.reason;
-  if (typeof a.satz === 'string' && a.satz) angabe.satz = a.satz;
-  if (typeof a.error === 'string' && a.error) angabe.roh = a.error;
-  return angabe;
-}
-
-// Zug 3E-000406, Zweitblick vom 2026-12-09 (Befund 1 der Anzeige): Wege über
-// «Speichern unter» enden still, wenn der Anwender den Datei-Dialog oder die
-// Rückfrage zur geänderten Tabellen-Definition abbricht. Geschrieben ist dann
-// nichts, und es gibt keinen Fehler zu melden.
-export function istStillerAbbruch(antwort) {
-  return !!antwort && (antwort.canceled === true || antwort.reason === 'definitionCanceled');
-}
-
-export async function meldeSpeicherFehlschlag(pfad, antwort) {
-  if (antwort && antwort.reason === 'busy') {
-    showStatusbarHint('save.writeBusy', { error: true, duration: 6000 });
-    return;
-  }
-  await api.showSaveError(speicherFehlerAngabe(pfad, antwort));
-}
-
-// Eine Ausnahme im Anzeige-Prozess selbst (etwa ein abgebrochener Aufruf über
-// die Prozess-Grenze) bekommt den allgemeinen Satz; ihr Text geht ins Protokoll.
-function ausnahmeAlsAntwort(err) {
-  return { code: 'unknown', error: (err && err.message) || String(err) };
-}
-
-// Wo steht dieser Reiter jetzt? Nach dem Warten in der Reihe können Spalten-
-// und Reiter-Nummer veraltet sein (verschoben, andere Reiter geschlossen), der
-// Reiter selbst kann geschlossen sein; dann null.
-export function findeReiterOrt(tab) {
-  for (let p = 0; p < state.panes.length; p++) {
-    const i = state.panes[p].tabs.indexOf(tab);
-    if (i >= 0) return { paneIdx: p, tabIdx: i };
-  }
-  return null;
-}
+// 4T-002875: Meldung eines Fehlschlags und findeReiterOrt stehen seit
+// 4T-003204 in speicher-fehler.js; findeReiterOrt bleibt hier erreichbar.
+export { findeReiterOrt, istStillerAbbruch } from './speicher-fehler.js';
+// Pfeil-Hüllen: gelesen wird erst beim Aufruf, nie beim Laden dieses Moduls,
+// weil es mit app-state.js und views.js in einem Laufzeit-Kreis steht.
+verdrahteSpeicherFehler({
+  zustand: () => state,
+  withDialog: (f) => withDialog(f),
+  showStatusbarHint: (k, o) => showStatusbarHint(k, o),
+  renderTabbar: (p) => renderTabbar(p),
+  updateWindowTitle: () => updateWindowTitle(),
+  persistState: () => persistState(),
+});
 
 export async function saveTab(paneIdx, tabIdx) {
   const pane = state.panes[paneIdx];
@@ -283,7 +255,7 @@ export async function saveTab(paneIdx, tabIdx) {
   // 4T-001923: hinter einem laufenden Speichern desselben Dokuments warten. Das
   // Ergebnis bleibt das Ja/Nein, auf das sich die Aufrufer verlassen.
   const pfad = tab.path;
-  return reiheSpeichern(pfad, true, () => {
+  const ergebnis = await reiheSpeichern(pfad, true, () => {
     const ort = findeReiterOrt(tab);
     // Inzwischen geschlossen: Es gibt nichts mehr zu speichern.
     if (!ort) return false;
@@ -294,6 +266,10 @@ export async function saveTab(paneIdx, tabIdx) {
     if (tab.readOnly) return false;
     return schreibeReiter(ort.paneIdx, ort.tabIdx, tab);
   });
+  // 4T-003204: Der Dialog kommt erst nach der Freigabe der Reihe, weil
+  // «Speichern unter…» und «Erneut versuchen» sich wieder in sie einreihen.
+  if (ergebnis !== BEREICH_FEHLT) return ergebnis;
+  return frageBereichFehlt(tab, { saveTab, saveTabAs });
 }
 
 // Der eigentliche Schreibvorgang von saveTab, in der Reihe seines Pfads.
@@ -378,6 +354,9 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       meldeFehlendeTeile(res.fehlend);
       return false;
     }
+    // 4T-003204: Der Ordner des Bereichs fehlt; der Dialog dazu kommt in
+    // saveTab nach der Freigabe der Reihe, nicht über den Fehler-Dialog.
+    if (res && res.code === 'bereichFehlt') return BEREICH_FEHLT;
     // 4T-002539 (Epic 3E-000267, F2 A): In der Rückfrage zur geänderten
     // Definition «Abbrechen» gewählt. Nichts ist geschrieben, der Reiter bleibt
     // geändert, und es gibt keinen Fehler zu melden.
@@ -498,6 +477,8 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
   // Voreinstellung abweichen, wandern ins Frontmatter der neuen Datei. Bei
   // defektem Frontmatter-YAML im Entwurf entfaellt die Uebernahme still.
   let contentToSave = tab.content;
+  // 4T-003204: Text des Reiters beim Start, für den Fall eines Ziels außerhalb.
+  const inhaltBeimStart = tab.content;
   let contentTakenOver = false;
   if (!tab.path) {
     const defaults = getEditorViewDefaults();
@@ -542,6 +523,7 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
       }
       return false;
     }
+    if (result.ausserhalbBereich) return uebernimmAusserhalb(paneIdx, tab, inhaltBeimStart);
     const oldPath = tab.path;
     tab.path = result.path;
     if (contentTakenOver) tab.content = contentToSave;

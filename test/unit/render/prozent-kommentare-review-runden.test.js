@@ -823,16 +823,38 @@ describe('Private Kommentare in großen Tabellen und Zitaten (4T-002837)', () =>
   const zeilen = (n, bau) => Array.from({ length: n }, (_, i) => bau(i));
   const texte = (doc) => wieBezug(doc).map((b) => doc.slice(b.from, b.to));
 
-  it('eine lange Tabelle und ein langes Zitat werden genau wie die Bezugs-Rechnung erkannt', () => {
-    const tabelle = [
-      '| A | B | C |',
-      '|---|:-:|--:|',
-      ...zeilen(120, (i) => `| ${i} %%t${i}%% | \`c%%\` | z %%u${i}%% \`|\` |`),
-      '',
-      `Ende ${K}`,
-      '',
-    ].join('\n');
-    expect(texte(tabelle)).toHaveLength(241);
+  // 4T-003127: Bis hierher ein Fall mit Zitat und Tabelle, beide Kommentar-Arten
+  // in jeder Zeile. Die Bezugs-Rechnung fragt nach jedem Kommentar das ganze
+  // Dokument; sie trug gemessen 74 Prozent der Zeit, die Tabelle 83 Prozent.
+  // Die volle Länge prüft jetzt je Kommentar-Art ein eigener Fall, ihr
+  // Zusammentreffen in einer Zeile die kürzere Tabelle.
+  const tabelle = (n, zeile) =>
+    ['| A | B | C |', '|---|:-:|--:|', ...zeilen(n, zeile), '', `Ende ${K}`, ''].join('\n');
+
+  it.each([
+    [
+      '120 Zeilen, Kommentar vor einer Code-Zelle',
+      120,
+      (i) => `| ${i} %%t${i}%% | \`c%%\` | z |`,
+      121,
+    ],
+    [
+      '120 Zeilen, Kommentar neben Code mit Trennstrich',
+      120,
+      (i) => `| ${i} | x | z %%u${i}%% \`|\` |`,
+      121,
+    ],
+    [
+      '60 Zeilen, beide in jeder Zeile',
+      60,
+      (i) => `| ${i} %%t${i}%% | \`c%%\` | z %%u${i}%% \`|\` |`,
+      121,
+    ],
+  ])('eine lange Tabelle wird genau wie die Bezugs-Rechnung erkannt: %s', (_n, n, zeile, zahl) => {
+    expect(texte(tabelle(n, zeile))).toHaveLength(zahl);
+  });
+
+  it('ein langes Zitat wird genau wie die Bezugs-Rechnung erkannt', () => {
     const zitat = [
       ...zeilen(120, (i) => `> ${i} %%z${i}%% \`c%%\` ende\n>`),
       '',
