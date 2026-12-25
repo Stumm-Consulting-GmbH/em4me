@@ -24,6 +24,7 @@ import { bleibtAusDemDokument } from './properties-feld-formular.js';
 // 4T-001185 (Epic 3E-000221): Marke der abgeleiteten Felder aus dem gemeinsamen
 // Modul beider Panels — Setzen und Auswerten haben dieselbe Quelle.
 import { istAbgeleitetesFeld } from './properties-neue-typen.js';
+import { weiseTextLueckeAb } from '../tabs/tabs.js'; // 4T-003450
 // 4T-002404 (Epic 3E-000266, F3 A): Hinweise je Feld aus den Befunden einer
 // Karteikarte beim letzten Speichern.
 import { zeichneKarteiFeldHinweise } from '../database/karteikarte-befunde.js';
@@ -115,6 +116,7 @@ export function savePropertiesFromPane(paneIdx, targetTab) {
   if (!tab) return;
   const els = getPaneEls(paneIdx);
   if (!els || !els.propertiesSection) return;
+  if (weiseTextLueckeAb(tab)) return; // 4T-003450
   // R5-02 (4T-000172): Bei YAML-Parse-Fehler niemals schreiben —
   // writeFrontmatter wuerde das gesamte defekte Frontmatter durch die
   // (leeren) Sidebar-Felder ersetzen. Erst wenn das YAML im Editor

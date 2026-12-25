@@ -6,6 +6,7 @@
 'use strict';
 
 import { api } from '../app/api.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js';
 import {
   applyZoomToPane,
   getPaneEls,
@@ -190,6 +191,12 @@ export function renderPaneContent(paneIdx) {
     els.renderedEl.scrollTop = tab.scrollRen || 0;
     // 4T-002641: Ein neu geöffneter Reiter erscheint gleich an seiner Lese-Stelle.
     stelleOffeneHer(paneIdx);
+    // Der Editor war unter einem Reiter in «Gerendert» verborgen. Seine
+    // Sichtbarkeit meldet ihm der Browser zeitversetzt, und bis dahin übergeht
+    // er den Bildlauf: Er zeichnet die Zeilen der alten Lage, die Fläche bleibt
+    // leer, bis der Anwender rollt. Die ausdrückliche Vermessung wirkt
+    // unabhängig von dieser Meldung (Abnahme 3E-000493/001).
+    if (view) view.requestMeasure();
     requestAnimationFrame(() => {
       suppressScrollSave = false;
       notiereAnzeige(paneIdx);
@@ -261,39 +268,98 @@ export async function reloadFile(filePath, opts = {}) {
     if (idx < 0) continue;
     const tab = state.panes[p].tabs[idx];
 
-    // Dirty-Buffer: nicht stillschweigend ueberschreiben, sondern Nutzer fragen.
-    if (tab.dirty && !opts.alreadyConfirmed) {
-      const choice = await withDialog(() => api.confirmConflict(konfliktFrage));
-      if (choice !== 'reload') {
-        // 'keepOurs': Buffer behalten. Der externe Stand wird beim naechsten
-        // Speichern ueberschrieben; das ist die bewusste Entscheidung.
-        //
-        // 4T-000945: Sie wird hier festgehalten, und zwar mit dem Stand, GEGEN
-        // den entschieden wurde. Das leistet zweierlei: Das Speichern fragt
-        // nicht ein zweites Mal dasselbe, und die ueberschriebene fremde
-        // Fassung wird dabei trotzdem gesichert. Ohne diesen Merker wuerde
-        // die Zusage «die ueberschriebene Fassung bleibt abrufbar» genau im
-        // haeufigsten Weg ins Leere gehen, weil die Entscheidung dort faellt
-        // und nicht erst beim Speichern.
-        const aktuell = await api.readFile(filePath);
-        if (aktuell && aktuell.ok) tab.foreignOverride = aktuell.content;
-        continue;
-      }
-      // 'reload' faellt durch zum normalen Reload-Pfad
-    }
-
     try {
       // R4-08 (4T-000170): Inhalt vor dem IO-Roundtrip merken. Tastenschlaege
       // im await-Fenster duerfen nicht stillschweigend ueberschrieben werden.
       const contentBeforeRead = tab.content;
-      const data = await api.readFile(filePath);
+      let data = await api.readFile(filePath);
       // W-01 (4T-000309): {ok,error}-Vertrag — Lesefehler ueber den vorhandenen
       // catch (markFileMissing) statt frueherer IPC-Exception.
       if (!data || !data.ok) throw new Error((data && data.error) || 'read failed');
-      if (tab.content !== contentBeforeRead) {
-        const choice = await withDialog(() => api.confirmConflict(konfliktFrage));
-        if (choice !== 'reload') continue;
+      // 4T-003185: Ein Ausgang ohne Neuladen lässt den Reiter, wie er ist. Die
+      // Datei ist aber gelesen, also vorhanden: Ein Reiter, der als fehlend
+      // gekennzeichnet war, verliert das Kennzeichen auch auf diesem Weg.
+      const bleibt = () => {
+        if (!tab.missing) return;
+        tab.missing = false;
+        invalidatePaneRenderCache();
+        noteBookmarkFileExistence(filePath, true);
+        renderTabbar(p);
+      };
+      // 4T-003185: Erst lesen, dann fragen. Vorher kam die Frage, sobald bei
+      // einem ungespeicherten Reiter überhaupt eine Meldung eintraf, auch die
+      // verspätete zum eigenen Speichern oder zum Schreiben eines Workflows.
+      // Eigene Eingaben trägt der Reiter, wenn er ungespeichert ist oder
+      // während des Lesens getippt wurde; ein Text, den ein überlappendes
+      // Neuladen eingesetzt hat, zählt nicht dazu.
+      const eigenes =
+        (tab.content !== contentBeforeRead && tab.content !== tab.originalContent) ||
+        (tab.dirty && !opts.alreadyConfirmed);
+      // Die Datei trägt schon den Text des Reiters: Er gilt als gespeichert.
+      const ohneNeuenText = eigenes && tab.content === data.content;
+      if (eigenes && !ohneNeuenText) {
+        if (!opts.alreadyConfirmed) {
+          // Die Datei trägt den geladenen Stand: nichts Fremdes, die Eingaben
+          // bleiben. Ein gemerkter fremder Stand («Eigene Version behalten»)
+          // ist damit gegenstandslos; es zählt der Inhalt, nicht die Zeit.
+          if (data.content === tab.originalContent) {
+            tab.foreignOverride = null;
+            // Damit ist auch ein Zusammenstoß beim Speichern im Hintergrund
+            // erledigt: Es schreibt wieder gegen den geladenen Stand.
+            tab.saveConflict = false;
+            bleibt();
+            continue;
+          }
+          // Gegen genau diesen fremden Stand ist schon entschieden.
+          if (data.content === tab.foreignOverride) {
+            bleibt();
+            continue;
+          }
+        }
+        // Scheitert die Frage selbst, ist nichts entschieden: Der Reiter bleibt,
+        // wie er ist, und die nächste Meldung fragt erneut. Ohne den eigenen
+        // Fang landete der Fehler unten und kennzeichnete die Datei als fehlend.
+        let choice;
+        let frageGescheitert = false;
+        let vorLesen;
+        do {
+          try {
+            choice = await withDialog(() => api.confirmConflict(konfliktFrage));
+          } catch {
+            frageGescheitert = true;
+            break;
+          }
+          if (choice !== 'reload') break;
+          // Die Frage kann lange offen stehen. Übernommen wird der Stand der
+          // Datei zum Zeitpunkt der Antwort, nicht der vor der Frage gelesene.
+          // Wird während dieses Lesens getippt, kommt die Frage erneut, wie in
+          // 1.166.1 (Nachtrag vom 2026-12-23 zu 4T-003185).
+          vorLesen = tab.content;
+          data = await api.readFile(filePath);
+          if (!data || !data.ok) throw new Error((data && data.error) || 'read failed');
+        } while (tab.content !== vorLesen);
+        if (frageGescheitert) {
+          bleibt();
+          continue;
+        }
+        if (choice !== 'reload') {
+          // 'keepOurs': Buffer behalten. Der externe Stand wird beim naechsten
+          // Speichern ueberschrieben; das ist die bewusste Entscheidung.
+          //
+          // 4T-000945: Sie wird hier festgehalten, und zwar mit dem Stand, GEGEN
+          // den entschieden wurde. Das leistet zweierlei: Das Speichern fragt
+          // nicht ein zweites Mal dasselbe, und die ueberschriebene fremde
+          // Fassung wird dabei trotzdem gesichert. Ohne diesen Merker wuerde
+          // die Zusage «die ueberschriebene Fassung bleibt abrufbar» genau im
+          // haeufigsten Weg ins Leere gehen, weil die Entscheidung dort faellt
+          // und nicht erst beim Speichern.
+          tab.foreignOverride = data.content;
+          bleibt();
+          continue;
+        }
       }
+      const { leseStand, readOnly: warNurLesen } = tab;
+      const gleicherText = tab.content === data.content;
       tab.content = data.content;
       tab.originalContent = data.content;
       tab.dirty = false;
@@ -310,8 +376,11 @@ export async function reloadFile(filePath, opts = {}) {
       // haengt am Bestand auf der Platte und wird mit jedem Neuladen neu
       // ermittelt — ein zurueckgelegter Teil macht den Reiter damit ohne
       // Zutun wieder schreibfaehig, ein neu verschwundener sperrt ihn.
-      tab.readOnly = !!data.nurLesen;
-      tab.fehlendeTeile = data.fehlend || null;
+      // 4T-003181: ebenso das Merkmal, dass der Text eine Lücke hat.
+      uebernimmLeseZustand(tab, data);
+      // 4T-003452: Kam derselbe Text, etwa nach dem eigenen Speichern, bleiben
+      // die Rückgängig-Schritte gültig, außer der Text hat eine Lücke.
+      if (gleicherText && !tab.textUnvollstaendig) tab.leseStand = leseStand;
       // 4T-001633 (Epic 3E-000296): Mit dem geladenen Stand ist der
       // Puffer-Overlay des Index gegenstandslos — der Reiter traegt jetzt den
       // Platten-Stand, den der Index ohnehin kennt. Ohne die Ruecknahme bliebe
@@ -331,8 +400,12 @@ export async function reloadFile(filePath, opts = {}) {
       invalidatePaneRenderCache();
       // R3-08 (4T-000180): Bookmark-Existenz-Cache nachfuehren.
       noteBookmarkFileExistence(filePath, true);
-      if (idx === state.panes[p].activeIndex) {
+      // 4T-003185: Trug die Datei schon den Text des Reiters, bleibt der Editor
+      // stehen (Schreibmarke), außer der Nur-Lese-Zustand hat gewechselt.
+      const zeichnen = !ohneNeuenText || tab.readOnly !== warNurLesen;
+      if (zeichnen && idx === state.panes[p].activeIndex) {
         renderPaneContent(p);
+        syncToolbarToActiveTab(); // 4T-003450: Der Stift kann ausgegangen sein.
         // 4T-000051: Properties-Sektion nach externer Aenderung neu rendern.
         if (state.properties && state.properties.visibleByPane[p]) {
           renderProperties(p);
@@ -350,6 +423,17 @@ export async function reloadFile(filePath, opts = {}) {
       markFileMissing(filePath);
     }
   }
+}
+
+/**
+ * 4T-003450: Zeichnet den aktiven Reiter einer Spalte nach einem Nachladen ohne
+ * Rückfrage neu (Verweis-Anpassung, Ersetzen im Bereich). Die Leiste zieht mit,
+ * weil ein fehlender Teil den Stift ausschaltet.
+ */
+export function zeichneNachgeladenenReiter(paneIdx) {
+  invalidatePaneRenderCache();
+  renderPaneContent(paneIdx);
+  syncToolbarToActiveTab();
 }
 
 export function markFileMissing(filePath) {

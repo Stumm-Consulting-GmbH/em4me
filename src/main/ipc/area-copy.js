@@ -28,6 +28,9 @@ const { mddPathFor } = require('../documents/document-parts-io');
 const mddStore = require('../documents/mdd-store');
 // 4T-001731: Erkennung eines geteilten Dokuments (siehe GETEILTE DOKUMENTE).
 const { readPartLine } = require('../../shared/document-parts');
+// 4T-002949 (Story 4S-001088): Eine Kopie mit Tabellen-Definition ist eine
+// neue Definition und verlangt «Definition ändern» (siehe NEUE DEFINITION).
+const { pruefeNeueDefinition } = require('../database/neue-definition');
 
 // Obergrenze der Nummern-Suche. Ein Ordner mit derart vielen Kopien desselben
 // Dokuments ist kein regulaerer Zustand; die Grenze verhindert eine
@@ -173,6 +176,17 @@ async function raeumeAuf(ziel) {
   await fs.rm(ziel, { force: true }).catch(() => {});
 }
 
+// 4T-002949: Ob unter dem Kandidaten schon etwas liegt, auch eine Verknüpfung.
+// Jeder Lesefehler gilt als frei; das exklusive Kopieren entscheidet dann.
+async function istBelegt(ziel) {
+  try {
+    await fs.lstat(ziel);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Registriert den Kopier-Kanal des Bereichs-Panels.
  *
@@ -182,9 +196,32 @@ async function raeumeAuf(ziel) {
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
  * @param {(p: string) => boolean} deps.isMarkdownPath Markdown-Erkennung am Pfad.
  * @param {object} [deps.karteiWeichen] Weichen einer Karteikarte (4T-002405).
+ * @param {Function} [deps.definitionsSchutz] Schutz der Definition (4T-002949);
+ *   fehlt er, wird eine neue Definition nicht geprüft.
+ * @param {{ensureIndexForDemand: Function}} [deps.backlinks] Index-Modul; stößt
+ *   das Einlesen für die Prüfung einer neuen Definition an (4T-003401).
+ * @param {(win: object, key: string) => string} [deps.tForWindow] Übersetzung im
+ *   Fenster-Kontext.
  */
 function registerAreaCopyIpc(handle, deps) {
-  const { senderWindow, areaOfWindow, isMarkdownPath, karteiWeichen } = deps;
+  const {
+    senderWindow,
+    areaOfWindow,
+    isMarkdownPath,
+    karteiWeichen,
+    definitionsSchutz,
+    backlinks,
+  } = deps;
+  const tForWindow = typeof deps.tForWindow === 'function' ? deps.tForWindow : (_w, k) => k;
+  // 4T-003401 (Nachtrag Fehler-Release 2): Der Anstoß des Einlesens für die
+  // Prüfung einer neuen Definition, wie bei «Neue Datei aus Vorlage…»
+  // (`templates.js`): im Namen des Fensters (Halter `<Fenster>:demand`, beim
+  // Schließen des Fensters freigegeben) und am Bereich, an dem der Schutz
+  // fragt. Ohne Index-Modul oder ohne Absender wird nicht angestoßen.
+  const indexAnstoss = (event, pfad, bereichsWurzel) =>
+    backlinks && typeof backlinks.ensureIndexForDemand === 'function' && event && event.sender
+      ? () => backlinks.ensureIndexForDemand(pfad, `${event.sender.id}:demand`, bereichsWurzel)
+      : undefined;
 
   // 4T-001731 (Epic 3E-000306): "Kopieren" — legt eine Kopie der Datei im
   // selben Ordner an, benannt nach der ersten freien Nummer.
@@ -210,8 +247,18 @@ function registerAreaCopyIpc(handle, deps) {
   // Abweisung ist deshalb **entschieden und nicht vorlaeufig**: E10 des Epics
   // (Ausfuehrungs-Entscheidung vom 2026-09-18). Der Kanal sagt Nein, und der
   // Anwender erfaehrt es.
+  //
+  // **NEUE DEFINITION** (4T-002949, Story 4S-001088): Die Kopie einer
+  // Tabellen-Datei oder eines Steckbriefs legt eine neue Definition an und
+  // verlangt dasselbe Recht «Definition ändern» wie ihr erstes Speichern im
+  // Editor. Gefragt wird je Kandidat in `kopiere(ziel)`, weil der Name der
+  // neuen Tabelle aus dem Datei-Namen mit der freien Nummer folgt; ein schon
+  // belegter Name wird vorher übersprungen, damit das Urteil dem Namen gilt,
+  // unter dem die Kopie tatsächlich entstünde. Die Karteikarte behält ihren
+  // Weg über die Schnittstelle.
   handle('area:copyFile', async (event, filePath) => {
-    const area = areaOfWindow(senderWindow(event));
+    const fenster = senderWindow(event);
+    const area = areaOfWindow(fenster);
     if (!area) return { ok: false, error: 'no area' };
     if (typeof filePath !== 'string' || !filePath || !isInsideArea(area.rootPath, filePath)) {
       return { ok: false, error: 'outside-area' };
@@ -238,15 +285,30 @@ function registerAreaCopyIpc(handle, deps) {
     // Anlege-Auftrag der Schnittstelle (`kartei-weichen.js`), unter dem Namen
     // derselben Namensfindung; jede andere Datei wird kopiert wie bisher.
     const kartei = karteiWeichen ? await karteiWeichen.kopierHandlung(quelle, area.rootPath) : null;
+    let definitionsAbweisung = null;
+    const kopiereDatei = async (ziel) => {
+      if (await istBelegt(ziel)) throw Object.assign(new Error('belegt'), { code: 'EEXIST' });
+      definitionsAbweisung = await pruefeNeueDefinition({
+        schutz: definitionsSchutz,
+        pfad: ziel,
+        text: inhalt,
+        bereichsWurzel: area.rootPath,
+        t: (k) => tForWindow(fenster, k),
+        // 4T-003401 (Nachtrag Fehler-Release 2): Ist der Bereich noch nicht
+        // oder gerade eingelesen, stößt die Prüfung das Einlesen an und wartet
+        // begrenzt; bleibt die Auskunft aus, bleibt es bei der Abweisung.
+        indexAnstossen: indexAnstoss(event, ziel, area.rootPath),
+      });
+      if (definitionsAbweisung) throw new Error(definitionsAbweisung.error);
+      await fs.copyFile(quelle, ziel, fs.constants.COPYFILE_EXCL);
+    };
     const ergebnis = await kopiereMitFreierNummer({
       dateiName: path.basename(quelle),
       ordner: path.dirname(quelle),
       istImBereich: (ziel) => isInsideArea(area.rootPath, ziel),
-      kopiere: kartei
-        ? kartei.kopiere
-        : (ziel) => fs.copyFile(quelle, ziel, fs.constants.COPYFILE_EXCL),
+      kopiere: kartei ? kartei.kopiere : kopiereDatei,
     });
-    if (!ergebnis.ok) return (kartei && kartei.abweisung()) || ergebnis;
+    if (!ergebnis.ok) return (kartei && kartei.abweisung()) || definitionsAbweisung || ergebnis;
 
     const begleit = await kopiereBegleitdatei(quelle, ergebnis.ziel);
     // 4T-002405: Die Karteikarte ist ein angelegter Datensatz mit Anlege-Beleg

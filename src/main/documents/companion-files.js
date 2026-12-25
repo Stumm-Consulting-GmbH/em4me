@@ -34,9 +34,14 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const path = require('node:path');
 
 const { MDD_EXT, MDDL_EXT, companionPathFor } = require('../../shared/markdown-data-family');
+// 4T-003230: die Dokument-Erkennung aus der gemeinsamen Erkennungs-Quelle der
+// Verweise, keine eigene Endungs-Liste.
+const { MD_EXT_RE } = require('../../shared/markdown/link-scan');
 const { benenneUmMitWiederholung, benenneUmOhneErsetzen } = require('./atomic-write');
+const { pathCompareKey } = require('../../shared/platform');
 
 // Die Begleit-Datei-Arten. `pflicht` sagt, ob ein nicht bewegbares Exemplar
 // das Umbenennen scheitern lässt.
@@ -51,6 +56,22 @@ const BEGLEIT_ARTEN = Object.freeze([
 // Die drei Fehlschlag-Kennungen dieses Moduls. Sie reisen unverändert bis in
 // die Oberfläche; wer sie dort abbildet, liest sie von hier.
 const BEGLEIT_CODES = Object.freeze(['companion', 'companion-exists', 'companion-rollback']);
+
+// 4T-003230: Begleit-Dateien gehören zu einem Dokument. Sie heißen wie das
+// Dokument ohne dessen Endung; ein Bild `plan.png` neben `plan.md` bildete
+// deshalb denselben Begleit-Pfad `plan.mdd` und nahm beim Umbenennen,
+// Verschieben und Löschen Historie und Beleg-Datei des Dokuments mit. Jede
+// Funktion dieses Moduls fragt deshalb zuerst hier, ob die Datei überhaupt
+// Begleit-Dateien trägt.
+/**
+ * Trägt die Datei an diesem Pfad Begleit-Dateien? Das tut allein ein Dokument.
+ *
+ * @param {string} dateiPfad Pfad der Datei.
+ * @returns {boolean}
+ */
+function traegtBegleitDateien(dateiPfad) {
+  return MD_EXT_RE.test(String(dateiPfad || ''));
+}
 
 // Pflicht-Arten zuerst. Scheitert eine von ihnen, ist bis dahin so wenig
 // bewegt wie möglich, und die Rücknahme bleibt entsprechend kurz.
@@ -94,6 +115,65 @@ function nurGrossKlein(von, nach) {
   return String(von).toLowerCase() === String(nach).toLowerCase();
 }
 
+// Nachtrag vom 2026-12-23 (Fehler-Release 2, Fund 4): Die Historie legt die
+// Dokument-Begleitdatei für jede bearbeitete Datei an, auch für `Notiz.txt`
+// (der Pfad in begleitdatei-schreiber.js fragt nicht nach der Endung). Mit
+// der Regel aus 4T-003230 blieb sie beim Umbenennen, Verschieben und beim
+// Löschen durch einen Workflow einer solchen Datei zurück, und der Verlauf am
+// neuen Namen war leer. Sie geht deshalb auch bei einer anderen Endung mit,
+// aber nur, wenn kein gleichnamiges Dokument daneben liegt, beim Bewegen
+// weder am alten noch am neuen Ort. Dann gehört sie der Datei, und der Schutz
+// aus 4T-003230 bleibt: Das Bild `Notiz.png` neben `Notiz.md` nimmt nichts
+// mit und ersetzt keinen fremden Verlauf am Ziel. Die Beleg-Datei `.mddl`
+// legt allein die Datenbank für ihre Tabellen an, nie die Historie; für sie
+// bleibt es bei der Regel aus 4T-003230. Der Papierkorb des Bereichs ist nicht
+// berührt: Die Auskunft `pflichtBegleitPfade` liefert nur Pflicht-Arten, und
+// die Begleitdatei blieb dort schon in 1.166.1 liegen.
+//
+// Liegt neben diesem Pfad ein anderes Dokument gleichen Namens? Die Datei am
+// Pfad selbst zählt nicht mit: Wird `Notiz.txt` zu `Neu.md`, ist sie selbst
+// das Dokument und nimmt ihren Verlauf mit. Ein nicht lesbarer Ordner heißt
+// «vielleicht»; dann bleibt die Begleitdatei liegen wie seit 4T-003230, statt
+// einem Dokument den Verlauf zu nehmen.
+async function anderesDokumentGleichenNamens(dateiPfad) {
+  const eigenerName = pathCompareKey(path.basename(dateiPfad));
+  const stamm = pathCompareKey(companionPathFor(path.basename(dateiPfad), ''));
+  let namen;
+  try {
+    namen = await fs.readdir(path.dirname(dateiPfad));
+  } catch {
+    return true;
+  }
+  return namen.some(
+    (name) =>
+      MD_EXT_RE.test(name) &&
+      pathCompareKey(name) !== eigenerName &&
+      pathCompareKey(companionPathFor(name, '')) === stamm,
+  );
+}
+
+/**
+ * Gehört die Dokument-Begleitdatei `.mdd` neben diesem Pfad der Datei selbst?
+ * Bei einem Dokument immer; bei einer anderen Datei nur, wenn kein anderes
+ * Dokument gleichen Namens daneben liegt (Nachtrag vom 2026-12-23, Fund 4).
+ * Ob die Begleitdatei vorhanden ist, prüft der Aufrufer.
+ *
+ * @param {string} dateiPfad Pfad der Datei.
+ * @returns {Promise<boolean>}
+ */
+async function verlaufGehoertDatei(dateiPfad) {
+  if (traegtBegleitDateien(dateiPfad)) return true;
+  return !(await anderesDokumentGleichenNamens(dateiPfad));
+}
+
+// Zieht die Dokument-Begleitdatei einer Datei ohne Markdown-Endung mit? Nur
+// wenn sie an der Quelle liegt und kein Dokument sie für sich beansprucht.
+async function historieZiehtMit(von, nach) {
+  if (!(await quelleVorhanden(companionPathFor(von, MDD_EXT)))) return false;
+  if (await anderesDokumentGleichenNamens(von)) return false;
+  return !(await anderesDokumentGleichenNamens(nach));
+}
+
 // 4T-001800 (Epic 3E-000255): Dieselbe Liste für den Lösch-Weg.
 //
 // Der Papierkorb bewegt nichts, er nimmt weg; die Bewegungs-Funktion unten
@@ -114,11 +194,14 @@ function nurGrossKlein(von, nach) {
  * genannt, und der eigentliche Vorgang nennt den wirklichen Grund, statt den
  * Fall stillschweigend zu übergehen.
  *
+ * Eine Datei, die kein Dokument ist, hat keine (4T-003230).
+ *
  * @param {string} dateiPfad Pfad der Datei, neben der gesucht wird.
  * @returns {Promise<string[]>} Pfade in der Reihenfolge der Arten-Liste.
  */
 async function pflichtBegleitPfade(dateiPfad) {
   const pfade = [];
+  if (!traegtBegleitDateien(dateiPfad)) return pfade;
   for (const art of BEGLEIT_ARTEN) {
     if (!art.pflicht) continue;
     const pfad = companionPathFor(dateiPfad, art.endung);
@@ -142,6 +225,8 @@ async function pflichtBegleitPfade(dateiPfad) {
  * @returns {Promise<{ok: true}|{ok: false, code: 'companion-exists', companionPath: string}>}
  */
 async function pruefeBegleitZiele(von, nach) {
+  // 4T-003230: Ohne Dokument zieht nichts mit, also kann nichts kollidieren.
+  if (!traegtBegleitDateien(von)) return { ok: true };
   for (const art of artenInBewegungsfolge()) {
     if (!art.pflicht) continue;
     const quelle = companionPathFor(von, art.endung);
@@ -214,7 +299,17 @@ async function bewegeMitBegleitDateien(von, nach, opts = {}) {
   }
   vollzogen.push({ von, nach });
 
-  for (const art of artenInBewegungsfolge()) {
+  // 4T-003230: Was neben einem Bild oder einer anderen Datei liegt, die kein
+  // Dokument ist, gehört dem gleichnamigen Dokument und bleibt bei ihm.
+  // Nachtrag vom 2026-12-23 (Fund 4): Ohne gleichnamiges Dokument zieht die
+  // Dokument-Begleitdatei dennoch mit, die Beleg-Datei nicht.
+  let arten = artenInBewegungsfolge();
+  if (!traegtBegleitDateien(von)) {
+    if (!(await historieZiehtMit(von, nach))) return { ok: true };
+    arten = arten.filter((art) => art.endung === MDD_EXT);
+  }
+
+  for (const art of arten) {
     const quelle = companionPathFor(von, art.endung);
     const ziel = companionPathFor(nach, art.endung);
     if (quelle === ziel) continue;
@@ -267,6 +362,8 @@ async function bewegeMitBegleitDateien(von, nach, opts = {}) {
 module.exports = {
   BEGLEIT_ARTEN,
   BEGLEIT_CODES,
+  traegtBegleitDateien,
+  verlaufGehoertDatei,
   pflichtBegleitPfade,
   pruefeBegleitZiele,
   bewegeMitBegleitDateien,

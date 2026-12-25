@@ -74,7 +74,7 @@ function meldeFehler(antwort) {
   const key = `database.csvImport.error.${antwort.code}`;
   const roh = t(key) !== key ? t(key) : t('database.csvImport.error.unavailable');
   const dateien = Array.isArray(antwort.dateien) ? antwort.dateien.join(', ') : '';
-  const text = setze(roh, { dateien });
+  const text = setze(roh, { dateien, datei: antwort.datei || '' });
   showStatusbarHint(key, { text, duration: 6000, error: true });
 }
 
@@ -89,7 +89,12 @@ function hatSchluessel(key) {
 // kein nackter Platzhalter; ohne bekannten Code der allgemeine Satz.
 function auftragsSatz(antwort) {
   const lage = loeseLageAuf(
-    { code: antwort.lage, tabelle: antwort.tabelle, tabellen: antwort.tabellen },
+    {
+      code: antwort.lage,
+      tabelle: antwort.tabelle,
+      tabellen: antwort.tabellen,
+      datei: antwort.datei,
+    },
     { t, hat: hatSchluessel },
   );
   return setze(t('database.csvImport.error.csvAuftragGescheitert'), { lage: lage.text });

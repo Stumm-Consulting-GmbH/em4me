@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -220,11 +221,10 @@ describe('Invalidierungs-Meldung nennt die geänderten Dateien (4T-002023, «Bei
 describe('Verzeichnis-Beobachter meldet Dateien und Art (4T-002023)', () => {
   const wurzeln = [];
 
-  afterEach(() => {
-    vi.useFakeTimers();
-    for (const w of wurzeln) backlinks.releaseRoot(w);
-    vi.advanceTimersByTime(61_000);
-    vi.useRealTimers();
+  afterEach(async () => {
+    // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+    // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+    await baueIndizesAb(wurzeln);
     for (const w of wurzeln) fs.rmSync(w, { recursive: true, force: true });
     wurzeln.length = 0;
   });

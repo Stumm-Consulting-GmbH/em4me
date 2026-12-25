@@ -42,6 +42,8 @@ import {
 // (Laufzeit-Aufruf in _enhance, zyklenfest — importiert nur den geteilten
 // Tabellen-Kern und die View-Aufloesung).
 import { bindLiveTableCellClicks } from './live-table-klick.js';
+// 4T-001952: Klick-Weg der Perspective-Tabelle, öffnet den Block als Quelltext.
+import { bindLivePerspectiveTableClicks } from './live-perspective-klick.js';
 // 4T-002342 (Epic 3E-000365): Treffer der Suche in den Zellen der Tabelle.
 import { trefferSchluessel, zeichneTabellenTreffer } from './live-table-treffer.js';
 // 4T-001668 (Epic 3E-000287): Zugang und Klapp-Zustand des Canvas-Blocks im
@@ -443,6 +445,11 @@ export class MarkdownBlockWidget extends WidgetType {
       if (String(this.cacheKey || '').startsWith('table:')) {
         zeichneTabellenTreffer(container, this.source, this.treffer);
         bindLiveTableCellClicks(container, this.source, this.dokLaenge);
+      }
+      // 4T-001952: Klick in eine Perspective-Tabelle öffnet den Block in der
+      // Quellzeile der Zelle.
+      if (String(this.cacheKey || '').startsWith('perspective-table:')) {
+        bindLivePerspectiveTableClicks(container, this.source);
       }
       // 4T-000355: perspective-query-Platzhalter im Live-Modus befüllen. Läuft
       // bei jedem Einhängen (auch Cache-Klon), sodass die Liste aktuell ist;

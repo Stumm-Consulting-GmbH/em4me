@@ -353,6 +353,7 @@ describe('Filter-Werte am Abfrage-Kanal (AK4)', () => {
     const aufrufe = [];
     const backlinks = {
       ensureIndexForDemand: () => {},
+      rootForActiveFile: () => null,
       frontmatterQueryFor: (...args) => {
         aufrufe.push(args);
         return { resultSet: 'gelaufen' };

@@ -96,6 +96,8 @@ const { leseFrontmatterKopf } = require('./frontmatter-kopf.js');
 // 4T-002081: Text und Zaun-Regel für das Zählen der Abfrage-Blöcke.
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const { zaunOeffnung, schliesstZaun } = require('../../shared/markdown/fence-level.js');
+// 4T-003189: eine geteilte Abfrage-Datei zählt als ein Dokument.
+const { liesAbfrageText, teileStand } = require('./abfrage-text.js');
 
 // Eigener Zwischenspeicher pro Aufrufer (main.js hält einen prozessweiten, Tests
 // je einen frischen). Map pathCompareKey(absPath) -> { mtimeMs, size, gelesen }.
@@ -420,7 +422,9 @@ function zaehleAbfrageBloecke(text) {
 // sonst den Kopf-Stand der anderen Art überschriebe. Liefert
 // { bloecke, parseError, data } oder null, wenn die Datei nicht lesbar ist;
 // `data` ist seit 4T-002248 das Frontmatter-Objekt, aus dem die Angaben der
-// Listen-Maske kommen.
+// Listen-Maske kommen. Seit 4T-003189 zählen die Blöcke aller Teile eines
+// geteilten Dokuments, und der Zwischenspeicher gilt nur, solange auch kein
+// Folgeteil sich ändert; fehlt einer, trägt die Antwort `fehlend` mit den Nummern.
 async function leseAbfrageDatei({ absPath, fsp, cache, bufferTextFor }) {
   const schluessel = `query:${pathCompareKey(absPath)}`;
   const auswerten = (roh) => {
@@ -441,16 +445,19 @@ async function leseAbfrageDatei({ absPath, fsp, cache, bufferTextFor }) {
     return null;
   }
   const eintrag = cache.get(schluessel);
-  if (eintrag && eintrag.mtimeMs === stat.mtimeMs && eintrag.size === stat.size)
+  if (
+    eintrag &&
+    eintrag.mtimeMs === stat.mtimeMs &&
+    eintrag.size === stat.size &&
+    (eintrag.teile === null || eintrag.teile === (await teileStand(absPath)))
+  )
     return eintrag.gelesen;
-  let roh;
-  try {
-    roh = await fsp.readFile(absPath, 'utf8');
-  } catch {
-    return null;
-  }
-  const gelesen = auswerten(String(roh));
-  cache.set(schluessel, { mtimeMs: stat.mtimeMs, size: stat.size, gelesen });
+  const dokument = await liesAbfrageText({ fsp, pfad: absPath });
+  if (!dokument) return null;
+  const { teile, fehlend, ganz } = dokument;
+  const gelesen = { ...auswerten(dokument.text), ...(fehlend ? { fehlend } : {}) };
+  if (ganz) cache.set(schluessel, { mtimeMs: stat.mtimeMs, size: stat.size, teile, gelesen });
+  else cache.delete(schluessel);
   return gelesen;
 }
 
@@ -478,7 +485,9 @@ function listenEintrag(gelesen, zugeordnet) {
  *   aus `maskenZuordnung`, falls der Aufrufer sie schon hat; ohne Angabe ermittelt
  *   die Funktion sie selbst.
  * @returns {Promise<Array<{name: string, path: string, bloecke: number,
- *   editable: boolean, form: string|null, allow: string[], hints: Array<object>}>>}
+ *   editable: boolean, form: string|null, allow: string[], hints: Array<object>,
+ *   fehlendeTeile?: string}>>} `fehlendeTeile` nur bei einem geteilten Dokument,
+ *   von dem Teile fehlen (4T-003189).
  */
 async function abfrageDateien({ sicht, fsp, cache, bufferTextFor = null, zugeordnet = null }) {
   const { abfragen: pfade } = markierteDateien(sicht);
@@ -489,7 +498,9 @@ async function abfrageDateien({ sicht, fsp, cache, bufferTextFor = null, zugeord
     const gelesen = await leseAbfrageDatei({ absPath, fsp, cache, bufferTextFor });
     if (!gelesen) continue;
     const hints = gelesen.parseError ? [baueHinweis('yaml', -1, null)] : [];
-    if (gelesen.bloecke === 0) hints.push(baueHinweis('queryOhneFence', -1, null));
+    // 4T-003189: Solange ein Teil fehlt, sagt die Zahl der Blöcke nichts aus.
+    if (gelesen.fehlend) hints.push(baueHinweis('partsMissing', -1, gelesen.fehlend));
+    else if (gelesen.bloecke === 0) hints.push(baueHinweis('queryOhneFence', -1, null));
     if (gelesen.bloecke > 1)
       hints.push(baueHinweis('queryMehrereFences', -1, String(gelesen.bloecke)));
     const liste = listenEintrag(gelesen, masken);
@@ -502,6 +513,7 @@ async function abfrageDateien({ sicht, fsp, cache, bufferTextFor = null, zugeord
       form: liste.form,
       allow: liste.allow,
       hints,
+      ...(gelesen.fehlend ? { fehlendeTeile: gelesen.fehlend } : {}),
     });
   }
   return abfragen;

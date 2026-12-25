@@ -11,7 +11,7 @@
 // deshalb beide Dateien nebeneinander — dieselben Block-Daten einmal in einer
 // .mdd und einmal in einer .mddl — und misst den Unterschied. Ohne die zweite
 // Hälfte bliebe er auch dann grün, wenn der Index gar keine Block-Daten läse.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,6 @@ import { createRequire } from 'node:module';
 import {
   backlinksFor,
   frontmatterQueryFor,
-  releaseRoot,
   rootForActiveFile,
   statsFor,
 } from '../../src/main/backlinks.js';
@@ -28,6 +27,7 @@ import { collectAreaStats } from '../../src/main/area/area-stats.js';
 // 4T-002035 (Epic 3E-000260): Anzeige-Name eines Abfrage-Treffers aus der
 // Herkunft seiner Zeile in der Ergebnismenge.
 import { displayName } from '../../src/shared/query/result-display.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require = createRequire(import.meta.url);
 const { registerAreasIpc } = require('../../src/main/ipc/areas.js');
@@ -70,11 +70,10 @@ function statusTypeOf(ch) {
   return null;
 }
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

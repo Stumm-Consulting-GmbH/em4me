@@ -552,3 +552,42 @@ describe('db-query: Aufgaben mit dem Text der Ansicht (4T-002822)', () => {
     expect(ziel(w)).toBe('| Aufgabe |\n| --- |\n| &#35;aufgabe Bericht schreiben &#35;arbeit |\n');
   });
 });
+
+// 4T-003189 (Epic 3E-000492, Story 4S-000846 AK15): Die Abfrage-Datei ist ein
+// geteiltes Dokument und trägt ihren Abfrage-Block im zweiten Teil.
+describe('db-query: Abfrage in einem hinteren Teil der Abfrage-Datei (4T-003189)', () => {
+  const teilName = (n) => `Geteilt${PART_SEP}${PART_INFIX}0000${n}.md`;
+  const teil = (text, index) => writePartLine(text, { index, base: 'Geteilt' }).text;
+  const [kopf, rest] = abfrage(500).split('# Long Books\n');
+  const dateien = {
+    'Geteilt.md': teil(`${kopf}# Long Books\n`, 1),
+    [teilName(2)]: teil(rest, 2),
+    [teilName(3)]: teil('# Verlauf\n', 3),
+  };
+
+  it('schreibt die Tabelle mit this.<Angabe> aus dem Kopf des Dokuments', async () => {
+    const w = await welt({ dateien });
+    expect(await w.lauf('Geteilt.md', 'Übersicht.md', 'Lange Bücher')).toMatchObject({ ok: true });
+    expect(lies(w.uebersicht)).toBe(UEBERSICHT.replace('alter Inhalt\n', `\n${TABELLE_500}`));
+  });
+
+  it('liefert einer Schleife die Datensätze, auch mit dem Namen eines Teils', async () => {
+    const w = await welt({ dateien });
+    for (const quelle of ['Geteilt.md', teilName(2)]) {
+      const res = await w.liste(quelle);
+      expect(res.ok).toBe(true);
+      expect(res.records.map((r) => r.id)).toEqual(['r-00002', 'r-00003']);
+    }
+  });
+
+  it('hält an, wenn ein Teil fehlt, nennt ihn und schreibt nichts', async () => {
+    const w = await welt({ dateien });
+    fs.rmSync(path.join(w.wurzel, teilName(2)));
+    expect(await w.lauf('Geteilt.md', 'Übersicht.md', 'Lange Bücher')).toEqual({
+      ok: false,
+      code: 'partsMissing',
+      detail: { path: 'Geteilt.md', teile: '2' },
+    });
+    expect(lies(w.uebersicht)).toBe(UEBERSICHT);
+  });
+});

@@ -35,6 +35,7 @@
   "save.error.diskFull": "Il n'y a plus d'espace libre sur le support de données.",
   "save.error.folderMissing": "Le dossier du fichier est introuvable.",
   "save.error.outside": "L'emplacement se trouve hors de la zone ou du dossier du fichier.",
+  "save.error.foreignPart": "Le document a besoin d'un autre fichier nommé '{name}'. Un fichier qui ne fait pas partie du document porte déjà ce nom. Renommez-le ou déplacez-le dans le gestionnaire de fichiers, puis enregistrez à nouveau. Rien n'a été écrit, votre texte reste dans l'onglet.",
   "save.error.general": "Une erreur inattendue s'est produite lors de l'écriture.",
   "pdf.saveDialogTitle": "Exporter en PDF",
   "pdf.defaultUntitled": "Sans titre",

@@ -45,7 +45,12 @@ function main() {
   const pkg = require(path.join(ROOT, 'package.json'));
   let count;
   try {
-    const out = execSync('git rev-list --count HEAD', { cwd: ROOT, encoding: 'utf8' });
+    // 4T-003416: `execSync` läuft über die Wirt-Shell; `windowsHide` gegen deren Fenster.
+    const out = execSync('git rev-list --count HEAD', {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
     count = parseInt(out.trim(), 10);
   } catch (err) {
     console.error(`set-build-number: git rev-list fehlgeschlagen: ${err.message}`);

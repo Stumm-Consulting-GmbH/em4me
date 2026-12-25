@@ -305,3 +305,115 @@ describe('Bau des Schutzes (4T-002889)', () => {
     expect(typeof schutz.pruefeDatei).toBe('function');
   });
 });
+
+// --- Ineinander liegende Bereiche ---------------------------------------------
+// 4T-002949 (Story 4S-001088, Entscheidung der Steuerung vom 2026-12-16): Bei
+// ineinander liegenden Bereichen gilt überall der Steckbrief des innersten
+// offenen Bereichs, beim Speichern, Löschen, Verschieben und im Workflow. Beide
+// Schutz-Bausteine bekommen dazu einen Umschlag, der die Wurzel je Datei
+// bestimmt; die Verdrahtung reicht die umschlossenen Bausteine an alle Kanäle.
+describe('Innerster offener Bereich bei ineinander liegenden Bereichen (4T-002949, AK6)', () => {
+  const { mitBereichsWurzel } = require('../../src/main/database/definitions-schutz.js');
+  const { eingriffMitWurzel } = require('../../src/main/database/eingriffs-schutz.js');
+  const { wirksameBereichsWurzel } = require('../../src/main/area/area-path.js');
+  const AUSSEN = path.resolve(path.sep, 'Bereiche', 'Aussen');
+  const INNEN = path.join(AUSSEN, 'Projekte', 'Innen');
+  const NACHBAR = path.resolve(path.sep, 'Bereiche', 'Nachbar');
+  const offen = () => [AUSSEN, INNEN, NACHBAR];
+  const imInnen = path.join(INNEN, 'DB', 'Kunden.md');
+  const imAussen = path.join(AUSSEN, 'DB', 'Library.md');
+
+  it('I1 die mitgegebene äußere Wurzel weicht dem inneren offenen Bereich der Datei', () => {
+    expect(wirksameBereichsWurzel(offen(), imInnen, AUSSEN)).toBe(INNEN);
+    expect(wirksameBereichsWurzel(offen(), imInnen, null)).toBe(INNEN);
+    expect(wirksameBereichsWurzel(offen(), imAussen, AUSSEN)).toBe(AUSSEN);
+    // Gegenproben: eine innere mitgegebene Wurzel bleibt, auch wenn der Bereich
+    // nicht offen ist; ein offener Bereich außerhalb der mitgegebenen Wurzel
+    // verdrängt sie nicht; ohne offenen Bereich bleibt die mitgegebene.
+    const tiefer = path.join(INNEN, 'DB');
+    expect(wirksameBereichsWurzel(offen(), imInnen, tiefer)).toBe(tiefer);
+    expect(wirksameBereichsWurzel([NACHBAR], imInnen, AUSSEN)).toBe(AUSSEN);
+    expect(wirksameBereichsWurzel([], imInnen, AUSSEN)).toBe(AUSSEN);
+    expect(wirksameBereichsWurzel(offen(), path.resolve(path.sep, 'x.md'), null)).toBe(null);
+    // 4T-003401 (Antwort 199): Enthält die mitgegebene Wurzel die Datei nicht,
+    // gilt der innerste offene Bereich der Datei; ohne ihn bleibt sie.
+    const imNachbarUnter = path.join(NACHBAR, 'Sub', 'Seite.md');
+    expect(wirksameBereichsWurzel(offen(), imNachbarUnter, AUSSEN)).toBe(NACHBAR);
+    expect(wirksameBereichsWurzel(offen(), imInnen, NACHBAR)).toBe(INNEN);
+    expect(wirksameBereichsWurzel([AUSSEN], imNachbarUnter, AUSSEN)).toBe(AUSSEN);
+  });
+
+  it('I2 Definitions-Schutz (Speichern, Anlegen, Workflow): Urteil mit der inneren Wurzel', async () => {
+    const auftraege = [];
+    const schutz = mitBereichsWurzel(async (auftrag) => {
+      auftraege.push(auftrag);
+      return { abgewiesen: false };
+    }, offen);
+    await schutz({ pfad: imInnen, bereichsWurzel: AUSSEN, alterText: null, neuerText: 'n' });
+    await schutz({ pfad: imAussen, bereichsWurzel: AUSSEN, alterText: 'a', neuerText: 'b' });
+    expect(auftraege.map((a) => a.bereichsWurzel)).toEqual([INNEN, AUSSEN]);
+    expect(auftraege[0]).toMatchObject({ pfad: imInnen, alterText: null, neuerText: 'n' });
+  });
+
+  it('I3 Eingriffs-Schutz (Löschen, Verschieben, Umbenennen): je Datei und Ordner die innere Wurzel', async () => {
+    const gesehen = [];
+    const roh = {
+      pruefeDatei: async (a) => {
+        gesehen.push(['datei', a.pfad, a.bereichsWurzel]);
+        return { abgewiesen: false, lage: 'erlaubt' };
+      },
+      pruefeDateien: async (a) => {
+        gesehen.push(['dateien', a.pfade, a.bereichsWurzel]);
+        const abgewiesen = a.pfade.includes(imInnen);
+        return abgewiesen ? { abgewiesen: true, code: 'defineNichtErlaubt' } : { abgewiesen };
+      },
+      pruefeOrdner: async (a) => {
+        gesehen.push(['ordner', a.ordner, a.bereichsWurzel]);
+        return { abgewiesen: false, lage: 'erlaubt' };
+      },
+    };
+    const schutz = eingriffMitWurzel(roh, offen);
+    await schutz.pruefeDatei({ pfad: imInnen, bereichsWurzel: AUSSEN });
+    await schutz.pruefeOrdner({ ordner: path.join(INNEN, 'DB'), bereichsWurzel: AUSSEN });
+    await schutz.pruefeOrdner({ ordner: path.join(AUSSEN, 'DB'), bereichsWurzel: AUSSEN });
+    const urteil = await schutz.pruefeDateien({
+      pfade: [imAussen, imInnen],
+      bereichsWurzel: AUSSEN,
+    });
+    expect(urteil).toMatchObject({ abgewiesen: true, code: 'defineNichtErlaubt' });
+    expect(gesehen).toEqual([
+      ['datei', imInnen, INNEN],
+      ['ordner', path.join(INNEN, 'DB'), INNEN],
+      ['ordner', path.join(AUSSEN, 'DB'), AUSSEN],
+      ['dateien', [imAussen], AUSSEN],
+      ['dateien', [imInnen], INNEN],
+    ]);
+    // Ausgeschaltete Erweiterung: das erste Urteil gilt, ohne weitere Fragen.
+    const aus = eingriffMitWurzel(
+      { ...roh, pruefeDateien: async () => ({ abgewiesen: false, lage: 'ausgeschaltet' }) },
+      offen,
+    );
+    expect(await aus.pruefeDateien({ pfade: [imAussen, imInnen] })).toEqual({
+      abgewiesen: false,
+      lage: 'ausgeschaltet',
+    });
+    // Eine leere Liste urteilt der Schutz selbst (Zweitblick 2026-12-22).
+    expect(await aus.pruefeDateien({ pfade: [] })).toEqual({
+      abgewiesen: false,
+      lage: 'ausgeschaltet',
+    });
+  });
+
+  it('I4 die Verdrahtung reicht beide Bausteine umschlossen an Kanäle und Workflow-Schritte', () => {
+    const quelle = fs.readFileSync(
+      path.join(path.dirname(require.resolve('../../src/main/app/wiring.js')), 'wiring.js'),
+      'utf8',
+    );
+    expect(quelle).toContain(
+      'definitionsSchutz: mitBereichsWurzel(definitionsSchutz, () => appRegistry.areaRoots()),',
+    );
+    expect(quelle).toContain(
+      'eingriffsSchutz: eingriffMitWurzel(eingriffsSchutz, () => appRegistry.areaRoots()),',
+    );
+  });
+});

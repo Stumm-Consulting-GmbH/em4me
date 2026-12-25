@@ -48,6 +48,7 @@ const { computeDependencyFlags } = require('../../shared/tasks/task-dependencies
 const { indexes, resolveRootInfo } = require('./store.js');
 const { entryWithOverlay, overlaysUnder } = require('./overlay.js');
 const { buildLinkGraph, createTargetResolver, buildQueryContext } = require('./link-graph.js');
+const { dokumentKontexte } = require('./dokument-kontext.js');
 // 4T-001070 (Epic 3E-000211): Abfrage-Helfer des Task-Scopes im eigenen Modul.
 const {
   statusTypeRank,
@@ -242,10 +243,12 @@ function frontmatterQueryFor(filePath, query, areaRoot, taskEnv, locale, templat
   // Treffer derselbe, und der Aufbau kostet Link-Graph-Zugriffe. Liegt die
   // Träger-Datei nicht im Index (ungespeicherter oder bereichsfremder Tab),
   // bleibt er null und alle Selbstbezüge degradieren weich (Konzept-E9).
+  // 4T-003182 (Epic 3E-000492): Ein geteiltes Dokument ist eine Seite mit den
+  // vereinigten Werten aller Teile (dokument-kontext.js); das gilt auch für den
+  // Selbstbezug einer geteilten Träger-Datei.
+  const dokumente = dokumentKontexte(sicht, root, linkGraph, now, resolveLinkTarget);
   const selfAbs = path.resolve(filePath);
-  const selfCtx = sicht.files.has(selfAbs)
-    ? buildQueryContext(sicht, root, selfAbs, linkGraph, now, resolveLinkTarget)
-    : null;
+  const selfCtx = sicht.files.has(selfAbs) ? dokumente.kontext(selfAbs) : null;
   const rows = [];
   // 4T-000502/4T-000508: TASKS-Scope in zwei Phasen — erst ALLE Task-Zeilen des
   // Bereichs zum Modell parsen (Global Filter angewandt), dann die
@@ -338,8 +341,9 @@ function frontmatterQueryFor(filePath, query, areaRoot, taskEnv, locale, templat
         if (!anchorsMeta.blockIds.has(block.anchor)) continue;
         if (!fileCtx) {
           // 4T-001070: Selbst-Kontext an jeden Treffer (konstant je Lauf).
+          // 4T-003182: Datei-Kontext des Dokuments, Pfad und Anker des Teils.
           fileCtx = {
-            ...buildQueryContext(sicht, root, absPath, linkGraph, now, resolveLinkTarget),
+            ...dokumente.blockKontext(absPath),
             self: selfCtx,
             locale,
           };
@@ -349,8 +353,10 @@ function frontmatterQueryFor(filePath, query, areaRoot, taskEnv, locale, templat
       }
       continue;
     }
+    // 4T-003182: Ein Folgeteil geht in der Seite seiner Kopf-Datei auf.
+    if (dokumente.istZugeordneterTeil(absPath)) continue;
     const ctx = {
-      ...buildQueryContext(sicht, root, absPath, linkGraph, now, resolveLinkTarget),
+      ...dokumente.kontext(absPath),
       self: selfCtx,
       locale,
     };

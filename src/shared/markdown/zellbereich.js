@@ -143,9 +143,14 @@ function istZellbereich(eingabe, optionen) {
   return zellbereichAus(eingabe, optionen) !== null;
 }
 
-// Ein senkrechter Strich bekommt einen Schutz-Strich, wenn er nicht schon
-// geschützt ist (ungerade Zahl Rückstriche davor); sonst bliebe er eine
-// Zellgrenze und zerbräche die Tabelle (Entscheidung T7: nur er wird geschützt).
+// Ein senkrechter Strich bekommt einen Schutz-Strich, wenn davor eine gerade
+// Zahl Rückstriche steht, auch keine; sonst bliebe er eine Zellgrenze und
+// zerbräche die Tabelle (Entscheidung T7: nur er wird geschützt). Danach steht
+// vor jedem Strich eine ungerade Zahl. Nur diese Form lesen alle drei Zerleger
+// als maskierten Strich: die Anzeige (markdown-it) und die Tabellen-Werkzeuge
+// (`findUnescapedPipes`), die allein das Zeichen unmittelbar davor werten
+// (4T-003218), und der Tabellen-Zerleger der Editor-Bibliothek für «Live», der
+// Rückstriche paarweise zählt. Deshalb zählt diese Stelle weiter.
 function schuetzeStriche(wert) {
   let aus = '';
   let rueck = 0;

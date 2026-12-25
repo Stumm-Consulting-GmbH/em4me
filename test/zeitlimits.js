@@ -136,6 +136,12 @@ export const MESSFALL_ZEITLIMIT = 600000;
 // Obergrenze, kein Laufzeit-Ziel.
 export const BEOBACHTUNG_ZEITLIMIT = 15000;
 
+// Warten auf den Suchindex eines kleinen Bereichs (3E-000492): Ein Fall wartet
+// die Frist des Programms von rund drei Sekunden bis zu zweimal ab oder liest
+// nach einem Umbau, bevor der Index nachgezogen hat; das voreingestellte Limit
+// von 5 s reicht dafür nicht. Obergrenze, kein Laufzeit-Ziel.
+export const INDEX_WARTE_ZEITLIMIT = 15000;
+
 // 4T-001283: Hier stand vom 2026-08-29 bis zum 2026-08-30 ein
 // BESTAND_CONTAINER_ZEITLIMIT von 180 s. Es war die ausdrücklich benannte
 // Sofort-Maßnahme zu einem Fall, der im Container die 60-s-Grenze riss, und ist

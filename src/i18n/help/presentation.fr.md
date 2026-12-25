@@ -253,7 +253,7 @@ Les notes n'apparaissent ni sur la diapositive ni dans le diaporama. Le **mode p
 
 ## La vue « Diapositives »
 
-La présentation est le huitième mode de vue, à côté de Rendu, Scindée, Source, Direct, Carte mentale, Canevas et Tableau : **Affichage → Diapositives**, le bouton **Diapositives** dans la barre d'état ou `Ctrl+8` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et il est rétabli au démarrage suivant.
+La présentation est le huitième mode de vue, à côté de Rendu, Partagé, Source, Direct, Carte mentale, Canevas et Tableau : **Affichage → Diapositives**, le bouton **Diapositives** dans la barre d'état ou `Ctrl+8` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et il est rétabli au démarrage suivant.
 
 **Le mode dépend du document.** Il n'est sélectionnable que pour un document portant l'indicateur. Sinon, le bouton et l'entrée de menu restent visibles et atténués, et le titre du bouton en donne la raison : « Ce document n'est pas une présentation ». Un document affiché dans la vue **Diapositives**, ou qui y était ouvert à la fermeture, et qui ne porte plus l'indicateur apparaît dans la vue de lecture.
 

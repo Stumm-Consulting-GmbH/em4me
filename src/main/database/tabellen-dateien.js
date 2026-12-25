@@ -55,6 +55,9 @@ const FEHLER = Object.freeze({
   ausserhalb: 'Eine Datei der Tabelle liegt nicht im Bereich.',
   keineTabelle: 'Die Datei trägt keine Definition einer Tabelle.',
   lesenFehlgeschlagen: 'Eine Datei der Tabelle ließ sich nicht lesen.',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  teilPasstNicht:
+    'Eine Datei gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht.',
 });
 
 function fehler(code, angaben = {}) {
@@ -128,6 +131,8 @@ async function dateienDerTabelle({ fsp, wurzel, kopf }) {
     // Die Kopf-Datei ist unlesbar (mit Grund) oder keine Tabelle (ohne Grund).
     if (code === LAGEN.tabelleUnbekannt && grund === null)
       return fehler('keineTabelle', { pfad: kopf });
+    if (code === LAGEN.teilPasstNicht)
+      return fehler('teilPasstNicht', { pfad: path.join(path.dirname(kopf), datei), grund });
     return fehler('lesenFehlgeschlagen', { pfad: datei || kopf, grund });
   }
 

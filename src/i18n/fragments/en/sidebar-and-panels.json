@@ -14,7 +14,7 @@
   "outline.title": "Table of Contents",
   "outline.toggle": "Contents",
   "outline.empty": "No headings in this document",
-  "outline.toggleTitle": "Show/hide table of contents (Ctrl+Shift+I)",
+  "outline.toggleTitle": "Show/hide table of contents",
   "settings.panelOrder.title": "Panel order",
   "settings.panelOrder.hint": "Order of the panel toggles in the View menu (Panels submenu) and the status bar; applies to both places at once and to the whole app. Changes take effect on Apply or OK.",
   "settings.panelOrder.moveUp": "Move up",

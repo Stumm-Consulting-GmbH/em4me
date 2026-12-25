@@ -459,6 +459,9 @@ async function trageHistorieEin(a, dateien, protokoll) {
 module.exports = {
   fuehreUebertragAus,
   listeMarkdownDateien,
+  // 4T-002899: dieselbe Regel für das Ergänzen der Journal-Eigenschaften.
+  pufferWeichtAb,
+  ungespeichertListe,
   ZEICHEN_UEBERTRAGEN,
   MAX_BYTES,
   MAX_UNGESPEICHERT,

@@ -17,6 +17,8 @@ import { activeTab, state } from './app/app-state.js';
 import { paneEditors } from './editor/editor.js';
 import { openInPane } from './tabs/tabs.js';
 import { showStatusbarHint, toggleEditMode } from './views/views.js';
+// 4T-002949: der Grund, wenn das Recht «Definition ändern» fehlt.
+import { grundDesEingriffs } from './views/datenbank-abweisung.js';
 import { showNameInputDialog } from './dialogs/dialogs.js';
 import { activeNotesEditorView } from './panels/notes-panel.js';
 import { analyzeTemplate, fillTemplate } from '../../shared/template-engine.js';
@@ -427,7 +429,7 @@ export async function newFileFromTemplate() {
   if (!filled || filled.cancelled) return;
   const result = await legeNeueDateiAn(dirPath, name, filled.text);
   if (!result.ok) {
-    zeigeAnlageHinweis(result.error);
+    zeigeAnlageHinweis(result.error, result.meldung);
     return;
   }
   await oeffneNeueDatei(result.path, filled.cursorOffsets);
@@ -458,7 +460,9 @@ export function frageNeuenDateinamen(initialValue) {
 }
 
 // Legt die Datei an, ohne zu überschreiben. Rückgabe `{ ok: true, path }` oder
-// `{ ok: false, error }` mit `error` `exists` bzw. `failed`.
+// `{ ok: false, error }` mit `error` `exists` bzw. `failed`; 4T-002949:
+// fehlt das Recht «Definition ändern», `databaseDefine` mit dem Satz des
+// Haupt-Prozesses in `meldung`.
 export async function legeNeueDateiAn(dirPath, name, text) {
   let result;
   try {
@@ -467,11 +471,18 @@ export async function legeNeueDateiAn(dirPath, name, text) {
     result = null;
   }
   if (result && result.ok) return { ok: true, path: result.path };
+  const recht = grundDesEingriffs(result);
+  if (recht) return { ok: false, error: 'databaseDefine', meldung: recht };
   return { ok: false, error: result && result.error === 'exists' ? 'exists' : 'failed' };
 }
 
-// Hinweis einer gescheiterten Anlage, wörtlich der bisherige.
-export function zeigeAnlageHinweis(error) {
+// Hinweis einer gescheiterten Anlage, wörtlich der bisherige; 4T-002949: mit
+// `meldung` steht der Grund der Datenbank da.
+export function zeigeAnlageHinweis(error, meldung) {
+  if (typeof meldung === 'string' && meldung) {
+    showStatusbarHint(null, { text: meldung, duration: 4000, error: true });
+    return;
+  }
   const key = error === 'exists' ? 'templates.newFile.exists' : 'templates.newFile.failed';
   showStatusbarHint(key, { duration: 3500, error: true });
 }

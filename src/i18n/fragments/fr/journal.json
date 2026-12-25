@@ -11,6 +11,8 @@
   "journal.nachtragen.keine": "Aucune entrée existante trouvée pour ce journal.",
   "journal.nachtragen.failed": "Les entrées n’ont pas pu être complétées.",
   "journal.nachtragen.fertig": "Complété : {geaendert} modifiées, {unveraendert} déjà complètes, {fehler} ignorées.",
+  "journal.nachtragen.ungespeichert.one": "1 entrée est ouverte avec des modifications non enregistrées et n’a pas été modifiée.",
+  "journal.nachtragen.ungespeichert.other": "{anzahl} entrées sont ouvertes avec des modifications non enregistrées et n’ont pas été modifiées.",
   "journal.nachtragen.confirm.title": "Compléter les propriétés du journal",
   "journal.nachtragen.confirm.message": "Dans le journal « {journal} », {geprueft} entrées existantes seront vérifiées et jusqu’à {zuAendern} d’entre elles complétées. Les valeurs existantes restent inchangées ; l’opération est irréversible.",
   "journal.nachtragen.confirm.ok": "Compléter",

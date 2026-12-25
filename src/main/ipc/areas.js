@@ -452,6 +452,9 @@ function registerAreasIpc(handle, deps) {
   //
   // Die Prüfungen oben gelten unverändert allein der Markdown-Datei; die
   // Begleit-Datei liegt per Bauart daneben und damit im selben Bereich.
+  // Ebenso die Folgeteile eines geteilten Dokuments (4T-003216): Die
+  // Definition einer Tabelle trägt allein die Kopf-Datei, ein Folgeteil nur die
+  // Zuordnung und die Namensliste (`baueTeilInhalt` in document-split.js).
   handle('area:trashFile', async (event, filePath) => {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };

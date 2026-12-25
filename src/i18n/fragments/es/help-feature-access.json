@@ -305,7 +305,7 @@
   "help.featureAccess.databaseOverview": "Ver → Resumen de la base de datos; menú contextual del panel del área; paleta de comandos",
   "help.featureAccess.databaseRoles": "Frontmatter de la ficha, indicación `roles` en el contenedor `db-database`; resumen de la base de datos, sección «Roles»",
   "help.featureAccess.databaseRoleAssignment": "Frontmatter de la ficha, indicaciones `users` y `defaultRole` en el contenedor `db-database`; resumen de la base de datos, línea «Rol propio»",
-  "help.featureAccess.databasePermissionCheck": "Actúa en el guardado por la aplicación y al guardar un archivo de tabla o la ficha",
+  "help.featureAccess.databasePermissionCheck": "Actúa en el guardado por la aplicación, al guardar un archivo de tabla o la ficha y al crear un archivo con definición de tabla o ficha",
   "help.featureAccess.databasePermissionForms": "Formulario, formulario de lista, sección de posiciones, botón «Nuevo registro» debajo de la tabla; resumen de la base de datos, línea «Permisos» por tabla",
   "help.featureAccess.databaseCardForm": "Frontmatter del archivo de tabla, indicación `storage: cards` en el contenedor `db-table`; resumen de la base de datos, columna «Almacenamiento»",
   "help.featureAccess.databaseCardAssignment": "Frontmatter de una ficha, indicación `db-record: r-00042`, en la carpeta del archivo de tabla; Ver → Resumen de la base de datos, acción «Comprobar coherencia»",

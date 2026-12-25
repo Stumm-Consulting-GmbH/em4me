@@ -92,7 +92,7 @@
   "areaPanel.copyDone": "Kopie „{name}“ angelegt",
   "areaPanel.copyFailed": "Die Datei konnte nicht kopiert werden; es ist keine Kopie entstanden",
   "areaPanel.copySplit": "Ein geteiltes Dokument kann nicht kopiert werden",
-  "areaPanel.deleteCompanionLeft": "Die Datei liegt im Papierkorb, ihre Änderungsbelege ließen sich nicht mit verschieben und liegen noch als '{name}' im Ordner.",
+  "areaPanel.deleteCompanionLeft": "Die Datei liegt im Papierkorb, es ließ sich aber nicht alles mit verschieben, was zu ihr gehört. Im Ordner liegt noch: {name}",
   "areaPanel.deleteConfirmCard": "Die Datei ist eine Karteikarte der Tabelle „{tabelle}“ und wird über die Datenbank gelöscht: Verweist ein anderer Datensatz auf sie, unterbleibt das Löschen; sonst gehen ihre Änderungsbelege samt dem Beleg des Löschens an die Tabelle über, und die Karteikarte wandert mit ihrer Beleg-Datei in den Papierkorb.",
   "areaPanel.deleteRefused": "„{name}“ wurde nicht gelöscht: {grund}",
   "areaPanel.deleteKeptUnsaved": "Die Karteikarte ist gelöscht. Was nach der Rückfrage noch eingegeben wurde, bleibt als unbenanntes Dokument offen; beim Speichern wird nach einem neuen Namen gefragt.",

@@ -7,6 +7,7 @@
 import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
+import { teileHinweis } from '../app/teil-zustand.js';
 import { isAllEmpty } from '../views/views.js';
 // 4T-001156: Öffnen eines Verweis-Ziels über den Wiki-Link-Weg.
 import { activateLink } from '../views/link-navigation.js';
@@ -221,6 +222,20 @@ function zeichneProperties(paneIdx) {
   // 4T-002404 (Epic 3E-000266, F3 A): die Befunde einer Karteikarte aus dem
   // letzten Speichern, als Hinweis an ihren Feldern.
   zeichneKarteiFeldHinweise(els.propertiesFields, tab.path);
+  // 4T-003450: Der Text hat eine Lücke und lässt sich nicht speichern. Die
+  // Werte bleiben sichtbar, die Bedienelemente sind gesperrt.
+  if (tab.textUnvollstaendig) {
+    const bedienung = els.propertiesFields.querySelectorAll('input, select, textarea, button');
+    for (const el of bedienung) el.disabled = true;
+    if (els.propertiesAddBtn) {
+      els.propertiesAddBtn.disabled = true;
+      els.propertiesAddBtn.title = teileHinweis(
+        { fehlend: tab.fehlendeTeile, ausgelassen: tab.ausgelasseneTeile },
+        t,
+        api.basename,
+      ).text;
+    }
+  }
 }
 
 // 4T-000051: Baut die DOM-Komponente fuer ein Property-Feld in der Sidebar-

@@ -170,3 +170,149 @@ describe('embed-ausschnitt: Anker-Erkennung (4T-002057, Charakterisierung)', () 
     expect(extractEmbedSnippet('Absatz. ^da\n', '^fehlt')).toBe(null);
   });
 });
+
+// 4T-003404 (Nachtrag Fehler-Release 2): Zwei Folgen der Anzeige-Regel aus
+// 4T-003195 werden zurückgenommen, die Behebungen von 4T-003195 bleiben.
+// A: Wird das Ziel über eine Raute gefunden, endet der Abschnitt wie im Release
+// 1.166.1 (Tag v1.166.1) an der nächsten Raute gleichen oder höheren Rangs; ein
+// Absatz mit `---` oder `===` ohne Leerzeile darunter und eine eingerückte
+// Raute beenden ihn nicht (Akzeptanzkriterium 5 von 4T-003195).
+// B: Der Treffer der Titel-Suche gilt vor dem Anker der Ansicht, wenn seine
+// Zeile eine sichtbare Überschrift ist.
+describe('embed-ausschnitt: Ende und Ziel wie im Release 1.166.1 (4T-003404)', () => {
+  const text = (...zeilen) => zeilen.join('\n');
+
+  describe('A: Ende des Abschnitts', () => {
+    it('A1: Absatz mit `---` direkt darunter bleibt in der Einbettung', () => {
+      const t = text(
+        '## Kapitel',
+        '',
+        'Absatz eins.',
+        'Trennlinie gemeint',
+        '---',
+        'Danach.',
+        '',
+        '## Nächstes',
+        '',
+        'Anders.',
+        '',
+      );
+      expect(extractEmbedSnippet(t, 'Kapitel')).toBe(
+        text('## Kapitel', '', 'Absatz eins.', 'Trennlinie gemeint', '---', 'Danach.', ''),
+      );
+    });
+
+    it('A2: Absatz mit `===` direkt darunter bleibt in der Einbettung, auch auf Ebene 1', () => {
+      const t = text('# Kapitel', '', 'Absatz.', '===', '', 'Danach.', '', '# Nächstes', '');
+      expect(extractEmbedSnippet(t, 'kapitel')).toBe(
+        text('# Kapitel', '', 'Absatz.', '===', '', 'Danach.', ''),
+      );
+    });
+
+    it('A3: eingerückte Raute gleichen Rangs beendet den Abschnitt nicht', () => {
+      const t = text('## Kapitel', '', 'Text.', '', '  ## Eingerückt', '', 'Weiter.', '');
+      expect(extractEmbedSnippet(t, 'kapitel')).toBe(t);
+    });
+
+    it('A4: auch ein über den Anker der Ansicht gefundenes Ziel endet nach der Raute', () => {
+      const t = text(
+        '## Name',
+        '',
+        'A.',
+        '',
+        '## Name',
+        '',
+        'Absatz.',
+        '---',
+        'B.',
+        '',
+        '## Ende',
+        '',
+      );
+      expect(extractEmbedSnippet(t, 'name-1')).toBe(
+        text('## Name', '', 'Absatz.', '---', 'B.', ''),
+      );
+    });
+
+    it('A5: eine unterstrichene Überschrift als Ziel endet wie in der Ansicht', () => {
+      const t = text('Ziel', '----', '', 'Text.', '', 'Anders', '------', '', 'Fremd.', '');
+      expect(extractEmbedSnippet(t, 'ziel')).toBe(text('Ziel', '----', '', 'Text.', ''));
+    });
+  });
+
+  describe('B: Ziel der Einbettung', () => {
+    it('B1: «Woche», «Woche», «Woche 1»: #Woche 1 trifft «Woche 1»', () => {
+      const t = text(
+        '## Woche',
+        '',
+        'Eins.',
+        '',
+        '## Woche',
+        '',
+        'Zwei.',
+        '',
+        '## Woche 1',
+        '',
+        'Drei.',
+        '',
+      );
+      expect(extractEmbedSnippet(t, 'Woche 1')).toBe(text('## Woche 1', '', 'Drei.', ''));
+    });
+
+    it('B2: `## Alt {#neu}` vor `## Neu`: #Neu trifft «Neu»', () => {
+      const t = text('## Alt {#neu}', '', 'A.', '', '## Neu', '', 'B.', '');
+      expect(extractEmbedSnippet(t, 'Neu')).toBe(text('## Neu', '', 'B.', ''));
+    });
+
+    it('B3: Titel-Treffer im privaten Kommentar ist nicht sichtbar, der Anker der Ansicht gilt', () => {
+      const t = text(
+        '%%',
+        '## Woche 1',
+        '%%',
+        '',
+        '## Woche',
+        '',
+        'Eins.',
+        '',
+        '## Woche',
+        '',
+        'Zwei.',
+        '',
+      );
+      expect(extractEmbedSnippet(t, 'woche-1')).toBe(text('## Woche', '', 'Zwei.', ''));
+    });
+  });
+
+  describe('Erhalt der Behebungen von 4T-003195', () => {
+    it('#name-1 trifft die zweite gleichnamige Überschrift', () => {
+      const t = text('## Name', '', 'A.', '', '## Name', '', 'B.', '');
+      expect(extractEmbedSnippet(t, 'name-1')).toBe(text('## Name', '', 'B.', ''));
+    });
+
+    it('eigene Kennung {#eigen}', () => {
+      const t = text('## Eigene Kennung {#eigen}', '', 'A.', '', '## Weiter', '', 'B.', '');
+      expect(extractEmbedSnippet(t, 'eigen')).toBe(
+        text('## Eigene Kennung {#eigen}', '', 'A.', ''),
+      );
+    });
+
+    it('Auszeichnung im Titel', () => {
+      const t = text(
+        '## Ein _schräger_ Titel',
+        '',
+        'A.',
+        '',
+        '## Ein **fetter** Titel',
+        '',
+        'B.',
+        '',
+      );
+      expect(extractEmbedSnippet(t, 'ein-schrager-titel')).toBe(
+        text('## Ein _schräger_ Titel', '', 'A.', ''),
+      );
+      expect(extractEmbedSnippet(t, 'ein-fetter-titel')).toBe(
+        text('## Ein **fetter** Titel', '', 'B.', ''),
+      );
+    });
+  });
+});

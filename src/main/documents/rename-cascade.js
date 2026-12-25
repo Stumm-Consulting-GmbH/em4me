@@ -21,8 +21,15 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 // 4T-001292 (Epic 3E-000224): Die Teile eines geteilten Dokuments ziehen beim
 // Umbenennen mit, und ihre Zuordnungs-Zeile wird nachgezogen.
-const { scanOwnParts, rewritePartBase } = require('./document-parts-io');
-const { baseBasenameOf } = require('../../shared/document-parts');
+const {
+  scanOwnParts,
+  teileNachNamen,
+  rewritePartBase,
+  zuordnungsZeile,
+} = require('./document-parts-io');
+const { teileMitAuslassung } = require('./teil-zugehoerigkeit');
+const { baseBasenameOf, isPartBasename } = require('../../shared/document-parts');
+const { pathCompareKey } = require('../../shared/platform.js');
 // 4T-001789 (Epic 3E-000255): Die Fehlschlag-Kennungen des Mitziehens werden
 // durchgereicht statt mit 'partial' ueberschrieben.
 const { BEGLEIT_CODES } = require('./companion-files');
@@ -93,6 +100,74 @@ async function leereAngelegteEntfernen(angelegt) {
 }
 
 /**
+ * 4T-003216 (Entscheidung der Steuerung vom 2026-12-16, Option A): Liegt am
+ * Ziel eines Paars schon eine Datei, die dem Namen nach ein Folgeteil des
+ * einziehenden Dokuments wäre, ohne selbst mit der Kaskade zu kommen? Ein
+ * solcher verwaister Teil geriete nach dem Einzug beim Öffnen in das Dokument
+ * und würde beim Weiterschreiben überschrieben, auch wenn kein Ziel-Name
+ * belegt ist (der Teil schließt hinter den eigenen an).
+ *
+ * @param {{from: string, to: string}[]} pairs Paare der Kaskade.
+ * @param {(p: string) => boolean} isMarkdownPath Markdown-Endungs-Pruefung.
+ * @returns {Promise<string|null>} Pfad des ersten solchen Teils oder `null`.
+ */
+async function verwaisterTeilAmZiel(pairs, isMarkdownPath) {
+  // Was die Kaskade selbst bewegt, ist am Ziel nicht fremd: die Plätze, die sie
+  // räumt (Umbenennen im selben Ordner), und die, die sie belegt.
+  const eigene = new Set();
+  for (const pair of pairs) {
+    eigene.add(pathCompareKey(path.resolve(pair.from)));
+    eigene.add(pathCompareKey(path.resolve(pair.to)));
+  }
+  for (const pair of pairs) {
+    // Ein Folgeteil hat keine eigenen Teile; gefragt wird je Dokument.
+    if (isPartBasename(path.parse(pair.to).name)) continue;
+    // 4T-003230 (Zweitblick Runde 2): Teile gehören nur zu einem Markdown-Dokument;
+    // ein Bild oder eine PDF-Datei mit dem Namen eines geteilten Dokuments zieht
+    // neben dessen Teile ein, ohne sie zu berühren, wie in `cascadePairs`.
+    if (!isMarkdownPath(pair.to)) continue;
+    // Bleibt das Dokument an seinem Platz (nur Groß- und Kleinschreibung auf
+    // einem Dateisystem, das sie nicht unterscheidet), lagen die Teile schon
+    // vorher daneben; der Weg ändert an ihrer Lage nichts.
+    if (pathCompareKey(path.resolve(pair.to)) === pathCompareKey(path.resolve(pair.from))) continue;
+    for (const teil of await teileNachNamen(pair.to)) {
+      if (!eigene.has(pathCompareKey(path.resolve(teil.pfad)))) return teil.pfad;
+    }
+  }
+  return null;
+}
+
+/**
+ * Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antworten 122 und
+ * 123): Die Dateien, die dem Namen nach Teile eines bewegten Dokuments sind,
+ * aber nicht mitziehen, weil sie nach ihrem Dateikopf nicht dazugehören. Die
+ * Kaskade ließ sie am alten Ort und meldete Erfolg; dort standen sie als
+ * scheinbare Teile ohne Dokument, und der Rückweg war durch sie versperrt
+ * (`verwaisterTeilAmZiel`). Das gilt auch neben einem ungeteilten Dokument
+ * (`kopfUngeteilt`): Auch dort bliebe die Datei allein zurück.
+ *
+ * @param {{from: string, to: string}[]} pairs Paare der Kaskade.
+ * @param {(p: string) => boolean} isMarkdownPath Markdown-Endungs-Pruefung.
+ * @returns {Promise<Array<{pfad: string, index: number, grund: string, zeile: string}>>}
+ */
+async function zurueckbleibendeTeile(pairs, isMarkdownPath) {
+  const bewegte = new Set(pairs.map((pair) => pathCompareKey(path.resolve(pair.from))));
+  const zurueck = [];
+  for (const pair of pairs) {
+    if (!isMarkdownPath(pair.from)) continue;
+    // Nur Groß- und Kleinschreibung: Das Dokument bleibt an seinem Platz.
+    if (pathCompareKey(path.resolve(pair.to)) === pathCompareKey(path.resolve(pair.from))) continue;
+    const { ausgelassen } = await teileMitAuslassung(pair.from);
+    const base = path.basename(pair.from, path.extname(pair.from));
+    for (const teil of ausgelassen) {
+      if (bewegte.has(pathCompareKey(path.resolve(teil.pfad)))) continue;
+      zurueck.push({ ...teil, zeile: zuordnungsZeile(teil.index, base) });
+    }
+  }
+  return zurueck;
+}
+
+/**
  * Baut die Kaskade des Umbenennens.
  *
  * @param {object} deps Abhaengigkeiten aus main.js (dieselben Namen wie in rename.js).
@@ -102,6 +177,7 @@ async function leereAngelegteEntfernen(angelegt) {
  * @param {Function} deps.sendBookStateForDirs Zustands-Meldung betroffener Buecher.
  * @param {Function} deps.renamesFromPairs Rename-Paare in die Form des Rewrite-Kerns.
  * @param {Function} deps.applyLinkUpdatesForRename Eingehende Links anpassen.
+ * @param {Function} [deps.oeffnenAuskunft] Auskunft des Öffnens vor der Bewegung (4T-003231).
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
  * @returns {object} `scanSubpageDescendants`, `cascadePairs`, `runCascade`.
  */
@@ -113,6 +189,7 @@ function createRenameCascade(deps) {
     sendBookStateForDirs,
     renamesFromPairs,
     applyLinkUpdatesForRename,
+    oeffnenAuskunft,
     broadcast,
   } = deps;
 
@@ -172,6 +249,13 @@ function createRenameCascade(deps) {
       return path.join(nachOrdner, path.relative(vonOrdner, p.dir), newBase + rest + p.ext);
     };
     const pairs = [{ from: absolute, to: newPath }];
+    // 4T-003230: Unterseiten und Folgeteile gehören zu einem Dokument. Sie
+    // werden über den Namen ohne Endung gefunden; ein Bild `plan.png` neben
+    // `plan.md` zog deshalb die Unterseiten und Teile des Dokuments mit. Was
+    // kein Dokument ist, bildet eine Kaskade aus sich allein. Die Bedingung
+    // steht hier, weil Umbenennen, Verschieben und die Rechte-Prüfung der
+    // Workflows ihre Paare alle von dieser Stelle holen.
+    if (!isMarkdownPath(absolute)) return pairs;
     if (opts.subpages !== false) {
       for (const d of await scanSubpageDescendants(absolute)) {
         pairs.push({ from: d, to: ziel(d, path.parse(d).name.slice(oldBase.length)) });
@@ -208,6 +292,38 @@ function createRenameCascade(deps) {
         return { ok: false, error: 'exists', code: 'exists', conflictPath: pair.to };
       } catch {
         /* Ziel frei */
+      }
+    }
+    // 4T-003216: Ein Einzug neben verwaiste Teile gleichen Namens wird
+    // abgewiesen wie ein belegter Name, bevor sich etwas bewegt. Nachtrag vom
+    // 2026-12-23: `orphanPart` kennzeichnet den Fall, damit die Meldung die
+    // störende Datei nennt; im Fenster sieht der Name sonst frei aus.
+    const verwaist = await verwaisterTeilAmZiel(pairs, isMarkdownPath);
+    if (verwaist) {
+      return {
+        ok: false,
+        error: 'exists',
+        code: 'exists',
+        conflictPath: verwaist,
+        orphanPart: true,
+      };
+    }
+    // Nachtrag vom 2026-12-23: Bliebe eine Datei mit dem Namen eines Teils
+    // zurück, hält der Weg hier an, bevor sich etwas bewegt, und nennt sie.
+    const ausgelassen = await zurueckbleibendeTeile(pairs, isMarkdownPath);
+    if (ausgelassen.length > 0) {
+      return { ok: false, error: 'partForeign', code: 'partForeign', ausgelassen };
+    }
+    // 4T-003231: Welche Datei ein Wiki-Name ohne Endung öffnet, lässt sich nur
+    // vor der Bewegung erfragen; der Nachzug unten bekommt die Antwort mit.
+    // Ein Fehler hier lässt die Bewegung nicht scheitern, die betroffenen
+    // Verweise bleiben dann stehen.
+    let oeffnet = null;
+    if (opts.updateLinks !== false && oeffnenAuskunft && pairs[0]) {
+      try {
+        oeffnet = await oeffnenAuskunft(owner, pairs, pairs[0].from);
+      } catch (err) {
+        console.error('[link-update] Auskunft des Öffnens fehlgeschlagen:', err && err.message);
       }
     }
     let renamedCount = 0;
@@ -276,6 +392,7 @@ function createRenameCascade(deps) {
           owner,
           pairs,
           opts.anchorNew || (pairs[0] && pairs[0].to),
+          oeffnet,
         );
         linkUpdate = ergebnis;
         broadcast('linkUpdate:applied', {

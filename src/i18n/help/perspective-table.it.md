@@ -376,7 +376,7 @@ Esempio:
 
 ## Modifica tramite il menu contestuale
 
-Un clic destro nel blocco apre il sottomenu **Tabella** nel [Menu contestuale dell'editor](context-menu.md). Le operazioni sulle righe (spostare, inserire, eliminare) lavorano sulle sezioni `|-` e conservano invariato il testo grezzo delle celle, inclusi gli attributi, le classi di stato e i contenuti multilinea; sono sempre possibili, anche in presenza di span.
+In modalità Live, un primo clic nella tabella apre il blocco come testo sorgente; il cursore si trova allora nella riga della cella cliccata. Un clic destro nel testo sorgente del blocco mostra poi il sottomenu **Tabella** nel [Menu contestuale dell'editor](context-menu.md). Le operazioni sulle righe (spostare, inserire, eliminare) lavorano sulle sezioni `|-` e conservano invariato il testo grezzo delle celle, inclusi gli attributi, le classi di stato e i contenuti multilinea; sono sempre possibili, anche in presenza di span.
 
 Le operazioni sulle colonne e la trasposizione spostano interi blocchi di celle (riga di marcatore più righe successive) e sono disponibili solo senza `colspan`/`rowspan` — con gli span l'assegnazione delle colonne sarebbe ambigua, quindi l'operazione viene rifiutata con un avviso nella barra di stato. Durante la trasposizione, la riga di intestazione diventa la prima colonna; i marcatori di cella (`!` o `|`) si spostano con le loro celle.
 

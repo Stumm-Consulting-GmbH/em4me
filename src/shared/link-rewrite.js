@@ -96,6 +96,9 @@ const {
   movedToOtherDir,
   dateinamenStart,
   neuerNameMitEndung,
+  oeffnetFuer,
+  istDokument,
+  nachNamenGemeint,
 } = require('./link-rewrite-pfad.js');
 
 // URI-Dekodierung mit Fallback (wie der Klick-/Index-Pfad): ungueltige Kodierung
@@ -131,14 +134,18 @@ function splitLinesWithOffsets(text) {
 
 // Bestimmt den neuen Wiki-Ziel-Namen (Slash-Schreibweise) fuer einen Ziel-Core
 // oder null, wenn nichts umzuschreiben ist.
-function resolveWikiNewName(core, ctx) {
+//
+// 4T-003231: `frage` ist der geschriebene Name samt Endung, mit dem das Tor
+// `nachNamenGemeint` entscheidet, ob eine Datei, die kein Dokument ist, gemeint
+// ist; `null` lässt über den Namen nur Dokumente zu.
+function resolveWikiNewName(core, ctx, frage) {
   if (isRelativeTarget(core)) {
-    return resolveRelativeWikiNewName(core, ctx);
+    return resolveRelativeWikiNewName(core, ctx, frage);
   }
   // Direkter Name oder Slash-Unterseiten-Form: Slash -> U+2215 (Datei-Basename-
   // Form), Vergleich gegen die alten Basenames der Umbenennungen.
   const asFileBase = toFileBasename(core);
-  const r = ctx.renameByOldBase.get(normalizeNameKey(asFileBase));
+  const r = nachNamenGemeint(ctx.renameByOldBase.get(normalizeNameKey(asFileBase)), frage, ctx);
   if (!r) return null;
   // Wiki-Links schreiben '/', nicht das U+2215-Trennzeichen.
   return toLogicalName(r.newBase);
@@ -149,12 +156,12 @@ function resolveWikiNewName(core, ctx) {
 // Umbenennung bricht. Bleibt die Form gueltig (Kontext und Ziel wurden gemeinsam
 // umbenannt), bleibt sie unveraendert, weil die relative Form semantisch
 // gewollt ist (Vorlagen-Faehigkeit aus 3E-000061).
-function resolveRelativeWikiNewName(core, ctx) {
+function resolveRelativeWikiNewName(core, ctx, frage) {
   // Worauf zeigte der relative Link VOR der Umbenennung (gegen den alten
   // Kontext-Basename)?
   const oldTarget = expandRelativeTarget(ctx.oldContextBase, core);
   if (!oldTarget) return null; // nicht aufloesbar ('..' auf Top-Level)
-  const r = ctx.renameByOldBase.get(normalizeNameKey(oldTarget));
+  const r = nachNamenGemeint(ctx.renameByOldBase.get(normalizeNameKey(oldTarget)), frage, ctx);
   if (!r) return null; // Ziel nicht umbenannt -> relative Form bleibt gueltig
   // Zeigt die relative Form gegen den NEUEN Kontext-Basename weiterhin aufs
   // neue Ziel? Dann bleibt sie gueltig und unveraendert.
@@ -174,11 +181,15 @@ function resolveRelativeWikiNewName(core, ctx) {
 // direkte Namen, Unterseiten- und relative Unterseiten-Formen gleichermassen.
 // 4T-002036 (Epic 3E-000360): bis dahin allein im Weg der Karten-Angabe `doc=`
 // (neuerDocWert); im Fliesstext blieb `[[A.md]]` beim Umbenennen stehen.
-function neuerWikiName(core, ctx) {
+//
+// 4T-003231: `nurDokument` gilt für die Angaben `doc=`, `table:` und
+// `abfrage=`: Ihre Auflösung nimmt über den Namen allein Dokumente
+// (src/main/ipc/embeds.js, src/main/index/dashboard-quellen.js).
+function neuerWikiName(core, ctx, nurDokument = false) {
   const endung = (core.match(MD_EXT_RE) || [''])[0];
   const ohneEndung = endung ? core.slice(0, core.length - endung.length) : core;
   if (!ohneEndung) return null;
-  const neu = resolveWikiNewName(ohneEndung, ctx);
+  const neu = resolveWikiNewName(ohneEndung, ctx, nurDokument ? null : core);
   if (neu !== null) return neu + endung;
   // 4T-003049 (Epic 3E-000463): Ein Ziel mit anderer Endung, etwa
   // `![[bild.png]]` oder `cover: "[[bild.png]]"`, sucht die Anwendung über den
@@ -429,7 +440,7 @@ function neuerDocWert(wert, ctx) {
   const ueberPfad = neuerPfadWert(kern, ctx);
   if (ueberPfad !== null) return ueberPfad + anker;
   // Namens-Weg mit der Endungs-Regel des Fliesstexts (neuerWikiName).
-  const neu = neuerWikiName(kern, ctx);
+  const neu = neuerWikiName(kern, ctx, true);
   if (neu === null) return null;
   return neu + anker;
 }
@@ -543,6 +554,13 @@ function collectDashboardRewrites(line, fund, ctx) {
 //                umbenannten deren alten Dateinamen tragen. Nur der Weg der
 //                Bild-Angaben liest sie (link-rewrite-pfad.js); ohne sie ist
 //                die Grenze der Ordner des Dokuments und die Menge leer.
+//   oeffnet, fragen (4T-003231, beide wahlfrei): `oeffnet` ist die Auskunft
+//                des Hauptprozesses, welche Datei ein Wiki-Name ohne Endung
+//                vor der Bewegung öffnete, je Eintrag `[Dokument,
+//                geschriebener Name, geöffnete Datei]`; ohne sie zieht ein
+//                solcher Name nur für Dokumente nach. In die Liste `fragen`
+//                legt der Kern die Namen, die eine Auskunft brauchen
+//                (`nachNamenGemeint` in link-rewrite-pfad.js).
 // Rueckgabe: { changed, newContent, hits: [{ zeile, alt, neu, typ }] }.
 function computeLinkRewrites(content, options) {
   const opts = options || {};
@@ -585,9 +603,18 @@ function computeLinkRewrites(content, options) {
         normalizeNameKey(toPosix(g)),
       ),
     ),
+    // 4T-003231: Auskunft des Öffnens für dieses Dokument, unter seinem Pfad
+    // vor der Bewegung, und der Sammler der offenen Fragen.
+    oeffnet: oeffnetFuer(opts.oeffnet, ctxRename ? ctxRename.oldAbs : contextPath),
+    fragen: Array.isArray(opts.fragen) ? opts.fragen : null,
   };
   for (const r of renames) {
-    ctx.renameByOldBase.set(normalizeNameKey(r.oldBase), r);
+    // 4T-003231: Heißen ein Dokument und eine andere Datei gleich, gehört der
+    // Name dem Dokument, in welcher Reihenfolge die Paare auch kommen.
+    const da = ctx.renameByOldBase.get(normalizeNameKey(r.oldBase));
+    if (!(da && istDokument(da) && !istDokument(r))) {
+      ctx.renameByOldBase.set(normalizeNameKey(r.oldBase), r);
+    }
     ctx.renameByOldAbs.set(normalizeNameKey(toPosix(r.oldAbs)), r);
   }
 

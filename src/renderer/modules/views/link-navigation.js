@@ -23,7 +23,7 @@ import { performStatusToggle, isBasicTaskChar } from '../task-states.js';
 import { handleTaskQueryAction } from '../task-query-actions.js';
 // 4T-002040 (Epic 3E-000258): Datensatz-Treffer und -Verweise öffnen die Maske.
 import { openRecordHit, recordHitOf } from '../query/record-hit-click.js';
-import { activatePane, openInPane } from '../tabs/tabs.js';
+import { activatePane, openInPane, weiseTextLueckeAb } from '../tabs/tabs.js';
 // 4T-000213 (Epic 3E-000042): Handbuch-Link-Resolver — Links in Handbuch-Tabs
 // loesen gegen die Seiten-Registry auf statt gegen das Dateisystem.
 import { findManualTabAcrossPanes, openManualPage, resolveManualHref } from '../manual.js';
@@ -40,7 +40,7 @@ import {
   normalizedAnchorId,
   ankerAusMarkdownVerweis,
 } from './anchor-navigation.js';
-import { renderPaneContent } from './pane-render.js';
+import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
 import { showStatusbarHint } from './views.js';
 // 4T-001870 (Epic 3E-000322): vergrößerte Darstellung eines Bildes.
 import {
@@ -445,6 +445,13 @@ export function toggleTaskFromRendered(paneIdx, checkboxEl) {
       ? paneForGuard.tabs[paneForGuard.activeIndex]
       : null;
   if (tabForGuard && tabForGuard.manualPage) return;
+  // 4T-003450: Der Browser hat das Kästchen schon umgeschaltet; das
+  // Neuzeichnen stellt den Stand des Textes wieder her.
+  if (weiseTextLueckeAb(tabForGuard)) {
+    invalidatePaneRenderCache();
+    renderPaneContent(paneIdx);
+    return;
+  }
   const li = checkboxEl.closest('li[data-source-line]');
   const view = paneEditors[paneIdx];
   if (!li || !view) return;

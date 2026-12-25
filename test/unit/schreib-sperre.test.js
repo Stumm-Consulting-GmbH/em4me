@@ -288,7 +288,8 @@ describe.skipIf(!WINDOWS)('Exklusiver Griff unter Windows (AK2 bis AK4)', () => 
       },
     );
     await vi.waitFor(
-      () => expect(versuche.some((v) => v.code === 'EBUSY')).toBe(true),
+      // Mit `O_EXCL` antwortet die gehaltene Sperre mit `EEXIST` (4T-003184).
+      () => expect(versuche.some((v) => v.code === 'EEXIST')).toBe(true),
       KIND_WARTEN,
     );
     expect(fertig).toBe(false);
@@ -307,7 +308,8 @@ describe.skipIf(!WINDOWS)('Exklusiver Griff unter Windows (AK2 bis AK4)', () => 
     const versuche = beobachteOeffnen();
     const schreiben = inDerReihe(a, () => ersetzeVerglichen(a, 'B', { erwartet: 'alt' }));
     await vi.waitFor(
-      () => expect(versuche.some((v) => v.code === 'EBUSY')).toBe(true),
+      // Mit `O_EXCL` antwortet die gehaltene Sperre mit `EEXIST` (4T-003184).
+      () => expect(versuche.some((v) => v.code === 'EEXIST')).toBe(true),
       KIND_WARTEN,
     );
     halter.sende({ art: 'schreiben', inhalt: 'A' });
@@ -432,11 +434,16 @@ describe.skipIf(!WINDOWS)('Exklusiver Griff unter Windows (AK2 bis AK4)', () => 
 
   it('Rot-Probe: ohne exklusiven Griff öffnet die zweite Instanz sofort', async () => {
     // Die Probe gilt den Flags des Moduls: Fehlte dort `O_EXLOCK`, wäre die
-    // Fassung «ohne» dieselbe wie die geprüfte (Zweitblick, Hinweis 2).
+    // Fassung «ohne» dieselbe wie die geprüfte (Zweitblick, Hinweis 2). Ohne
+    // `O_EXCL` zugleich, sonst entfernte die zweite Instanz die nicht exklusiv
+    // gehaltene Sperr-Datei und träfe auf deren Löschen (4T-003184).
     expect(GRIFF_FLAGS & O_EXLOCK).toBe(O_EXLOCK);
+    expect(GRIFF_FLAGS & fs.constants.O_EXCL).toBe(fs.constants.O_EXCL);
     const a = datei('a.md', 'alt');
     const halter = await starteHalter(a, 'ohne-exklusiv');
-    const ohne = sperre.erzeugeGriffFassung({ flags: GRIFF_FLAGS & ~O_EXLOCK });
+    const ohne = sperre.erzeugeGriffFassung({
+      flags: GRIFF_FLAGS & ~O_EXLOCK & ~fs.constants.O_EXCL,
+    });
     const zweite = await ohne.nimmSperren([a], { wartezeitMs: 0 });
     // Der Halter hält noch: Zwei Instanzen hielten zugleich, der Schutz fehlt.
     expect(zweite.ok).toBe(true);

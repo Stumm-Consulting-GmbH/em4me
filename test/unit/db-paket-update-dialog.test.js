@@ -515,6 +515,7 @@ const NEUE_CODES = [
   'schemaDatensatzOhneKennung',
   'schemaZellenNichtSchreibbar',
   'schemaKarteikarteFuehrtNamen',
+  'schemaFeldNameReserviert',
   'schemaSchritteFehlerhaft',
   'schemaFundstelleVeraendert',
   'schemaNameNichtLesbar',

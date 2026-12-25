@@ -169,7 +169,7 @@ Cette page concerne toujours **une** zone, celle qui est ouverte. Une vue succin
 
 ### Zones récentes
 
-« Fichier → Zone → Zones récentes » liste les zones récemment ouvertes par leur nom de dossier. Un clic ouvre la zone selon les règles habituelles. Les zones sont restaurées avec la session ; si un dossier de zone manque au démarrage, l'application correspondante n'est pas restaurée et un avis s'affiche.
+« Fichier → Zone → Zones récentes » liste les zones récemment ouvertes par leur nom de dossier. Un clic ouvre la zone selon les règles habituelles. Les zones sont restaurées avec la session ; si un dossier de zone manque au démarrage, l'application correspondante n'est pas restaurée et un avis s'affiche. Une fenêtre sans zone qui prend sa place s'ouvre avec la position, la taille et l'état maximisé de la première fenêtre de cette application ; les onglets et la zone ne suivent pas.
 
 ### Page d'accueil d'une zone
 

@@ -5,16 +5,12 @@
 // dass das Kennzeichen in `entry.propertiesPerFile` als `'true'` liegt, genau
 // das ist, was hier zu belegen war. Gelesen wird über die Fassade
 // `src/main/backlinks.js`, damit Aufbau und Sicht dieselbe Modul-Instanz sehen.
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  backlinksFor,
-  releaseRoot,
-  rootForActiveFile,
-  workflowFilesFor,
-} from '../../src/main/backlinks.js';
+import { backlinksFor, rootForActiveFile, workflowFilesFor } from '../../src/main/backlinks.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -44,11 +40,10 @@ async function indexFor(activeFile) {
 
 const BLOCK = '```workflow\nwait 1\n```\n';
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

@@ -130,6 +130,9 @@ Con le ancore di blocco viene incorporato l'intero blocco circostante (voce di e
 **Quando la destinazione non compare.** Se l’applicazione non trova la destinazione, al posto dell’incorporamento compare un avviso con il nome della destinazione — allo stesso modo nella vista di lettura, nella modalità live e nella vista divisa. Se il nome corrisponde a più file, al posto di uno qualsiasi di essi compare l'avviso «Impossibile incorporare» con i candidati; un percorso nel collegamento rende univoca la destinazione.
 
 Se un file Markdown porta lo stesso nome di un allegato, vince il file Markdown; scritto con la sua estensione (`![[immagine.png]]`) il caso è inequivocabile. Le immagini Markdown ordinarie `![](percorso.png)` non sono interessate: la loro scrittura indica un percorso e non un nome.
+
+L'incorporamento fa parte dell'[estensione interna](extensions.md) «Incorporamenti wiki», attiva a partire dalla modalità di lavoro **Avanzata**. Se è disattivata, al suo posto compare un collegamento al file; le immagini scritte come `![Testo](immagine.png)` compaiono in ogni modalità.
+
 ## Collegamenti tra aree
 
 Due aree possono essere collegate affinché un riferimento superi il confine dell’area. Si imposta in **Impostazioni → Area corrente → Collegamenti tra aree** (con un libro aperto il blocco si chiama **Libro corrente**, con una libreria aperta **Libreria corrente**): vi si indicano la cartella dell’altra area e un **prefisso** con cui quell’area verrà richiamata.

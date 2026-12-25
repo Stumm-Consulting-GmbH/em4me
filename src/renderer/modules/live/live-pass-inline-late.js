@@ -40,17 +40,17 @@ import {
   liveSupDeco,
 } from './live-deco.js';
 import {
-  LIVE_CRITIC_CLOSE_FOR,
-  LIVE_CRITIC_RE,
   LIVE_EMOJI_RE,
   LIVE_FOOTNOTE_REF_RE,
   LIVE_IMG_SIZE_RE,
-  LIVE_INS_RE,
   LIVE_SPAN_ATTRS_RE,
   LIVE_SPOILER_RE,
   LIVE_SUB_RE,
   LIVE_SUP_RE,
+  LIVE_WIKILINK_RE,
   computeAbbrScan,
+  computeInsSpans,
+  criticTreffer,
   imageIsStandalone,
   positionInsideTable,
 } from './live-scans.js';
@@ -63,6 +63,47 @@ import {
   InlineCalcWidget,
 } from './live-widget-inline.js';
 import { ImageWidget, MathInlineWidget, WikiEmbedWidget } from './live-widget-render.js';
+
+// 4T-002394: Bereiche eines Absatzes, deren Pluszeichen keine Unterstreichung
+// tragen, weil ein anderes Konstrukt seinen Inhalt als reinen Text führt. Sie
+// folgen den Schaltern der Erweiterungen, wie die Anzeige auch.
+function insVerdeckteSpannen(text) {
+  const muster = [LIVE_SUB_RE];
+  if (isExtensionActive('katex')) muster.push(LIVE_MATH_INLINE_RE);
+  if (isExtensionActive('wiki-links')) muster.push(LIVE_WIKILINK_RE);
+  if (isExtensionActive('wiki-embeds')) muster.push(LIVE_WIKI_EMBED_RE);
+  const treffer = muster.flatMap((re) => [...text.matchAll(re)]);
+  if (isExtensionActive('critic-markup')) treffer.push(...criticTreffer(text));
+  return treffer.map((m) => [m.index, m.index + m[0].length]);
+}
+
+// 4T-002394: Unterstreichung. Die Schreibmarke in irgendeiner Zeile der Spanne
+// zeigt den Roh-Text, sonst stünde ein Plus-Paar sichtbar und das andere nicht.
+function runInsPass(ctx) {
+  const { state, ranges, activeLines, frontmatterEndLine, from, to } = ctx;
+  const spannen = computeInsSpans(state, from, to, {
+    verdeckteSpannen: insVerdeckteSpannen,
+    kommentare: ctx.commentRanges,
+    hinweisKoepfe: new Set(ctx.calloutInfos.map((info) => info.headerLineNo)),
+  });
+  // Nur der Anteil im Sichtbereich: Ein Absatz kann zwei Sichtbereiche berühren.
+  const setze = (deko, a, b) => {
+    const von = Math.max(a, from);
+    const bis = Math.min(b, to);
+    if (bis > von) ranges.push(deko.range(von, bis));
+  };
+  for (const s of spannen) {
+    const ersteZeile = state.doc.lineAt(s.from).number;
+    const letzteZeile = state.doc.lineAt(s.to).number;
+    if (ersteZeile <= frontmatterEndLine) continue;
+    let aktiv = false;
+    for (let n = ersteZeile; n <= letzteZeile && !aktiv; n++) aktiv = activeLines.has(n);
+    if (aktiv) continue;
+    setze(liveMarkerHiddenDeco, s.from, s.innenVon);
+    setze(liveInsDeco, s.innenVon, s.innenBis);
+    setze(liveMarkerHiddenDeco, s.innenBis, s.to);
+  }
+}
 
 // 4T-000996: Zweiter Inline-Block eines Sichtbereichs.
 export function runLateInlinePasses(ctx) {
@@ -273,9 +314,7 @@ export function runLateInlinePasses(ctx) {
       '==': liveCriticMarkDeco,
       '>>': liveCriticCommentDeco,
     };
-    for (const m of text.matchAll(LIVE_CRITIC_RE)) {
-      if (LIVE_CRITIC_CLOSE_FOR[m[1]] !== m[3]) continue;
-      if (m[1] === '~~' && m[2].indexOf('~>') < 0) continue;
+    for (const m of criticTreffer(text)) {
       criticSpans.push([m.index, m.index + m[0].length]);
       const docPos = from + m.index;
       if (positionInsideCode(state, docPos)) continue;
@@ -302,7 +341,8 @@ export function runLateInlinePasses(ctx) {
   }
   const insideCriticSpan = (idx) => criticSpans.some(([a, b]) => idx >= a && idx < b);
 
-  // === 4T-000201: Regex-Paesse Sub (~x~), Sup (^^x^^), Ins (++x++) ===
+  // === 4T-000201: Regex-Paesse Sub (~x~), Sup (^^x^^); Ins (++x++) ===
+  // folgt seit 4T-002394 in `runInsPass`, weil es über Zeilen reicht.
   // Muster = Highlight-Pass: Marker-Paar in Nicht-Cursor-Zeilen
   // verstecken, Inhalt mit Style-Mark versehen. Der Sub-Pass laeuft
   // nach dem Lezer-Strikethrough-Pass; die Lookarounds schliessen
@@ -311,7 +351,6 @@ export function runLateInlinePasses(ctx) {
     const passes = [
       { re: LIVE_SUB_RE, markerLen: 1, deco: liveSubDeco },
       { re: LIVE_SUP_RE, markerLen: 2, deco: liveSupDeco },
-      { re: LIVE_INS_RE, markerLen: 2, deco: liveInsDeco },
     ];
     for (const pass of passes) {
       for (const m of text.matchAll(pass.re)) {
@@ -330,6 +369,7 @@ export function runLateInlinePasses(ctx) {
         ranges.push(liveMarkerHiddenDeco.range(innerEnd, fullEnd));
       }
     }
+    runInsPass(ctx);
   }
 
   // === 4T-000203: Regex-Pass Spoiler (||Text||) ===

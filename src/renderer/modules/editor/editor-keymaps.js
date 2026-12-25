@@ -115,7 +115,7 @@ export const EDITOR_COMMAND_FUNCTIONS = {
 /**
  * Baut die Keymap der editorScoped-Kommandos aus Registry-Defaults und
  * Nutzer-Belegungen; Kommandos abgeschalteter Erweiterungen bleiben ohne
- * Bindung.
+ * Bindung, ihre eigenen Kürzel schlucken die Taste (4T-003403).
  *
  * @returns {import('@codemirror/state').Extension} Keymap-Extension.
  */
@@ -134,7 +134,46 @@ export function buildEditorCommandKeymap() {
       if (key) entries.push({ key, run });
     }
   }
+  // 4T-003403 (Nachtrag Fehler-Release 2): Das eigene Kürzel eines
+  // abgeschalteten Befehls schluckt die Taste, statt sie an die Standard-
+  // Belegung des Editors weiterzugeben (Strg+Umschalt+K löschte sonst die
+  // Zeile). Die Einträge stehen hinter den aktiven, eine Taste eines aktiven
+  // Befehls bleibt unberührt, damit dessen Rückgabe «false» weiter durchfällt.
+  const aktiveTasten = new Set(entries.map((e) => e.key));
+  for (const key of eigeneTastenAbgeschalteterBefehle(state.hotkeyOverrides, disabledCommands)) {
+    if (aktiveTasten.has(key)) continue;
+    aktiveTasten.add(key);
+    entries.push({ key, run: () => true });
+  }
   return keymap.of(entries);
+}
+
+/**
+ * 4T-003403 (Nachtrag Fehler-Release 2): Editor-Tasten, die der Anwender
+ * selbst auf einen abgeschalteten Befehl gelegt hat, für jeden Befehl der
+ * Registry, auch die des Kommando-Verteilers im Fenster. Eine Belegung gleich
+ * der Vorgabe des Befehls zählt nicht als eigene: Die Standard-Belegung eines
+ * abgeschalteten Befehls fällt wie in 1.166.1 an den Editor durch (etwa
+ * Alt+Pfeil hoch ohne «Outliner»).
+ *
+ * @param {Record<string, unknown>} overrides Nutzer-Belegungen aus dem Store.
+ * @param {Set<string>} disabledCommands Kennungen abgeschalteter Befehle.
+ * @returns {string[]} Tasten in der Schreibweise von CodeMirror.
+ */
+function eigeneTastenAbgeschalteterBefehle(overrides, disabledCommands) {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return [];
+  const tasten = [];
+  for (const cmd of COMMANDS) {
+    if (!disabledCommands.has(cmd.id)) continue;
+    if (!Object.prototype.hasOwnProperty.call(overrides, cmd.id)) continue;
+    const eigene = overrides[cmd.id];
+    if (typeof eigene !== 'string' || eigene === '') continue;
+    const key = acceleratorToCmKey(eigene);
+    if (!key) continue;
+    if (cmd.defaultBindings.some((b) => acceleratorToCmKey(b) === key)) continue;
+    tasten.push(key);
+  }
+  return tasten;
 }
 
 // 4T-000016: Tab/Shift+Tab in Markdown-Listen rueckt Listen-Eintraege ein bzw.
@@ -407,7 +446,17 @@ export const tabIndentKeymap = keymap.of([
 // Listenpunkt die umbelegbare Vorgabe des Kommandos `list.lineBreak`; dessen
 // Handler prüft den Schreibschutz selbst, die Wache fängt die Taste trotzdem
 // weiter ab, damit sie auch umbelegt im Lesemodus nichts schreibt.
-const READ_ONLY_GUARD_KEYS = ['Enter', 'Shift-Enter', 'Mod-Enter', 'Backspace', 'Delete'];
+// 4T-003452: Strg+U und Alt+U («Auswahl zurücknehmen» und «wiederholen») nehmen
+// auch Text zurück und prüfen den Schreibschutz, anders als Strg+Z, nicht.
+const READ_ONLY_GUARD_KEYS = [
+  'Enter',
+  'Shift-Enter',
+  'Mod-Enter',
+  'Backspace',
+  'Delete',
+  'Mod-u',
+  'Alt-u',
+];
 
 export const readOnlyGuardKeymap = Prec.highest(
   keymap.of(READ_ONLY_GUARD_KEYS.map((key) => ({ key, run: (view) => view.state.readOnly }))),

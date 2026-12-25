@@ -31,10 +31,12 @@ import {
   registriereLieferant,
 } from './search-run.js';
 import {
+  hebeFundstelleHervor,
   registriereMarkierWeg,
   registriereSprungWeg,
-  rolleZurFundstelleInDerLeseAnsicht,
+  rolleZumOrtInDerLeseAnsicht,
 } from './search-jump.js';
+import { stelleVon } from './search-fundstelle.js';
 
 // Lauf-Kennung für den Hauptprozess. Sie erlaubt ihm, einen laufenden
 // Vorrat-Aufbau abzubrechen, sobald eine jüngere Anfrage eintrifft; die
@@ -131,20 +133,25 @@ function zeigtEditor(tab) {
 // den aktuellen Treffer: gemessen am 2026-10-03, bei offener Bereichs-Suche
 // landete getippter Text mitten im Treffer («Erster erminQuittentreffer»), in
 // Quellcode und Geteilt. Nur der Sprung (springeZuBereichsDatei) bewegt.
-function markiereOffeneDatei({ bewegen = false } = {}) {
+//
+// 4T-003193: Der Sprung übergibt seinen Treffer (`ziel`), statt ihn aus dem
+// gemeinsamen Zeiger zu lesen; ein Ergebnis, das während des Öffnens eintrifft,
+// kann den Zeiger inzwischen bewegt haben. Zurück kommt in der Lese-Ansicht der
+// Ort der Fundstelle (Marke oder nächstliegende sichtbare Stelle), sonst null.
+function markiereOffeneDatei({ bewegen = false, ziel = null } = {}) {
   const tab = aktivesDokument();
-  if (!tab) return;
+  if (!tab) return null;
   let regex;
   try {
     regex = buildRegex(search.query, search.useRegex, search.caseSensitive);
   } catch {
-    return;
+    return null;
   }
 
   // Gehört der aktive Treffer zu DIESER Datei, wird er hervorgehoben; sonst
   // werden nur die Fundstellen markiert.
-  const treffer = raumTrefferDerDatei(tab);
-  const nummer = treffer ? indexInGruppe(raumIndex()) : -1;
+  const treffer = trefferDerDatei(tab, ziel || aktuellerRaumTreffer());
+  const nummer = treffer && treffer === aktuellerRaumTreffer() ? indexInGruppe(raumIndex()) : -1;
 
   if (zeigtEditor(tab)) {
     // performSourceSearch füllt search.matches aus dem Editor-Dokument und
@@ -159,26 +166,31 @@ function markiereOffeneDatei({ bewegen = false } = {}) {
     const idx = trefferIndexNachStelle(tab, treffer);
     if (idx >= 0) setCurrentMatch(idx, bewegen);
     else if (nummer >= 0 && nummer < search.matches.length) setCurrentMatch(nummer, bewegen);
-    return;
+    return null;
   }
 
   const els = getPaneEls(state.activePaneIndex);
-  if (!els || !els.renderedHtml) return;
+  if (!els || !els.renderedHtml) return null;
   const marks = highlightInContainer(els.renderedHtml, regex);
-  search.matches = marks;
-  search.currentIndex = -1;
-  if (nummer < 0) return;
   // 4T-001609: In der Lese-Ansicht gibt es keine Offsets, sondern DOM-Marken.
   // Gezählt werden deshalb nur die Marken AUSSERHALB des gerenderten
   // Datensatz-Blocks; damit misst die Anzeige wieder dieselbe Menge wie die
   // Trefferliste. Markiert bleiben alle, denn die Dokument-Suche selbst ist von
   // der Grenze des Bereichs-Suchraums nicht betroffen.
-  const ziel = zaehlbareMarken(marks)[nummer];
-  if (!ziel) return;
-  // Der Zähler zeigt in search.matches, und dort stehen ALLE Marken; die
-  // gezählte Liste ist nur der Weg zur richtigen.
-  search.currentIndex = marks.indexOf(ziel);
-  ziel.classList.add('mdv-match-current');
+  // 4T-003193: Auch hier bestimmt die STELLE die Marke. Abgezählt wird nur noch
+  // innerhalb des Blocks der Quellzeile (search-fundstelle.js); über die ganze Seite
+  // zählte der Quelltext mehr als die Seite zeigt (Verweis-Ziel, Bildpfad,
+  // ausgeblendeter Dateikopf) oder in anderer Reihenfolge (Fußnote), und der
+  // Klick hob den Nachbarn hervor.
+  const kennung = treffer ? treffer.sprung.kennung : null;
+  return hebeFundstelleHervor(
+    els.renderedHtml,
+    marks,
+    treffer,
+    (t) => t.sprung && t.sprung.kennung === kennung,
+    tab.content,
+    zaehlbareMarken(marks),
+  );
 }
 
 // 4T-001609: Die Marken, die die Trefferliste des Bereichs mitzählt.
@@ -217,10 +229,15 @@ export function trefferIndexNachStelle(tab, treffer) {
     off = nl + 1;
   }
   const stelle = off + sprung.spalte;
-  return search.matches.findIndex((m) => m && m.from === stelle);
+  const genau = search.matches.findIndex((m) => m && m.from === stelle);
+  if (genau >= 0) return genau;
+  // 4T-003193: Ein neuer Begriff trifft dieselbe Stelle an anderer Spalte
+  // («probe» in «Suchprobe»); sie bleibt die angesprungene.
+  const ende = off + stelleVon(treffer).ende;
+  return search.matches.findIndex((m) => m && m.from < ende && m.to > stelle);
 }
 
-// Der aktuelle Raum-Treffer, sofern er in der offenen Datei liegt. Die
+// Der Treffer, sofern er in der offenen Datei liegt. Die
 // Gruppen-Kennung ist wurzel-relativ, die Sprung-Kennung absolut; verglichen
 // wird über die absolute, weil sie im Reiter unmittelbar vorliegt.
 //
@@ -228,8 +245,7 @@ export function trefferIndexNachStelle(tab, treffer) {
 // dem Verzeichnis-Scan, der andere aus dem geöffneten Reiter. Trenner und
 // Schreibweise können sich unterscheiden, und ein Zeichen-genauer Vergleich
 // scheiterte dann still — die Fundstelle bliebe unmarkiert, ohne Fehler.
-function raumTrefferDerDatei(tab) {
-  const aktuell = aktuellerRaumTreffer();
+function trefferDerDatei(tab, aktuell) {
   if (!aktuell || !aktuell.sprung || !aktuell.sprung.kennung) return null;
   return normalizeForCompare(aktuell.sprung.kennung) === normalizeForCompare(tab.path)
     ? aktuell
@@ -248,8 +264,7 @@ async function springeZuBereichsDatei(treffer) {
   // 4T-002641: Der Treffer ist das Ziel; die Lese-Stelle wird nicht gelesen.
   await openInPane(state.activePaneIndex, [pfad], { zielFolgt: true });
   await warteAufInhalt(pfad);
-  markiereOffeneDatei({ bewegen: true });
-  scrolleZumAktiven();
+  scrolleZumOrt(markiereOffeneDatei({ bewegen: true, ziel: treffer }));
   await halteSprungImEditor();
 }
 
@@ -285,10 +300,13 @@ async function warteAufInhalt(pfad, versuche = 60) {
 // Lage zugleich als gemerkte Lese-Lage einträgt; sonst setzte die
 // Wiederherstellung beim Aktivieren des Ziel-Reiters sie wieder zurück
 // (Begründung am Helfer in search-jump.js).
-function scrolleZumAktiven() {
+//
+// 4T-003193: Ohne Marke geht es an die nächstliegende sichtbare Stelle, und
+// nichts ist hervorgehoben (Entscheidung der Steuerung vom 2026-12-16).
+function scrolleZumOrt(ort) {
   const tab = aktivesDokument();
-  if (!tab || zeigtEditor(tab)) return; // Editor scrollt über setCurrentMatch
-  rolleZurFundstelleInDerLeseAnsicht(search.matches[search.currentIndex]);
+  if (!ort || !tab || zeigtEditor(tab)) return; // Editor scrollt über setCurrentMatch
+  rolleZumOrtInDerLeseAnsicht(ort);
 }
 
 registriereLieferant('area', bereichsTreffer);

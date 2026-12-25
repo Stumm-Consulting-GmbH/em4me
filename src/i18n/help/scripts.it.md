@@ -8,7 +8,7 @@ Gli esempi di questa pagina sono volutamente impostati come blocchi di codice; l
 
 L'esecuzione degli script è **disattivata per impostazione predefinita**. Senza attivazione, un blocco di script mostra il suo codice sorgente con un banner informativo; non viene creato alcun ambiente di esecuzione.
 
-Si attiva in **Impostazioni → Comportamento → Esegui blocchi di script**. All'attivazione EM4me chiede conferma in una propria finestra di dialogo («Eseguire i blocchi di script?»): solo «Attiva» attiva l'impostazione, «Annulla» la lascia disattivata. La disattivazione non richiede conferma. L'attivazione è una decisione di fiducia consapevole: gli script provengono dai documenti aperti. Attivare solo se i propri documenti sono affidabili. Il cambio ha effetto immediato in tutte le finestre, senza riavvio. La stessa impostazione vale per il passo di script dei [workflow](workflows.md), che esegue un blocco di script del file di workflow nella stessa sandbox, in sola lettura e con lo stesso limite di tempo.
+Si attiva in **Impostazioni → Comportamento → Esegui blocchi di script**. Quando si applicano le modifiche con «Applica» o «OK», EM4me chiede conferma in una propria finestra di dialogo («Eseguire i blocchi di script?»): solo «Attiva» attiva l'impostazione, «Annulla» la lascia disattivata; le altre modifiche della pagina valgono comunque. La disattivazione non richiede conferma. L'attivazione è una decisione di fiducia consapevole: gli script provengono dai documenti aperti. Attivare solo se i propri documenti sono affidabili. Una volta applicato, il cambio ha effetto immediato in tutte le finestre, senza riavvio. La stessa impostazione vale per il passo di script dei [workflow](workflows.md), che esegue un blocco di script del file di workflow nella stessa sandbox, in sola lettura e con lo stesso limite di tempo.
 
 ## Limiti di esecuzione
 
@@ -34,7 +34,7 @@ pq.out('Risultato: ' + (6 * 7));
 
 Tutte le funzioni dati sono in sola lettura e lavorano su un'istantanea dell'indice presa all'avvio dell'esecuzione. Se l'insieme dei file cambia, il blocco viene rieseguito automaticamente.
 
-- `pq.pages([fonte])` — tutti i file dell'ambito di ricerca come oggetti pagina, eventualmente filtrati per una fonte; i modelli mancano, a meno che la fonte non indichi la loro cartella (vedi Fonti).
+- `pq.pages([fonte])` — tutti i file dell'ambito di ricerca come oggetti pagina, un documento diviso come una sola pagina, eventualmente filtrati per una fonte; i modelli mancano, a meno che la fonte non indichi la loro cartella (vedi Fonti).
 - `pq.current()` — l'oggetto pagina del documento corrente (o `null`).
 - `pq.file(rif)` — una pagina per percorso assoluto, percorso relativo alla radice o nome logico (senza distinzione tra maiuscole e minuscole); `null` se nulla corrisponde.
 - `pq.blocks([fonte])` — le proprietà dei blocchi dell'ambito di ricerca (vedi [Proprietà dei blocchi](block-properties.md)); contano solo le ancore attive.

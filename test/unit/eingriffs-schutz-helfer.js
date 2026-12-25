@@ -12,6 +12,11 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { erzeugeEingriffsSchutz } = require('../../src/main/database/eingriffs-schutz.js');
+const {
+  erzeugeDefinitionsSchutz,
+  mitBereichsWurzel,
+} = require('../../src/main/database/definitions-schutz.js');
+const { erzeugeRechteFuer } = require('../../src/main/database/record-regel-berechtigung.js');
 const { rechteZumSchreiben } = require('../../src/main/database/table-catalog.js');
 const { datenbankMarken } = require('../../src/shared/database/behaelter.js');
 const { extractFrontmatter } = require('../../src/shared/markdown/frontmatter.js');
@@ -151,6 +156,47 @@ function schutzFuer(b, { benutzer = 'max', aktiv = true, status = 'ready', zaehl
   });
 }
 
+// 4T-002949: Der Schutz der Definition wie in der Verdrahtung (`app/wiring.js`),
+// mit fester Anmeldung und einer Sicht, die bei jeder Frage frisch von der
+// Platte liest. Aus `workflow-neue-definition.test.js` herausgelöst, seit auch
+// Kopieren, Ablegen, Vorlage und Journal ihn fragen.
+//
+// Befund 1 des Zweitblicks vom 2026-12-22: Mit `offen` (Liste der offenen
+// Bereiche) arbeitet der Schutz wie verdrahtet, also mit dem Umschlag
+// `mitBereichsWurzel`, und die Sicht findet einen Index nur an der Wurzel, die
+// `datenbankSicht` (index/datenbank-bestand.js) für Datei und Wurzel bestimmte:
+// die mitgegebene Wurzel, wenn sie die Datei enthält, sonst den Ordner der
+// Datei (`resolveRootInfo`). Der Index liegt an `indexAn`, Vorgabe die
+// Bereichs-Wurzel. Ohne `offen` beantwortet die Sicht jede Frage mit der
+// Bereichs-Wurzel, wie bisher.
+function definitionsSchutzFuer(
+  b,
+  { benutzer = 'max', aktiv = true, status = 'ready', offen = null, indexAn = b.wurzel } = {},
+) {
+  const rechteFuer = erzeugeRechteFuer({
+    tabellenSicht: () => ({ status: 'ready', sicht: sichtVon(b.wurzel) }),
+    fsp: fs.promises,
+    herkunft: () => ({ benutzer, rechner: 'pc' }),
+  });
+  const gleich = (a, c) => path.resolve(a).toLowerCase() === path.resolve(c).toLowerCase();
+  const enthaelt = (wurzel, pfad) => {
+    const rel = path.relative(path.resolve(wurzel), path.resolve(pfad));
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
+  const wieIndex = (pfad, wurzel) => {
+    const root = wurzel && enthaelt(wurzel, pfad) ? wurzel : path.dirname(pfad);
+    return gleich(root, indexAn)
+      ? { status, meta: { wurzel: indexAn } }
+      : { status: 'unavailable' };
+  };
+  const schutz = erzeugeDefinitionsSchutz({
+    tabellenSicht: offen === null ? () => ({ status, meta: { wurzel: b.wurzel } }) : wieIndex,
+    rechteFuer,
+    erweiterungAktiv: () => aktiv,
+  });
+  return offen === null ? schutz : mitBereichsWurzel(schutz, () => offen);
+}
+
 // Papierkorb-Attrappe: schreibt mit und entfernt.
 function papierkorb() {
   const weg = [];
@@ -288,6 +334,7 @@ export {
   TABELLE,
   aufraeumen,
   bereich,
+  definitionsSchutzFuer,
   panel,
   papierkorb,
   pruefe,

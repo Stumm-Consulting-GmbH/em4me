@@ -130,6 +130,9 @@ For block anchors the full surrounding block is embedded (list item with sub-lis
 **When the target does not appear.** If the app cannot find the target, a notice with the name of the target takes the place of the embed — the same in the reading view, live mode and split view. If the name matches several files, the notice “Cannot embed” with the candidates appears there instead of an arbitrary one of them; a path in the link makes the target unique.
 
 If a Markdown file carries the same name as an attachment, the Markdown file wins; written with its extension (`![[image.png]]`) the case is unambiguous. Plain Markdown images `![](path.png)` are unaffected — their spelling means a path, not a name.
+
+Embedding belongs to the [internal extension](extensions.md) “Wiki embeds”, which is switched on from the working mode **Advanced**. When it is off, a link to the file stands in its place; images written as `![Text](image.png)` appear in every mode.
+
 ## Area links
 
 Two areas can be linked so that a reference leads across the area boundary. This is set up under **Settings → Current area → Area links** (with a book open the block is called **Current book**, with a bookshelf open **Current bookshelf**): it holds the folder of the other area and a **prefix** under which that area is addressed from now on.

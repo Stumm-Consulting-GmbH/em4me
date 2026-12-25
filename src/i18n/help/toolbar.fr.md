@@ -4,7 +4,7 @@ La barre de format est une barre de boutons au-dessus de l'éditeur pour les ges
 
 ## Visibilité
 
-La barre apparaît précisément lorsque l'onglet actif est en mode édition et que la vue affiche un éditeur (vue Source, Scindée ou Live). En vue lecture, sur les pages du manuel et système et en mode focus, elle est invisible. Dans la disposition de fenêtre scindée, chaque colonne d'éditeur porte sa propre barre ; un clic dans la barre de la deuxième colonne active en même temps cette colonne.
+La barre apparaît précisément lorsque l'onglet actif est en mode édition et que la vue affiche un éditeur (vue Source, Partagé ou Direct). En vue lecture, sur les pages du manuel et système et en mode focus, elle est invisible. Dans la disposition de fenêtre scindée, chaque colonne d'éditeur porte sa propre barre ; un clic dans la barre de la deuxième colonne active en même temps cette colonne.
 
 ## Affectation standard et affichage de l'état
 

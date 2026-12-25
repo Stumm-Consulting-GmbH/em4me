@@ -23,7 +23,7 @@
   "tagRename.reason.geteilt": "Document scindé ; pas de renommage ici",
   "tags.title": "Tags",
   "tags.toggle": "Tags",
-  "tags.toggleTitle": "Afficher/masquer le panneau Tags (Ctrl+Maj+T)",
+  "tags.toggleTitle": "Afficher/masquer le panneau Tags",
   "tags.filterPlaceholder": "Filtrer…",
   "tags.empty": "Aucun tag dans le chemin de recherche actuel",
   "tags.noMatch": "Aucun résultat pour ce filtre",

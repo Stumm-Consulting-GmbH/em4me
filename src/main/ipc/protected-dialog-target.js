@@ -102,4 +102,27 @@ async function weiseGeschuetztesZielAb({
   return abweisung;
 }
 
-module.exports = { DIALOG_WEGE, textArtDerAbweisung, weiseGeschuetztesZielAb };
+/**
+ * 4T-002654, Punkt 2: Prüfung eines Ziels, das die Fachlogik selbst bildet, mit
+ * der Fehler-Art als Antwort (`protectedFolder` oder `targetUnchecked`), wie
+ * sie die Fachlogik des Buchs und des Regals als `error` zurückgibt.
+ *
+ * @param {Function|undefined} checkTarget Kanal-Prüfung aus channel-guard.js.
+ * @param {string} kanal Name des Kanals für Warnung und Prüfung.
+ * @param {string} umfang Umfang der Prüfung (`write` oder `create`).
+ * @returns {Function|undefined} `(abs) => Fehler-Art | null`, ohne Prüfung undefined.
+ */
+function zielPruefungAlsArt(checkTarget, kanal, umfang) {
+  if (typeof checkTarget !== 'function') return undefined;
+  return async (abs) => {
+    const abweisung = await checkTarget(kanal, abs, umfang);
+    return abweisung ? textArtDerAbweisung(abweisung) : null;
+  };
+}
+
+module.exports = {
+  DIALOG_WEGE,
+  textArtDerAbweisung,
+  weiseGeschuetztesZielAb,
+  zielPruefungAlsArt,
+};

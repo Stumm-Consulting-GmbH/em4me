@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require = createRequire(import.meta.url);
 const mddStore = require('../../src/main/documents/mdd-store.js');
@@ -77,11 +78,13 @@ function zweiBereiche({ workflows = true, bWorkflows = ['Fremd-Probe'] } = {}) {
   return { a, b, bPfade };
 }
 
-afterEach(() => {
+afterEach(async () => {
   if (dienst) dienst.dispose();
   dienst = null;
   vi.useRealTimers();
-  for (const root of offeneWurzeln) backlinks.releaseRoot(root);
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(offeneWurzeln);
   offeneWurzeln.clear();
   for (const dir of tmpDirs) {
     try {

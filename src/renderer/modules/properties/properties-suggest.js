@@ -22,6 +22,7 @@ import { buildPropertyFieldDom, renderProperties } from './properties-fields.js'
 // 4T-001172 (Epic 3E-000220): Der Typ-Wechsel liegt seit dem Schnitt des
 // Datei-Budgets bei den Wert-Editoren.
 import { onTypeChange } from './properties-wert-editor.js';
+import { weiseTextLueckeAb } from '../tabs/tabs.js'; // 4T-003450
 // 4T-001179 (Epic 3E-000220): Marke der Angebots-Felder des Feld-Formulars.
 import { MARKE_NICHT_IM_DOKUMENT } from './properties-feld-formular.js';
 
@@ -163,6 +164,7 @@ export function applyProfileFill(paneIdx, target) {
   const pane = state.panes[paneIdx];
   const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
   if (!tab || !target || !target.map) return;
+  if (weiseTextLueckeAb(tab)) return; // 4T-003450
   // Pending Debounce-Save zuerst flushen (ungespeicherter DOM-Stand).
   flushPendingPropertiesSave(paneIdx);
   let fm;

@@ -72,7 +72,13 @@ const HERKUNFT_PFADE = ['src', 'package.json'];
 // ermitteln"; bauHerkunft macht daraus den Abbruch-Befund.
 function gitAuskunft(befehl) {
   try {
-    return execSync(befehl, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    // 4T-003416: `execSync` läuft über die Wirt-Shell; `windowsHide` gegen deren Fenster.
+    return execSync(befehl, {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
   } catch {
     return null;
   }
@@ -100,7 +106,7 @@ function herkunftsArgumente(herkunft) {
 
 function releaseMarken() {
   try {
-    return execSync('git tag --list "v*"', { cwd: ROOT, encoding: 'utf8' })
+    return execSync('git tag --list "v*"', { cwd: ROOT, encoding: 'utf8', windowsHide: true })
       .split('\n')
       .map((zeile) => zeile.trim())
       .filter(Boolean);
@@ -223,7 +229,9 @@ function main() {
 
   const quote = process.platform === 'win32' ? '"' : "'";
   const args = [...durchgereicht, ...zusatz.map((z) => `${quote}${z}${quote}`)].join(' ');
-  execSync(`electron-builder ${args}`, { cwd: ROOT, stdio: 'inherit', env });
+  // 4T-003416: `windowsHide` gegen ein Konsolen-Fenster der Wirt-Shell; die
+  // geerbte Ausgabe (`stdio: 'inherit'`) berührt die Option nicht.
+  execSync(`electron-builder ${args}`, { cwd: ROOT, stdio: 'inherit', env, windowsHide: true });
 }
 
 if (require.main === module) {

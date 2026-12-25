@@ -35,10 +35,12 @@ const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const {
   parseTableDefinition,
   istKarteiForm,
+  istReservierterFeldName,
   DB_COLUMN_TYPES,
 } = require('../../shared/database/table-definition.js');
 const {
   DB_TABLE_KEY,
+  DB_RECORD_KEY,
   DB_SEGMENT_FIELDS_KEY,
   formatSegmentFelder,
 } = require('../../shared/database/behaelter.js');
@@ -58,7 +60,7 @@ const {
 } = require('../../shared/database/karteikarte-schreiben.js');
 const { definitionsEintraege } = require('./definitions-beleg.js');
 const { stabil } = require('./definitions-schutz.js');
-const { yamlText, benenneDefinitionUm } = require('./schema-umbenennen-plan.js');
+const { yamlText, benenneDefinitionUm, feldListe } = require('./schema-umbenennen-plan.js');
 // 4T-002539: die Block-Schreibweise in beliebiger Tiefe für einen rohen Feld-Eintrag.
 const { objektZeilen } = require('./schema-schritt-eintrag.js');
 
@@ -91,6 +93,9 @@ const PLAN_CODES = Object.freeze({
   schreiben: 'schemaZellenNichtSchreibbar',
   // 4T-002535: Eine Karteikarte trägt den neuen Namen schon als eigene Angabe.
   karteikarteFuehrtNamen: 'schemaKarteikarteFuehrtNamen',
+  // 4T-002668: Der neue Name ist der, unter dem eine Karteikarte ihre Kennung
+  // führt (`db-record`, ohne Rücksicht auf die Schreibung). Die Lage nennt `feld`.
+  feldNameReserviert: 'schemaFeldNameReserviert',
 });
 
 function abgewiesen(code, mehr) {
@@ -115,10 +120,6 @@ function nameZeichenGueltig(name) {
 
 function ohneWagen(zeile) {
   return zeile.endsWith('\r') ? zeile.slice(0, -1) : zeile;
-}
-
-function einrueckung(zeile) {
-  return ohneWagen(zeile).match(/^[ \t]*/)[0];
 }
 
 // --- Der Schritt ------------------------------------------------------------------------
@@ -154,6 +155,16 @@ function istRoh(wert) {
   return !!wert && typeof wert === 'object' && !Array.isArray(wert);
 }
 
+// 4T-002668: Ein Feld bekommt nie den Namen der Kennung, weder beim Hinzufügen
+// noch beim Umbenennen. Abgewiesen wird mit eigenem Code, damit die Meldung den
+// Grund nennt statt nur «Name ungültig»; null heißt «Name frei».
+function reservierterName(name) {
+  const getrimmt = String(name).trim();
+  return istReservierterFeldName(getrimmt)
+    ? abgewiesen(PLAN_CODES.feldNameReserviert, { feld: getrimmt })
+    : null;
+}
+
 // 4T-002539 (E-D): Hinzufügen mit dem rohen Feld-Eintrag, wie er im Text steht.
 // Geprüft wie der gebildete Eintrag über den Parser der Definition; geschrieben
 // wird er vollständig in Block-Schreibweise (`objektZeilen`).
@@ -161,6 +172,8 @@ function pruefeRohEintrag(fields, s) {
   const eintrag = JSON.parse(JSON.stringify(s.eintrag));
   if (!istText(eintrag.name) || !nameZeichenGueltig(eintrag.name))
     return abgewiesen(PLAN_CODES.feldUngueltig, { hinweise: ['name'] });
+  const reserviert = reservierterName(eintrag.name);
+  if (reserviert) return reserviert;
   if (feldIndex(fields, eintrag.name) >= 0)
     return abgewiesen(PLAN_CODES.feldVorhanden, { feld: eintrag.name.trim() });
   if (eintrag.type !== undefined && !DB_COLUMN_TYPES.includes(eintrag.type))
@@ -215,6 +228,8 @@ function pruefeSchritt(fields, schritt) {
   if (s.art === SCHEMA_ARTEN.hinzufuegen) {
     if (!istText(s.name) || !nameZeichenGueltig(s.name))
       return abgewiesen(PLAN_CODES.feldUngueltig, { hinweise: ['name'] });
+    const reserviert = reservierterName(s.name);
+    if (reserviert) return reserviert;
     if (feldIndex(fields, s.name) >= 0)
       return abgewiesen(PLAN_CODES.feldVorhanden, { feld: s.name.trim() });
     if (!DB_COLUMN_TYPES.includes(s.typ))
@@ -254,6 +269,8 @@ function pruefeSchritt(fields, schritt) {
     if (i < 0) return abgewiesen(PLAN_CODES.feldUnbekannt, { feld: s.name || null });
     if (!istText(s.neuerName) || !nameZeichenGueltig(s.neuerName))
       return abgewiesen(PLAN_CODES.feldUngueltig, { hinweise: ['name'] });
+    const reserviert = reservierterName(s.neuerName);
+    if (reserviert) return reserviert;
     const j = feldIndex(fields, s.neuerName);
     if ((j >= 0 && j !== i) || fields[i].name === s.neuerName.trim())
       return abgewiesen(PLAN_CODES.feldVorhanden, { feld: s.neuerName.trim() });
@@ -303,67 +320,6 @@ function schrittBeschreibung(schritt, fields) {
 function yamlWert(wert) {
   if (typeof wert === 'number' || typeof wert === 'boolean') return String(wert);
   return JSON.stringify(String(wert));
-}
-
-// Die Zeilen des Frontmatters: Index der öffnenden und der schließenden Zeile.
-const BOM = new RegExp('^' + String.fromCharCode(0xfeff));
-function frontmatterGrenzen(zeilen) {
-  if (zeilen.length === 0 || ohneWagen(zeilen[0]).replace(BOM, '') !== '---') return null;
-  for (let i = 1; i < zeilen.length; i++) if (ohneWagen(zeilen[i]) === '---') return { bis: i };
-  return null;
-}
-
-// Die Feld-Liste im Text: Einrückung des Strichs und die Zeilen-Bereiche der
-// Einträge (`von` einschließlich, `bis` ausschließlich). null, wenn der
-// zeilenweise Weg die Liste nicht sicher trifft.
-function feldListe(zeilen) {
-  const fm = frontmatterGrenzen(zeilen);
-  if (!fm) return null;
-  const behaelter = zeilen.findIndex(
-    (z, i) => i < fm.bis && /^db-table:\s*(#.*)?$/.test(ohneWagen(z)),
-  );
-  if (behaelter < 0) return null;
-  let felderZeile = -1;
-  let tiefe = null;
-  for (let i = behaelter + 1; i < fm.bis; i++) {
-    const z = ohneWagen(zeilen[i]);
-    if (z.trim() === '') continue;
-    if (!/^[ \t]/.test(z)) break;
-    if (tiefe === null) tiefe = einrueckung(z).length;
-    if (einrueckung(z).length === tiefe && /^\s*fields:\s*(#.*)?$/.test(z)) {
-      felderZeile = i;
-      break;
-    }
-  }
-  if (felderZeile < 0) return null;
-  const eintraege = [];
-  let strich = null;
-  let ende = felderZeile + 1;
-  for (let i = felderZeile + 1; i < fm.bis; i++) {
-    const z = ohneWagen(zeilen[i]);
-    if (z.trim() === '') continue;
-    const tief = einrueckung(z).length;
-    if (strich === null) {
-      if (!/^\s*- /.test(z) || tief < tiefe) break;
-      strich = tief;
-    }
-    if (tief < strich || (tief === strich && !/^\s*-( |$)/.test(z))) break;
-    if (tief === strich) eintraege.push({ von: i, bis: i + 1 });
-    else eintraege[eintraege.length - 1].bis = i + 1;
-    ende = i + 1;
-  }
-  const kind = eintraege.length > 0 ? zeilen[eintraege[0].von + 1] : undefined;
-  const merkmal =
-    kind !== undefined && eintraege[0].bis > eintraege[0].von + 1
-      ? einrueckung(kind)
-      : ' '.repeat((strich === null ? tiefe + 2 : strich) + 2);
-  return {
-    felderZeile,
-    ende,
-    strich: strich === null ? ' '.repeat(tiefe + 2) : ' '.repeat(strich),
-    merkmal,
-    eintraege,
-  };
 }
 
 function eintragsZeilen(eintrag, liste, wagen) {
@@ -523,10 +479,19 @@ function planeUmbenennung(bestand, schritt, geprueft) {
   const kollisionen = [];
   let geschrieben = 0;
   let datensaetze = 0;
+  // 4T-002668: Heißt das Feld genau wie die Kennung (`db-record`), ist die
+  // gleichnamige Zeile einer Karteikarte deren Kennung und kein Wert des Felds.
+  // Umbenannt wird dann allein die Definition; die Karteikarten bleiben unberührt,
+  // sonst verlören sie ihre Kennung und jeder Verweis auf sie liefe ins Leere.
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 116): Ein Feld
+  // in anderer Schreibung (`DB-Record`) hat eigene Zeilen neben der Kennung; sie
+  // ziehen mit, und `benenneDateikopfAngabeUm` lässt die Zeile der Kennung stehen.
+  const kennungsFeld = geprueft.alt === DB_RECORD_KEY;
   for (const datei of bestand.dateien) {
     let text = datei.kopf ? def.text : datei.text;
     if (datei.karteikarte === true) {
       datensaetze += 1;
+      if (kennungsFeld) continue;
       const um = benenneDateikopfAngabeUm(datei.text, geprueft.alt, geprueft.neuerName);
       if (!um.ok) {
         if (um.code !== KARTEIKARTE_SCHREIBEN_CODES.nameVorhanden)

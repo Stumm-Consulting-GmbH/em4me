@@ -14,7 +14,7 @@
   "outline.title": "Sommario",
   "outline.toggle": "Sommario",
   "outline.empty": "Nessun titolo in questo documento",
-  "outline.toggleTitle": "Mostra/nascondi il sommario (Ctrl+Maiusc+I)",
+  "outline.toggleTitle": "Mostra/nascondi il sommario",
   "settings.panelOrder.title": "Ordine dei pannelli",
   "settings.panelOrder.hint": "Ordine degli accessi ai pannelli nel menu Visualizza (sottomenu Pannelli) e nella barra di stato; vale per entrambi i punti contemporaneamente e per l'intera applicazione. Le modifiche hanno effetto con Applica o OK.",
   "settings.panelOrder.moveUp": "Sposta su",

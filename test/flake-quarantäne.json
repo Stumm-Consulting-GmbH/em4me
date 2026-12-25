@@ -221,12 +221,13 @@
       "datum": "2026-08-13",
       "fehlerbild": "Einzel-Fehlschlag im 21-Spec-Parallel-Lauf der 4T-001000-Prüfung (165 von 166 grün), isoliert sofort grün (10/10 in 49 s, den Fall selbst eingeschlossen) Zweite Beobachtung am 2026-08-24 im E2E-Voll-Lauf der Release-Abnahme 1.117.0 (623 von 624 grün, 41,2 min): expect.poll auf zwei Fenster nach dem Neustart lief in das 10-Sekunden-Limit, angekommen war eines. Isoliert wieder sofort grün (11/11 in 53,8 s). Dritte Beobachtung am 2026-09-01 im E2E-Voll-Lauf unter LINUX zur Release-Abnahme 1.125.0 (659 von 660 grün, 22,1 min): dasselbe Bild, expect.poll auf zwei Fenster nach dem Neustart lief in das 10-Sekunden-Limit aus playwright.config, angekommen war eines; der Fall brauchte bis zum Fehlschlag 12,4 s. Isoliert wieder grün (11 von 11 der ganzen Spec in 3,7 min, der Fall selbst 28,5 s). Vierte Beobachtung am 2026-09-06 im E2E-Voll-Lauf der Release-Abnahme des Zuges 3E-000271 unter Windows (664 von 665 gruen, 46,5 min): erneut dasselbe Bild, expect.poll auf zwei Fenster nach dem Neustart lief in das 10-Sekunden-Limit. Isoliert unmittelbar danach gruen, 2 von 2 Faellen der RG-04-Gruppe in 12,6 s, der betroffene Fall selbst in 6,7 s — also zwei Drittel seines Limits bei ruhiger Maschine.",
       "vermutung": "lastbedingt; das Mehr-Fenster-Restart-Szenario ist zeitfenster-empfindlich und lief unter der Parallel-Last des breitesten Ausschnitts des Epics. Bei erneutem Auftreten außerhalb von Voll-Last gehört der Fall in einen eigenen Prüf-Vorgang, weil Sitzungs-Restore seit dem Main-Schnitt in app/startup.js liegt Zur Sichtung des Release 1.117.0: Das im Eintrag genannte Beförderungs-Kriterium ist NICHT eingetreten, denn auch die zweite Beobachtung fiel unter Voll-Last (E2E-Voll-Lauf), nicht außerhalb. Der Status bleibt deshalb beobachtet; beide Vorkommen zeigen dasselbe Bild und dieselbe sofortige Erholung im isolierten Lauf. Zur Sichtung des Release 1.125.0: Das Beförderungs-Kriterium «außerhalb von Voll-Last» ist erneut NICHT eingetreten, doch zwei neue Beobachtungen entwerten die Last-Vermutung. Erstens fiel der Fall erstmals auf einer ANDEREN PLATTFORM (Linux statt Windows) mit demselben Fingerabdruck; eine Erklärung an einer Eigenheit der Windows-Fenster-Verwaltung scheidet damit aus. Zweitens war er isoliert LANGSAMER als im gescheiterten Lauf (28,5 s gegen 12,4 s bis zum Fehlschlag) und trotzdem grün — wäre die Dauer das Maß, hätte der langsamere Lauf erst recht scheitern müssen. Was unter Last ausbleibt, ist ein Ereignis und keine Rechenzeit. Zur Sichtung des Zuges 3E-000271 (2026-09-06): Das Befoerderungs-Kriterium «Auftreten ausserhalb von Voll-Last» ist auch beim vierten Mal NICHT eingetreten; der Lauf trug belegte Fremdlast (paralleler Linux-Container-Lauf desselben Releases sowie mehrere Prozesse eines fremden Projekts auf demselben Rechner, darunter einer mit 6 GB Heap-Grenze), und die Gesamt-Laufzeit lag bei 46,5 min gegenueber 27,5 min als dokumentiertem Normalwert (Faktor 1,7). Der verortete Vorgang 4T-001376 steht auf Zurueckgestellt; damit ist der Fall eine verortete offene Massnahme und kein neues Signal, und er hat die Abnahme nicht blockiert.",
-      "status": "befoerdert",
-      "vorgang": "4T-001376",
+      "status": "behoben",
+      "vorgang": "4T-002788",
       "befoerdert": {
         "datum": "2026-09-01",
         "entscheidung": "Product Owner am 2026-09-01 auf Vorlage der Release-Sitzung: dritter Ausfall mit identischem Fingerabdruck, Vorgang 4T-001376 unter 3E-000156. Der Eintrag geht mit dessen Abschluss auf «behoben», nicht vorher."
-      }
+      },
+      "vermerk": "NACHTRAG 2026-12-23 (Antwort 91 der Steuerung, SC-027 F): Ursache behoben mit 4T-002788 (die verzögerte Sitzungs-Sicherung beim Beenden überschrieb den Stand mit zwei Fenstern; ausgeliefert mit 1.162.0, zweimal 100 von 100 Durchgängen grün in der Prüfmaschine). Der bisherige Vorgang 4T-001376 ist damit erledigt; der Eintrag hängt deshalb an 4T-002788."
     },
     {
       "spec": "test/e2e/funktionen/bereichs-statistik.spec.js",
@@ -358,7 +359,9 @@
       "datum": "2026-09-08",
       "fehlerbild": "Aufgetreten in einer Messreihe zum Nachbar-Fall BS-07 (Epic-Abschluss-Test des Zuges 3E-000279): In 5 Laeufen der Kombination bereichs-ersetzen plus bereichs-suche fiel BS-04 genau einmal, im mit Abstand langsamsten (37,7 s gegen 24,2 bis 27,3 s der vier gruenen). Nach dem Sprung in die Zieldatei blieb mark.mdv-match-current ueber 23 Versuche bei 0 Elementen, die Zeitgrenze von 10 s riss; der Titel-Wechsel auf die Zieldatei davor war grün. Isoliert unmittelbar danach 1 von 1 gruen in 2,6 s.",
       "vermutung": "Erster Eintrag dieses Falls. Der Sprung oeffnet die Datei, laesst sie rendern und markiert danach; die Zusicherung wartet auf das Markierungs-Element mit der Standard-Frist. Unter Last reicht sie nicht, und der Fall meldet ein Fehlen, das nur ein Nicht-fertig-Sein ist. Bezug zum Aenderungs-Umfang geprueft und ausgeschlossen: Das Epic 3E-000175 beruehrt weder Sprung noch Markier-Weg des Bereichs-Raums, und derselbe Lauf war an beiden Staenden dieser Messreihe sonst gruen. Die Laufzeit-Kopplung ist dieselbe wie beim Nachbar-Fall BS-07, der in derselben Messreihe als Testfehler behoben wurde (4T-001533) — dort war die Ursache ein Rennen zwischen zwei Tastendruecken und damit benennbar, hier ist es bislang allein die Frist. Wer den Fall als Naechstes sieht: zuerst test-results sichern, dann pruefen, ob der Markier-Weg eine Bedingung setzt, auf die sich warten laesst, statt die Frist zu erhoehen.",
-      "status": "beobachtet"
+      "status": "behoben",
+      "vorgang": "4T-002138",
+      "vermerk": "Behoben mit 4T-002216 am 2026-10-10 (Zeiger der Suche beim Eintreffen des Ergebnisses gelesen), angeschlossen mit 4T-002138 am 2026-12-19: Regressionsfall am alten Stand rot, BS-04 wiederholt grün, im Container unter Last, in der Prüfmaschine ohne."
     },
     {
       "spec": "test/e2e/funktionen/bereichs-suche.spec.js",
@@ -451,7 +454,9 @@
       "datum": "2026-09-11",
       "fehlerbild": "ZWEITE Beobachtung dieses Falls; die erste steht unter dem 2026-09-08. Aufgetreten im LINUX-E2E-Voll-Lauf der Release-Strecke des Zuges 3E-000294 (781 von 784 grün, 28,6 min, aus der Kopie im Container). Die Zusicherung toHaveCount auf mark.mdv-match-current erwartete 1 und erhielt 0, 10 s lang (Spec-Zeile 203); der Titel-Wechsel auf die Zieldatei davor war grün. Das Bildschirmfoto zeigt dritte.md aktiv, den Zähler auf 1 / 4 und die erste Trefferzeile der Gruppe start hinterlegt statt der Zielzeile. Isoliert im Container grün in 29,8 s. Beleg: test-berichte/rot/2026-09-11T10-24-30Z-zug-3E-000294-Verfuegbarkeit-und-Zugaenge-e2e.log samt -e2e.json und -e2e-artefakte.",
       "vermutung": "Das Bildschirmfoto verschiebt die Spur des Erst-Eintrags: Dort war die Vermutung eine zu knappe Frist für den Markier-Weg, hier ist die Zieldatei offen, der Zähler steht richtig, und markiert ist die FALSCHE Zeile — die erste Trefferzeile der Quell-Gruppe statt der Zielzeile. Das ist dasselbe Bild, das der Nachtrag zu BS-05 am 2026-09-03 beschrieben hat (Zeiger des Raum-Bestands fällt nach dem Sprung zurück) und das dort zum Produktfehler 4T-001410 geführt hat. Ob es derselbe Weg ist, ist NICHT geprüft und deshalb Vermutung. Bezug zum Änderungs-Umfang geprüft und ausgeschlossen: Der Zug berührt weder Sprung noch Markier-Weg des Bereichs-Raums, und derselbe Fall lief im Windows-Voll-Lauf desselben Standes grün. Wer den Fall als Nächstes sieht, hält ihn gegen die Messung zu 4T-001410, statt die Frist zu erhöhen.",
-      "status": "beobachtet"
+      "status": "behoben",
+      "vorgang": "4T-002138",
+      "vermerk": "Behoben mit 4T-002216 am 2026-10-10 (Zeiger der Suche beim Eintreffen des Ergebnisses gelesen), angeschlossen mit 4T-002138 am 2026-12-19: Regressionsfall am alten Stand rot, BS-04 wiederholt grün, im Container unter Last, in der Prüfmaschine ohne."
     },
     {
       "spec": "test/e2e/funktionen/bereichs-suche.spec.js",
@@ -1046,8 +1051,9 @@
       "datum": "2026-10-01",
       "fehlerbild": "Rechner SC-027. UNTER ERZEUGTER LAST (Lastversuch zu 4T-001755/4T-001756/4T-001971), NICHT in einem Gate-Lauf: sieben Prüfdateien (tag-umbenennung, bereichs-index-cache, bereichs-suche, regal, tab-gruppen, buch, journale) mit sechs parallelen Bearbeitern, --repeat-each=2, 145 von 146 grün in 2,0 min. Die Prüfdatei war unverändert. Fehlerbild im Wortlaut: «expect(locator).toHaveCount(expected) failed — Locator: locator('.pane-group[data-pane=\"0\"] .markdown-body mark.mdv-match-current') — Expected: 1 — Received: 0 — Timeout: 10000ms — 23 × locator resolved to 0 elements» an Spec-Zeile 213; der Titel-Wechsel auf «dritte» davor war grün, Fall-Laufzeit 13,4 s. Häufigkeit: 1 von 2 Durchgängen dieser Reihe; in drei weiteren Reihen derselben Last-Formen (je 2 Durchgänge) grün. Isoliert unmittelbar danach ohne Last 3 von 3 grün (-g BS-04, 7,2 s). Beleg: test-failed-1.png, error-context.md und trace.zip im Scratchpad der Sitzung (tu-n3-test-results), nicht dauerhaft abgelegt.",
       "vermutung": "Nicht gemessen. Dasselbe Bild wie die Einträge vom 2026-09-08 (Messreihe) und 2026-09-11 (Linux-Voll-Lauf): Nach dem Sprung fehlt die Hervorhebung der aktuellen Fundstelle. Bezug zum Lastversuch: keiner, die Prüfdatei und ihr Weg sind von den Änderungen jenes Vorgangs nicht berührt.",
-      "status": "beobachtet",
-      "vermerk": "Dritte Beobachtung dieses Bildes, erstmals aus einem Lastversuch. Bei der nächsten Sichtung zusammen mit den beiden Vorgängern bewerten."
+      "status": "behoben",
+      "vorgang": "4T-002138",
+      "vermerk": "Behoben mit 4T-002216 am 2026-10-10 (Zeiger der Suche beim Eintreffen des Ergebnisses gelesen), angeschlossen mit 4T-002138 am 2026-12-19: Regressionsfall am alten Stand rot, BS-04 wiederholt grün, im Container unter Last, in der Prüfmaschine ohne. Vorher: Dritte Beobachtung dieses Bildes, erstmals aus einem Lastversuch. Bei der nächsten Sichtung zusammen mit den beiden Vorgängern bewerten."
     },
     {
       "spec": "test/e2e/funktionen/regal.spec.js",
@@ -1095,9 +1101,9 @@
       "datum": "2026-10-04",
       "fehlerbild": "VIERTE Beobachtung dieses Bildes; die Vorgänger stehen unter dem 2026-09-08, dem 2026-09-11 und dem 2026-10-01. Aufgetreten im LINUX-E2E-Voll-Lauf der Release-Abnahme des Zuges 3E-000331 «Stufe 3 der Datenbank» im Stamm-Clone SC-026/A, Schritt 6 der Release-Strecke, Stand 73f22324d: 1029 von 1044 grün, 7 rot, 8 übersprungen in 51,4 min (06:31 bis 07:23 UTC), parallel zum Windows-Unit-Lauf und ab 07:02 zum Windows-E2E-Voll-Lauf derselben Strecke; im Nachbar-Bereich desselben Rechners lief zeitgleich eine fremde Format-Prüfung. Der Windows-E2E-Voll-Lauf desselben Standes war vollständig grün (1044 von 1044). Fehlerbild: expect(locator).toHaveCount(expected) auf .markdown-body mark.mdv-match-current, erwartet 1, gefunden 0 über 10 s (24 Abfragen).",
       "vermutung": "Nicht gemessen. Möglicher Bezug zum Neuzeichen-Lauf der Trefferliste aus 4T-001921; Gegenstand des Vorgangs 4T-002138.",
-      "status": "befoerdert",
+      "status": "behoben",
       "vorgang": "4T-002138",
-      "vermerk": "Befördert in der Sichtung der Release-Strecke 1.145.0, weil wiederholt auffällig (zweites Mal in einem Voll-Lauf)."
+      "vermerk": "Behoben mit 4T-002216 am 2026-10-10 (Zeiger der Suche beim Eintreffen des Ergebnisses gelesen), angeschlossen mit 4T-002138 am 2026-12-19: Regressionsfall am alten Stand rot, BS-04 wiederholt grün, im Container unter Last, in der Prüfmaschine ohne. Vorher: Befördert in der Sichtung der Release-Strecke 1.145.0, weil wiederholt auffällig (zweites Mal in einem Voll-Lauf)."
     },
     {
       "spec": "test/e2e/funktionen/bereichs-suche.spec.js",
@@ -1619,8 +1625,9 @@
       "datum": "2026-10-24",
       "fehlerbild": "Rechner SC-027, Arbeitsbereich C (Zug-Clone). Im Gate-Lauf des Epic-Abschluss-Tests des Epics 3E-000184 (Zug 3E-000369), Gate e2e mit der vollen Ablauf-Suite nach Rückfall, 2026-10-24 10:30 bis 11:32 Ortszeit: 1 rot von 1304, Spec-Zeile 558/578, im Wortlaut «Error: expect(received).toBe(expected) — Expected: 2 — Received: 1» (expect.poll auf zwei Fenster nach dem Neustart), Bild (a) der Einträge vom 2026-08-13 und 2026-10-01. Die Prüfdatei war unverändert (letzte Änderung ea98a3043). Isoliert unmittelbar danach: `npx playwright test test/e2e/funktionen/regal.spec.js --repeat-each=2` 24 von 24 grün in 1,0 min. Der Lauf vom 2026-10-23 (16:32 bis 17:35, derselbe Zweig, 1303 grün) hatte den Fall grün. Beleg: test-berichte/rot/2026-10-24T09-32-38Z-epic-3E-000184-Workflows-e2e.log und .json (im Clone, Aufbewahrungs-Grenze des Ordners).",
       "vermutung": "Lastabhängige Wiederherstellung der Mehr-Fenster-Sitzung unter paralleler Ausführung, dasselbe Bild wie der beförderte Eintrag vom 2026-08-13 (Vorgang 4T-001376). Nicht gemessen.",
-      "status": "beobachtet",
-      "vermerk": "Vierte Beobachtung des Falls; zur Sichtung zusammen mit dem Vorgang 4T-001376. Kein Zusammenhang mit den Änderungen des Zuges 3E-000369 erkennbar: die Prüfdatei und die Sitzungs-Wiederherstellung sind unberührt, isoliert grün."
+      "status": "behoben",
+      "vermerk": "Vierte Beobachtung des Falls; zur Sichtung zusammen mit dem Vorgang 4T-001376. Kein Zusammenhang mit den Änderungen des Zuges 3E-000369 erkennbar: die Prüfdatei und die Sitzungs-Wiederherstellung sind unberührt, isoliert grün. NACHTRAG 2026-12-23 (Antwort 91 der Steuerung, SC-027 F): Ursache behoben mit 4T-002788 (die verzögerte Sitzungs-Sicherung beim Beenden überschrieb den Stand mit zwei Fenstern; ausgeliefert mit 1.162.0, zweimal 100 von 100 Durchgängen grün in der Prüfmaschine). Der bisherige Vorgang 4T-001376 ist damit erledigt; der Eintrag hängt deshalb an 4T-002788.",
+      "vorgang": "4T-002788"
     },
     {
       "spec": "test/e2e/funktionen/datenbank-bereich.spec.js",
@@ -2171,9 +2178,9 @@
       "datum": "2026-11-15",
       "fehlerbild": "Rechner SC-027, Bereich B (Clone 0012_EM4me_B), Epic-Abschluss-Test E1 des Epics 3E-000396 (Zug 3E-000410, Abschluss-Task 4T-002740), Stand 0a55b5225 des Epic-Zweigs epic/3E-000396-Journal-Uebertrag, über node scripts/gate-lauf.js ausschnitt --basis zug/3E-000410-Welle-1 --ablauf am 2026-11-15, 17:58 bis 19:27 Ortszeit: Format, Lint, Unit-Suite und Unit-Suite mit verschobener Uhr grün, Ablauf-Prüfungen 1490 grün und genau dieser Fall rot (Spec-Zeile 579): «Error: expect(received).toBe(expected) — Expected: 2 — Received: 1 — Timeout 10000ms exceeded while waiting on the predicate» (expect.poll auf zwei Fenster nach dem Neustart). Beleg: test-berichte/rot/2026-11-15T18-27-48Z-epic-3E-000396-Journal-Uebertrag-e2e.log samt .json und Artefakten. Isoliert unmittelbar danach (npx playwright test regal -g \"Mehr-Fenster-Sitzung\" --workers=1), dreimal: erster Lauf rot mit demselben Bild, zweiter und dritter grün (Protokolle Tests/3E-000396/einzellauf-rg04.out, einzellauf-rg04-1.out, einzellauf-rg04-2.out, unversioniert). Im ersten Voll-Lauf desselben Tages am Stand d429c8d4f (15:30 bis 17:02) war der Fall grün. Während beider Läufe lief auf dem Rechner eine Programm-Instanz aus dem Nachbar-Bereich C (temporärer Bau vom 2026-11-14, gestartet 10:41 Uhr); ob sie hineinspielt, ist nicht gemessen. WIEDERHOL-REIHEN am 2026-11-21 in der Prüfmaschine des Rechners SC-027 (node scripts/test-windows-vm.js e2e --nur …, ein Bearbeiter, keine weiteren Ablauf-Prüfungen im Lauf). Am Epic-Stand f6f891803: zweimal je 15 Durchgänge beider Fälle der Gruppe RG-04, erst 30 von 30 grün (14:10 bis 14:35 Uhr), dann 29 von 30 grün (14:47 bis 14:56 Uhr; rot der zwölfte Durchgang dieses Falls mit demselben Bild an Spec-Zeile 579, 14,7 s). Am Zug-Zweig b50157ee4 OHNE das Epic: 15 Durchgänge beider Fälle, 30 von 30 grün (14:35 bis 14:46 Uhr), danach 100 Durchgänge allein dieses Falls, 95 grün und 5 rot (14:57 bis 15:26 Uhr): viermal dasselbe Bild an Spec-Zeile 579 (17,2 bis 22,1 s), einmal im ersten Durchgang «Test timeout of 60000ms exceeded». Zusammen: am Epic-Stand 1 von 30 Durchgängen dieses Falls mit dem Bild, am Zug-Zweig 4 von 115. Protokolle Tests/3E-000396/vm-rg04-*-2026-11-21*.log (unversioniert); der Diagnose-Weg der Prüfmaschine sichert keine Rot-Belege.",
       "vermutung": "Dasselbe Bild wie bei den Vorgänger-Einträgen dieses Falls (2026-08-13, 2026-08-24, 2026-10-01): Das zweite Fenster ist nach dem Neustart nicht innerhalb der Frist da. KEIN Bezug zum Epic 3E-000396 (Einordnung vom 2026-11-21): Das Bild tritt am Zug-Zweig ohne das Epic in 4 von 115 Durchgängen auf, am Epic-Stand in 1 von 30; das Epic ändert im Hauptprozess sieben Dateien (Puffer-Schicht, Journal-Kanäle, einen Menü-Eintrag, die Brücke zum Fenster), keine davon gehört zur Sitzungs-Wiederherstellung oder zum Beenden. KEINE reine Last: Die Reihen liefen in der Prüfmaschine ohne weitere Ablauf-Prüfungen, das Bild trat trotzdem in rund jedem dreißigsten Durchgang auf; die Vorgänger waren als Last-Fall geschlossen (4T-002181). NICHT gemessen ist, ob die Häufigkeit gegenüber dem Integrationsstand gestiegen ist. Dafür spräche: Der Fall beendet die Anwendung unmittelbar nach dem Öffnen des zweiten Fensters, und der Zug-Zweig trägt seit seinem fünften Mitglied (3E-000397) einen Halt am Beenden-Punkt für das Schreiben der Lese-Positionen (src/main/main.js, will-quit mit erneutem Beenden), den der Integrationsstand nicht hat. GEGENPROBE am Integrationsstand 1e1d6d294 am 2026-11-21, 15:46 bis 16:12 Uhr in der Prüfmaschine, 100 Durchgänge allein dieses Falls: 99 grün, ein Durchgang mit «Test timeout of 60000ms exceeded», das Bild an Spec-Zeile 579 keinmal. Der Unterschied (4 von 115 am Zug-Zweig gegen 0 von 100 am Integrationsstand) kann Zufall sein, spricht aber dafür, dass das Bild am Zug-Zweig häufiger auftritt; während der Gegenprobe lief auf dem Rechner zusätzlich der Linux-Prüfstand, während der Reihe am Zug-Zweig nicht. Der Punkt steht im Zug-Epic 3E-000410 unter «Offene Punkte / Risiken».",
-      "status": "befoerdert",
-      "vermerk": "Eingetragen beim Epic-Abschluss-Test E1 des Abschluss-Tasks 4T-002740. Einordnung am 2026-11-21 nach den Wiederhol-Reihen: kein Befund des Epics 3E-000396, der Epic-Abschluss-Test gilt über den Beleg und die Reihen (Konzept Test-Strategie und Qualitätssicherung, Kapitel 6, Einstufung 3). Befördert mit demselben Testfehler-Vorgang 4T-001376 wie der Eintrag vom 2026-08-13 (Pflege-Gefäß 3E-000156); der Vorgang steht auf «Zurückgestellt», die Wiederkehr außerhalb von Voll-Last und die Häufigkeit gehen als Zeile in den Befund-Eingang des Pflege-Gefäßes.",
-      "vorgang": "4T-001376"
+      "status": "behoben",
+      "vermerk": "Eingetragen beim Epic-Abschluss-Test E1 des Abschluss-Tasks 4T-002740. Einordnung am 2026-11-21 nach den Wiederhol-Reihen: kein Befund des Epics 3E-000396, der Epic-Abschluss-Test gilt über den Beleg und die Reihen (Konzept Test-Strategie und Qualitätssicherung, Kapitel 6, Einstufung 3). Befördert mit demselben Testfehler-Vorgang 4T-001376 wie der Eintrag vom 2026-08-13 (Pflege-Gefäß 3E-000156); der Vorgang steht auf «Zurückgestellt», die Wiederkehr außerhalb von Voll-Last und die Häufigkeit gehen als Zeile in den Befund-Eingang des Pflege-Gefäßes. NACHTRAG 2026-12-23 (Antwort 91 der Steuerung, SC-027 F): Ursache behoben mit 4T-002788 (die verzögerte Sitzungs-Sicherung beim Beenden überschrieb den Stand mit zwei Fenstern; ausgeliefert mit 1.162.0, zweimal 100 von 100 Durchgängen grün in der Prüfmaschine). Der bisherige Vorgang 4T-001376 ist damit erledigt; der Eintrag hängt deshalb an 4T-002788.",
+      "vorgang": "4T-002788"
     },
     {
       "spec": "test/unit/renderer/tabelle-einfuegen.test.js",
@@ -3060,6 +3067,104 @@
       "vermutung": "Last in der Prüfmaschine, kein Programm-Fehler: Zeitgrenzen in wechselnden Fällen, im Voll-Lauf unter dem zeitgleichen Linux-Lauf, in den Nachläufen ohne ihn. Nicht gemessen ist die Auslastung der Maschine während der Läufe.",
       "status": "beobachtet",
       "vermerk": "Eingestuft nach der Test-Strategie, Kapitel «Einstufung roter Fälle»: Jeder rote Fall war in einem der Windows-Läufe dieser Strecke grün, die roten Fälle wechseln von Lauf zu Lauf, und jedes Fehlerbild ist eine Zeitgrenze oder der Fensterstart. Der Zug ändert keine dieser Prüfdateien und kein eigenes Modul der Bereichs-Statistik; von den Dateien, die sie nennen, berührt er allein src/main/main.js und src/main/preload.js, dort für den neuen Speicher-Dialog bei fehlendem Bereichs-Ordner (Vergleich mit v1.166.0). Kein Halt der Veröffentlichung nach Antwort 26 der Steuerung vom 2026-12-20, Punkt 4. Eingetragen von SC-028 A im Sammeltask 4T-003213."
+    },
+    {
+      "spec": "test/unit/monats-prüflauf-oberflaeche.test.js",
+      "fall": "Aufräumen der Prüfdatei (afterAll in monats-prüflauf-helfer.js): Löschen der Wegwerf-Ordner",
+      "datum": "2026-12-20",
+      "fehlerbild": "Alle Prüffälle der Datei grün, danach scheiterte das Löschen eines Wegwerf-Ordners mit «ENOTEMPTY: directory not empty, rmdir …/repo/.git»; die Datei zählte damit als rot. Isolierte Wiederholung im selben Abbild am selben Tag, bei weiter laufendem Ablauf-Lauf in der Prüfmaschine: 43 von 43 Läufen grün. Umgebung: Linux-Container auf Rechner SC-027, Gate ausschnitt (volle Gates), Stand 22274a7a9, gleichzeitig ein voller Ablauf-Lauf in der Windows-Prüfmaschine desselben Rechners.",
+      "vermutung": "Nicht im roten Lauf gemessen: Git 2.55 startet nach jedem Commit einen abgekoppelten Aufräumlauf («maintenance run --auto --quiet --detach», in der Wiederholung mit GIT_TRACE nachgewiesen); unter Last schreibt er noch in den Ordner, während die Prüfdatei ihn löscht. Das Löschen läuft dort ohne maxRetries.",
+      "status": "behoben",
+      "vermerk": "Isoliert grün am 2026-12-20. Erstes Auftreten, Prüfdatei und Helfer vom Bündel 3E-000493 nicht geändert. Vorschlag zur Behebung als Zeile im Befund-Eingang von 3E-000156. Beobachtet von SC-027 B im Epic-Abschluss-Test (4T-003202), eingetragen von SC-027 A. NACHTRAG 2026-12-23 (4T-003379): Ursache behoben, das Wegwerf-Repositorium des Helfers schaltet die Git-Wartung ab (maintenance.auto false, gc.auto 0), und afterAll löscht mit Wiederhol-Versuchen (maxRetries 5).",
+      "vorgang": "4T-003379"
+    },
+    {
+      "spec": "test/unit/shell-schreibziele-sed-cp.test.js",
+      "fall": "AK1: lesende Befehle neben `sed -i` und `cp` › \"sed -i 's/a/b/' Projektmanagement/a.md; node scripts/lint.js > Projektmanagement/p.log\"",
+      "datum": "2026-12-22",
+      "fehlerbild": "Gate test:uhr der Merge-Queue auf Rechner SC-027 Bereich A, 08:58 bis 09:22 Uhr: «Test timed out in 5000ms», einziger roter Fall des Laufs. Das Gate test desselben Laufs war davor grün. Beleg: test-berichte/rot/2026-12-22T08-22-43Z-arbeit-4T-003336-Uhr-Absturz-Hooks-test-uhr.log im Clone von SC-027 A.",
+      "vermutung": "Zugriff auf den Ablage-Ort unter Last. Gemessen am 2026-12-22 außerhalb des roten Laufs: Fälle mit einem Schreibziel lösen in der Frühwarnung die Widmungs-Prüfung aus, und deren existsSync auf Arbeitsbereiche.md am Ablage-Ort kostet je Fall rund 150 ms (518 ms für drei Aufrufe); Fälle ohne Schreibziel brauchen 1 bis 2 ms. Im roten Lauf lagen die Fälle mit Schreibziel bei 1 bis 9 s. Zeitgleich liefen laut Hinweis der Queue ein Prüflauf von SC-027 C, ein Ablauf-Lauf in der Prüfmaschine und einer im Linux-Container.",
+      "status": "behoben",
+      "vermerk": "Isoliert grün am 2026-12-22 um 09:23 Uhr, einmal ohne und einmal mit verschobener Uhr (EM4ME_UHR_VERSATZ=P5Y), je 102 von 102. Erstes Auftreten. Der Zweig 4T-003336 ändert weder die Prüfdatei noch die geprüften Werkzeuge. Die Prüfdatei sollte den Ablage-Ort nicht anfassen; Vorschlag zur Behebung als Zeile im Befund-Eingang von 3E-000156. Eingetragen von SC-027 A. NACHTRAG 2026-12-22 (4T-003344): Ursache behoben, die Prüfdatei reicht eine feste Widmungs-Lage herein und fasst den Ablage-Ort nicht mehr an (Zählung der Zugriffe vorher 36, nachher 0).",
+      "vorgang": "4T-003344"
+    },
+    {
+      "spec": "test/e2e/funktionen/block-anker-eigene-zeile.spec.js",
+      "fall": "BZ-01: Lese-Ansicht und gerenderte Hälfte (help.feature.blockAnchors) › keine Kennung im sichtbaren Text, die Blöcke tragen sie, die Träger haben keine Höhe (AK1, AK2)",
+      "datum": "2026-12-22",
+      "fehlerbild": "Rechner SC-027, Arbeitsbereich A, Mess-Lauf in der Prüfmaschine (node scripts/test-windows-vm.js e2e mit fünf Prüfdateien, je Fall drei Durchgänge) an einer Wegwerf-Kopie von d353c08d6 (Epic-Zweig epic/3E-000417-Grenzpruefung-Stufe-2) mit zusätzlicher Protokoll-Angabe in src/main/ipc/channel-guard.js, 11:19 bis 11:36 Uhr: «Test timeout of 60000ms exceeded.» im ersten von drei Durchgängen; der Bericht nennt weder eine Erwartung noch einen Schritt. Die übrigen 179 Durchgänge des Laufs waren grün. Der Diagnose-Weg legt keinen Rot-Beleg an.",
+      "vermutung": "Nicht untersucht. Der rote Durchgang begann 37 Sekunden nach dem Start des Laufs, also in dessen Anfangs-Phase; ob der Start der Maschine die Ursache ist, ist nicht gemessen.",
+      "status": "beobachtet",
+      "vermerk": "Im selben Lauf zweimal grün (2,9 s und 2,6 s), in einem Lauf vor dem Mess-Lauf auf d353c08d6 ebenfalls grün (11:02 bis 11:19 Uhr). Nach dem roten Lauf nicht einzeln nachgeprüft. Eintrag als Wackler von der Steuerung entschieden am 2026-12-22 (Antwort 24, Punkt 5).",
+      "vorgang": "4T-002656"
+    },
+    {
+      "spec": "test/unit/project-dashboard-queries.test.js",
+      "fall": "Datei mit den Abfrage-Blöcken > Kennzahlen gleich taskTiles und requirementTiles",
+      "datum": "2026-12-23",
+      "fehlerbild": "Rechner SC-027, Bereich F. Volle Gates der Merge-Queue für arbeit/4T-003378-Einrichtungs-Stand-F am Integrationsstand 2c5614f5b, 2026-12-23 15:31 bis 16:00 Uhr: 28188 grün, genau dieser Fall rot, im Wortlaut «AssertionError: expected 'timeout' to be 'ready'» an Zeile 133 (Wartefrist INDEX_WARTEZEIT auf den Such-Index abgelaufen). Die Suite brauchte 1761 s. Die Prüfdatei, src und das Dashboard waren im Diff unverändert. Einzeln unmittelbar danach am selben Stand: 4 von 4 grün. Beleg test-berichte/rot/2026-12-23T15-00-33Z-arbeit-4T-003378-Einrichtungs-Stand-F-test.log im Clone von SC-027 F.",
+      "vermutung": "Last: Neben der vollen Suite liefen vier Hilfsagenten desselben Bereichs mit einzelnen Prüfdateien (Kalender-Durchläufe, Dashboard-Ladevorgänge) und Bauten anderer Bereiche; die Wartefrist ist eine Uhr-Frist und läuft unter Last ab.",
+      "status": "beobachtet",
+      "vermerk": "Erste Beobachtung. Wiederkehr ohne erzeugte Last ist ein Anlass für einen Vorgang."
+    },
+    {
+      "spec": "test/unit/db-change-verdichtung.test.js",
+      "fall": "Verdichtung: die Größe als Auslöser (4T-001791, AK1) > prüft nach einer ergebnislosen Prüfung erst nach 64 KB Zuwachs erneut",
+      "datum": "2026-12-24",
+      "fehlerbild": "Rechner SC-027, Bereich F. Volle Gates der Merge-Queue für arbeit/4T-003416-Waechter-F am Integrationsstand 4ea8695a0, 2026-12-24 08:34 bis 09:10 Uhr: 28206 grün, 2 rot. Dieser Fall: «Test timed out in 5000ms», gemessen 5060 ms, keine Erwartung verletzt. Beleg test-berichte/rot/2026-12-24T08-10-25Z-arbeit-4T-003416-Waechter-F-test.log im Clone SC-027 Bereich F.",
+      "vermutung": "Teurer Aufbau (rund dreihundert einzelne Datei-Zugriffe) unter Last eines Linux-Containers am selben Rechner.",
+      "status": "behoben",
+      "vermerk": "Kosten gesenkt auf 36 bis 54 ms bei schärferer Prüfung; die Grenze ist unverändert.",
+      "vorgang": "4T-002155"
+    },
+    {
+      "spec": "test/unit/db-intent-recovery-absturz.test.js",
+      "fall": "Kein «Auftrag hängt» bei lebendem Schreiber (4T-001824, Nachschärfung, Befund 1) > lässt zwei Prozesse mit je 300 Aufträgen auf denselben Tabellen ohne Abweisung wegen eines hängenden Auftrags schreiben",
+      "datum": "2026-12-24",
+      "fehlerbild": "Rechner SC-027, Bereich F. Volle Gates der Merge-Queue für arbeit/4T-003416-Waechter-F am Integrationsstand 4ea8695a0, 2026-12-24 08:34 bis 09:10 Uhr: 28206 grün, 2 rot. Dieser Fall: «expected 236 to be greater than 250», also eine verletzte Erwartung und kein Zeitlimit. Beleg test-berichte/rot/2026-12-24T08-10-25Z-arbeit-4T-003416-Waechter-F-test.log im Clone SC-027 Bereich F.",
+      "vermutung": "Die feste Schwelle sicherte zu, was das Programm nicht verspricht: Unter Last und bei ungleich verteilten Sperren werden Aufträge zu Recht abgewiesen.",
+      "status": "behoben",
+      "vermerk": "Schwelle ersetzt durch den Vergleich der bestätigten Aufträge mit den Datensätzen beider Tabellen; der Fall heißt seither «… mit je bis zu 300 Aufträgen …».",
+      "vorgang": "4T-002155"
+    },
+    {
+      "spec": "test/e2e/funktionen/abstaende.spec.js",
+      "fall": "AB-01: Abstände der abgesetzten Blöcke im Gerenderten › Frontmatter-Zeile und Journal-Block halten Absatz-Maß",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Schritt 6 der Release-Strecke des Zugs 3E-000491 (Fehler-Release 2), Stand a5e7c2de1, 2026-12-25. Voll-Lauf node scripts/test-windows-vm.js e2e in der Prüfmaschine em4me-pruefstand-win, 12:59 bis 15:36 Ortszeit, zeitgleich mit den Linux-Läufen im Container: 1.626 grün, 3 rot. Beleg: test-berichte/rot/2026-12-25T14-36-29Z-zug-3E-000491-Fehler-Zug-2-e2e.log samt .json und -artefakte. «Test timeout of 60000ms exceeded» an Lauf-Position 1; laut Spur Start der Anwendung 26,1 s und Fenster weitere 22,8 s, die Prüfung selbst begann nicht. Wiederholung 1 (--nur für abstaende, bereich-mehrfach, bereichs-statistik), 15:41 bis 15:53, ohne fremden Lauf: AB-01 und AB-02 als erster und zweiter Start rot (60 s), alle 19 übrigen grün, der dritte und vierte Start in 36,9 und 48,0 s, ab dem fünften 3,6 bis 6,8 s. Wiederholung 2, 15:55 bis 16:06, ohne fremden Lauf: beide Fälle als erster und zweiter Start rot (60 s), eine wortgleiche Kopie derselben Fälle als zwölfter und dreizehnter Start im selben Lauf grün in 3,2 und 2,9 s.",
+      "vermutung": "Kaltstart der Prüfmaschine nach dem Zurücksetzen, belegt durch den Vergleich früher und später Position im selben Lauf. Fremde Last scheidet aus. Warum der erste Start so lange braucht, ist nicht gemessen.",
+      "status": "beobachtet",
+      "vermerk": "Lese-Runde 2026-12-25 (Test-Strategie, Kapitel 6): Gelesen ist der Start-Pfad bis zum ersten Fenster in src/main/app/startup.js (starteApp), auf Grundlage der Lese-Runde vom 2026-11-28 im Eintrag zu WS-01 und WS-02. Vor dem ersten Fenster liegen bei frischem Nutzerdaten-Verzeichnis allein lokale Datei-Lesungen; die Netzlaufwerks-Abfrage läuft ohne await. Der Zug ändert daran gegenüber v1.166.1 nur die Lage des Ersatz-Fensters bei fehlendem Bereichs-Ordner, ohne neues Warten. Das Programm kann ein ausbleibendes Fenster auf diesem Pfad nicht aus sich erzeugen; ob ein Teil der Dauer beim ersten Start in der Anwendung entsteht, klärt 4T-002850. Kein Rückschritt: Der Fall war am 2026-11-22 und in der Strecke von 1.166.1 an derselben Position mit demselben Bild rot. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003203.",
+      "vorgang": "4T-003346"
+    },
+    {
+      "spec": "test/e2e/funktionen/abstaende.spec.js",
+      "fall": "AB-02: Abstände derselben Blöcke im Live-Modus › die Ersetzung erzeugt keinen zusätzlichen Leerraum",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Schritt 6 der Release-Strecke des Zugs 3E-000491 (Fehler-Release 2), Stand a5e7c2de1, 2026-12-25. Im Windows-Voll-Lauf an Lauf-Position 2 grün in 25,3 s, rot allein in den Wiederholungen («Test timeout of 60000ms exceeded»). Wiederholung 1 (--nur für abstaende, bereich-mehrfach, bereichs-statistik), 15:41 bis 15:53, ohne fremden Lauf: AB-01 und AB-02 als erster und zweiter Start rot (60 s), alle 19 übrigen grün, der dritte und vierte Start in 36,9 und 48,0 s, ab dem fünften 3,6 bis 6,8 s. Wiederholung 2, 15:55 bis 16:06, ohne fremden Lauf: beide Fälle als erster und zweiter Start rot (60 s), eine wortgleiche Kopie derselben Fälle als zwölfter und dreizehnter Start im selben Lauf grün in 3,2 und 2,9 s.",
+      "vermutung": "Kaltstart der Prüfmaschine, wie bei AB-01 vom selben Tag.",
+      "status": "beobachtet",
+      "vermerk": "Lese-Runde 2026-12-25 (Test-Strategie, Kapitel 6): Gelesen ist der Start-Pfad bis zum ersten Fenster in src/main/app/startup.js (starteApp), auf Grundlage der Lese-Runde vom 2026-11-28 im Eintrag zu WS-01 und WS-02. Vor dem ersten Fenster liegen bei frischem Nutzerdaten-Verzeichnis allein lokale Datei-Lesungen; die Netzlaufwerks-Abfrage läuft ohne await. Der Zug ändert daran gegenüber v1.166.1 nur die Lage des Ersatz-Fensters bei fehlendem Bereichs-Ordner, ohne neues Warten. Einordnung wie AB-01 vom selben Tag. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003203.",
+      "vorgang": "4T-003346"
+    },
+    {
+      "spec": "test/e2e/funktionen/bereich-mehrfach.spec.js",
+      "fall": "BM-02: zwei Applikationen desselben Ordners nach dem Neustart (4T-001743) › kehren als zwei zurück und verschmelzen nicht",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Schritt 6 der Release-Strecke des Zugs 3E-000491 (Fehler-Release 2), Stand a5e7c2de1, 2026-12-25. Voll-Lauf node scripts/test-windows-vm.js e2e in der Prüfmaschine em4me-pruefstand-win, 12:59 bis 15:36 Ortszeit, zeitgleich mit den Linux-Läufen im Container: 1.626 grün, 3 rot. Beleg: test-berichte/rot/2026-12-25T14-36-29Z-zug-3E-000491-Fehler-Zug-2-e2e.log samt .json und -artefakte. «Test timeout of 60000ms exceeded» an Lauf-Position 104, Beginn 13:27:30. Laut Spur kam jeder Schritt voran: erster Start 11,4 s und Fenster 10,7 s, zweites Fenster, Beenden, zweiter Start 4,3 s und Fenster 8,7 s; die Grenze fiel beim Laden des Fensters nach dem Neustart. Die Nachbar-Fälle brauchten in dieser Zeit ebenfalls 24 bis 34 s. Einzel-Wiederholung 15:41 bis 15:53 ohne fremden Lauf: grün in 48,0 s als vierter Start.",
+      "vermutung": "Langsame Phase der Prüfmaschine: Der Fall startet die Anwendung zweimal und braucht dafür bei langsamen Starts fast die ganze Zeitgrenze. Die Last während des Laufs ist nicht gemessen.",
+      "status": "beobachtet",
+      "vermerk": "Lese-Runde 2026-12-25 (Test-Strategie, Kapitel 6): Gelesen ist der Start-Pfad bis zum ersten Fenster in src/main/app/startup.js (starteApp), auf Grundlage der Lese-Runde vom 2026-11-28 im Eintrag zu WS-01 und WS-02. Vor dem ersten Fenster liegen bei frischem Nutzerdaten-Verzeichnis allein lokale Datei-Lesungen; die Netzlaufwerks-Abfrage läuft ohne await. Der Zug ändert daran gegenüber v1.166.1 nur die Lage des Ersatz-Fensters bei fehlendem Bereichs-Ordner, ohne neues Warten. Beim Neustart liest das Programm zusätzlich je gespeichertem Bereich einmal den Ordner-Zustand (fs.stat, lokal). Die Spur zeigt langsame, aber abgeschlossene Schritte und keinen Halt; ein Hängen erzeugt das Programm hier nicht. Wiederholt auffällig (2026-10-30, 2026-12-09, 2026-12-10, heute). Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003203.",
+      "vorgang": "4T-003346"
+    },
+    {
+      "spec": "test/e2e/funktionen/sidebar-überlauf.spec.js",
+      "fall": "SU-03: Eingeklappte Spalte › die eingeklappte Spalte rollt nicht",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-028, Arbeitsbereich A (Stamm-Clone), Schritt 6 der Release-Strecke des Zugs 3E-000491 (Fehler-Release 2), Stand a5e7c2de1, 2026-12-25. Voll-Lauf node scripts/test-linux-docker.js e2e im Container, 13:53 bis 15:37 Ortszeit, zeitgleich mit dem Windows-Ablauf-Lauf in der Prüfmaschine: 1.617 grün, 1 rot. Der Klick auf den Einklapp-Knopf der linken Spalte wartete 30 s auf «visible, enabled and stable»; Bild und Seiten-Abbild des Fehlschlags fehlen. Beleg: test-berichte/rot/2026-12-25T14-37-24Z-zug-3E-000491-Fehler-Zug-2-e2e.log samt .json und -artefakte. Einzel-Wiederholung der Prüfdatei grün, 4 von 4. Messreihe desselben Klicks im Container von 16:07 bis 16:28: 185 Durchgänge mit einem und 1.120 mit sechs gleichzeitigen Programmen, kein Hänger, Mitte rund 0,14 s, längster Klick 0,38 s.",
+      "vermutung": "Ursache offen. Das Bild passt zu einem Fenster, das keine neuen Bilder zeichnete; belegt ist das nicht, und die Messreihe hat es nicht nachgestellt.",
+      "status": "beobachtet",
+      "vermerk": "Erster Eintrag zu diesem Fall. Die Änderungen des Zugs an sidebar-variants.js, panel-outline.js und panel-backlinks.js gegenüber v1.166.1 sind gelesen; eine Ursache für den Hänger zeigen sie nicht. Ein ähnliches Bild (Klick auf einen Reiter wartet 30 s, Linux) gab es am 2026-10-04 bei TG-07 in tab-gruppen.spec.js. Schwankung mit offener Ursache nach Antwort 57 der Steuerung vom 2026-12-25. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003203."
     }
   ]
 }

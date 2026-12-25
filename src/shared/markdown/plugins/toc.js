@@ -21,7 +21,9 @@
 // hinein, weil die Anzeige-Instanz `html: false` fährt.
 'use strict';
 
+const { extractFrontmatter } = require('../frontmatter.js');
 const { escapeHtml, githubLikeSlug } = require('../slug.js');
+const { stripPercentComments } = require('./comments.js');
 
 const TOC_FENCE = 'toc';
 const TOC_EXTENSION_ID = 'toc-block';
@@ -73,6 +75,11 @@ function sammleEintraege(tokens, mdInstance, env) {
       text: nummer ? `${nummer} ${text}` : text,
       html: praefix + inlineHtml(mdInstance, inline, env),
       slug: open.attrGet('id') || githubLikeSlug(text),
+      // 4T-003195: Lage im zerlegten Text (ab 0, Ende exklusiv) und Schachtelung
+      // (0 = oberste Ebene), damit der Abschnitts-Sucher die Zeile zum Anker hat.
+      zeile: open.map ? open.map[0] : -1,
+      zeileEnde: open.map ? open.map[1] : -1,
+      tiefe: open.level,
     });
   }
   return eintraege;
@@ -169,6 +176,79 @@ function ueberschriftenAnker(mdInstance, text) {
   }
 }
 
+// 4T-003195: dieselben Anker samt der Zeile ihrer Überschrift, für den
+// Abschnitts-Sucher der Einbettung. Der Text ist hier der ganze Rumpf eines
+// Dokuments, wie die gerenderte Ansicht ihn zerlegt; nur so zählen Gleichnamige
+// wie dort. Ohne Antwort (null) wie `ueberschriftenAnker`.
+function ueberschriftenMitZeilen(mdInstance, text) {
+  if (typeof text !== 'string') return null;
+  try {
+    return eintraegeAusText(mdInstance, text, {}).map((e) => ({
+      slug: e.slug,
+      ebene: e.ebene,
+      zeile: e.zeile,
+      zeileEnde: e.zeileEnde,
+      tiefe: e.tiefe,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+// 4T-003195: Ohne Raute und ohne Unterstreichungs-Zeile hat ein Text keine
+// Überschrift; dann wird der Zerleger weder geladen noch gerufen. Mehr prüft die
+// Vorprüfung bewusst nicht: Die Überschrift der Anzeige gilt auch dann, wenn die
+// bisherige Suche eine andere findet (etwa «Gleich 1» statt des zweiten
+// «Gleich»), ein Treffer der bisherigen Suche beweist also nichts, und jede
+// engere Vorprüfung wäre eine zweite Fassung der Anzeige-Regel.
+const UEBERSCHRIFT_MOEGLICH_RE = /#|^[\t >]*(?:=+|-+)[\t ]*$/m;
+// Der Kern kostet bei einem Dokument nahe 1 MB rund eine halbe Sekunde. Mehrere
+// Einbettungen aus derselben Datei fragen denselben Stand; gemerkt werden die
+// letzten Stände, je Stand ein Aufruf.
+const GEMERKTE_STAENDE = 4;
+
+/**
+ * 4T-003195: Baut die Quelle der Anzeige-Überschriften für den Haupt-Prozess
+ * (embed.js), der den Zerleger stellt; die Regel steht nur hier.
+ *
+ * @param {{zerleger: () => object, stand: () => *}} wege zerleger: die
+ *   markdown-it-Instanz der Anzeige; stand: wechselt mit ihren Erweiterungen.
+ * @returns {(roh: string) => (object[]|null)} Überschriften eines Textes mit
+ *   Ankern und Zeilen (ab 0 im ganzen Text), null ohne Antwort des Kerns.
+ */
+function anzeigeUeberschriftenQuelle({ zerleger, stand: standJetzt }) {
+  const gemerkt = new Map();
+  return (roh) => {
+    const text = String(roh || '').replace(/^\uFEFF/, '');
+    if (!UEBERSCHRIFT_MOEGLICH_RE.test(text)) return [];
+    const stand = standJetzt();
+    const treffer = gemerkt.get(text);
+    if (treffer && treffer.stand === stand) {
+      gemerkt.delete(text);
+      gemerkt.set(text, treffer);
+      return treffer.liste;
+    }
+    // Wie die Anzeige (renderMarkdown): Kopf-Block ab, private Kommentare
+    // zeilentreu entfernt. Der Zerleger wird vor dem Entfernen geladen, weil erst
+    // sein Laden die Code-Frage der Kommentare anmeldet (index-kommentare.js).
+    const md = zerleger();
+    const kopf = extractFrontmatter(text);
+    const versatz = kopf.raw != null ? (kopf.raw.match(/\n/g) || []).length : 0;
+    const eintraege = ueberschriftenMitZeilen(md, stripPercentComments(kopf.body));
+    const liste = eintraege
+      ? eintraege.map((e) => ({
+          ...e,
+          zeile: e.zeile < 0 ? -1 : e.zeile + versatz,
+          zeileEnde: e.zeileEnde < 0 ? -1 : e.zeileEnde + versatz,
+        }))
+      : null;
+    gemerkt.delete(text);
+    gemerkt.set(text, { stand, liste });
+    if (gemerkt.size > GEMERKTE_STAENDE) gemerkt.delete(gemerkt.keys().next().value);
+    return liste;
+  };
+}
+
 // core-Ruler: hängt an jeden `toc`-Zaun das fertige Verzeichnis (token.meta).
 // Läuft am Ende der core-Kette, also nach markdown-it-anchor und nach
 // `heading_numbers`; Zäune erzeugen keine Überschriften-Token, Überschriften in
@@ -223,6 +303,8 @@ module.exports = {
   sammleEintraege,
   eintraegeAusText,
   ueberschriftenAnker,
+  ueberschriftenMitZeilen,
+  anzeigeUeberschriftenQuelle,
   baueVerzeichnis,
   tocPlugin,
   tocZaunHtml,

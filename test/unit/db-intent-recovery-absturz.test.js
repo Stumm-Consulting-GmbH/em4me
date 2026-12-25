@@ -145,9 +145,15 @@ describe('Wiederanlauf nach einem echten Prozess-Ende hinter der Marke (4T-00182
 
 // Ein Schreiber in einem eigenen Prozess, in der produktiven Zusammensetzung:
 // N Aufträge in dichter Folge, je ein neuer Datensatz in beiden Tabellen. Er
-// gibt die Codes seiner Ergebnisse gezählt aus.
+// gibt die Codes seiner Ergebnisse gezählt aus, dazu je bestätigtem Auftrag die
+// geschriebenen Werte.
+//
+// 4T-002155: Nach DAUERLAUF_FRIST_MS beginnt er keinen neuen Auftrag mehr, auch
+// wenn N noch nicht erreicht ist; so misst der Fall die Zusicherung und nicht
+// den Rechner, und die Zeitgrenze bleibt unberührt.
+const DAUERLAUF_FRIST_MS = 35_000;
 const DAUERLAUF = `
-const [wurzel, n, start] = process.argv.slice(1);
+const [wurzel, n, start, frist] = process.argv.slice(1);
 const r = (m) => require(require('node:path').join(process.env.EM4ME_WURZEL, m));
 const { erzeugeSperrVerwaltung } = r('src/main/database/lock-lifecycle.js');
 const { erzeugeAbsichtsProtokoll } = r('src/main/database/intent-log.js');
@@ -165,7 +171,8 @@ const s = erzeugeSchreibSchnittstelle({
 (async () => {
   while (Date.now() < Number(start)) {}
   const codes = {};
-  for (let i = 0; i < Number(n); i += 1) {
+  const bestaetigt = [];
+  for (let i = 0; i < Number(n) && Date.now() < Number(start) + Number(frist); i += 1) {
     const werte = { Name: String(process.pid), Ort: String(i) };
     const e = await s.fuehreAuftragAus(wurzel, { anweisungen: [
       { tabelle: 'Kunden.md', art: 'create', werte },
@@ -173,8 +180,9 @@ const s = erzeugeSchreibSchnittstelle({
     ] });
     const code = e.ok ? 'ok' : e.code;
     codes[code] = (codes[code] || 0) + 1;
+    if (e.ok) bestaetigt.push(werte.Name + ':' + werte.Ort);
   }
-  process.stdout.write(JSON.stringify(codes));
+  process.stdout.write(JSON.stringify({ codes, bestaetigt }));
 })();
 `;
 
@@ -192,8 +200,21 @@ const LEERE_TABELLE = [
   '',
 ].join('\n');
 
+// Die Datensätze einer Tabelle, je mit Kennung und «Name:Ort».
+function datensaetze(pfad) {
+  const text = fs.readFileSync(pfad, 'utf8');
+  const saetze = [...text.matchAll(/^\|- id="(r-\d+)"\n\| (.*)\n\| (.*)$/gm)].map((m) => ({
+    id: m[1],
+    werte: `${m[2]}:${m[3]}`,
+  }));
+  // Gegenzählung: Kein Datensatz in abweichender Form bleibt ungelesen.
+  expect(text.match(/^\|-/gm) || [], path.basename(pfad)).toHaveLength(saetze.length);
+  return saetze;
+}
+
 function dauerlauf(wurzel, n, start) {
-  const kind = spawn(process.execPath, ['-e', DAUERLAUF, wurzel, String(n), String(start)], {
+  const argumente = [wurzel, n, start, DAUERLAUF_FRIST_MS].map(String);
+  const kind = spawn(process.execPath, ['-e', DAUERLAUF, ...argumente], {
     env: { ...process.env, EM4ME_WURZEL: path.resolve(path.dirname(HELFER), '..', '..') },
   });
   let aus = '';
@@ -209,24 +230,45 @@ function dauerlauf(wurzel, n, start) {
 }
 
 describe('Kein «Auftrag hängt» bei lebendem Schreiber (4T-001824, Nachschärfung, Befund 1)', () => {
-  it('lässt zwei Prozesse mit je 300 Aufträgen auf denselben Tabellen ohne Abweisung wegen eines hängenden Auftrags schreiben', async () => {
+  it('lässt zwei Prozesse mit je bis zu 300 Aufträgen auf denselben Tabellen ohne Abweisung wegen eines hängenden Auftrags schreiben', async () => {
     // Vor der Nachschärfung wies hier ein Auftrag ab, der genau in das Fenster
     // zwischen Marke und Löschen des Protokolls des anderen fiel (gemessen:
-    // 1 von 600). Seither entscheiden in diesem Fall die Sperren.
+    // 1 von 600). Seither entscheiden in diesem Fall die Sperren. Gezielt und
+    // ohne Zufall prüft das Fenster «Befund 1» in
+    // db-intent-recovery-nachschaerfung.test.js.
     const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-dauerlauf-'));
     tmpDirs.push(wurzel);
     for (const rel of ['Kunden.md', 'Positionen.md'])
       fs.writeFileSync(path.join(wurzel, rel), LEERE_TABELLE, 'utf8');
     const start = Date.now() + 1500;
 
-    const codes = await Promise.all([dauerlauf(wurzel, 300, start), dauerlauf(wurzel, 300, start)]);
+    const laeufe = await Promise.all([
+      dauerlauf(wurzel, 300, start),
+      dauerlauf(wurzel, 300, start),
+    ]);
+    const codes = laeufe.map((lauf) => lauf.codes);
 
     for (const je of codes) {
       expect(je.auftragHaengt, JSON.stringify(codes)).toBeUndefined();
       expect(
         Object.keys(je).filter((c) => c !== 'ok' && c !== 'auftragSperreNichtErlangt'),
       ).toEqual([]);
-      expect(je.ok).toBeGreaterThan(250);
+    }
+    // Der Lauf hat wirklich gegeneinander geschrieben. Gezählt wird über beide
+    // Prozesse: Die Sperren sind nicht gerecht, ein Prozess kann den anderen
+    // lange aushungern (gemessen: 4 gegen 124 Aufträge in 15 s), und wer die
+    // Sperre im Warte-Fenster (rund 5 s, record-auftrag.js) nicht bekommt, darf
+    // abgewiesen werden. Eine Mindestzahl je Prozess wäre deshalb falsch; die
+    // frühere Schwelle 250 riss am 2026-12-24 mit 236.
+    const erfolge = codes.reduce((summe, je) => summe + (je.ok || 0), 0);
+    expect(erfolge, JSON.stringify(codes)).toBeGreaterThanOrEqual(50);
+    // Jeder bestätigte Auftrag steht genau einmal in beiden Tabellen, kein
+    // abgewiesener in einer: keiner verloren, keiner doppelt, keiner halb.
+    const bestaetigt = laeufe.flatMap((lauf) => lauf.bestaetigt).sort();
+    for (const rel of ['Kunden.md', 'Positionen.md']) {
+      const saetze = datensaetze(path.join(wurzel, rel));
+      expect(saetze.map((s) => s.werte).sort(), rel).toEqual(bestaetigt);
+      expect(new Set(saetze.map((s) => s.id)).size, rel).toBe(saetze.length);
     }
     const ordner = path.join(wurzel, DEFAULT_LOCK_FOLDER_NAME);
     expect(fs.readdirSync(ordner).filter((n) => n.startsWith(ABSICHT_PRAEFIX))).toEqual([]);

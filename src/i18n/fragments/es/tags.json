@@ -23,7 +23,7 @@
   "tagRename.reason.geteilt": "Documento dividido; aquí no se renombra",
   "tags.title": "Etiquetas",
   "tags.toggle": "Etiquetas",
-  "tags.toggleTitle": "Mostrar/ocultar panel Etiquetas (Ctrl+Mayús+T)",
+  "tags.toggleTitle": "Mostrar/ocultar panel Etiquetas",
   "tags.filterPlaceholder": "Filtrar…",
   "tags.empty": "Sin etiquetas en la ruta de búsqueda actual",
   "tags.noMatch": "Sin resultados para este filtro",

@@ -7,7 +7,7 @@ Un clic derecho en el editor abre un menú contextual que hace accesibles las co
 De arriba abajo, el menú se divide en siete grupos:
 
 - **Enlace** — envolver la selección como enlace wiki o como enlace externo.
-- **Formato** — nivel de carácter: negrita, cursiva, tachado, resaltado, código, fórmula, comentario y «quitar formato».
+- **Formato** — nivel de carácter: negrita, cursiva, tachado, resaltado, código, fórmula, comentario (un comentario privado, no visible en ninguna vista ni en ninguna exportación), con la extensión «Critic Markup» activada además anotación (Critic Markup), y «quitar formato».
 - **Párrafo** — nivel de línea: lista con viñetas, lista numerada, lista de tareas, encabezado 1 a 6, sin encabezado y cita.
 - **Insertar** — plantillas: nota al pie, tabla, bloque de aviso, línea horizontal y bloque de código, además de bloque de índice si la extensión «Bloque de índice» está activada (ver [Construcciones de bloque](blocks.md)), además de Diagrama Mermaid con la elección de esqueletos y bloques si la extensión «Diagramas Mermaid» está activada (ver [Matemáticas y diagramas](math-diagrams.md)).
 - **Tabla** — operaciones de edición para la tabla en el cursor; aparece solo cuando el cursor está dentro de una tabla.

@@ -656,6 +656,14 @@ describe('Paket ausgeben: Sätze zu den Codes', () => {
     );
   });
 
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  it('eine Datei, die nur dem Namen nach zu einer Tabelle gehört, steht im Satz', () => {
+    const datei = 'Library•part-00002.md';
+    const text = meldungText({ code: 'teilPasstNicht', pfad: `A/${datei}`, datei });
+    expect(text).toBe(satz(`${P}error.teilPasstNicht`, { datei }));
+    expect(text).toContain(`«${datei}»`);
+  });
+
   it('ein Behälter in einer Zeile bekommt seinen eigenen Satz (A4)', () => {
     expect(
       meldungText({

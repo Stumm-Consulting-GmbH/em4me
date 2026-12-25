@@ -40,6 +40,8 @@ import { EditorView } from '@codemirror/view';
 
 import { normalisiereStelle, stelleFuerDokument } from '../../../shared/lese-stelle.js';
 import { api } from '../app/api.js';
+// 4T-003194 (Epic 3E-000493): Blatt-Modul, zieht dieses nicht in den Import-Kreis.
+import { loeseFaltungen, setzeOhneAufklappen } from '../editor/faltungen-merken.js';
 
 /** Ruhe im Bildlauf, nach der die Stelle dauerhaft gemerkt wird. */
 export const RUHE_MS = 2000;
@@ -308,7 +310,14 @@ export function lageFuerBlock(blockOben, dokumentOben, kante, lage) {
   return Math.max(0, Math.round(blockOben + dokumentOben - kante + lage));
 }
 
-function setzeEditor(view, stelle, mitMarke) {
+// Setzt eine Schreibmarke, die der Reiter schon hatte; was gefaltet ist, bleibt
+// gefaltet (4T-003194). Ein Sprung an eine Stelle (`sprung`) klappt dagegen auf.
+function wendeMarkeAn(view, transaktion, sprung) {
+  if (sprung) view.dispatch(transaktion);
+  else setzeOhneAufklappen(view, transaktion);
+}
+
+function setzeEditor(view, stelle, mitMarke, sprung) {
   const doc = view.state.doc;
   const pos = doc.line(stelle.zeileOben).from;
   const markePos = mitMarke
@@ -319,16 +328,14 @@ function setzeEditor(view, stelle, mitMarke) {
   // Die erste Zeile heißt Dokument-Anfang: Lage 0 samt Innenabstand oben, wie
   // ein frisch geöffneter Editor.
   if (stelle.zeileOben <= 1) {
-    if (markePos !== null) view.dispatch(auswahl);
+    if (markePos !== null) wendeMarkeAn(view, auswahl, sprung);
     sc.scrollTop = 0;
     return;
   }
   // Ohne Fokus-Raub: dispatch ändert die Auswahl, nicht den Fokus; ohne
   // Text-Änderung bleibt der Reiter ungeändert.
-  view.dispatch({
-    ...auswahl,
-    effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 0 }),
-  });
+  const effects = EditorView.scrollIntoView(pos, { y: 'start', yMargin: 0 });
+  wendeMarkeAn(view, { ...auswahl, effects }, sprung);
   // Der Effekt wirkt erst im nächsten Mess-Durchlauf des Editors, ein Bild
   // später. Die Transaktion hat die Zeilen um das Ziel schon dargestellt; die
   // Lage wird deshalb sofort gesetzt, und der Effekt korrigiert nur nach.
@@ -348,16 +355,16 @@ function zeilenZahl(paneIdx, tab) {
 // Setzt nur die Schreibmarke, ohne Bildlauf und ohne Fokus; die Marke ist auf
 // das Dokument begrenzt. In einem eingebetteten Bedienelement des Live-Modus
 // (Tabellen-Zelle) bleibt sie, wo sie ist (`zielDerMarke`).
-function setzeMarke(view, marke) {
+function setzeMarke(view, marke, sprung) {
   const pos = zielDerMarke(marke, zeilenDes(view.state.doc), eingebettetIn(view));
-  if (pos !== null) view.dispatch({ selection: EditorSelection.cursor(pos) });
+  if (pos !== null) wendeMarkeAn(view, { selection: EditorSelection.cursor(pos) }, sprung);
 }
 
-function setzeJetzt(paneIdx, stelle, mitMarke) {
+function setzeJetzt(paneIdx, stelle, mitMarke, sprung) {
   const tab = aktiverReiter(paneIdx);
   if (!hatZeilenBezug(tab)) return;
   const view = editorDer(paneIdx);
-  if (zeigtEditor(tab.viewMode) && view) setzeEditor(view, stelle, mitMarke);
+  if (zeigtEditor(tab.viewMode) && view) setzeEditor(view, stelle, mitMarke, sprung);
   if (zeigtGerendert(tab.viewMode)) setzeGerendert(paneIdx, stelle.zeileOben);
 }
 
@@ -528,6 +535,7 @@ export function loeseReiterVonDatei(paneIdx, tab) {
   }
   tab.schreibmarke = null;
   tab.stelleOffen = null;
+  loeseFaltungen(tab);
   for (let i = 0; i < anzeige.length; i++) {
     if (anzeige[i] && anzeige[i].tab === tab) anzeige[i] = null;
     if (imEditor[i] === tab) imEditor[i] = null;
@@ -551,6 +559,9 @@ export function wendeSchreibmarkeAn(paneIdx, view, tab) {
 }
 
 // --- Öffnen: die offene Stelle -------------------------------------------------
+
+// Offene Stellen, die ein Sprung aus dem Verlauf gesetzt hat (4T-003194).
+const spruenge = new WeakSet();
 
 /**
  * Liest die gemerkte Stelle eines Pfads für einen neuen Reiter. Scheitert nie:
@@ -584,6 +595,7 @@ export function stelleOffeneHer(paneIdx) {
   if (!tab || !tab.stelleOffen || !hatZeilenBezug(tab)) return;
   const stelle = tab.stelleOffen;
   tab.stelleOffen = null;
+  const sprung = spruenge.has(stelle);
   try {
     const view = editorDer(paneIdx);
     const begrenzt = stelleFuerDokument(stelle, zeilenZahl(paneIdx, tab));
@@ -597,10 +609,10 @@ export function stelleOffeneHer(paneIdx) {
       // ersten Wechsel in eine Editor-Ansicht, ein gewöhnlicher Ansichts-Wechsel
       // setzt danach keine Marke mehr.
       if (view && !zeigtEditor(tab.viewMode) && imEditor[paneIdx] === tab) {
-        setzeMarke(view, begrenzt.schreibmarke);
+        setzeMarke(view, begrenzt.schreibmarke, sprung);
       }
     }
-    setzeJetzt(paneIdx, begrenzt, true);
+    setzeJetzt(paneIdx, begrenzt, true, sprung);
     const els = elementeDer(paneIdx);
     if (zeigtGerendert(tab.viewMode) && els && els.renderedEl) {
       tab.scrollRen = els.renderedEl.scrollTop;
@@ -625,6 +637,7 @@ export function stelleHer(paneIdx, stelle) {
   const geprueft = normalisiereStelle(stelle);
   if (!tab || !geprueft) return;
   beendeNachladen(paneIdx);
+  spruenge.add(geprueft);
   tab.stelleOffen = geprueft;
   requestAnimationFrame(() => {
     if (aktiverReiter(paneIdx) === tab) stelleOffeneHer(paneIdx);

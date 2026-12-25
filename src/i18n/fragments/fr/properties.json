@@ -19,7 +19,7 @@
   "blockProps.indicatorLabel": "Afficher les métadonnées de bloc",
   "properties.title": "Propriétés",
   "properties.toggle": "Propriétés",
-  "properties.toggleTitle": "Afficher/masquer le panneau Propriétés (Ctrl+;)",
+  "properties.toggleTitle": "Afficher/masquer le panneau Propriétés",
   "properties.empty": "Aucune propriété dans ce document",
   "properties.parseError": "Erreur d'analyse YAML : {error}",
   "properties.addDisabledParseError": "L'ajout de champs est désactivé tant que le frontmatter contient une erreur YAML. Corrigez-la d'abord dans l'éditeur.",

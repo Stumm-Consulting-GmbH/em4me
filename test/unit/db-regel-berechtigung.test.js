@@ -27,6 +27,7 @@ import {
 import { REGEL_LAGEN, erzeugePruefNaht } from '../../src/main/database/record-regeln.js';
 import { loeseRechte } from '../../src/shared/database/rechte.js';
 import { legeRollenAus } from '../../src/shared/database/rollen-angaben.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const WURZEL = path.resolve('/bereich');
 const TABELLEN = ['Library', 'Loans'];
@@ -438,7 +439,9 @@ describe('Berechtigung: ein ungespeichert unlesbarer Steckbrief öffnet keinen W
       expect((await offen(loeschen)).befunde).toEqual([]);
     } finally {
       backlinks.clearAllBufferOverlays();
-      backlinks.releaseRoot(backlinks.rootForActiveFile(kopf, wurzel));
+      // 4T-003347: Soft-Timer ablaufen lassen und das Schreiben des Abbaus
+      // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+      await baueIndizesAb([backlinks.rootForActiveFile(kopf, wurzel)]);
       fs.rmSync(wurzel, { recursive: true, force: true });
     }
   });

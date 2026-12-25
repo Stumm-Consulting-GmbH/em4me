@@ -6,7 +6,7 @@ La vue appartient à l'extension **Vue carte mentale** et peut être désactivé
 
 ## Ouvrir
 
-La carte mentale est le cinquième mode d'affichage d'un onglet, à côté de Source, Divisé, Rendu et Direct : Affichage → Carte mentale ou `Ctrl+5` par défaut. Le mode vaut par onglet : un document peut donc rester ouvert comme carte pendant qu'un second est modifié en source à côté. La carte suit le document : ajoutez un titre dans la source et il apparaît peu après dans la carte.
+La carte mentale est le cinquième mode d'affichage d'un onglet, à côté de Source, Partagé, Rendu et Direct : Affichage → Carte mentale ou `Ctrl+5` par défaut. Le mode vaut par onglet : un document peut donc rester ouvert comme carte pendant qu'un second est modifié en source à côté. La carte suit le document : ajoutez un titre dans la source et il apparaît peu après dans la carte.
 
 ## Ce qui devient un nœud
 
@@ -38,7 +38,7 @@ Le texte des nœuds reste horizontal dans toutes les positions : c'est la dispos
 - **Zoom** — molette de la souris sur la surface, centrée sur le pointeur.
 - **Déplacer** — faire glisser la surface avec le bouton de la souris enfoncé. En entrant dans la vue, la carte s'ajuste d'elle-même au cadre ; y revenir la ramène après un zoom ou un déplacement libre.
 - **Notes** — les nœuds accompagnés de texte courant portent un symbole de feuillet ; un clic dessus affiche le texte dans un encadré près du nœud. Un clic sur la surface libre le referme.
-- **Aller à la source** — un clic sur le texte du nœud bascule dans la vue divisée et place le curseur sur la ligne correspondante.
+- **Aller à la source** — un clic sur le texte du nœud bascule dans la vue partagée et place le curseur sur la ligne correspondante.
 
 L'état de repli vaut pour la session en cours et n'est écrit ni dans le document ni dans un fichier compagnon : un simple état d'affichage ne doit pas alourdir un format qui reste lisible sans l'application.
 

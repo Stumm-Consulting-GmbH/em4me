@@ -65,6 +65,9 @@ const CSV_EINLESEN_CODES = Object.freeze({
   nichtErlaubt: 'csvNichtErlaubt',
   ungespeichert: 'csvUngespeichert',
   lesenFehlgeschlagen: 'csvLesenFehlgeschlagen',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
+  teilPasstNicht: 'csvTeilPasstNicht',
   dateiUnlesbar: 'csvDateiUnlesbar',
   dateiZuGross: 'csvDateiZuGross',
   standGeaendert: 'csvStandGeaendert',
@@ -101,6 +104,7 @@ const LAGEN_VOR_DEM_SCHREIBEN = new Set([
   LAGEN.gesperrt,
   LAGEN.vorgangFehlt,
   LAGEN.lesenFehlgeschlagen,
+  LAGEN.teilPasstNicht,
   LAGEN.schreibenFehlgeschlagen,
   LAGEN.belegFehlgeschlagen,
   LAGEN.unerwartet,
@@ -112,7 +116,8 @@ function istText(wert) {
 
 // 4T-002688: Die Angaben, die der Text einer Lage braucht, als Namen und nie als
 // Pfade: `tabelle` (die Tabelle des Vorgangs) und, bei `auftragHaengt`,
-// `tabellen` (die Tabellen der hängenden früheren Aufträge, ohne Doppel).
+// `tabellen` (die Tabellen der hängenden früheren Aufträge, ohne Doppel), bei
+// `auftragTeilPasstNicht` `datei`, die dort ein Name ohne Ordner ist.
 function angabenDerLage(ergebnis, v) {
   const tabellen = [];
   for (const lage of Array.isArray(ergebnis.lagen) ? ergebnis.lagen : []) {
@@ -122,7 +127,12 @@ function angabenDerLage(ergebnis, v) {
       if (name !== null && !tabellen.includes(name)) tabellen.push(name);
     }
   }
-  return { tabelle: tabellenName(v.tabelle), ...(tabellen.length > 0 ? { tabellen } : {}) };
+  const teil = (ergebnis.lagen || []).find((lage) => lage && lage.code === LAGEN.teilPasstNicht);
+  return {
+    tabelle: tabellenName(v.tabelle),
+    ...(tabellen.length > 0 ? { tabellen } : {}),
+    ...(teil ? { datei: teil.datei } : {}),
+  };
 }
 
 function istObjekt(wert) {
@@ -237,6 +247,10 @@ function registerDatabaseCsvImportIpc(handle, deps) {
   // Bestand frisch lesen und die Bedingungen vor jedem Plan prüfen (S13, S6).
   async function leseUndPruefe(ort) {
     const bestand = await leseTabellenBestand(fsp, ort.ziel, ort.tabelle);
+    if (!bestand.ok && bestand.lage.code === LAGEN.teilPasstNicht) {
+      const { datei } = bestand.lage;
+      return { fehler: abgewiesen(CSV_EINLESEN_CODES.teilPasstNicht, { datei }) };
+    }
     if (!bestand.ok) return { fehler: abgewiesen(CSV_EINLESEN_CODES.lesenFehlgeschlagen) };
     if (hatKennungsFeld(bestand.fields))
       return { fehler: abgewiesen(CSV_EINLESEN_CODES.kennungsSpalteBelegt) };

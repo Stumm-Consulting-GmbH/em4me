@@ -1,7 +1,7 @@
 {
   "bookmarks.title": "Bookmarks",
   "bookmarks.toggle": "Bookmarks",
-  "bookmarks.toggleTitle": "Show/hide bookmarks panel (Ctrl+Shift+L)",
+  "bookmarks.toggleTitle": "Show/hide bookmarks panel",
   "bookmarks.empty": "No bookmarks. Add one with Ctrl+D.",
   "bookmarks.add": "Bookmark active file",
   "bookmarks.add.toast": "Bookmark added: {name}",

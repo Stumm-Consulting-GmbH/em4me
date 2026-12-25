@@ -22,6 +22,7 @@ import {
   parsePartValue,
   readPartLine,
   writePartLine,
+  withPartLineOf,
 } from '../../src/shared/document-parts.js';
 import { SUBPAGE_SEP, isSubpageBasename } from '../../src/shared/subpages.js';
 
@@ -316,5 +317,32 @@ describe('document-parts.js — Zuordnungs-Zeile (AK2)', () => {
       base: 'Größe'.normalize('NFD'),
     });
     expect(readPartLine(geschrieben.text).base).toBe('Größe'.normalize('NFC'));
+  });
+});
+
+// Nachtrag vom 2026-12-23 zu 4T-003181: die Zeile eines Vorbilds übernehmen,
+// gebraucht, wenn ein Speichern einen Text zurückschickt, der sich vom
+// gesendeten nur in der Zuordnungs-Zeile unterscheidet.
+describe('document-parts.js — Zuordnungs-Zeile eines Vorbilds übernehmen', () => {
+  const mit = (text) => writePartLine(text, { index: 1, base: 'Gross' }).text;
+  const TEXT = '# Gross\n\nText.\n';
+
+  it('setzt die Zeile des Vorbilds, ohne den übrigen Text zu ändern', () => {
+    expect(withPartLineOf(`${TEXT}Neu\n`, mit(TEXT))).toBe(mit(`${TEXT}Neu\n`));
+  });
+
+  it('entfernt die Zeile, wenn das Vorbild keine trägt', () => {
+    const ohne = writePartLine(mit(`${TEXT}Neu\n`), null).text;
+    expect(withPartLineOf(mit(`${TEXT}Neu\n`), TEXT)).toBe(ohne);
+    expect(readPartLine(ohne)).toBeNull();
+  });
+
+  it('gibt den Text unverändert zurück, wenn die Zeilen übereinstimmen', () => {
+    expect(withPartLineOf(TEXT, `${TEXT}anders\n`)).toBe(TEXT);
+    expect(withPartLineOf(mit(TEXT), mit('# Anders\n'))).toBe(mit(TEXT));
+  });
+
+  it('liefert null, wenn sich der Kopf nicht umschreiben lässt', () => {
+    expect(withPartLineOf('---\ntitel: [offen\n---\nText\n', mit(TEXT))).toBeNull();
   });
 });

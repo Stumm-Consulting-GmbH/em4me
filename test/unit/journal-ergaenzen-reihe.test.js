@@ -126,6 +126,7 @@ describe('Dreimal eingeschobene Änderung (4T-002879, AK3)', () => {
       abgewiesen: [],
       zusammenstoesse: ['Journal/2026-11-27.md'],
       belegt: [],
+      ungespeichert: [],
     });
     expect(lies(ziel)).not.toContain('stimmung');
     expect(lies(anderer)).toContain('stimmung: gut');
@@ -152,6 +153,7 @@ describe('Dreimal eingeschobene Änderung (4T-002879, AK3)', () => {
       abgewiesen: [],
       zusammenstoesse: [],
       belegt: ['Journal/2026-11-27.md'],
+      ungespeichert: [],
     });
     expect(lies(ziel)).toBe(EINTRAG);
   });

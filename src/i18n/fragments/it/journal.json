@@ -11,6 +11,8 @@
   "journal.nachtragen.keine": "Nessuna voce esistente trovata per questo diario.",
   "journal.nachtragen.failed": "Non è stato possibile completare le voci.",
   "journal.nachtragen.fertig": "Completato: {geaendert} modificate, {unveraendert} già complete, {fehler} ignorate.",
+  "journal.nachtragen.ungespeichert.one": "1 voce è aperta con modifiche non salvate e non è stata modificata.",
+  "journal.nachtragen.ungespeichert.other": "{anzahl} voci sono aperte con modifiche non salvate e non sono state modificate.",
   "journal.nachtragen.confirm.title": "Completare le proprietà del diario",
   "journal.nachtragen.confirm.message": "Nel diario «{journal}» verranno controllate {geprueft} voci esistenti e completate fino a {zuAendern} di esse. I valori esistenti restano invariati; l’operazione non può essere annullata.",
   "journal.nachtragen.confirm.ok": "Completare",

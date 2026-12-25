@@ -7,7 +7,7 @@
 //
 // **Eine Erkennung, zwei Wege.** `isWorkflowFlag` nimmt den Wahrheitswert und
 // die Zeichenkette `true`, weil der Bereichs-Index beide gleich als `'true'`
-// ablegt (`extractProperties` in `src/main/index/parse.js`); dieselbe Funktion
+// ablegt (`extractProperties` in `src/shared/markdown/frontmatter-werte.js`); dieselbe Funktion
 // prüft den rohen Dateikopf und die Index-Eigenschaft, damit Liste und
 // Erkennung nie auseinanderlaufen. Aus demselben Grund fällt ein
 // Byte-Order-Zeichen am Anfang weg wie im Index, bevor der Kopf-Leser liest.

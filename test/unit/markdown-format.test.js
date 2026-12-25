@@ -137,6 +137,188 @@ describe('clearInlineFormats', () => {
   });
 });
 
+// 4T-003196: privater Kommentar als eigenes Format. Die Fälle hier kommen ohne
+// Zeichen aus, die Code einleiten können; was im Code gilt, prüft
+// test/unit/renderer/kommentar-und-anmerkung.test.js am Zerleger der Anzeige.
+describe('applyInlineFormat: privater Kommentar', () => {
+  const kommentar = (text, from, to) => {
+    const r = applyInlineFormat(text, from, to, 'privateComment');
+    return r ? { text: applyResult(text, r), sel: [r.selFrom, r.selTo] } : null;
+  };
+
+  it('setzt das Marker-Paar um die Auswahl und hält den Inhalt markiert', () => {
+    expect(kommentar('ein wort hier', 4, 8)).toEqual({ text: 'ein %%wort%% hier', sel: [6, 10] });
+  });
+  it('lässt Leerraum am Rand der Auswahl außerhalb', () => {
+    expect(kommentar('ein  wort  hier', 4, 10).text).toBe('ein  %%wort%%  hier');
+  });
+  it('nimmt ohne Auswahl das Wort unter der Schreibmarke', () => {
+    expect(kommentar('ein wort hier', 6, 6).text).toBe('ein %%wort%% hier');
+  });
+  it('löst den Kommentar auf: Inhalt, Inhalt samt Markern, Schreibmarke im Wort', () => {
+    const erwartet = { text: 'ein wort hier', sel: [4, 8] };
+    expect(kommentar('ein %%wort%% hier', 6, 10)).toEqual(erwartet);
+    expect(kommentar('ein %%wort%% hier', 4, 12)).toEqual(erwartet);
+    expect(kommentar('ein %%wort%% hier', 8, 8)).toEqual(erwartet);
+  });
+  it('umschließt mehrere Absätze mit einem Paar', () => {
+    expect(kommentar('erster\n\nzweiter', 0, 15).text).toBe('%%erster\n\nzweiter%%');
+  });
+  it('setzt ohne Wort ein leeres Paar mit der Schreibmarke dazwischen', () => {
+    expect(kommentar('a  b', 2, 2)).toEqual({ text: 'a %%%% b', sel: [4, 4] });
+    expect(kommentar('', 0, 0)).toEqual({ text: '%%%%', sel: [2, 2] });
+  });
+  it('setzt kein leeres Paar neben ein Prozentzeichen', () => {
+    expect(kommentar('a % b', 3, 3)).toBeNull();
+    expect(kommentar('a % b', 2, 2)).toBeNull();
+    expect(kommentar('%%x%% b', 5, 5)).toBeNull();
+  });
+  it('tut nichts, wenn die Auswahl einen Marker enthält oder schneidet', () => {
+    expect(kommentar('a %%b%% c', 0, 9)).toBeNull();
+    expect(kommentar('a %%b c%% d', 0, 5)).toBeNull();
+    expect(kommentar('a %% b', 0, 6)).toBeNull();
+  });
+  it('tut nichts in einem Kommentar, den die Auswahl nicht genau trifft', () => {
+    expect(kommentar('%%eins zwei%%', 2, 6)).toBeNull();
+    expect(kommentar('%%eins zwei%%', 4, 4)).toBeNull();
+    expect(kommentar('ein %%wort', 6, 10)).toBeNull();
+  });
+  it('tut nichts, wo ein Rückstrich einen Marker aufheben würde', () => {
+    expect(kommentar('ein \\wort', 5, 9)).toBeNull();
+    expect(kommentar('wort\\', 0, 5)).toBeNull();
+  });
+  it('tut nichts im Frontmatter, dahinter schon', () => {
+    const doc = '---\na: wert\n---\ntext';
+    expect(kommentar(doc, 7, 11)).toBeNull();
+    expect(kommentar(doc, 16, 20).text).toBe('---\na: wert\n---\n%%text%%');
+  });
+  it('zwischen zwei Kommentaren: drei Kommentare, kein unpaariger Marker', () => {
+    const src = '%%links%%mitte%%rechts%%';
+    const gesetzt = kommentar(src, 9, 14);
+    expect(gesetzt.text).toBe('%%links%%%%mitte%%%%rechts%%');
+    expect(kommentar(gesetzt.text, gesetzt.sel[0], gesetzt.sel[1]).text).toBe(src);
+  });
+  it('ein einzelnes Prozentzeichen in der Nähe stört nicht', () => {
+    expect(kommentar('50% rabatt', 4, 10).text).toBe('50% %%rabatt%%');
+  });
+});
+
+describe('clearInlineFormats: Kommentar-Formen auch unmittelbar außerhalb der Auswahl', () => {
+  const leere = (text, from, to) => applyResult(text, clearInlineFormats(text, from, to));
+
+  it('privater Kommentar: Auswahl ist der Inhalt', () => {
+    expect(leere('ein %%wort%% hier', 6, 10)).toBe('ein wort hier');
+  });
+  it('Critic-Markup-Kommentar: Auswahl ist der Inhalt', () => {
+    expect(leere('ein {>>wort<<} hier', 7, 11)).toBe('ein wort hier');
+  });
+  // 4T-003399, Nachbesserung (Antwort 156 der Steuerung): Umfasst die Auswahl
+  // anderen Text, bleibt der private Kommentar stehen; die Anmerkung fällt wie
+  // bisher. Bis dahin erwartete der Fall aus 4T-003196 beide gelöst.
+  it('beide Formen samt Markern in der Auswahl: Anmerkung fällt, privater Kommentar bleibt', () => {
+    expect(leere('a %%b%% c {>>d<<} e', 0, 19)).toBe('a %%b%% c d e');
+  });
+  it('räumt Formate im aufgelösten Kommentar mit ab', () => {
+    expect(leere('%%a **b** c%%', 2, 11)).toBe('a b c');
+  });
+  it('alle übrigen Formate: Marker außerhalb der Auswahl bleiben', () => {
+    for (const src of ['ein **wort** hier', 'ein ==wort== hier', 'ein ~~wort~~ hier']) {
+      expect(leere(src, 6, 10)).toBe(src);
+    }
+    expect(leere('ein *wort* hier', 5, 9)).toBe('ein *wort* hier');
+  });
+  it('öffnet keinen Kommentar, den die Auswahl nur teilweise trifft', () => {
+    expect(leere('%%eins zwei%%', 2, 6)).toBe('%%eins zwei%%');
+    expect(leere('a %%b', 0, 5)).toBe('a %%b');
+    expect(leere('%%links%%mitte%%rechts%%', 9, 14)).toBe('%%links%%mitte%%rechts%%');
+  });
+});
+
+// 4T-003399 (Nachtrag Fehler-Release 2): Über eine größere Auswahl legte der
+// Befehl private Kommentare offen. Die Marker fallen nur noch, wenn sich genau
+// ein Kommentar mit der Auswahl überschneidet; sonst bleiben alle Kommentare
+// samt Markern stehen, die übrigen Formate fallen wie bisher.
+describe('clearInlineFormats: private Kommentare nur bei genau einem Treffer lösen', () => {
+  const leere = (text, from, to) => applyResult(text, clearInlineFormats(text, from, to));
+  const alles = (text) => leere(text, 0, text.length);
+
+  it('zwei Kommentare in der Auswahl bleiben erhalten', () => {
+    expect(alles('a %%eins%% b %%zwei%% c')).toBe('a %%eins%% b %%zwei%% c');
+    expect(alles('%%eins%%\n\nText\n\n%%zwei%%')).toBe('%%eins%%\n\nText\n\n%%zwei%%');
+  });
+  it('Fett und zwei Kommentare: Fett fällt, beide Kommentare bleiben', () => {
+    const src = '**Fett** und %%geheim%% Text %%intern: Marge 40 Prozent%% Ende';
+    expect(alles(src)).toBe('Fett und %%geheim%% Text %%intern: Marge 40 Prozent%% Ende');
+  });
+  it('ein Kommentar ganz und ein zweiter angeschnitten: beide bleiben', () => {
+    const src = 'a %%b%% c %%d e%%';
+    expect(leere(src, 0, 13)).toBe(src);
+  });
+  it('ein geschlossener und ein offener Kommentar: beide bleiben', () => {
+    expect(alles('**x** %%a%% b %%rest')).toBe('x %%a%% b %%rest');
+  });
+  it('genau ein Kommentar ausgewählt: Marker gelöst wie bisher', () => {
+    expect(leere('ein %%wort%% hier', 4, 12)).toBe('ein wort hier');
+    expect(leere('ein %%wort%% hier', 6, 10)).toBe('ein wort hier');
+  });
+});
+
+// 4T-003399, Nachbesserung (Antwort 156 der Steuerung, Meldung 44 von SC-027 A):
+// Auch ein einzelner Kommentar bleibt stehen, sobald die Auswahl anderen Text
+// umfasst; gelöst wird nur, wenn die Auswahl aus dem Kommentar selbst besteht.
+describe('clearInlineFormats: einzelner privater Kommentar nur ohne anderen Text gelöst', () => {
+  const leere = (text, from, to) => applyResult(text, clearInlineFormats(text, from, to));
+  const alles = (text) => leere(text, 0, text.length);
+  const src = 'Das ist **fett** und %%geheim%% hier, dann mehr Text.';
+  const kAb = src.indexOf('%%geheim%%');
+  const kBis = kAb + '%%geheim%%'.length;
+
+  it('Strg+A mit Fett und einem Kommentar: Fett fällt, der Kommentar bleibt', () => {
+    expect(alles(src)).toBe('Das ist fett und %%geheim%% hier, dann mehr Text.');
+    expect(alles('**Fett** und %%geheim%% Ende')).toBe('Fett und %%geheim%% Ende');
+  });
+  it('ein Wort davor bis Ende des Kommentars: der Kommentar bleibt', () => {
+    expect(leere(src, src.indexOf('und'), kBis)).toBe(src);
+  });
+  it('Kommentar ab seinem Anfang bis ins Wort danach: der Kommentar bleibt', () => {
+    expect(leere(src, kAb, kBis + ' hier'.length)).toBe(src);
+  });
+  it('Kommentar allein in seiner Zeile, Auswahl reicht in die Nachbarzeile: bleibt', () => {
+    const z = 'Zeile davor\n%%geheim%%\nZeile danach';
+    const zAb = z.indexOf('%%');
+    const zBis = zAb + '%%geheim%%'.length;
+    expect(leere(z, zAb, zBis + 3)).toBe(z);
+    expect(leere(z, zAb - 3, zBis)).toBe(z);
+  });
+  it('Auswahl beginnt oder endet mitten im Kommentar und enthält anderen Text: bleibt', () => {
+    const m = 'a %%geheim text%% b';
+    const innen = m.indexOf('text');
+    expect(leere(m, innen, m.length)).toBe(m);
+    expect(leere(m, 0, innen)).toBe(m);
+    expect(leere('**x** %%geheim text%% b', 0, 'x** %%geh'.length + 2)).toBe('x %%geheim text%% b');
+  });
+  it('weiter gelöst: genau der Kommentar, sein Inhalt, der Zeiger darin', () => {
+    expect(leere(src, kAb, kBis)).toBe('Das ist **fett** und geheim hier, dann mehr Text.');
+    expect(leere(src, kAb + 2, kBis - 2)).toBe('Das ist **fett** und geheim hier, dann mehr Text.');
+    expect(leere(src, kAb + 4, kAb + 4)).toBe('Das ist **fett** und geheim hier, dann mehr Text.');
+  });
+  it('weiter gelöst: Leerraum am Rand der Auswahl zählt nicht', () => {
+    expect(leere('ein %%wort%% hier', 3, 13)).toBe('ein wort hier');
+    expect(leere('davor\n%%wort%%\ndanach', 5, 15)).toBe('davor\nwort\ndanach');
+  });
+});
+
+describe('detectInlineFormats: Kommentar-Formen', () => {
+  it('meldet den privaten Kommentar, den ein erneuter Aufruf auflöste', () => {
+    expect(detectInlineFormats('ein %%wort%% hier', 8, 8)).toEqual(['privateComment']);
+    expect(detectInlineFormats('ein %%wort%% hier', 6, 10)).toEqual(['privateComment']);
+    expect(detectInlineFormats('%%eins zwei%%', 4, 4)).toEqual([]);
+  });
+  it('meldet die sichtbare Anmerkung getrennt davon', () => {
+    expect(detectInlineFormats('ein {>>wort<<} hier', 7, 11)).toEqual(['comment']);
+  });
+});
+
 describe('wordRangeAt', () => {
   it('erkennt Wortgrenzen inklusive Umlauten', () => {
     expect(wordRangeAt('grün text', 2)).toEqual({ from: 0, to: 4 });

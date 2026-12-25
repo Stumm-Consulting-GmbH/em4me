@@ -47,6 +47,7 @@ import { HINT_DATABASE_OFF } from '../../src/main/index/query-records.js';
 import { buildTaskEnv } from '../../src/main/index/task-env.js';
 import { registerProfilesIpc } from '../../src/main/ipc/profiles.js';
 import * as backlinksModul from '../../src/main/backlinks.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { setzeDatensatzErfassung } = require_('../../src/main/index/index-schalter.js');
@@ -82,11 +83,10 @@ beforeEach(() => {
   lookupZwischenspeicherLeeren();
 });
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

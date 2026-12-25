@@ -20,7 +20,7 @@
 //
 // **Kosten.** Ein Haken je Fall mit einer Zuweisung; kein Datei-Zugriff, kein
 // Import außer dem Haken selbst.
-import { afterAll, beforeEach } from 'vitest';
+import { afterAll, beforeEach, expect } from 'vitest';
 // 4T-002064: Die verschobene Uhr des Wanduhr-Wächters. Diese Datei ist die eine
 // Vorbereitungs-Datei der Unit-Suite (`setupFiles` in vitest.config.mjs); ohne
 // gesetzte Variable `EM4ME_UHR_VERSATZ` bleibt der Aufruf ohne Wirkung.
@@ -51,11 +51,22 @@ import { ergaenzeAusUmgebung as ergaenzeTextBereiche } from './browser-nachbildu
 // Prüf-Schalter für den Zustand unter Last; ohne gesetzte Variable
 // `EM4ME_BILD_RUECKRUFE` ohne Wirkung. Bauart in test/bild-rueckrufe.js.
 import { installiereAusUmgebung as installiereBildRueckrufe } from './bild-rueckrufe.js';
+// 4T-003347: Bereichs-Indizes auf gelöschte Ordner am Datei-Ende; ohne
+// geladenes Index-Modul ohne Wirkung. Bauart in test/index-am-datei-ende.js.
+import { pruefeIndexAmDateiEnde } from './index-am-datei-ende.js';
 
 installiereAusUmgebung();
 installiereZerlegeBudget();
 ergaenzeTextBereiche();
 installiereBildRueckrufe();
+
+// 4T-003347: Kein Bereichs-Index auf einen gelöschten Ordner überlebt das Ende
+// seiner Prüfdatei. Als erster Abbau-Haken angemeldet, läuft er als letzter;
+// so verhindert sein Wurf nicht, dass das Zeitgeber-Buch noch aufräumt. Bauart
+// und Grenzen stehen in test/index-am-datei-ende.js.
+afterAll(() => {
+  pruefeIndexAmDateiEnde(expect.getState().testPath);
+});
 
 const zeitgeberBuch = fuehreBuch();
 // 4T-002945: Unter der Spur zählt die Vorbereitung zusätzlich die Rückrufe von

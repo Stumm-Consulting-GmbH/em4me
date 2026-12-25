@@ -17,6 +17,9 @@
 //   den Stand des Ziels im Vorlauf mit demselben Leser wie die Versuche
 //   (`readDiskState`), nicht zusammengesetzt; sonst gliche der gesehene Stand dem
 //   vorgefundenen nie.
+//   Seit 4T-003181 (Bündel 3E-000492) läuft «Speichern unter» auf eine Datei
+//   desselben geteilten Dokuments als Speichern dieses Dokuments; der Fall
+//   belegt seither, dass auch dieser Weg schreibt, statt im Zusammenstoß zu enden.
 //
 // Geprüft wird an der realen Konstellation: echter Datei-Ordner, echte Kanäle,
 // echter Schreib-Baustein mit eingehängtem Schutz, echte Rückfrage und echter
@@ -366,9 +369,14 @@ describe('Befund 1: Speichern unter auf die Kopf-Datei eines geteilten Dokuments
 
       expect(antwort).toMatchObject({ ok: true, path: datei });
       expect(fragen).toHaveLength(zahlDerFragen);
-      // Ersetzt ist genau die gewählte Datei; der Folgeteil bleibt unberührt.
-      expect(lies(datei)).toBe(neu.text);
-      expect(lies(folgeteil)).toBe(folgeText);
+      // 4T-003181 (Bündel 3E-000492): Ist das Ziel eine Datei desselben
+      // geteilten Dokuments, läuft «Speichern unter» als Speichern dieses
+      // Dokuments, samt Zerlegung. Der Text des Reiters ist danach der
+      // zusammengesetzte Stand des Dokuments; der Folgeteil bleibt sein Teil.
+      const danach = await readStateForSave(datei);
+      expect(danach).toMatchObject({ ok: true, geteilt: true, text: neu.text });
+      expect(lies(folgeteil)).toMatch(/^---\ndoc-part: v1\|2\|Library\n/);
+      expect(lies(folgeteil)).not.toBe(folgeText);
       expect(belegeIn(datei)).toHaveLength(1);
     },
   );

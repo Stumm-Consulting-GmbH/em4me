@@ -18,10 +18,11 @@ const {
 } = require('../../src/main/documents/schreib-sperre.js');
 
 const ziel = process.argv[2];
-// Rot-Probe: dieselbe Fassung ohne den exklusiven Griff.
+// Rot-Probe: dieselbe Fassung ohne den exklusiven Griff und ohne `O_EXCL`
+// (4T-003184).
 const fassung =
   process.argv[3] === 'ohne-exklusiv'
-    ? erzeugeGriffFassung({ flags: GRIFF_FLAGS & ~O_EXLOCK })
+    ? erzeugeGriffFassung({ flags: GRIFF_FLAGS & ~O_EXLOCK & ~fs.constants.O_EXCL })
     : erzeugeGriffFassung();
 
 // Ohne Eltern-Prozess gibt es niemanden, der freigibt: Ende statt Waise.

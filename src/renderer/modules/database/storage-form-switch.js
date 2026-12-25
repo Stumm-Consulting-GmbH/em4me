@@ -52,6 +52,7 @@ const EIGENE_CODES = new Set([
   'ablageFormVorschauVeraltet',
   'ablageFormNichtSchreibbar',
   'ablageFormBelegeNichtLesbar',
+  'ablageFormFeldReserviert',
 ]);
 
 // Der Satz einer Abweisung: die eigenen Codes des Wechsels über die feste Menge,
@@ -60,7 +61,11 @@ const EIGENE_CODES = new Set([
 // Schlüssel schreibt eine Fehlermeldung in die Konsole.
 function fehlerText(antwort) {
   const code = antwort && antwort.code;
-  return EIGENE_CODES.has(code) ? t(`${PRAEFIX}error.${code}`) : abweisungsText(antwort);
+  if (!EIGENE_CODES.has(code)) return abweisungsText(antwort);
+  // Der Name wird wörtlich eingesetzt; `replace` deutete ein «$&» darin als Muster.
+  return t(`${PRAEFIX}error.${code}`)
+    .split('{feld}')
+    .join(String(antwort.feld ?? ''));
 }
 
 // Die Meldung als Absätze; eine leere Zeile trennt Gruppen.

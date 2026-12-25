@@ -130,6 +130,9 @@ Pour les ancres de bloc, le bloc englobant complet est incorporé (élément de 
 **Quand la cible n'apparaît pas.** Si l'application ne trouve pas la cible, un avis portant le nom de la cible prend la place de l'incorporation — de la même manière dans la vue de lecture, le mode direct et la vue partagée. Si le nom correspond à plusieurs fichiers, l'avis « Incorporation impossible » avec les candidats y apparaît au lieu de l'un d'eux pris au hasard ; un chemin dans le lien rend la cible unique.
 
 Si un fichier Markdown porte le même nom qu'une pièce jointe, le fichier Markdown l'emporte ; écrit avec son extension (`![[image.png]]`), le cas est sans ambiguïté. Les images Markdown ordinaires `![](chemin.png)` ne sont pas concernées — leur écriture désigne un chemin et non un nom.
+
+L'incorporation fait partie de l'[extension interne](extensions.md) « Incorporations wiki », activée à partir du mode de travail **Avancé**. Si elle est désactivée, un lien vers le fichier apparaît à cet endroit ; les images écrites sous la forme `![Texte](image.png)` apparaissent dans tous les modes.
+
 ## Liens entre zones
 
 Deux zones peuvent être liées afin qu'une référence franchisse la frontière de zone. Cela se configure sous **Paramètres → Zone actuelle → Liens entre zones** (lorsqu'un livre est ouvert, le bloc s'appelle **Livre actuel**, lorsqu'une bibliothèque est ouverte **Bibliothèque actuelle**) : on y indique le dossier de l'autre zone et un **préfixe** par lequel cette zone sera désignée.

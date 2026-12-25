@@ -48,6 +48,7 @@ const selbstSchreib = require('../documents/self-write');
 const { isInsideArea } = require('../area/area-path');
 const { lookupCommand } = require('../../shared/workflows/workflow-catalog.js');
 const { EVENT_TYPES } = require('../../shared/workflows/workflow-event.js');
+const { UNGETEILT_GRUENDE } = require('../../shared/workflows/workflow-konstanten.js');
 const { definitionsPruefsumme } = require('./workflow-definition-hash.js');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
@@ -93,13 +94,20 @@ function datenbankAngaben(e) {
 
 // Eine Journal-Zeile aus dem Fenster: Zeile, Befehl des Katalogs, Pfad; bei
 // einem Datenbank-Schritt dazu Tabelle, Datensatz und Vorgangs-Kennung.
+// 4T-003400 (Nachtrag Fehler-Release 2): `otherWindow: true`, wenn die Wirkung
+// im ungespeicherten Stand eines anderen Fensters liegt; jeder andere Wert fällt weg.
+// 4T-003197: `hinweis` nur mit einem Wert der geschlossenen Liste; jeder
+// andere Wert entfällt, die Zeile bleibt.
 function journalZeile(e) {
   if (!istObjekt(e) || !Number.isInteger(e.line) || e.line < 1) return null;
   if (!lookupCommand(e.command)) return null;
   if (typeof e.path !== 'string' || e.path === '' || e.path.length > MAX_PFAD) return null;
   const datenbank = datenbankAngaben(e);
   if (datenbank === null) return null;
-  return { line: e.line, command: e.command, path: e.path, ...datenbank };
+  const zeile = { line: e.line, command: e.command, path: e.path, ...datenbank };
+  if (e.otherWindow === true) zeile.otherWindow = true;
+  if (UNGETEILT_GRUENDE.includes(e.hinweis)) zeile.hinweis = e.hinweis;
+  return zeile;
 }
 
 // Ein Pfad des Ereignisses: fehlt (null/undefined) oder ist ein Text in der
@@ -183,10 +191,25 @@ function normalizeRun(run) {
     if (!Array.isArray(run.journal)) return null;
     const zeilen = run.journal.slice(0, MAX_JOURNAL).map(journalZeile);
     if (zeilen.includes(null)) return null;
+    ohneIndexUebernehmen(run.journal, zeilen);
     sauber.journal = zeilen;
     if (run.journal.length > MAX_JOURNAL) sauber.journalTruncated = true;
   }
   return sauber;
+}
+
+// 4T-003402 (Nachtrag Fehler-Release 2): Ein Schritt `rename` oder `move`
+// hat Verweise ohne Endung in Dokumenten stehen lassen, deren Bereichs-Index
+// noch aufgebaut wurde; die erste Journal-Zeile des Schritts trägt dann
+// `ohneIndex` ({ anzahl, name }). Übernommen wird nur eine gültige Angabe; eine
+// ungültige fällt weg, ohne den Lauf abzuweisen, weil sie nur ein Hinweis ist.
+function ohneIndexUebernehmen(roh, zeilen) {
+  zeilen.forEach((zeile, i) => {
+    const o = istObjekt(roh[i]) ? roh[i].ohneIndex : undefined;
+    if (!istObjekt(o) || !Number.isSafeInteger(o.anzahl) || o.anzahl < 1) return;
+    if (typeof o.name !== 'string' || o.name.length > MAX_PFAD) return;
+    zeile.ohneIndex = { anzahl: o.anzahl, name: o.name };
+  });
 }
 
 // Ein absoluter Pfad im Bereich relativ zur Wurzel mit `/`, sonst null.

@@ -212,4 +212,7 @@ module.exports = {
   textMitGeleertenKommentaren,
   textOhnePrivateKommentare,
   zeilenOhneKommentare,
+  // 4T-003195: derselbe, erst bei Bedarf geladene Zerleger für die Anker der
+  // Einbettung (embed.js), mit den hier gesetzten Erweiterungen.
+  zerleger,
 };

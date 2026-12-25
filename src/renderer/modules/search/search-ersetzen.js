@@ -33,12 +33,13 @@ import { state } from '../app/app-state.js';
 import { normalizeForCompare } from '../area.js';
 import { paneEditors } from '../editor/editor.js';
 import { showLinkReportDialog } from '../dialogs/dialogs.js';
-import { invalidatePaneRenderCache, renderPaneContent } from '../views/pane-render.js';
+import { zeichneNachgeladenenReiter } from '../views/pane-render.js';
 import { renderTabbar } from '../views/tabbar.js';
 import { kommentarSchutzAus, wendeErsetzungenAn } from '../../../shared/ersetzen-kern.js';
 import { kommentarSperre } from '../../../shared/markdown/plugins/comments-geleert.js';
 // 4T-003046: meldet die Brücke als Code-Frage des Scanners an (comments-geleert.js).
 import '../app/kommentar-code-frage.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js'; // 4T-003450
 // 4T-001531 (Epic 3E-000175): Der Frontmatter-Weg der Tag-Umbenennung, geteilt
 // mit dem Hauptprozess aus demselben Grund wie die Ersetzungs-Regel selbst.
 import { benenneTagImFrontmatterUm } from '../../../shared/tag-erkennung.js';
@@ -189,9 +190,9 @@ async function ladeGeschriebeneNach(geschrieben) {
       tab.content = daten.content;
       tab.originalContent = daten.content;
       tab.dirty = false;
+      uebernimmLeseZustand(tab, daten); // 4T-003450
       if (aktiv) {
-        invalidatePaneRenderCache();
-        renderPaneContent(paneIdx);
+        zeichneNachgeladenenReiter(paneIdx);
       }
       renderTabbar(paneIdx);
     } catch {

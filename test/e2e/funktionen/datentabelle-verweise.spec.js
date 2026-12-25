@@ -60,8 +60,16 @@ async function zurueckZumDokument(page) {
 }
 
 // Klick in den freien Teil der Zelle rechts neben dem Verweis.
+// Nach einem Reiterwechsel zeichnet die Ansicht die Tabelle neu; in diesem
+// Augenblick hat die Zelle keine Maße, deshalb wird gewartet, bis sie welche hat.
 async function klickDaneben(zelle) {
-  const box = await zelle.boundingBox();
+  let box = null;
+  await expect
+    .poll(async () => {
+      box = await zelle.boundingBox();
+      return box !== null;
+    })
+    .toBe(true);
   await zelle.click({ position: { x: box.width - 6, y: box.height / 2 } });
 }
 

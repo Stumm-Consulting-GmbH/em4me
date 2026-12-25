@@ -413,6 +413,41 @@ describe('script-sandbox Laufzeit — pq-Daten-API (4T-000413)', () => {
     expect(texts(output)).toEqual(['1', 'abc', 'offen', '1', '0']);
   });
 
+  // 4T-003182: Ein Block im Teil eines geteilten Dokuments trägt den Pfad
+  // seines Teils und in file.dokument die Kopf-Datei; der Abzug führt für den
+  // Teil keine eigene Seite, die Quelle filtert über die Seite der Kopf-Datei.
+  it('pq.blocks(): ein Block im Teil gehört zur Seite seiner Kopf-Datei (4T-003182)', async () => {
+    const teilBlock = (dokument) => ({
+      file: {
+        path: 'Ordner/Alpha•part-00002.md',
+        absPath: 'C:/raum/Ordner/Alpha•part-00002.md',
+        name: 'Alpha•part-00002',
+        ...(dokument ? { dokument } : {}),
+      },
+      anchor: 'teil',
+      values: { status: 'hinten' },
+      updatedMs: 2000,
+    });
+    const skript =
+      'pq.out(pq.blocks().length, pq.blocks("Ordner").length, pq.blocks("#projekt").length, pq.link(pq.blocks()[0]));';
+    const mit = await runScript(skript, {
+      ...SNAPSHOT,
+      blocks: [teilBlock('C:/raum/Ordner/Alpha.md')],
+    });
+    expect(texts(mit).slice(0, 3)).toEqual(['1', '1', '0']);
+    // Das Sprungziel bleibt der Teil mit dem Anker, nicht die Kopf-Datei.
+    expect(mit[3]).toMatchObject({
+      kind: 'link',
+      path: 'C:/raum/Ordner/Alpha•part-00002.md',
+      anchor: 'teil',
+    });
+    const ohne = await runScript(skript.replace(', pq.link(pq.blocks()[0])', ''), {
+      ...SNAPSHOT,
+      blocks: [teilBlock(null)],
+    });
+    expect(texts(ohne)).toEqual(['0', '0', '0']);
+  });
+
   it('pq.link() löst Seiten-Objekte, Namen und Block-Ziele auf', async () => {
     const output = await runScript(
       'pq.out(pq.link(pq.file("Alpha")), pq.link("alpha", "Anzeige"), pq.link(pq.blocks()[0]));',

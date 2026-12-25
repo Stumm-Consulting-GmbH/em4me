@@ -15,33 +15,16 @@ import {
   TABELLE,
   aufraeumen,
   bereich,
+  definitionsSchutzFuer,
   schutzFuer,
-  sichtVon,
   tDe,
   workflow,
 } from './eingriffs-schutz-helfer.js';
 
 const require = createRequire(import.meta.url);
-const { erzeugeDefinitionsSchutz } = require('../../src/main/database/definitions-schutz.js');
-const { erzeugeRechteFuer } = require('../../src/main/database/record-regel-berechtigung.js');
 const mddStore = require('../../src/main/documents/mdd-store.js');
 
 afterEach(aufraeumen);
-
-// Der Schutz der Definition wie in der Verdrahtung (`app/wiring.js`), mit fester
-// Anmeldung und einer Sicht, die bei jeder Frage frisch von der Platte liest.
-function definitionsSchutzFuer(b, { benutzer = 'max', aktiv = true, status = 'ready' } = {}) {
-  const rechteFuer = erzeugeRechteFuer({
-    tabellenSicht: () => ({ status: 'ready', sicht: sichtVon(b.wurzel) }),
-    fsp: fs.promises,
-    herkunft: () => ({ benutzer, rechner: 'pc' }),
-  });
-  return erzeugeDefinitionsSchutz({
-    tabellenSicht: () => ({ status, meta: { wurzel: b.wurzel } }),
-    rechteFuer,
-    erweiterungAktiv: () => aktiv,
-  });
-}
 
 // Die Workflow-Schritte mit beiden Schutzen derselben Anmeldung.
 function lauf(b, optionen = {}) {
@@ -230,9 +213,13 @@ describe('der Schutz erreicht die Workflow-Schritte im Programm (4T-003054)', ()
   it('Verdrahtung → Abhängigkeiten der Kanäle → Datei-Schritte', () => {
     const verdrahtung = quelle('app/wiring.js');
     const rueckgabe = verdrahtung.slice(verdrahtung.lastIndexOf('\n  return {'));
-    expect(rueckgabe).toMatch(/^\s*definitionsSchutz,$/m);
+    // 4T-002949: umschlossen mit der Wurzel des innersten offenen Bereichs.
+    expect(rueckgabe).toMatch(/^\s*definitionsSchutz: mitBereichsWurzel\(definitionsSchutz,/m);
     expect(quelle('main.js')).toMatch(/const ipcDeps = \{[\s\S]{0,200}\.\.\.wiring,/);
-    expect(quelle('ipc/workflows.js')).toContain('createWorkflowFileSteps({ ...deps, cascade })');
+    // 4T-003400 (Nachtrag Fehler-Release 2): dazu der Lese-Auftrag an ein anderes Fenster.
+    expect(quelle('ipc/workflows.js')).toContain(
+      'createWorkflowFileSteps({ ...deps, cascade, bufferRequests })',
+    );
     expect(quelle('workflows/workflow-file-steps.js')).toContain(
       'const { eingriffsSchutz, definitionsSchutz } = deps;',
     );

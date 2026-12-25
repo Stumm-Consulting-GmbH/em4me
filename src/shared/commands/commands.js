@@ -2141,11 +2141,25 @@ const COMMANDS = [
     editorScoped: true,
     availability: 'editor',
   },
+  // 4T-003196: `format.comment` ist die sichtbare Anmerkung von Critic Markup
+  // und hängt an deren Erweiterung; Kennung und Wirkung bleiben, damit ein
+  // eigenes Tastenkürzel weiter die Anmerkung trifft. Der private Kommentar ist
+  // `format.privateComment`, bewusst ohne Standard-Kürzel.
   {
     id: 'format.comment',
     defaultBindings: [],
     labelKey: 'command.format.comment',
     descKey: 'help.shortcut.formatComment',
+    categoryKey: 'help.group.editing',
+    menu: false,
+    editorScoped: true,
+    availability: 'editor',
+  },
+  {
+    id: 'format.privateComment',
+    defaultBindings: [],
+    labelKey: 'command.format.privateComment',
+    descKey: 'help.shortcut.formatPrivateComment',
     categoryKey: 'help.group.editing',
     menu: false,
     editorScoped: true,

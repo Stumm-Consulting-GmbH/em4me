@@ -11,6 +11,8 @@
   "journal.nachtragen.keine": "Für dieses Journal wurden keine vorhandenen Einträge gefunden.",
   "journal.nachtragen.failed": "Die Einträge konnten nicht nachgetragen werden.",
   "journal.nachtragen.fertig": "Nachgetragen: {geaendert} geändert, {unveraendert} bereits vollständig, {fehler} übersprungen.",
+  "journal.nachtragen.ungespeichert.one": "1 Eintrag ist mit ungespeicherten Änderungen geöffnet und wurde nicht geändert.",
+  "journal.nachtragen.ungespeichert.other": "{anzahl} Einträge sind mit ungespeicherten Änderungen geöffnet und wurden nicht geändert.",
   "journal.nachtragen.confirm.title": "Journal-Eigenschaften nachtragen",
   "journal.nachtragen.confirm.message": "Im Journal „{journal}“ werden {geprueft} vorhandene Einträge geprüft und bis zu {zuAendern} davon ergänzt. Vorhandene Werte bleiben unverändert; das Nachtragen lässt sich nicht rückgängig machen.",
   "journal.nachtragen.confirm.ok": "Nachtragen",

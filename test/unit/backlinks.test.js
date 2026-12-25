@@ -32,9 +32,11 @@ import {
   ensureAreaIndex,
 } from '../../src/main/backlinks.js';
 import { BESTAND_ZEITLIMIT, SCHWER_ZEITLIMIT } from '../zeitlimits.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 // 4T-002035 (Epic 3E-000260): Anzeige-Name eines Abfrage-Treffers aus der
 // Herkunft seiner Zeile in der Ergebnismenge.
 import { displayName } from '../../src/shared/query/result-display.js';
+import { writePartLine } from '../../src/shared/document-parts.js';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
 
 // --- Setup/Teardown ---------------------------------------------------------
@@ -274,6 +276,9 @@ describe('B-14: Asynchroner Index-Aufbau blockiert den Prozess nicht', () => {
       const ready = await indexFor(path.join(root, 'Ziel.md'), 'b14:0');
       expect(ready.status).toBe('ready');
       expect(ready.results).toHaveLength(500);
+      // 4T-003347: Den gehaltenen Index samt Kennung des Falls abbauen; das
+      // Aufräumen gibt nur ohne Kennung frei und baut ihn sonst nicht ab.
+      await baueIndizesAb([rootForActiveFile(path.join(root, 'Ziel.md'))]);
     },
   );
 });
@@ -990,4 +995,37 @@ describe('4T-001742: zwei Bereichs-Halter derselben Wurzel', () => {
     },
     SCHWER_ZEITLIMIT,
   );
+});
+
+// 4T-003189: Die relative Form `[[/Name]]` meint eine Unterseite des Dokuments.
+// Steht sie in einem Folgeteil eines geteilten Dokuments, löst der Index sie
+// gegen den Namen der Kopf-Datei auf, wie der Editor, der das Dokument
+// zusammengesetzt unter diesem Pfad führt.
+describe('backlinks.js — Unterseiten-Verweis aus einem Folgeteil (4T-003189)', () => {
+  function geteiltes(root, rumpf) {
+    const teil = (i, text) => writePartLine(text, { index: i, base: 'Gross' }).text;
+    write(root, 'Gross.md', teil(1, '# Gross\n'));
+    write(root, 'Gross•part-00002.md', teil(2, rumpf));
+    return write(root, 'Gross∕Unter.md', '# Unter\n');
+  }
+
+  it('nennt den Verweis im Text eines Folgeteils in den Rückverweisen der Unterseite', async () => {
+    const unter = geteiltes(makeRoot(), '## Teil\n[[/Unter]] im Folgeteil\n');
+    const res = await indexFor(unter);
+    expect(res.status).toBe('ready');
+    const treffer = res.results.flatMap((g) => g.hits);
+    expect(treffer.map((h) => `${h.linkTyp} ${h.snippet}`)).toEqual([
+      'wiki [[/Unter]] im Folgeteil',
+    ]);
+  });
+
+  it('nennt ebenso das Ziel einer Canvas-Karte in einem Folgeteil', async () => {
+    const unter = geteiltes(
+      makeRoot(),
+      ['## Teil', '```perspective-canvas', '!karte k1 x=0 y=0 doc="/Unter"', '```', ''].join('\n'),
+    );
+    const res = await indexFor(unter);
+    expect(res.status).toBe('ready');
+    expect(res.results.flatMap((g) => g.hits).map((h) => h.linkTyp)).toEqual(['canvas']);
+  });
 });

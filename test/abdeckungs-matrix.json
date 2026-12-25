@@ -1904,6 +1904,18 @@
       "hinweis": "4T-000378: Toggle-Kern mit asymmetrischen Critic-Markern; Zugang ueber Format-Submenue."
     },
     {
+      "key": "help.shortcut.formatPrivateComment",
+      "id": "S-193",
+      "testart": "unit",
+      "tests": [
+        "test/unit/markdown-format.test.js",
+        "test/unit/renderer/kommentar-und-anmerkung.test.js",
+        "test/unit/commands.test.js"
+      ],
+      "sichtbarkeit": ["test/e2e/funktionen/editor-format.spec.js"],
+      "hinweis": "4T-003196: Kommando ohne Default-Kürzel, Zugang über das Format-Untermenü des Editor-Kontextmenüs und die Befehlspalette, in jedem Arbeitsmodus. markdown-format trägt Setzen, Auflösen, leeres Paar, Frontmatter und die Fälle ohne Wirkung; kommentar-und-anmerkung löst den Eintrag im echten Kontextmenü über seinen Namen aus und misst an der Anzeige, samt Code-Block, Code in der Zeile und Listen; commands trägt das fehlende Vorgabe-Kürzel."
+    },
+    {
       "key": "help.shortcut.formatClear",
       "id": "S-051",
       "testart": "unit",

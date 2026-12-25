@@ -293,6 +293,15 @@ export function maskiereZellText(text) {
   return String(text).replace(/\\?\|/g, '\\|');
 }
 
+// 4T-003218: Ein Rückstrich am Ende der Zelle maskierte den Strich unmittelbar
+// dahinter, und die Nachbarzelle liefe hinein. Deshalb kommt dort ein Leerzeichen
+// dazwischen; ein vorhandener Abstand bleibt, wie er ist.
+export function mitAbstandVorTrenner(block, bereich, neu) {
+  if (!neu.endsWith('\\')) return neu;
+  const { line, contentEnd } = bereich.stelle;
+  return block.zeilen[line][contentEnd] === '|' ? `${neu} ` : neu;
+}
+
 // Der Block-Text, wie er nach der Uebernahme dasteht — gebraucht, um die
 // Ziel-Stelle eines Sprungs im NEUEN Dokument zu berechnen. Die Ersetzung wird
 // dafuer lokal auf den Block angewandt, statt auf die Transaktion zu warten.

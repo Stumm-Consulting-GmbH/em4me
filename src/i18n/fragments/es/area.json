@@ -92,7 +92,7 @@
   "areaPanel.copyDone": "Copia «{name}» creada",
   "areaPanel.copyFailed": "No se pudo copiar el archivo; no se ha creado ninguna copia",
   "areaPanel.copySplit": "No se puede copiar un documento dividido",
-  "areaPanel.deleteCompanionLeft": "El archivo está en la papelera; sus justificantes de cambio no se pudieron mover con él y siguen en la carpeta como '{name}'.",
+  "areaPanel.deleteCompanionLeft": "El archivo está en la papelera, pero no se pudo mover con él todo lo que le pertenece. Aún en la carpeta: {name}",
   "areaPanel.deleteConfirmCard": "El archivo es una ficha de la tabla «{tabelle}» y se elimina a través de la base de datos: si otro registro remite a ella, no se elimina; en caso contrario, sus justificantes de cambio, junto con el de la eliminación, pasan a la tabla, y la ficha va a la papelera con su archivo de justificantes.",
   "areaPanel.deleteRefused": "«{name}» no se ha eliminado: {grund}",
   "areaPanel.deleteKeptUnsaved": "La ficha se ha eliminado. Lo que se escribió después de la pregunta sigue abierto como documento sin título; al guardar se pide un nombre nuevo.",

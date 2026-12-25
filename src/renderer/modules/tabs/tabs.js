@@ -35,6 +35,8 @@ import { rendererAvailabilityContext } from '../command-palette.js';
 // fuer die Menue-Meldung, aus derselben einen Quelle wie in der Palette.
 import { dokumentIstLeer } from '../../../shared/commands/command-availability.js';
 import { ANSICHTS_KOMMANDOS, setzeLeistenSchalter } from '../statusbar-availability.js';
+// 4T-002809: Die Hinweise der Leiste nennen das wirksame Tastenkürzel.
+import { aktualisiereStatusleistenHinweise } from '../kommando-hinweis.js';
 import {
   DEFAULT_VIEW_MODE,
   DEFAULT_ZOOM,
@@ -58,6 +60,7 @@ import {
 // wie an der Statusbar (isExtensionActive kommt weiter unten mit den
 // Tab-Gruppen-Imports).
 import { PANEL_ACCESS } from '../../../shared/panel-access.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js';
 // 4T-001789 (Epic 3E-000255): Die Endungen der Markdown-Data-Familie kommen aus
 // dem gemeinsamen Modul; die eigene Liste dieser Stelle ist damit entfallen.
 import { isMarkdownDataPath } from '../../../shared/markdown-data-family.js';
@@ -83,7 +86,7 @@ import {
   updateTagsToggleButton,
 } from '../properties/properties-tags.js';
 import { applyAllLayouts } from '../views/pane-render.js';
-import { saveTab } from '../views/save-export.js';
+import { findeReiterOrt, meldeFehlendeTeile, saveTab } from '../views/save-export.js';
 import { updateScrollSyncButton } from '../views/scroll-sync.js';
 import { renderTabbar } from '../views/tabbar.js';
 import { persistState, showStatusbarHint } from '../views/views.js';
@@ -178,17 +181,19 @@ export async function openDialog() {
 // eine Reiter-Positions-Regel, keine Gruppen-Funktion); die Gruppen-Zuordnung
 // übernimmt insertTabNextTo aus dem Herkunfts-Tab und hält damit die
 // Zusammenhangs-Invariante.
-// 4T-001292 (Epic 3E-000224): Hinweis auf einen fehlenden Teil eines geteilten
-// Dokuments. Er steht bewusst lange, weil er eine Handlung verlangt und weil
-// das Dokument bis dahin nur lesbar ist; er nennt beide Wege heraus, denn den
-// zweiten (Begleitdatei entfernen) errät niemand von selbst.
-export function meldeFehlendeTeile(fehlend) {
-  const liste = Array.isArray(fehlend) && fehlend.length > 0 ? fehlend.join(', ') : '?';
-  showStatusbarHint(null, {
-    text: t('statusbar.partsMissing').replace('{teile}', liste),
-    error: true,
-    duration: 10000,
-  });
+/**
+ * 4T-003450 (Epic 3E-000492): Weist eine Bearbeitung, «Speichern unter» oder
+ * die Ausgabe als portables Markdown ab, wenn der geladene Text des Reiters eine
+ * Lücke hat, und nennt den fehlenden Teil. Ein Reiter, dem ein Teil erst nach dem
+ * vollständigen Laden abhandenkam, trägt das Merkmal nicht und bleibt bearbeitbar
+ * (app/teil-zustand.js).
+ *
+ * @param {object|null} tab Reiter.
+ * @returns {boolean} true, wenn abgewiesen wurde.
+ */
+export function weiseTextLueckeAb(tab) {
+  if (tab?.textUnvollstaendig) meldeFehlendeTeile(tab.fehlendeTeile, tab.ausgelasseneTeile);
+  return !!tab?.textUnvollstaendig;
 }
 
 export async function openInPane(targetPaneIdx, paths, optionen = {}) {
@@ -252,12 +257,14 @@ export async function openInPane(targetPaneIdx, paths, optionen = {}) {
       // 4T-001292 (Epic 3E-000224): Fehlt einem geteilten Dokument ein Teil, oeffnet
       // es nur lesend. Der Hinweis nennt die fehlende Position, damit der
       // Anwender weiss, welche Datei zurueckzulegen ist.
-      const tab = createTab(data.path, data.content, {
-        readOnly: !!data.nurLesen,
-        fehlendeTeile: data.fehlend,
-      });
+      // 4T-003181: samt dem Merkmal, dass der Text eine Lücke hat.
+      const tab = uebernimmLeseZustand(createTab(data.path, data.content), data);
       tab.stelleOffen = stelle;
-      if (data.nurLesen === 'partsMissing') meldeFehlendeTeile(data.fehlend);
+      // Nachtrag vom 2026-12-23: auch dann, wenn das Dokument bearbeitbar bleibt
+      // und nur eine Datei mit dem Namen eines Teils ausgelassen wurde.
+      if (data.nurLesen === 'partsMissing' || tab.ausgelasseneTeile) {
+        meldeFehlendeTeile(data.fehlend, data.ausgelassen);
+      }
       // 4T-000648: unmittelbar rechts neben dem Herkunfts-Tab einfügen (Gruppe
       // wird dabei aus ihm übernommen); ohne Herkunft — oder wenn sie
       // inzwischen geschlossen bzw. in die andere Spalte gewandert ist — wie
@@ -429,12 +436,12 @@ export function syncToolbarToActiveTab() {
     // Tooltip erklaert den Grund (data-i18n-title fuer Sprachwechsel).
     // 4T-000277: System-Seiten ebenso (Tooltip bleibt der Standard-Text;
     // das Formular der Seite ist selbst der Bearbeitungs-Ort).
-    const manualTab = !!(tab && tab.manualPage);
     setzeLeistenSchalter(btnEdit, 'view.toggleEdit', verfuegbarkeit);
-    const titleKey = manualTab ? 'manual.editDisabled' : 'statusbar.edit';
+    const titleKey = tab && tab.manualPage ? 'manual.editDisabled' : 'statusbar.edit';
     btnEdit.setAttribute('data-i18n-title', titleKey);
-    btnEdit.title = t(titleKey);
   }
+  // 4T-002809: nach der Wahl des Schlüssels, weil er den Text bestimmt.
+  aktualisiereStatusleistenHinweise(state.hotkeyOverrides);
   // 4T-000070: Scroll-Sync-Toggle in der Statusbar an den aktiven Tab anpassen.
   updateScrollSyncButton();
   // 4T-000332 (Epic 3E-000060): Historien-Zustand des aktiven Tabs nachziehen
@@ -637,6 +644,13 @@ export function activateTab(paneIdx, tabIdx, opts = {}) {
   persistState();
 }
 
+// Holt offene Eingaben aus Eigenschaften-Leiste und Tabellen-Zelle in den Text.
+// `false`: Die Zelle ließ sich nicht übernehmen, der Reiter bleibt dann stehen.
+function uebernimmOffeneEingaben(paneIdx) {
+  flushPendingPropertiesSave(paneIdx);
+  return uebernimmOffeneZellEingabe();
+}
+
 // W-15 (4T-000308): Pending Properties-Sidebar-Save vor dem Schliessen flushen.
 // Sonst laeuft der 500-ms-Debounce nach dem Splice ins Leere (liest die Felder
 // des dann anderen/keines Tabs) und die letzte Sidebar-Eingabe geht verloren.
@@ -655,8 +669,7 @@ export async function bestaetigeAufgabeDesInhalts(paneIdx, tabIdx, opts = {}) {
   const pane = state.panes[paneIdx];
   const tab = pane && pane.tabs[tabIdx];
   if (!tab) return false;
-  flushPendingPropertiesSave(paneIdx);
-  if (!uebernimmOffeneZellEingabe()) return false;
+  if (!uebernimmOffeneEingaben(paneIdx)) return false;
   if (!tab.dirty || opts.skipDirtyCheck) return true;
   // 4T-002642: Die Rückfrage zeigt den Reiter, sie besucht ihn nicht.
   ohneVerlauf(() => {
@@ -666,28 +679,38 @@ export async function bestaetigeAufgabeDesInhalts(paneIdx, tabIdx, opts = {}) {
   const detail = tab.path || tabDisplayName(tab);
   const result = await withDialog(() => api.confirmCloseDirty({ detail }));
   if (result === 'cancel') return false;
-  if (result === 'save') return await saveTab(paneIdx, tabIdx);
-  return true; // 'discard'
+  if (result !== 'save') return true; // 'discard'
+  // 4T-003420: Gespeichert wird dieser Reiter, nicht der, der inzwischen auf
+  // seiner Stelle steht. Ist er schon geschlossen, bleibt nichts zu speichern.
+  const ort = findeReiterOrt(tab);
+  return ort ? await saveTab(ort.paneIdx, ort.tabIdx) : true;
 }
 
 // 4T-001351 (Epic 3E-000170): Rueckgabe true/false statt nichts — false, wenn
 // die Abfrage ueber den ungesicherten Stand abgebrochen wurde. Die Bestands-
 // Aufrufer werten sie nicht aus; der Loesch-Weg muss es, weil ein Abbruch dort
 // auch das Loeschen unterbinden muss (views/file-trash.js).
-export async function closeTab(paneIdx, tabIdx, opts = {}) {
-  const pane = state.panes[paneIdx];
-  if (!pane) return false;
-  const tab = pane.tabs[tabIdx];
+//
+// 4T-003420: Die Stelle beim Aufruf gilt nur bis zum ersten Warten. Rückfrage,
+// Speichern und das Ende der Beobachtung geben anderen Handgriffen Raum; wird
+// dabei ein Reiter davor geschlossen, stünde an der gemerkten Stelle der
+// Nachbar, und er ginge samt ungespeichertem Text verloren. Deshalb wird die
+// Stelle nach dem letzten Warten neu bestimmt. Ist der Reiter dann schon
+// geschlossen (zweimal schnell Strg+W), ist nichts mehr zu tun.
+export async function closeTab(startPane, startTab, opts = {}) {
+  const tab = state.panes[startPane] && state.panes[startPane].tabs[startTab];
   if (!tab) return false;
 
-  if (!(await bestaetigeAufgabeDesInhalts(paneIdx, tabIdx, opts))) return false;
+  if (!(await bestaetigeAufgabeDesInhalts(startPane, startTab, opts))) return false;
 
   const stillElsewhere = tab.path
-    ? state.panes.some((p, pi) =>
-        p.tabs.some((tb, ti) => tb.path === tab.path && !(pi === paneIdx && ti === tabIdx)),
-      )
+    ? state.panes.some((p) => p.tabs.some((tb) => tb !== tab && tb.path === tab.path))
     : true;
   if (tab.path && !stillElsewhere) await api.unwatchFile(tab.path);
+  const ort = findeReiterOrt(tab);
+  if (!ort) return true;
+  const { paneIdx, tabIdx } = ort;
+  const pane = state.panes[paneIdx];
   // 4T-000935 (Befund B-08): Mit dem letzten Reiter auf diese Datei faellt auch
   // ihr Puffer-Overlay weg — sonst zeigten Abfragen weiter den Stand eines
   // Editors, den es nicht mehr gibt. Der Verwerfen-Zweig oben laeuft hier
@@ -966,6 +989,19 @@ export async function copyTabToNewWindow(paneIdx, tabIdx) {
   await api.openNewWindow(singlePaneSnapshotFromTab(tab));
 }
 
+// 4T-003420: Den Quell-Reiter nach dem Transfer schließen, an der Stelle, die er
+// dann hat. Ist er inzwischen geschlossen, bleibt nichts zu tun. Ohne Rückfrage
+// schließt er nur, solange sein Text der übergebene ist: Was während des
+// Transfers noch getippt wurde, kennt das andere Fenster nicht. Offene Eingaben
+// gehen deshalb vor dem Vergleich in den Text ein, und in beiden Verschiebe-
+// Wegen schon vor der Nutzlast.
+async function schliesseNachTransfer(tab, nutzlast) {
+  const ort = findeReiterOrt(tab);
+  if (!ort || !uebernimmOffeneEingaben(ort.paneIdx)) return;
+  const skipDirtyCheck = (tab.content || '') === nutzlast.content;
+  await closeTab(ort.paneIdx, ort.tabIdx, { skipDirtyCheck });
+}
+
 export async function moveTabToNewWindow(paneIdx, tabIdx) {
   const pane = state.panes[paneIdx];
   if (!pane) return;
@@ -979,8 +1015,10 @@ export async function moveTabToNewWindow(paneIdx, tabIdx) {
   // Erst Fenster oeffnen, dann Tab schliessen. So bleibt die Datei waehrend
   // des Uebergangs sicher in mindestens einem Fenster offen — der File-Watcher
   // im Main-Prozess macht das ueber Refcounting korrekt.
-  await api.openNewWindow([], buildTabPayload(tab));
-  await closeTab(paneIdx, tabIdx, { skipDirtyCheck: true });
+  if (!uebernimmOffeneEingaben(paneIdx)) return;
+  const nutzlast = buildTabPayload(tab);
+  await api.openNewWindow([], nutzlast);
+  await schliesseNachTransfer(tab, nutzlast);
 }
 
 // 4T-000012: Tab-Payload fuer den Transfer in ein bestehendes Fenster. Im
@@ -1039,7 +1077,9 @@ export async function moveTabToWindow(targetWindowId, paneIdx, tabIdx) {
   if (!pane) return;
   const tab = pane.tabs[tabIdx];
   if (!tab) return;
-  const result = await api.appendTabToWindow(targetWindowId, buildTabPayload(tab));
+  if (!uebernimmOffeneEingaben(paneIdx)) return;
+  const nutzlast = buildTabPayload(tab);
+  const result = await api.appendTabToWindow(targetWindowId, nutzlast);
   if (!result || !result.ok) {
     // 4T-000323: Bereichs-Grenze des Ziel-Fensters unterscheiden.
     const key =
@@ -1049,7 +1089,7 @@ export async function moveTabToWindow(targetWindowId, paneIdx, tabIdx) {
     showStatusbarHint(key, { duration: 2500, error: true });
     return;
   }
-  await closeTab(paneIdx, tabIdx, { skipDirtyCheck: true });
+  await schliesseNachTransfer(tab, nutzlast);
 }
 
 // 4T-000012: Vom Main empfangenes Append-Event verarbeiten. Fuegt den Tab in der
@@ -1104,6 +1144,9 @@ export async function handleAppendTabFromOtherWindow(payload) {
           // target.content setzen genuegt: activateTab unten laesst
           // syncEditorForPane den Editor aus tab.content befuellen.
           target.content = payload.content;
+          // 4T-003450: Ungespeicherter Text ist immer vollständig geladen worden;
+          // die Lücke des bisherigen Textes gilt für ihn nicht.
+          target.textUnvollstaendig = false;
           target.dirty = target.content !== target.originalContent;
         }
       }
@@ -1121,6 +1164,12 @@ export async function handleAppendTabFromOtherWindow(payload) {
       if (payload.dirty && typeof payload.content === 'string') {
         tab.content = payload.content;
         tab.dirty = tab.content !== tab.originalContent;
+      } else {
+        // 4T-003450: Der Text stammt aus diesem Lesen, also gilt auch dessen
+        // Zustand; sonst wäre ein Dokument mit fehlendem Teil hier bearbeitbar.
+        // Ungespeicherter Text des Quell-Fensters ist davon nicht betroffen.
+        uebernimmLeseZustand(tab, data);
+        weiseTextLueckeAb(tab);
       }
       state.panes[targetPane].tabs.push(tab);
       activateTab(targetPane, state.panes[targetPane].tabs.length - 1);

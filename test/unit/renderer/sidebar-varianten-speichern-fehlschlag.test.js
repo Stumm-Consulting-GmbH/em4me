@@ -58,6 +58,17 @@ const eintrag = (name) => ({
 });
 
 let bereichsAntwort;
+const bereichGeschrieben = () =>
+  window.api.sidebarVariantsSetAreaConfig.mock.calls.map(([liste]) => namen(liste));
+async function oeffneBereich(rootPath, config) {
+  window.api.sidebarVariantsGetConfig = async () => ({
+    hasArea: true,
+    areaName: 'Roman',
+    rootPath,
+    config,
+  });
+  await varianten.refreshAreaVariants();
+}
 
 beforeEach(async () => {
   lauf.hinweise.length = 0;
@@ -69,6 +80,7 @@ beforeEach(async () => {
   window.api.sidebarVariantsGetConfig = async () => ({
     hasArea: true,
     areaName: 'Roman',
+    rootPath: 'C:/Buecher/Roman',
     config: [eintrag('Lesen')],
   });
   // Ohne gesetzte Antwort nimmt der Bereich die Liste an und gibt sie zurück.
@@ -201,5 +213,91 @@ describe('Sidebar-Varianten: gescheitertes Speichern wird gemeldet (4T-003135)',
     expect(namen(varianten.getAreaVariants())).toEqual(['Neu']);
     await nachMeldungen();
     expect(lauf.hinweise).toEqual([]);
+  });
+
+  // 4T-003186 (Epic 3E-000492): Dasselbe für die Liste des Bereichs. Der
+  // Hauptprozess ersetzt immer die ganze Liste; eine Aktion, die ihre Liste aus
+  // dem alten Stand bildet, nimmt deshalb die vorige Änderung zurück.
+  it('Bereich, zwei Aktionen ohne Warten dazwischen: beide Änderungen bleiben, im Fenster und im Geschriebenen', async () => {
+    const erste = varianten.saveAreaVariant('Erste');
+    const zweite = varianten.saveAreaVariant('Zweite');
+    const [a, b] = await Promise.all([erste, zweite]);
+    expect(namen(varianten.getAreaVariants())).toEqual(['Lesen', 'Erste', 'Zweite']);
+    expect(bereichGeschrieben()).toEqual([
+      ['Lesen', 'Erste'],
+      ['Lesen', 'Erste', 'Zweite'],
+    ]);
+    expect([a.name, b.name]).toEqual(['Erste', 'Zweite']);
+    await nachMeldungen();
+    expect(lauf.hinweise).toEqual([]);
+  });
+
+  it('Bereich, Umbenennen, Löschen, Überschreiben und Anlegen überlappend: jede Aktion baut auf der vorigen auf', async () => {
+    await oeffneBereich('C:/Buecher/Roman', [eintrag('Lesen'), eintrag('Schreiben')]);
+    const ergebnisse = await Promise.all([
+      varianten.renameAreaVariant('id-Lesen', 'Anders'),
+      varianten.deleteAreaVariant('id-Schreiben'),
+      varianten.overwriteAreaVariant('id-Lesen'),
+      varianten.saveAreaVariant('Neu'),
+    ]);
+    expect(namen(varianten.getAreaVariants())).toEqual(['Anders', 'Neu']);
+    expect(varianten.getAreaVariants()[0].visibility).not.toEqual({ notes: [true, false] });
+    expect(bereichGeschrieben()).toEqual([
+      ['Anders', 'Schreiben'],
+      ['Anders'],
+      ['Anders'],
+      ['Anders', 'Neu'],
+    ]);
+    expect(ergebnisse.slice(0, 3)).toEqual([true, true, true]);
+    expect(ergebnisse[3].name).toBe('Neu');
+  });
+
+  it('Bereich, Abweisung und Ausnahme in der Reihe halten die folgende Aktion nicht auf', async () => {
+    window.api.sidebarVariantsSetAreaConfig
+      .mockResolvedValueOnce({ ok: false, error: 'busy', code: 'busy' })
+      .mockRejectedValueOnce(new Error('Brücke weg'));
+    const ergebnisse = await Promise.all([
+      varianten.saveAreaVariant('Erste'),
+      varianten.saveAreaVariant('Zweite'),
+      varianten.saveAreaVariant('Dritte'),
+    ]);
+    // Anders als global fängt der Schreibweg des Bereichs die Ausnahme selbst.
+    expect(ergebnisse.slice(0, 2)).toEqual([null, null]);
+    expect(ergebnisse[2].name).toBe('Dritte');
+    expect(namen(varianten.getAreaVariants())).toEqual(['Lesen', 'Dritte']);
+    expect(bereichGeschrieben().at(-1)).toEqual(['Lesen', 'Dritte']);
+    await vi.waitFor(() =>
+      expect(fehlerHinweise()).toEqual([meldung('save.writeBusyFile'), meldung('save.writeOther')]),
+    );
+  });
+
+  it('Bereich, Wechsel während der Wartezeit: in den neuen Bereich wird nichts geschrieben', async () => {
+    let schreibeFertig;
+    window.api.sidebarVariantsSetAreaConfig.mockImplementationOnce(
+      (liste) =>
+        new Promise((r) => {
+          schreibeFertig = () => r({ ok: true, config: liste });
+        }),
+    );
+    const laufend = varianten.saveAreaVariant('Erste');
+    const wartend = [
+      varianten.saveAreaVariant('Zweite'),
+      varianten.renameAreaVariant('id-Lesen', 'Anders'),
+      varianten.overwriteAreaVariant('id-Lesen'),
+      varianten.deleteAreaVariant('id-Lesen'),
+    ];
+    await vi.waitFor(() => expect(schreibeFertig).toBeTypeOf('function'));
+    // Der neue Bereich heißt gleich und führt dieselbe Kennung; unterscheiden
+    // lässt er sich nur am Pfad.
+    await oeffneBereich('D:/Archiv/Roman', [eintrag('Lesen'), eintrag('Fremd')]);
+    schreibeFertig();
+    expect((await laufend).name).toBe('Erste');
+    expect(await Promise.all(wartend)).toEqual([null, false, false, false]);
+    expect(bereichGeschrieben()).toEqual([['Lesen', 'Erste']]);
+    // Auch die späte Antwort des alten Bereichs ersetzt die neue Liste nicht;
+    // sonst trüge die nächste Aktion sie in den neuen Bereich.
+    expect(namen(varianten.getAreaVariants())).toEqual(['Lesen', 'Fremd']);
+    await varianten.saveAreaVariant('Neu');
+    expect(bereichGeschrieben().at(-1)).toEqual(['Lesen', 'Fremd', 'Neu']);
   });
 });

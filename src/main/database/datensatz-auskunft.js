@@ -43,6 +43,7 @@ const {
   gesperrteFelder,
 } = require('../../shared/database/record-check-eval.js');
 const { datensatzRumpf } = require('../../shared/database/record-segment.js');
+const { karteikartenName } = require('../../shared/database/karteikarte.js');
 const {
   erzeugeMaskenKoerper,
   zerlegeMaskenKoerper,
@@ -110,6 +111,18 @@ function anzeigeVon(fields, spalte, texte, id, kommentare) {
   const roh = index < 0 ? '' : texte[index];
   const text = kommentare ? sichtbarerZellText(roh) : roh;
   return text.trim() === '' ? id : `${id} (${text})`;
+}
+
+// 4T-003236: Der Name, unter dem ein Verweis oder Workflow-Schritt den Datensatz
+// anspricht, oder null ohne Anzeige-Spalte. Bei einer Karteikarte bildet ihn
+// dieselbe Funktion wie im Index; der zeichengenaue Text der Zelle weicht davon
+// ab, sobald eine Liste Leerraum am Rand oder einen leeren Eintrag trägt.
+function anzeigeNameVon(datei, definition, fields, spalte, texte) {
+  if (datei.karteikarte === true)
+    return karteikartenName(extractFrontmatter(datei.text).data, definition);
+  if (spalte === null) return null;
+  const index = fields.findIndex((feld) => feld.name.toLowerCase() === spalte.toLowerCase());
+  return index < 0 ? null : texte[index];
 }
 
 // Die Bearbeitbarkeit des vorgefundenen Zustands (E22.7), oder null ohne
@@ -224,12 +237,15 @@ async function koerperDer({ fsp, maske, fields, erzeugt }) {
  *   `{status: 'error', code: 'formMaskeNichtDerTabelle'}`.
  * @param {Function} [p.herkunft] Naht für den Anmeldenamen (4T-002308).
  * @returns {Promise<object>} `{status: 'ready', tabelle, pfad, kennung, datei, karteikarte, zeile,
- *   fields, key, display, anzeigeSpalte, anzeige, editable, gesperrteFelder, zellen,
+ *   fields, key, display, anzeigeSpalte, anzeige, anzeigeName, editable, gesperrteFelder, zellen,
  *   erwartet, koerper, rechte, rolle}` bzw. `{status: 'error', code}` mit einem Code aus `LAGEN`. `koerper` ist
  *   `{quelle: 'erzeugt'|'datei', pfad, text, segmente, hints}` (4T-001943); `rechte`
  *   die Erlaubnis-Menge der Tabelle `{create, update, delete, define}` oder ohne
  *   Sicht null (4T-002308, S4); `rolle` die geltende Rolle oder null (4T-002311);
- *   `gesperrteFelder` die Namen der nach ihrer Bedingung gesperrten Felder (4T-002312).
+ *   `gesperrteFelder` die Namen der nach ihrer Bedingung gesperrten Felder (4T-002312);
+ *   `anzeigeName` der Name des Datensatzes, wie der Index ihn führt (4T-003236): bei einer
+ *   Karteikarte aus `karteikartenName`, sonst der Text der Anzeige-Spalte; null ohne
+ *   Anzeige-Spalte und bei einer Neuanlage.
  */
 async function liesDatensatz({
   fsp,
@@ -249,7 +265,9 @@ async function liesDatensatz({
   try {
     const aufgeloest = loeseTabelle(wurzel, tabelle);
     if (!aufgeloest.ok) return fehler(aufgeloest.lage.code);
-    const bestand = await leseTabellenBestand(fsp, aufgeloest.pfad, tabelle);
+    const bestand = await leseTabellenBestand(fsp, aufgeloest.pfad, tabelle, {
+      nurLesen: true,
+    });
     if (!bestand.ok) return fehler(bestand.lage.code);
 
     const { definition, fields } = bestand;
@@ -299,6 +317,7 @@ async function liesDatensatz({
         karteikarte: false,
         zeile: null,
         anzeige: null,
+        anzeigeName: null,
         editable: null,
         // 4T-002312: Beim Anlegen ist jedes Feld frei (Entscheidung im Task).
         gesperrteFelder: [],
@@ -326,6 +345,7 @@ async function liesDatensatz({
       karteikarte: datei.karteikarte === true,
       zeile: zeileIn(datei, record),
       anzeige: anzeigeVon(fields, spalte, texte, id, datei.karteikarte !== true),
+      anzeigeName: anzeigeNameVon(datei, definition, fields, spalte, texte),
       editable: bearbeitbarkeit(definition, fields, regel),
       gesperrteFelder: feldSperrenDes(fields, regel),
       zellen: zellenDes(record, fields, texte),

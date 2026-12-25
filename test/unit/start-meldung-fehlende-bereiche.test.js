@@ -17,6 +17,7 @@ import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const cjs = createRequire(import.meta.url);
 
@@ -47,9 +48,12 @@ ersetze('../../src/main/memory/memory-stats.js', { konfiguriereMemoryStats: () =
 ersetze('../../src/main/lese-positionen.js', { konfiguriere: () => {} });
 
 const { createStartup } = cjs('../../src/main/app/startup.js');
+const { createWindowPersistence } = cjs('../../src/main/window-persistence.js');
 
 // Ein Ordner, den es nicht gibt: Der Start meldet ihn als fehlenden Bereich.
 const FEHLT = path.join(os.tmpdir(), 'em4me-4T-003023-bereich-gibt-es-nicht');
+// Und einer, den es sicher gibt: der Ordner dieser Prüfdatei.
+const VORHANDEN = path.dirname(fileURLToPath(import.meta.url));
 
 /** Fenster-Ersatz: sichtbar erst mit dem Ereignis «show», wie im Programm. */
 function neuesFenster(sichtbar) {
@@ -70,36 +74,58 @@ function neuesFenster(sichtbar) {
 
 // 4T-003140: `entwuerfe` und `entferneEntwuerfe` ersetzen das Lesen und das
 // Aufräumen der Entwürfe; ohne Angabe bleibt es beim leeren Zwischenspeicher.
+// 4T-003187: `apps`, `workspaces` und `restoreSession` geben eine eigene
+// gespeicherte Sitzung vor; jedes Fenster trägt in `bestellt`, womit der
+// Start-Ablauf es bei createWindow bestellt hat.
 async function starte({
   fehlenderBereich = true,
   sichtbar = false,
   entwuerfe = [],
   entferneEntwuerfe = async () => {},
+  apps = null,
+  workspaces = [],
+  restoreSession = true,
 } = {}) {
+  const vorgabe = fehlenderBereich ? [{ area: { rootPath: FEHLT }, windows: [{ panes: [] }] }] : [];
   gespeichert = new Map([
-    ['restoreSession', true],
+    ['restoreSession', restoreSession],
     ['language', 'de'],
-    ['apps', fehlenderBereich ? [{ area: { rootPath: FEHLT }, windows: [{ panes: [] }] }] : []],
+    ['apps', apps || vorgabe],
   ]);
   const windows = new Map();
   const fenster = [];
+  const bereiche = new Map();
   let naechsteId = 1;
+  let naechsteApp = 1;
   const { starteApp } = createStartup({
     getStore: () => store,
     setStore: () => {},
     registerIpc: () => {},
     isMarkdownPath: () => false,
-    appRegistry: { createApp: () => 1, setWorkspace: () => {} },
+    appRegistry: {
+      createApp: (area) => {
+        bereiche.set(naechsteApp, area);
+        return naechsteApp++;
+      },
+      setWorkspace: () => {},
+    },
     windows,
     inDenVordergrund: () => {},
     getActiveNonAreaWindow: () => null,
-    createWindow: () => {
+    createWindow: (optionen = {}) => {
       const win = neuesFenster(sichtbar);
+      win.bestellt = {
+        bounds: optionen.bounds,
+        maximized: optionen.maximized,
+        reiter: optionen.initialPanes,
+        bereich: bereiche.get(optionen.appId) ?? null,
+        entwuerfe: optionen.initialDrafts,
+      };
       windows.set(naechsteId++, win);
       fenster.push(win);
       return win;
     },
-    workspacesState: [],
+    workspacesState: workspaces,
     setWorkspacesState: () => {},
     utcNowSeconds: () => 0,
     startAreaWatcher: () => {},
@@ -110,7 +136,7 @@ async function starte({
     resolveAreaStartPage: async () => null,
     readAllDrafts: async () => entwuerfe,
     removeDraftsByIds: entferneEntwuerfe,
-    draftsToPayload: () => [],
+    draftsToPayload: (liste) => liste.map((e) => e.id),
     reminderChecker: { start: () => {} },
     alarmChecker: { start: () => {} },
     timerChecker: { start: () => {} },
@@ -210,5 +236,212 @@ describe('Start bei gescheitertem Aufräumen der Entwürfe (4T-003140)', () => {
     } finally {
       warnung.mockRestore();
     }
+  });
+});
+
+// 4T-003187 (Bündel 3E-000492, Story 4S-000020 AK10): Wird ein gespeichertes
+// Fenster nicht hergestellt, weil sein Bereichs-Ordner fehlt, öffnet das
+// Fenster an seiner Stelle in Lage, Größe und Maximiert-Zustand des ersten
+// nicht hergestellten Fensters. Das gilt für das leere Ersatz-Fenster und für
+// das Fenster, das die ungespeicherten Entwürfe des fehlenden Bereichs
+// aufnimmt. Gemessen wird, womit der Start-Ablauf createWindow bestellt; was
+// createWindow daraus macht, braucht Electron und wird an der Programmdatei
+// abgenommen.
+describe('Ersatz-Fenster nach fehlendem Bereich (4T-003187)', () => {
+  const LAGE_1 = { x: 140, y: 90, width: 1010, height: 720 };
+  const LAGE_2 = { x: 1300, y: 60, width: 610, height: 480 };
+  const REITER = [{ paths: [path.join(FEHLT, 'Notiz.md')], activeIndex: 0 }];
+  const fensterStand = (bounds, maximized, panes = REITER) => ({ bounds, maximized, panes });
+  const arbeitsbereich = (rootPath, fensterListe, id = 'ws-1') => ({
+    id,
+    name: 'Projekt',
+    color: 'blue',
+    open: true,
+    lastOpenedAt: null,
+    app: { area: { rootPath }, windows: fensterListe },
+  });
+  const bestellt = (fenster) => fenster.map((win) => win.bestellt);
+
+  const ERSATZ = { bounds: LAGE_1, maximized: true, reiter: [], bereich: null, entwuerfe: [] };
+  const VORGABE = { bounds: null, maximized: false, reiter: [], bereich: null, entwuerfe: [] };
+
+  it('AK1: übernimmt Lage, Größe und Maximierung, ohne Reiter und ohne Bereich', async () => {
+    const fenster = await starte({
+      apps: [{ area: { rootPath: FEHLT }, windows: [fensterStand(LAGE_1, true)] }],
+    });
+    expect(bestellt(fenster)).toEqual([ERSATZ]);
+  });
+
+  it('AK1: nimmt bei mehreren fehlenden Bereichen das erste nicht hergestellte Fenster', async () => {
+    const fenster = await starte({
+      apps: [
+        {
+          area: { rootPath: FEHLT },
+          windows: [fensterStand(LAGE_1, true), fensterStand(LAGE_2, false)],
+        },
+        { area: { rootPath: `${FEHLT}-2` }, windows: [fensterStand(LAGE_2, false)] },
+      ],
+    });
+    expect(bestellt(fenster)).toEqual([ERSATZ]);
+  });
+
+  // Von der Steuerung entschieden am 2026-12-23: streng das erste nicht
+  // hergestellte Fenster, wie bei ausgeschalteter Wiederherstellung. Trägt es
+  // keine Lage (im Vollbild gesichert), bleibt es bei der Vorgabe, auch wenn
+  // ein weiteres Fenster eine Lage hätte.
+  it('AK1: das erste Fenster ohne Lage führt auf die Vorgabe, nicht auf das zweite', async () => {
+    const fenster = await starte({
+      apps: [
+        {
+          area: { rootPath: FEHLT },
+          windows: [fensterStand(null, false), fensterStand(LAGE_2, true)],
+        },
+        { area: { rootPath: `${FEHLT}-2` }, windows: [fensterStand(LAGE_1, true)] },
+      ],
+    });
+    expect(bestellt(fenster)).toEqual([VORGABE]);
+  });
+
+  it('AK2: dasselbe gilt für einen offenen Arbeitsbereich mit fehlendem Ordner', async () => {
+    const fenster = await starte({
+      apps: [],
+      workspaces: [arbeitsbereich(FEHLT, [fensterStand(LAGE_1, true)])],
+    });
+    expect(bestellt(fenster)).toEqual([ERSATZ]);
+  });
+
+  it('AK2: fehlen Applikation und Arbeitsbereich, gilt das Fenster der Applikation', async () => {
+    const fenster = await starte({
+      apps: [{ area: { rootPath: FEHLT }, windows: [fensterStand(LAGE_1, true)] }],
+      workspaces: [arbeitsbereich(`${FEHLT}-2`, [fensterStand(LAGE_2, false)])],
+    });
+    expect(bestellt(fenster)).toEqual([ERSATZ]);
+  });
+
+  it('AK3: ohne gespeicherte Sitzung gilt die Vorgabe-Größe', async () => {
+    expect(bestellt(await starte({ apps: [] }))).toEqual([VORGABE]);
+  });
+
+  it('Gegenprobe: mit vorhandenem Ordner kommen Lage, Maximierung, Reiter und Bereich an', async () => {
+    const fenster = await starte({
+      apps: [{ area: { rootPath: VORHANDEN }, windows: [fensterStand(LAGE_1, true)] }],
+    });
+    expect(fenster).toHaveLength(1);
+    expect(fenster[0].bestellt).toMatchObject({ bounds: LAGE_1, maximized: true, reiter: REITER });
+    expect(fenster[0].bestellt.bereich.rootPath).toBe(VORHANDEN);
+  });
+
+  it('Gegenprobe: bei ausgeschalteter Wiederherstellung bleiben Lage und Maximierung wie bisher', async () => {
+    const fenster = await starte({
+      apps: [{ area: { rootPath: FEHLT }, windows: [fensterStand(LAGE_1, true)] }],
+      restoreSession: false,
+    });
+    expect(bestellt(fenster)).toEqual([ERSATZ]);
+    // Der Hinweis käme erst mit dem Zeigen des Fensters; ohne diesen Schritt
+    // wäre die folgende Zusicherung leer.
+    fenster[0].zeige();
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('Gegenprobe: neben einer hergestellten Applikation entsteht kein Ersatz-Fenster', async () => {
+    const fenster = await starte({
+      apps: [
+        { area: { rootPath: FEHLT }, windows: [fensterStand(LAGE_1, true)] },
+        { area: { rootPath: VORHANDEN }, windows: [fensterStand(LAGE_2, false)] },
+      ],
+    });
+    expect(fenster).toHaveLength(1);
+    expect(fenster[0].bestellt).toMatchObject({ bounds: LAGE_2, maximized: false });
+    expect(fenster[0].bestellt.bereich.rootPath).toBe(VORHANDEN);
+  });
+
+  describe('Fenster für die ungespeicherten Entwürfe des fehlenden Bereichs', () => {
+    const entwurf = (area) => ({
+      id: 'entwurf-1',
+      area,
+      workspaceId: null,
+      appKey: null,
+      content: 'nie gespeichert',
+      tabSettings: {},
+      order: 0,
+    });
+
+    it('öffnet neben einer hergestellten Applikation in der Lage des fehlenden Fensters', async () => {
+      const fenster = await starte({
+        apps: [
+          { area: { rootPath: FEHLT }, windows: [fensterStand(LAGE_1, true)] },
+          { area: { rootPath: VORHANDEN }, windows: [fensterStand(LAGE_2, false)] },
+        ],
+        entwuerfe: [entwurf(FEHLT)],
+      });
+      expect(fenster).toHaveLength(2);
+      expect(fenster[0].bestellt).toMatchObject({ bounds: LAGE_2, maximized: false });
+      expect(fenster[0].bestellt.entwuerfe).toEqual([]);
+      expect(fenster[1].bestellt).toEqual({ ...ERSATZ, entwuerfe: ['entwurf-1'] });
+    });
+
+    it('Gegenprobe: ohne fehlenden Bereich bleibt es bei der Vorgabe-Größe', async () => {
+      const fenster = await starte({
+        apps: [{ area: { rootPath: VORHANDEN }, windows: [fensterStand(LAGE_2, false)] }],
+        entwuerfe: [entwurf(null)],
+      });
+      expect(fenster).toHaveLength(2);
+      expect(fenster[1].bestellt).toEqual({ ...VORGABE, entwuerfe: ['entwurf-1'] });
+    });
+  });
+});
+
+// 4T-003187 (Story 4S-000020 AK1, im Prüf-Block der Aufgabe AK4): Der
+// gewöhnliche Neustart läuft über die echte Sicherung aus
+// window-persistence.js, damit Speichern und Anwenden in einem Zug gemessen
+// sind.
+describe('Gewöhnlicher Neustart mit mehreren Fenstern (4T-003187)', () => {
+  const LAGE_1 = { x: 140, y: 90, width: 1010, height: 720 };
+  const LAGE_2 = { x: 1300, y: 60, width: 610, height: 480 };
+  // Fenster-Ersatz für die echte Sicherung: maximiert liefert getBounds die
+  // Bildschirm-Fläche und getNormalBounds die Lage davor, wie Electron.
+  const offenesFenster = (id, lage, maximiert) => ({
+    webContents: { id },
+    isDestroyed: () => false,
+    isFullScreen: () => false,
+    isMaximized: () => maximiert,
+    isMinimized: () => false,
+    getBounds: () => (maximiert ? { x: -8, y: -8, width: 1936, height: 1096 } : lage),
+    getNormalBounds: () => lage,
+  });
+
+  it('jedes Fenster behält über Sichern und Neustart seinen eigenen Zustand', async () => {
+    const offen = new Map([
+      [1, offenesFenster(1, LAGE_1, true)],
+      [2, offenesFenster(2, LAGE_2, false)],
+    ]);
+    let stand = null;
+    const sicherung = createWindowPersistence({
+      appRegistry: {
+        appIds: () => [10],
+        windowsOf: () => [1, 2],
+        getArea: () => ({ rootPath: VORHANDEN }),
+        getWorkspace: () => null,
+        getAppKey: () => null,
+      },
+      getStore: () => ({
+        set: (wert) => {
+          stand = JSON.parse(JSON.stringify(wert));
+        },
+      }),
+      windows: () => offen,
+      activeBooks: () => new Map(),
+      activeShelves: () => new Map(),
+      workspacesState: () => [],
+    });
+    sicherung.sichereUndSperreBeimBeenden();
+
+    const fenster = await starte({ apps: stand.apps });
+    expect(
+      fenster.map((win) => win.bestellt).map(({ bounds, maximized }) => ({ bounds, maximized })),
+    ).toEqual([
+      { bounds: LAGE_1, maximized: true },
+      { bounds: LAGE_2, maximized: false },
+    ]);
   });
 });

@@ -19,6 +19,8 @@
 //   queryFileMissing  «keine Abfrage-Datei» bei `db-query`, `db-for-each` und
 //                     `db-open-list` (Db, Dg).
 //   queryInvalid      «Abfrage fehlerhaft» bei denselben Befehlen.
+//   partsMissing      von der Abfrage-Datei, einem geteilten Dokument, fehlen
+//                     Teile (4T-003189); derselbe Code wie im Lauf.
 //   queryNoRecords    `db-for-each` über eine Abfrage ohne `TABLE RECORDS` oder
 //                     mit Gruppen (Dc).
 //   recordOutsideLoop `{{record:…}}` außerhalb einer Schleife `db-for-each`.
@@ -146,8 +148,8 @@ function pruefeFeld(tabelle, feld, melde) {
 }
 
 /**
- * Die Abfrage-Datei eines Befehls; meldet `queryFileMissing`, `queryInvalid`
- * und bei `db-for-each` `queryNoRecords`.
+ * Die Abfrage-Datei eines Befehls; meldet `queryFileMissing`, `partsMissing`,
+ * `queryInvalid` und bei `db-for-each` `queryNoRecords`.
  *
  * @returns {{name: string, fields: string[]}|null} die Tabelle einer Schleife,
  *   deren Felder `{{record:…}}` prüft, sonst null.
@@ -157,6 +159,10 @@ function pruefeAbfrage(keyword, options, pfad, melde) {
   if (!lage) return null;
   if (lage.state === 'missing') {
     melde('queryFileMissing', { path: pfad });
+    return null;
+  }
+  if (lage.state === 'partsMissing') {
+    melde('partsMissing', { path: pfad, teile: lage.parts });
     return null;
   }
   if (lage.state !== 'ok') {

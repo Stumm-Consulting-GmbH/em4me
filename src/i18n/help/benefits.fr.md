@@ -7,7 +7,7 @@ Cette page ne répond pas à la question **comment** faire, mais à la question 
 Lire, écrire et vérifier sont des activités différentes, et elles demandent des présentations différentes du même texte. Plutôt que d'imposer un compromis, l'application tient huit vues à disposition, entre lesquelles une touche suffit à basculer : la page finie pour la lecture, le texte source pour le travail précis, les deux côte à côte pour la comparaison, le mode direct pour écrire sans rupture, la carte mentale pour voir la structure, le canevas pour des cartes sur une surface, le tableau pour des tâches en colonnes et les diapositives pour un exposé. Le changement ne coûte rien et ne modifie jamais le fichier.
 
 - **Rendu** pour lire, **code source** pour le travail précis sur la syntaxe.
-- **Partagée** montre source et résultat côte à côte, pour les constructions délicates.
+- **Partagé** montre source et résultat côte à côte, pour les constructions délicates.
 - **Direct** met en forme pendant la frappe et n'affiche les caractères Markdown que dans la ligne courante.
 - **Carte mentale** transforme la structure des titres en arborescence.
 - **Canevas** montre une surface avec des cartes et des connexions qui se trouve dans le document lui-même.

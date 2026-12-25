@@ -495,6 +495,10 @@ for (const code of LOCALE_CODES) {
     }
   }
 }
+const handbuchFranzösisch = fs
+  .readdirSync(path.join(I18N_DIR, 'help'))
+  .filter((n) => n.endsWith('.fr.md'))
+  .map((datei) => ({ datei, text: fs.readFileSync(path.join(I18N_DIR, 'help', datei), 'utf8') }));
 const handbuchSeitenleiste = {
   es: fs.readFileSync(path.join(I18N_DIR, 'help', 'sidebar.es.md'), 'utf8'),
   fr: fs.readFileSync(path.join(I18N_DIR, 'help', 'sidebar.fr.md'), 'utf8'),
@@ -518,11 +522,79 @@ describe('Schreibweise der Text-Inhalte (4T-003142)', () => {
       .map(({ code, datei, schluessel }) => `${code}/${datei}: ${schluessel}`);
     expect(funde).toEqual([]);
     const ansicht = schreibWerte.find((w) => w.code === 'fr' && w.schluessel === 'view.split');
-    expect(ansicht.wert).toBe('Divisé');
+    expect(ansicht.wert).toBe('Partagé');
   });
 
   it('die Handbuch-Seite «Seitenleiste» übernimmt die berichtigten Beschriftungen', () => {
     expect(handbuchSeitenleiste.es).toContain('Código fuente, Dividido y En vivo');
-    expect(handbuchSeitenleiste.fr).toContain('Source, Divisé et Direct');
+    expect(handbuchSeitenleiste.fr).toContain('Source, Partagé et Direct');
   });
+
+  // 4T-003199: Die geteilte Ansicht trägt je Sprache einen Namen, den des Menüs.
+  it('Menü, Einstellungen und Ansichts-Name nennen die geteilte Ansicht gleich', () => {
+    const name = (code, schluessel) =>
+      schreibWerte.find((w) => w.code === code && w.schluessel === schluessel)?.wert;
+    for (const code of LOCALE_CODES) {
+      const menue = name(code, 'menu.view.split');
+      expect(menue, code).toBeTruthy();
+      expect(name(code, 'view.split'), code).toBe(menue);
+      expect(name(code, 'settings.defaultViewMode.split'), code).toBe(menue);
+    }
+  });
+
+  it('das Französische nennt die geteilte Ansicht nirgends «scindée» oder «divisée»', () => {
+    const alterName = [
+      /\bvues?\s+(scindée|divisée)/i,
+      /\*\*(Scindée|Divisée?)\*\*|\|\s*(Scindée|Divisée?)\s*\|/,
+      /\((Scindée|Divisée?) par défaut|;\s(Scindée|Divisée?), Source|, (Scindée|Divisée?) par défaut/,
+      /\b(Source|Rendu), (Scindée?|Divisée?)\b/i,
+    ];
+    const texte = [
+      ...schreibWerte
+        .filter((w) => w.code === 'fr')
+        .map((w) => ({ ort: w.schluessel, text: w.wert })),
+      ...handbuchFranzösisch.map((h) => ({ ort: h.datei, text: h.text })),
+    ];
+    const funde = texte
+      .filter(({ text }) => alterName.some((re) => re.test(text)))
+      .map(({ ort }) => ort);
+    expect(funde).toEqual([]);
+  });
+
+  it('die vorgeschlagenen Dateinamen tragen ihre Akzente', () => {
+    const wert = (code, schluessel) =>
+      schreibWerte.find((w) => w.code === code && w.schluessel === schluessel).wert;
+    expect(wert('es', 'exchange.export.fileStem')).toBe('Configuración');
+    expect(wert('fr', 'exchange.export.fileStem')).toBe('Paramètres');
+    expect(wert('fr', 'locales.template.fileStem')).toBe('modèle-de-langue');
+    expect(wert('fr', 'locales.update.fileStem')).toBe('mis-à-jour');
+  });
+});
+
+// 4T-002809 (Epic 3E-000493): Die Hinweistexte der sechs Panel-Schalter und von
+// «Bearbeiten» trugen ihr Kürzel als festen Text und zeigten nach einer
+// Umbelegung das alte. Das wirksame Kürzel hängt seither die Oberfläche an; ein
+// Kürzel im Text stünde doppelt da.
+describe('Hinweistexte der Statusleiste ohne festes Kürzel (4T-002809)', () => {
+  const SCHLUESSEL = [
+    'outline.toggleTitle',
+    'outgoing.toggleTitle',
+    'backlinks.toggleTitle',
+    'bookmarks.toggleTitle',
+    'properties.toggleTitle',
+    'tags.toggleTitle',
+    'statusbar.edit',
+  ];
+  for (const code of LOCALE_CODES) {
+    it(`${code}: keiner der sieben Texte enthält ein Kürzel`, () => {
+      const { dict } = ZUSAMMENGESETZT.get(code);
+      for (const schluessel of SCHLUESSEL) {
+        expect(dict[schluessel], schluessel).toBeTruthy();
+        // Weder Klammer noch Tasten-Verbindung noch Tasten-Name.
+        expect(dict[schluessel], schluessel).not.toMatch(
+          /[()+]|\b(Strg|Ctrl|Umschalt|Shift|Alt|Maj|May[uú]s|Maiusc|F\d{1,2})\b/,
+        );
+      }
+    });
+  }
 });

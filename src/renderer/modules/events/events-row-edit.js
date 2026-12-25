@@ -68,7 +68,8 @@ export function addFromForm(ctx, form) {
     return;
   }
   const date = readDateInput(
-    form.querySelector('.pev-form-date').value,
+    // input, weil der umschließende Rahmen dieselbe Klasse trägt.
+    form.querySelector('input.pev-form-date').value,
     'events.hint.badDateInput',
   );
   const end = readDateInput(form.querySelector('.pev-form-end').value, 'events.hint.badEndInput');

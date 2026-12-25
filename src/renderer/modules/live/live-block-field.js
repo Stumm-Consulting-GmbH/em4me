@@ -362,7 +362,10 @@ export function buildBlockWidgetValue(state) {
               ? state.doc.sliceString(0, state.doc.line(frontmatterEndLine).to) + '\n'
               : '';
           cacheKey = `toc:${toc.schluessel}:${mermaidHash(docPrefix)}:${mermaidHash(source)}`;
-        } else if (lang === 'perspective-table') {
+        } else if (lang.split(/\s+/)[0] === 'perspective-table') {
+          // 4T-001952: Nur das erste Wort zählt, wie in der Zaun-Regel der
+          // Anzeige (markdown.js). Der Schlüssel schaltet den Klick-Weg frei,
+          // und jeder Block, der als Tabelle erscheint, soll ihn haben.
           cacheKey = `perspective-table:${mermaidHash(source)}`;
         } else if (lang === 'perspective-events') {
           // 4T-000512 (Epic 3E-000092): Stichtag im Cache-Key — die Differenz-

@@ -19,11 +19,21 @@ const { canvasFenceBlock } = require('./canvas/canvas-core.js');
 // 4T-002513 (Epic 3E-000402): das Gerüst des Dashboards aus dem Dashboard-Kern,
 // aus demselben Grund und ebenso prozessneutral.
 const { dashboardGeruest } = require('./dashboard/dashboard-core.js');
+// 4T-003196: Wo ein privater Kommentar steht, sagt allein die gemeinsame
+// Erkennung der Anwendung; sie fragt für Code die Anzeige. Hier steht keine
+// eigene Regel für Kommentar-Grenzen, Code-Blöcke oder Code-Stücke.
+const { findPercentCommentRanges } = require('./markdown/plugins/comments.js');
+const { frontmatterGrenze } = require('./markdown/frontmatter-grenze.js');
 
-// Die sieben Zeichen-Formate mit ihren Markern. open/close getrennt wegen des
-// asymmetrischen Critic-Kommentars ({>>…<<}). `avoid` markiert 1-Zeichen-
-// Marker, die nicht anschlagen dürfen, wenn direkt ein gleiches Zeichen
-// daneben steht (Kursiv `*` neben Fett `**`, Mathe `$` neben Block `$$`).
+// Die acht Zeichen-Formate mit ihren Markern. open/close getrennt wegen der
+// asymmetrischen Anmerkung von Critic Markup ({>>…<<}, Format `comment`).
+// `avoid` markiert 1-Zeichen-Marker, die nicht anschlagen dürfen, wenn direkt
+// ein gleiches Zeichen daneben steht (Kursiv `*` neben Fett `**`, Mathe `$`
+// neben Block `$$`).
+// 4T-003196: `privateComment` ist der private Kommentar. Seine beiden Marker
+// sind gleich und wirken über Absätze hinweg, deshalb läuft er nicht über die
+// Marker-Suche der übrigen Formate, sondern über wechslePrivatenKommentar.
+const PRIVATER_KOMMENTAR = 'privateComment';
 const INLINE_FORMATS = {
   bold: { open: '**', close: '**' },
   italic: { open: '*', close: '*', avoid: '*' },
@@ -32,10 +42,13 @@ const INLINE_FORMATS = {
   code: { open: '`', close: '`' },
   math: { open: '$', close: '$', avoid: '$' },
   comment: { open: '{>>', close: '<<}' },
+  [PRIVATER_KOMMENTAR]: { open: '%%', close: '%%' },
 };
 
 // Reihenfolge für „Formatierung entfernen": spezifische/längere Marker zuerst
-// (Kommentar, dann 2-Zeichen, dann 1-Zeichen), Fett vor Kursiv.
+// (Anmerkung, dann 2-Zeichen, dann 1-Zeichen), Fett vor Kursiv. Der private
+// Kommentar steht bewusst nicht hier: Seine Marker fallen über die erkannten
+// Kommentar-Bereiche weg, nicht über eine Paar-Suche (clearInlineFormats).
 const CLEAR_ORDER = ['comment', 'bold', 'strikethrough', 'highlight', 'italic', 'code', 'math'];
 
 function isWordChar(ch) {
@@ -107,12 +120,133 @@ function hasInnerMarkers(text, a, b, format) {
   );
 }
 
+// --- 4T-003196: privater Kommentar ---------------------------------------------
+//
+// Grundsatz: Jede Änderung wird an der gemeinsamen Erkennung gegengeprüft. Sie
+// gilt nur, wenn danach genau die bisherigen Kommentare bestehen, vermehrt um
+// den neuen oder vermindert um die aufgelösten. Damit entsteht nie ein
+// unpaariger Marker und nie ein Marker, den die Anzeige anders liest: in Code
+// (Zaun, Einrückung, Code-Stück), hinter einem Rückstrich, neben einem
+// einzelnen Prozentzeichen oder in einem bestehenden Kommentar geschieht
+// nichts.
+
+// Kommentar-Bereiche des Dokuments in dessen Stellen, wie Anzeige und Editor
+// sie lesen: Das Frontmatter zählt nicht mit, dort ist der Marker gewöhnlicher
+// Text eines Werts. `ab` ist der Anfang des Rumpfs.
+function kommentarBereiche(text) {
+  const grenze = frontmatterGrenze(text);
+  const ab = grenze ? grenze.ende : 0;
+  const ranges = findPercentCommentRanges(text.slice(ab)).map((r) => ({
+    from: r.from + ab,
+    to: r.to + ab,
+    closed: r.closed,
+  }));
+  return { ab, ranges };
+}
+
+const bereichsBild = (ranges) => ranges.map((r) => `${r.from}-${r.to}-${r.closed}`).join(',');
+
+// Text ohne die Marker der Kommentare `weg` (geschlossene Bereiche aus
+// `ranges`), oder null, wenn die Erkennung danach nicht genau die übrigen
+// Kommentare an ihren verschobenen Stellen findet.
+function ohneKommentarMarker(text, weg, ranges) {
+  const stellen = weg.flatMap((r) => [r.from, r.to - 2]).sort((x, y) => x - y);
+  const vor = (pos) => 2 * stellen.filter((s) => s < pos).length;
+  const teile = [];
+  let pos = 0;
+  for (const s of stellen) {
+    teile.push(text.slice(pos, s));
+    pos = s + 2;
+  }
+  teile.push(text.slice(pos));
+  const neu = teile.join('');
+  const soll = ranges
+    .filter((r) => !weg.includes(r))
+    .map((r) => ({ from: r.from - vor(r.from), to: r.to - vor(r.to), closed: r.closed }));
+  return bereichsBild(kommentarBereiche(neu).ranges) === bereichsBild(soll) ? neu : null;
+}
+
+// Der geschlossene Kommentar, den [a, b) genau trifft: seinen Inhalt (auch
+// ohne dessen Leerraum am Rand) oder ihn samt beiden Markern.
+function getroffenerKommentar(text, a, b, ranges) {
+  for (const r of ranges) {
+    if (!r.closed) continue;
+    if (r.from === a && r.to === b) return r;
+    if (r.from + 2 === a && r.to - 2 === b) return r;
+    const innen = trimSpan(text, r.from + 2, r.to - 2);
+    if (a < b && innen.from === a && innen.to === b) return r;
+  }
+  return null;
+}
+
+// Wechsel des privaten Kommentars an [from, to): { art: 'loesen' | 'setzen',
+// from, to, insert, selFrom, selTo } oder null, wenn nichts geschieht.
+function wechslePrivatenKommentar(text, from, to) {
+  const { from: a, to: b } = formatTargetSpan(text, from, to);
+  const { ab, ranges } = kommentarBereiche(text);
+  // Im Frontmatter verbirgt der Marker nichts: nichts.
+  if (a < ab) return null;
+
+  const treffer = getroffenerKommentar(text, a, b, ranges);
+  if (treffer) {
+    if (ohneKommentarMarker(text, [treffer], ranges) === null) return null;
+    const innen = text.slice(treffer.from + 2, treffer.to - 2);
+    // Die Auswahl bleibt auf demselben Text; war der Kommentar samt Markern
+    // markiert, steht sie danach auf seinem Inhalt.
+    const samtMarkern = treffer.from === a;
+    return {
+      art: 'loesen',
+      from: treffer.from,
+      to: treffer.to,
+      insert: innen,
+      selFrom: samtMarkern ? a : a - 2,
+      selTo: samtMarkern ? a + innen.length : b - 2,
+    };
+  }
+
+  // Leeres Paar nur, wo kein Prozentzeichen angrenzt: Mit ihm stünden mehr als
+  // vier in Folge, und welche zwei ein Marker sind, wäre nicht mehr zu sehen.
+  if (a === b && (text[a - 1] === '%' || text[a] === '%')) return null;
+  const davor = ranges.filter((r) => r.to <= a);
+  const danach = ranges.filter((r) => r.from >= b);
+  // Berührt [a, b) einen Kommentar, ohne ihn genau zu treffen: nichts.
+  if (davor.length + danach.length !== ranges.length) return null;
+  const insert = `%%${text.slice(a, b)}%%`;
+  const soll = [
+    ...davor,
+    { from: a, to: b + 4, closed: true },
+    ...danach.map((r) => ({ from: r.from + 4, to: r.to + 4, closed: r.closed })),
+  ];
+  const neu = text.slice(0, a) + insert + text.slice(b);
+  if (bereichsBild(kommentarBereiche(neu).ranges) !== bereichsBild(soll)) return null;
+  return { art: 'setzen', from: a, to: b, insert, selFrom: a + 2, selTo: b + 2 };
+}
+
+// Stehen Kommentar-Marker so nah an [a, b), dass die Auswahl einen Kommentar
+// genau treffen kann? Billige Vorprüfung vor der Erkennung über das ganze
+// Dokument (detectInlineFormats läuft bei jeder Bewegung der Schreibmarke).
+function kommentarMarkerNah(text, a, b) {
+  if (text.slice(a, a + 2) === '%%' && text.slice(b - 2, b) === '%%') return true;
+  let l = a;
+  let r = b;
+  while (l > 0 && /\s/.test(text[l - 1])) l--;
+  while (r < text.length && /\s/.test(text[r])) r++;
+  return text.slice(l - 2, l) === '%%' && text.slice(r, r + 2) === '%%';
+}
+
 // Kern: ein Zeichen-Format auf [from, to) toggeln. Erst Ziel-Bereich [a, b)
 // bestimmen (Selektion getrimmt bzw. Wort unter Cursor), dann Marker außen
 // oder innen erkennen (Toggle aus) oder hinzufügen (Toggle ein).
+// 4T-003196: Beim privaten Kommentar ist das Ergebnis null, wenn nichts
+// geschieht; alle übrigen Formate liefern stets eine Änderung.
 function applyInlineFormat(text, from, to, formatId) {
   const format = INLINE_FORMATS[formatId];
   if (!format) throw new Error(`Unbekanntes Format: ${formatId}`);
+  if (formatId === PRIVATER_KOMMENTAR) {
+    const w = wechslePrivatenKommentar(text, from, to);
+    if (!w) return null;
+    return { from: w.from, to: w.to, insert: w.insert, selFrom: w.selFrom, selTo: w.selTo };
+  }
   const { open, close } = format;
 
   const span = formatTargetSpan(text, from, to);
@@ -181,6 +315,19 @@ function stripAllMarkers(s) {
 // „Formatierung entfernen": streift alle Zeichen-Format-Marker innerhalb der
 // Selektion (bzw. des Worts unter dem Cursor). Link-Syntax bleibt unberührt,
 // weil deren Marker ([ ] ( )) nicht in CLEAR_ORDER stehen.
+// 4T-003196: Allein bei den beiden Kommentar-Formen (Anmerkung und privater
+// Kommentar) zählen auch die Marker unmittelbar außerhalb, damit der Befehl
+// direkt nach dem Einfügen wirkt; dort steht die Auswahl auf dem inneren Text.
+// Alle übrigen Formate werden wie bisher nur innerhalb gestreift. Die Marker
+// privater Kommentare fallen nur für Kommentare weg, die ganz in der Auswahl
+// liegen, und nur, wenn die Erkennung den Rest danach unverändert liest.
+// 4T-003399 (Nachtrag Fehler-Release 2): und nur, wenn die Auswahl aus dem
+// Kommentar selbst besteht, also genau dem Kommentar samt Markern oder seinem
+// Inhalt (der dann auf den Kommentar erweitert wird); Leerraum am Rand zählt
+// nicht mit. Über eine größere Auswahl, etwa Strg+A, legte der Befehl sonst
+// Kommentare offen, ohne Hinweis, auch einen einzelnen. Umfasst die Auswahl
+// anderen Text, bleiben alle Kommentare samt Markern stehen; die übrigen
+// Formate fallen wie bisher.
 function clearInlineFormats(text, from, to) {
   let a = from;
   let b = to;
@@ -189,7 +336,31 @@ function clearInlineFormats(text, from, to) {
     a = w.from;
     b = w.to;
   }
-  const mid = stripAllMarkers(text.slice(a, b));
+  const ranges = text.includes('%%') ? kommentarBereiche(text).ranges : [];
+  for (let weiter = true; weiter;) {
+    weiter = false;
+    if (hasOuterMarkers(text, a, b, INLINE_FORMATS.comment)) {
+      a -= 3;
+      b += 3;
+      weiter = true;
+    }
+    if (ranges.some((r) => r.closed && r.from === a - 2 && r.to === b + 2)) {
+      a -= 2;
+      b += 2;
+      weiter = true;
+    }
+  }
+  let mid = text.slice(a, b);
+  const drin = ranges.filter((r) => r.closed && r.from >= a && r.to <= b);
+  // 4T-003399 (Nachtrag Fehler-Release 2): Die Auswahl ohne Leerraum am Rand
+  // deckt sich genau mit dem einen Kommentar samt Markern.
+  const kern = trimSpan(text, a, b);
+  const nurKommentar = drin.length === 1 && drin[0].from === kern.from && drin[0].to === kern.to;
+  if (nurKommentar) {
+    const ohne = ohneKommentarMarker(text, drin, ranges);
+    if (ohne !== null) mid = ohne.slice(a, b - 4 * drin.length);
+  }
+  mid = stripAllMarkers(mid);
   return { from: a, to: b, insert: mid, selFrom: a, selTo: a + mid.length };
 }
 
@@ -203,6 +374,15 @@ function detectInlineFormats(text, from, to) {
   const active = [];
   for (const formatId of Object.keys(INLINE_FORMATS)) {
     const format = INLINE_FORMATS[formatId];
+    // 4T-003196: Der private Kommentar gilt als aktiv, wenn der Befehl ihn an
+    // dieser Stelle auflöste.
+    if (formatId === PRIVATER_KOMMENTAR) {
+      if (kommentarMarkerNah(text, span.from, span.to)) {
+        const w = wechslePrivatenKommentar(text, from, to);
+        if (w && w.art === 'loesen') active.push(formatId);
+      }
+      continue;
+    }
     if (
       hasOuterMarkers(text, span.from, span.to, format) ||
       hasInnerMarkers(text, span.from, span.to, format)

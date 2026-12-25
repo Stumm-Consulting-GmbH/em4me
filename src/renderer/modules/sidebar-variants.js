@@ -46,6 +46,30 @@ let globalVariants = [];
 let areaVariants = [];
 let areaHasArea = false;
 let areaName = null;
+// 4T-003186: Wurzel des Bereichs, aus dem `areaVariants` stammt. Der Name
+// reicht zur Unterscheidung nicht, zwei Bereiche können gleich heißen.
+let areaRootPath = null;
+
+// 4T-003135 (Epic 3E-000488), 4T-003186 (Epic 3E-000492): Die Schreib-Aktionen
+// einer Liste laufen nacheinander, je Liste in einer eigenen Kette. Seit die
+// neue Liste erst nach dem Schreiben gilt, bildete eine zweite Aktion, die vor
+// dem Ende der ersten begann, ihre Liste noch aus dem alten Stand und
+// überschrieb die erste Änderung. Jedes Kettenglied bildet seine Liste deshalb
+// erst, wenn es an der Reihe ist, aus dem dann gültigen Stand; ein Fehlschlag
+// oder eine Ausnahme eines Glieds bricht die Kette nicht ab.
+function neueSchreibKette() {
+  let kette = Promise.resolve();
+  return (glied) => {
+    const ergebnis = kette.then(glied);
+    kette = ergebnis.then(
+      () => undefined,
+      () => undefined,
+    );
+    return ergebnis;
+  };
+}
+const inGlobalerSchreibKette = neueSchreibKette();
+const inBereichsSchreibKette = neueSchreibKette();
 
 // Eindeutige IDs nach dem Muster der Farbschemas (settings-page.js).
 let variantIdCounter = 0;
@@ -124,6 +148,7 @@ export async function refreshAreaVariants() {
     JSON.stringify(nextList) !== JSON.stringify(areaVariants);
   areaHasArea = nextHasArea;
   areaName = nextName;
+  areaRootPath = res && res.rootPath ? res.rootPath : null;
   areaVariants = nextList;
   if (changed) fireChanged();
 }
@@ -132,6 +157,7 @@ export async function refreshAreaVariants() {
 // nachziehen (der Broadcast erreicht zusätzlich alle übrigen Fenster).
 async function persistAreaVariants(nextList) {
   if (typeof api.sidebarVariantsSetAreaConfig !== 'function') return false;
+  const bereich = areaRootPath;
   let res;
   try {
     res = await api.sidebarVariantsSetAreaConfig(nextList.map(cloneVariant));
@@ -144,50 +170,71 @@ async function persistAreaVariants(nextList) {
     meldeSchreibFehlschlag('sidebarVariants.saveFailed', res);
     return false;
   }
+  // 4T-003186: Hat der Bereich während des Schreibens gewechselt, gehört die
+  // Antwort dem alten. Übernommen trüge die nächste Aktion dessen Liste in den
+  // neuen Bereich.
+  if (areaRootPath !== bereich) return true;
   areaVariants = normalizeSidebarVariantList(res.config);
   fireChanged();
   return true;
+}
+
+// 4T-003186: Reiht eine Bereichs-Aktion ein und merkt den Bereich, für den sie
+// ausgelöst wurde. Ist beim Antritt ein anderer Bereich geöffnet, endet sie
+// ohne Schreiben mit `fehlschlag`.
+function aendereBereichsListe(fehlschlag, glied) {
+  const bereich = areaRootPath;
+  return inBereichsSchreibKette(() => (areaRootPath === bereich ? glied() : fehlschlag));
 }
 
 export async function saveAreaVariant(name) {
   const trimmed = typeof name === 'string' ? name.trim() : '';
   if (trimmed === '' || !areaHasArea) return null;
   const data = captureCurrentVariantData();
-  const next = areaVariants.map(cloneVariant);
-  const existing = next.find((v) => v.name === trimmed);
-  if (existing) {
-    existing.layout = data.layout;
-    existing.visibility = data.visibility;
-  } else {
-    next.push({ id: nextVariantId(), name: trimmed, ...data });
-  }
-  const ok = await persistAreaVariants(next);
-  return ok ? areaVariants.find((v) => v.name === trimmed) || null : null;
+  return aendereBereichsListe(null, async () => {
+    const next = areaVariants.map(cloneVariant);
+    let saved = next.find((v) => v.name === trimmed);
+    if (saved) {
+      saved.layout = data.layout;
+      saved.visibility = data.visibility;
+    } else {
+      saved = { id: nextVariantId(), name: trimmed, ...data };
+      next.push(saved);
+    }
+    return (await persistAreaVariants(next)) ? saved : null;
+  });
 }
 
 export async function renameAreaVariant(id, name) {
   const trimmed = typeof name === 'string' ? name.trim() : '';
-  const next = areaVariants.map(cloneVariant);
-  const variant = next.find((v) => v.id === id);
-  if (!variant || trimmed === '' || variant.name === trimmed) return false;
-  variant.name = trimmed;
-  return persistAreaVariants(next);
+  return aendereBereichsListe(false, () => {
+    const next = areaVariants.map(cloneVariant);
+    const variant = next.find((v) => v.id === id);
+    if (!variant || trimmed === '' || variant.name === trimmed) return false;
+    variant.name = trimmed;
+    return persistAreaVariants(next);
+  });
 }
 
 export async function overwriteAreaVariant(id) {
-  const next = areaVariants.map(cloneVariant);
-  const variant = next.find((v) => v.id === id);
-  if (!variant) return false;
+  // Die Anordnung wird beim Auslösen festgehalten, nicht erst im Kettenglied.
   const data = captureCurrentVariantData();
-  variant.layout = data.layout;
-  variant.visibility = data.visibility;
-  return persistAreaVariants(next);
+  return aendereBereichsListe(false, () => {
+    const next = areaVariants.map(cloneVariant);
+    const variant = next.find((v) => v.id === id);
+    if (!variant) return false;
+    variant.layout = data.layout;
+    variant.visibility = data.visibility;
+    return persistAreaVariants(next);
+  });
 }
 
 export async function deleteAreaVariant(id) {
-  const next = areaVariants.filter((v) => v.id !== id).map(cloneVariant);
-  if (next.length === areaVariants.length) return false;
-  return persistAreaVariants(next);
+  return aendereBereichsListe(false, () => {
+    const next = areaVariants.filter((v) => v.id !== id).map(cloneVariant);
+    if (next.length === areaVariants.length) return false;
+    return persistAreaVariants(next);
+  });
 }
 
 export function findAreaVariantById(id) {
@@ -220,23 +267,6 @@ export function captureCurrentVariantData() {
     visibility[id] = [panelRawVisible(id, 0), panelRawVisible(id, 1)];
   }
   return { layout: JSON.parse(JSON.stringify(getSidebarLayout())), visibility };
-}
-
-// 4T-003135 (Epic 3E-000488): Die vier Schreib-Aktionen der globalen Liste
-// laufen nacheinander. Seit die neue Liste erst nach dem Schreiben gilt,
-// bildete eine zweite Aktion, die vor dem Ende der ersten begann, ihre Liste
-// noch aus dem alten Stand und überschrieb die erste Änderung. Jedes
-// Kettenglied bildet seine Liste deshalb erst, wenn es an der Reihe ist, aus
-// dem dann gültigen Stand; ein Fehlschlag oder eine Ausnahme eines Glieds
-// bricht die Kette nicht ab.
-let globaleSchreibKette = Promise.resolve();
-function inGlobalerSchreibKette(glied) {
-  const ergebnis = globaleSchreibKette.then(glied);
-  globaleSchreibKette = ergebnis.then(
-    () => undefined,
-    () => undefined,
-  );
-  return ergebnis;
 }
 
 // Speichern aus der aktuellen Anordnung. Existiert in der Liste bereits

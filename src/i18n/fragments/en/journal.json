@@ -11,6 +11,8 @@
   "journal.nachtragen.keine": "No existing entries were found for this journal.",
   "journal.nachtragen.failed": "The entries could not be completed.",
   "journal.nachtragen.fertig": "Completed: {geaendert} changed, {unveraendert} already complete, {fehler} skipped.",
+  "journal.nachtragen.ungespeichert.one": "1 entry is open with unsaved changes and was not changed.",
+  "journal.nachtragen.ungespeichert.other": "{anzahl} entries are open with unsaved changes and were not changed.",
   "journal.nachtragen.confirm.title": "Add journal properties",
   "journal.nachtragen.confirm.message": "In the journal ‘{journal}’, {geprueft} existing entries will be checked and up to {zuAendern} of them completed. Existing values remain unchanged; the operation cannot be undone.",
   "journal.nachtragen.confirm.ok": "Add",

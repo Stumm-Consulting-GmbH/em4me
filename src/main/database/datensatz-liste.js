@@ -114,7 +114,9 @@ async function liesDatensatzListe({ fsp, wurzel, sicht, tabelle }) {
     if (kopf === null) return fehler(LAGEN.tabelleUnbekannt);
     const aufgeloest = loeseTabelle(wurzel, kopf);
     if (!aufgeloest.ok) return fehler(aufgeloest.lage.code);
-    const bestand = await leseTabellenBestand(fsp, aufgeloest.pfad, tabelle);
+    const bestand = await leseTabellenBestand(fsp, aufgeloest.pfad, tabelle, {
+      nurLesen: true,
+    });
     if (!bestand.ok) return fehler(bestand.lage.code);
 
     const { definition, fields } = bestand;

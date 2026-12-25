@@ -7,7 +7,7 @@ Un clic destro nell'editor apre un menu contestuale che rende accessibili i cost
 Dall'alto verso il basso, il menu è suddiviso in sette gruppi:
 
 - **Collegamento** — racchiudere la selezione come collegamento wiki o come collegamento esterno.
-- **Formato** — livello carattere: grassetto, corsivo, barrato, evidenziato, codice, formula, commento e «rimuovi formattazione».
+- **Formato** — livello carattere: grassetto, corsivo, barrato, evidenziato, codice, formula, commento (un commento privato, non visibile in nessuna vista né in alcuna esportazione), con l'estensione «Critic Markup» attivata anche annotazione (Critic Markup), e «rimuovi formattazione».
 - **Paragrafo** — livello riga: elenco puntato, elenco numerato, elenco attività, titolo da 1 a 6, nessun titolo e citazione.
 - **Inserisci** — modelli: nota a piè di pagina, tabella, riquadro, linea orizzontale e blocco di codice, più il blocco sommario quando l'estensione «Blocco sommario» è attiva (vedi [Costrutti di blocco](blocks.md)), più Diagramma Mermaid con la scelta di scheletri e blocchi quando l'estensione «Diagrammi Mermaid» è attiva (vedi [Matematica e diagrammi](math-diagrams.md)).
 - **Tabella** — operazioni di modifica per la tabella al cursore; appare solo quando il cursore si trova in una tabella.

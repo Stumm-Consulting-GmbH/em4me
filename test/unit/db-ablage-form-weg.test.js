@@ -44,6 +44,7 @@ import { schluesselRegel } from '../../src/main/database/record-regel-schluessel
 import { erzeugeSperrVerwaltung } from '../../src/main/database/lock-lifecycle.js';
 import { erzeugeAbsichtsProtokoll } from '../../src/main/database/intent-log.js';
 import { erzeugeWiederanlauf } from '../../src/main/database/intent-recovery.js';
+import { zaehleAblageFormWechsel } from '../../src/main/database/storage-form-count.js';
 import { registerDatabaseCsvExportIpc } from '../../src/main/ipc/database-csv-export.js';
 import { registerDatabaseCsvImportIpc } from '../../src/main/ipc/database-csv-import.js';
 import { registerDatabaseSchemaIpc } from '../../src/main/ipc/database-schema.js';
@@ -556,6 +557,105 @@ describe('Wechsel der Ablage-Form: Abweisungen (4T-002638, AK5, S6)', () => {
       });
     expect(standAlles(b)).toEqual(vorher);
   });
+});
+
+// Nachtrag vom 2026-12-23 (Regel aus Antwort 111 Punkt 3 «kein Erfolg ohne
+// eingetragene Datensätze»): Eine Tabelle mit dem reservierten
+// Feld lässt sich nicht als CSV ausgeben und nicht einlesen. Der Wechsel meldete
+// trotzdem Erfolg, und die Datensätze konnten ihm nie folgen.
+describe('Wechsel der Ablage-Form und das reservierte Feld (Nachtrag vom 2026-12-23)', () => {
+  const FAELLE = ['kartei', 'tabelle'].flatMap((form) =>
+    ['db-record', 'DB-Record'].map((feld) => [form, feld]),
+  );
+
+  // «Autoren», deren zweites Feld «ort» den reservierten Namen trägt. In den
+  // Karteikarten heißt die Zeile mit, außer sie fiele mit der Kennung zusammen.
+  async function bereichMitFeld(form, feld) {
+    const b = await bereich(form);
+    const benenne = (pfad, alt, neu) =>
+      fs.writeFileSync(pfad, lies(pfad).replace(alt, neu), 'utf8');
+    benenne(b.kopf, '- name: ort', `- name: ${feld}`);
+    if (feld !== 'db-record')
+      for (const karte of Object.values(b.karten)) benenne(karte, '\nort:', `\n${feld}:`);
+    return b;
+  }
+
+  const abweisung = (feld) => ({ ok: false, code: 'ablageFormFeldReserviert', feld });
+
+  it.each(FAELLE)('Vorschau, Ausgangs-Form %s, Feld «%s»: abgewiesen', async (form, feld) => {
+    const b = await bereichMitFeld(form, feld);
+    const s = strecke(b);
+    const vorher = standAlles(b);
+    // Dieselbe Bedingung wie beim Ausgeben, dem ersten Schritt des Wegs.
+    const aus = { tabelle: 'Autoren', trennzeichen: ';', schutz: false };
+    expect(await s.ruf('database:exportCsv', aus)).toMatchObject({
+      code: 'csvKennungsSpalteBelegt',
+    });
+    const vorschau = await s.ruf('database:ablageFormVorschau', { tabelle: 'Autoren' });
+    expect(vorschau).toMatchObject(abweisung(feld));
+    expect(standAlles(b)).toEqual(vorher);
+  });
+
+  it.each(FAELLE)(
+    'Ausführung ohne Vorschau, Ausgangs-Form %s, Feld «%s»: abgewiesen, nichts geändert',
+    async (form, feld) => {
+      const b = await bereichMitFeld(form, feld);
+      const s = strecke(b);
+      // Die gültige Signatur, damit nicht schon die veraltete Vorschau abweist.
+      const bestand = await leseTabellenBestand(fsp, b.kopf, 'Autoren');
+      const gezaehlt = await zaehleAblageFormWechsel({ bestand, sicht: s.sicht().sicht, fsp });
+      const beleg = b.kopf.replace(/\.md$/, '.mddl');
+      const belegText = () => (fs.existsSync(beleg) ? lies(beleg) : null);
+      const vorher = [standAlles(b), belegText()];
+      const ergebnis = await s.ruf('database:ablageFormWechseln', {
+        tabelle: 'Autoren',
+        signatur: gezaehlt.signatur,
+      });
+      expect(ergebnis).toMatchObject(abweisung(feld));
+      expect([standAlles(b), belegText()]).toEqual(vorher);
+    },
+  );
+
+  it.each(FAELLE)(
+    'Ausweg, Ausgangs-Form %s, Feld «%s»: nach dem Umbenennen gelingt der ganze Weg',
+    async (form, feld) => {
+      const b = await bereichMitFeld(form, feld);
+      const s = strecke(b);
+      const umbenannt = await s.schemaAuftrag.fuehreAus(b.wurzel, {
+        tabelle: b.kopf,
+        schritt: { art: 'renameField', name: feld, neuerName: 'ort' },
+      });
+      expect(umbenannt.ok, JSON.stringify(umbenannt)).toBe(true);
+      await ausgeben(s);
+      const vorschau = await s.ruf('database:ablageFormVorschau', { tabelle: 'Autoren' });
+      expect(vorschau).toMatchObject({ ok: true, datensaetze: 2 });
+      const { signatur } = vorschau;
+      expect(
+        await s.ruf('database:ablageFormWechseln', { tabelle: 'Autoren', signatur }),
+      ).toMatchObject({ ok: true });
+      await einlesenMitKennungen(s);
+      const bestand = await leseTabellenBestand(fsp, b.kopf, 'Autoren');
+      const saetze = bestand.dateien.flatMap((d) => [...d.records.entries()]);
+      expect(saetze.map(([id, satz]) => [id, ...werteDes(satz)]).sort()).toEqual([
+        ['r-00001', 'Ada', 'Bern'],
+        ['r-00002', 'Bob', 'Rom'],
+      ]);
+    },
+  );
+
+  it.each(['kartei', 'tabelle'])(
+    'Gegenprobe, Ausgangs-Form %s: ein ähnlicher Name «db-record-2» wechselt wie bisher',
+    async (form) => {
+      const b = await bereichMitFeld(form, 'db-record-2');
+      const s = strecke(b);
+      const vorschau = await s.ruf('database:ablageFormVorschau', { tabelle: 'Autoren' });
+      const { signatur } = vorschau;
+      expect(
+        await s.ruf('database:ablageFormWechseln', { tabelle: 'Autoren', signatur }),
+      ).toMatchObject({ ok: true, datensaetze: 2 });
+      expect(lies(b.kopf).includes('storage: cards')).toBe(form === 'tabelle');
+    },
+  );
 });
 
 describe('Wechsel der Ablage-Form im Text: Rückfrage beim Speichern (4T-002638, AK6, AK10)', () => {

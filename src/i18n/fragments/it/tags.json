@@ -23,7 +23,7 @@
   "tagRename.reason.geteilt": "Documento suddiviso; qui non si rinomina",
   "tags.title": "Tag",
   "tags.toggle": "Tag",
-  "tags.toggleTitle": "Mostra/nascondi pannello Tag (Ctrl+Maiusc+T)",
+  "tags.toggleTitle": "Mostra/nascondi pannello Tag",
   "tags.filterPlaceholder": "Filtra…",
   "tags.empty": "Nessun tag nel percorso di ricerca corrente",
   "tags.noMatch": "Nessun risultato per questo filtro",

@@ -24,6 +24,10 @@ finds the same file.
 
 ![[attachments/demo-image.png]]
 
+Embedding belongs to the extension **Wiki embeds**, which is switched on from the
+working mode **Advanced** (**Settings → Extensions**); in Beginner mode a link to
+the file stands in its place, here and for the PDF further down.
+
 In the rendered view, click the image to see it enlarged over the whole window.
 Escape, the Close button or a click on the dark area closes it again, and the
 Open in default program button hands the file to the program your system

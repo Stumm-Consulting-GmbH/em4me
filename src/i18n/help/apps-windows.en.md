@@ -169,7 +169,7 @@ This page always applies to **one** area, the open one. A brief view of key figu
 
 ### Recent areas
 
-"File → Area → Recent Areas" lists the recently opened areas by their folder name. A click opens the area with the usual rules. Areas are restored with the session; if an area folder is missing at startup, the corresponding application is not restored and a notice is shown.
+"File → Area → Recent Areas" lists the recently opened areas by their folder name. A click opens the area with the usual rules. Areas are restored with the session; if an area folder is missing at startup, the corresponding application is not restored and a notice is shown. A window without an area that takes its place opens with the position, size and maximized state of the first window of that application; tabs and area do not come along.
 
 ### Start page of an area
 

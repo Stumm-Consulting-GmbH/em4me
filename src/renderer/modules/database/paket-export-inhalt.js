@@ -81,6 +81,7 @@ export function meldungText(antwort) {
   if (!istText(code) || !hatSchluessel(key)) return allgemein;
   const werte = {};
   if (istText(a.pfad)) werte.pfad = a.pfad;
+  if (istText(a.datei)) werte.datei = a.datei;
   if (Array.isArray(a.pfade) && a.pfade.length > 0) werte.dateien = a.pfade.join(', ');
   if (Number.isSafeInteger(a.stand)) werte.stand = a.stand;
   const text = fuelle(t(key), werte);

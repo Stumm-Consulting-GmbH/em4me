@@ -9,7 +9,7 @@
 // Temp-Verzeichnis, gelesen über `readRunState` und den Schreibweg
 // `createWorkflowRunState`, Prüfsumme über `definitionsPruefsumme`. Attrappen
 // sind allein Fenster, Bereichs-Bindung und Index-Fassade (`bufferTextFor`).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +19,16 @@ const require = createRequire(import.meta.url);
 const { registerWorkflowArmedIpc } = require('../../src/main/ipc/workflow-armed.js');
 const { readRunState } = require('../../src/main/ipc/workflow-runs.js');
 const { definitionsPruefsumme } = require('../../src/main/workflows/workflow-definition-hash.js');
+// 4T-003189: ein in Teile zerlegter Workflow und die verdrahteten Prüfer.
+const { writePartLine, PART_SEP, PART_INFIX } = require('../../src/shared/document-parts.js');
+const { readAssembledDocument } = require('../../src/main/documents/document-parts-io.js');
+const { emptyContainer, serializeContainer } = require('../../src/main/documents/mdd-store.js');
+const { createWorkflowRunState } = require('../../src/main/workflows/workflow-run-state.js');
+const { createCheckers } = require('../../src/main/checks/checkers.js');
+const {
+  ENTPRELL_MS,
+  meldeWorkflowEreignis,
+} = require('../../src/main/checks/workflow-event-check.js');
 
 let tmpDirs = [];
 afterEach(() => {
@@ -338,4 +348,134 @@ describe('Scharf-Schaltung bei trigger: event', () => {
     fs.copyFileSync(w.abs('E.mdd'), w2.abs('E.mdd'));
     expect((await w2.zustand('E.md')).status).toBe('definitionChanged');
   });
+});
+
+// 4T-003189 (Epic 3E-000492, Story 4S-000846 AK15): Ein Workflow in einem
+// geteilten Dokument wird als ganzes Dokument gelesen; der Block steht hier im
+// zweiten Teil. Gemessen über die Kanäle und über die Prüfer, wie checkers.js sie
+// verdrahtet.
+describe('Workflow mit dem Block in einem hinteren Teil (4T-003189)', () => {
+  const teilName = (n) => `Ablauf${PART_SEP}${PART_INFIX}${String(n).padStart(5, '0')}.md`;
+  const teil = (text, index) => writePartLine(text, { index, base: 'Ablauf' }).text;
+  const BLOCK = '```workflow\nnotify "x"\n```\n';
+  const geteilt = (kopf) => ({
+    'Ablauf.md': teil(
+      ['---', 'workflow: true', 'name: Ablauf', ...kopf, '---', '', '# Zweck', ''].join('\n'),
+      1,
+    ),
+    [teilName(2)]: teil(`# Schritte\n\n${BLOCK}`, 2),
+    [teilName(3)]: teil('# Verlauf\n\nText\n', 3),
+  });
+  const ohneTeil = (w, n) => fs.rmSync(w.abs(teilName(n)));
+  // Wie das Öffnen im Editor: schreibt den Katalog der Teile in die Begleitdatei.
+  // Nur er weiß, dass am Ende des Dokuments ein Teil fehlt.
+  const oeffne = (w) =>
+    readAssembledDocument(w.abs('Ablauf.md'), fs.readFileSync(w.abs('Ablauf.md'), 'utf8'));
+
+  let checkers = null;
+  afterEach(() => {
+    if (checkers) checkers.workflowEventChecker.stop();
+    checkers = null;
+    vi.useRealTimers();
+  });
+
+  // Die Prüfer aus checkers.js über demselben Bereich.
+  function pruefer(w) {
+    const gesendet = [];
+    checkers = createCheckers({
+      appRegistry: {
+        appIds: () => [1],
+        getArea: () => ({ rootPath: w.root, name: 'Probe' }),
+        findAppByArea: () => 1,
+        windowsOf: () => [],
+      },
+      getStore: () => ({ get: () => undefined }),
+      windows: new Map(),
+      backlinks: {
+        areaTaskLines: () => [],
+        workflowFilesFor: () => ({
+          status: 'ready',
+          dateien: [{ absPath: w.abs('Ablauf.md'), relPath: 'Ablauf.md' }],
+        }),
+      },
+      broadcast: (kanal, nutzlast) => gesendet.push({ kanal, nutzlast }),
+      mddWege: { mddSuspendedPaths: new Set(), mddKeyOf: (p) => p, notifyMddDefect: () => {} },
+    });
+    return (kanal) => gesendet.filter((g) => g.kanal === kanal).flatMap((g) => g.nutzlast.items);
+  }
+
+  it('lässt sich scharf schalten; der Zustand gilt auch für den Stand im Editor', async () => {
+    const w = welt(geteilt(ZEITPLAN));
+    expect(await w.setArmed('Ablauf.md', true)).toMatchObject({
+      ok: true,
+      status: 'armed',
+      nextDue: '2026-10-28T23:00',
+    });
+    expect((await w.zustand('Ablauf.md')).status).toBe('armed');
+    const { stand } = await readRunState(w.abs('Ablauf.md'));
+    expect(stand.armed.hash).toBe(definitionsPruefsumme(W(ZEITPLAN)));
+  });
+
+  it('ist zum Termin fällig; fehlt danach ein Teil, nicht mehr', async () => {
+    const w = welt(geteilt(ZEITPLAN));
+    await w.setArmed('Ablauf.md', true);
+    const laufStand = createWorkflowRunState({
+      mddSuspendedPaths: new Set(),
+      mddKeyOf: (p) => p,
+      notifyMddDefect: () => {},
+    });
+    await laufStand.setNextDue(null, w.abs('Ablauf.md'), '2020-01-01T08:00');
+    const gesendet = pruefer(w);
+    await checkers.workflowScheduleChecker.tick();
+    expect(gesendet('workflow:due').map((i) => [i.name, i.path])).toEqual([
+      ['Ablauf', w.abs('Ablauf.md')],
+    ]);
+    await oeffne(w);
+    ohneTeil(w, 3);
+    const danach = pruefer(w);
+    await checkers.workflowScheduleChecker.tick();
+    expect(danach('workflow:due')).toEqual([]);
+  });
+
+  it('läuft nach seinem Ereignis; fehlt ein Teil, nicht', async () => {
+    const w = welt(geteilt(['trigger: event', 'event: file-created in "Eingang"']));
+    expect((await w.setArmed('Ablauf.md', true)).ok).toBe(true);
+    const gesendet = pruefer(w);
+    const neueDatei = async (name) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      meldeWorkflowEreignis({
+        type: 'file-created',
+        path: w.abs(`Eingang/${name}`),
+        root: w.root,
+      });
+      await vi.advanceTimersByTimeAsync(ENTPRELL_MS);
+      vi.useRealTimers();
+      await checkers.workflowEventChecker.idle();
+    };
+    await neueDatei('Eins.txt');
+    expect(gesendet('workflow:eventDue').map((i) => i.name)).toEqual(['Ablauf']);
+    checkers.workflowEventChecker.stop();
+    ohneTeil(w, 2);
+    const danach = pruefer(w);
+    await neueDatei('Zwei.txt');
+    expect(danach('workflow:eventDue')).toEqual([]);
+  });
+
+  it.each([2, 3])(
+    'ohne Teil %i wird er nicht scharf, und die Antwort nennt den Teil',
+    async (n) => {
+      const w = welt(geteilt(ZEITPLAN));
+      fs.writeFileSync(w.abs('Ablauf.mdd'), serializeContainer(emptyContainer()));
+      await oeffne(w);
+      ohneTeil(w, n);
+      const abgewiesen = {
+        ok: false,
+        code: 'partsMissing',
+        detail: { path: 'Ablauf.md', teile: String(n) },
+      };
+      expect(await w.setArmed('Ablauf.md', true)).toEqual(abgewiesen);
+      expect(await w.zustand('Ablauf.md')).toEqual(abgewiesen);
+      expect((await readRunState(w.abs('Ablauf.md'))).stand).toBe(null);
+    },
+  );
 });

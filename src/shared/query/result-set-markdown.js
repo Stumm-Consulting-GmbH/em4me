@@ -148,15 +148,14 @@ function mussMaskieren(text, i, vorVerweis) {
  * schon), eine Raute wird `&#35;` (die Schlagwort-Erkennung des Index,
  * `TAG_RE` in `tag-erkennung.js`, achtet den Rückstrich nicht und läse aus
  * `\#geheim` ein Schlagwort der Ziel-Notiz; aus der Entität liest sie allein
- * den ungültigen Kandidaten `35`), ein senkrechter Strich wird `&#124;` (mit
- * Rückstrich davor stünde nach `zelle` `\\|` in der Zeile; die Tabellen-Werkzeuge
- * des Editors, `findUnescapedPipes` in `table-edit.js`, läsen den Strich nach
- * einer geraden Zahl Rückstriche als Spalten-Trenner; die Entität ist für
- * markdown-it und die Werkzeuge kein Trenner, und der Spoiler `||` entsteht
- * nicht), vor jedes auslösende Zeichen kommt ein Rückstrich. Ein Durchgang
- * ergibt dasselbe wie die drei Schritte des Lösungsansatzes nacheinander: Kein
- * eingefügter Rückstrich wird verdoppelt, kein Und-Zeichen einer eingefügten
- * Entität maskiert.
+ * den ungültigen Kandidaten `35`), ein senkrechter Strich wird `&#124;` (die
+ * Entität ist kein Spalten-Trenner, gleich wie viele Rückstriche aus den Daten
+ * davor stehen; die Anzeige und die Tabellen-Werkzeuge des Editors,
+ * `findUnescapedPipes` in `table-edit.js`, werten dafür allein das Zeichen
+ * unmittelbar vor dem Strich, und der Spoiler `||` entsteht nicht), vor jedes
+ * auslösende Zeichen kommt ein Rückstrich. Ein Durchgang ergibt dasselbe wie die
+ * drei Schritte des Lösungsansatzes nacheinander: Kein eingefügter Rückstrich
+ * wird verdoppelt, kein Und-Zeichen einer eingefügten Entität maskiert.
  *
  * @param {unknown} wert Text aus Daten.
  * @param {{ vorVerweis?: boolean }} [lage] `vorVerweis`: Ein Verweis folgt

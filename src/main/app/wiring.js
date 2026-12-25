@@ -57,7 +57,7 @@ const { berechtigungRegel, erzeugeRechteFuer } = require('../database/record-reg
 // 4T-002310 (Epic 3E-000263): der Schutz der Definition für Speichern und Ersetzen.
 const { erzeugeDefinitionsSchutz, mitBereichsWurzel } = require('../database/definitions-schutz');
 // 4T-002889: Schutz der Definition beim Entfernen, Verschieben und Umbenennen.
-const { erzeugeEingriffsSchutz } = require('../database/eingriffs-schutz');
+const { erzeugeEingriffsSchutz, eingriffMitWurzel } = require('../database/eingriffs-schutz');
 // 4T-002404 (Epic 3E-000266): die Prüfung einer Karteikarte beim Speichern.
 const { erzeugeSpeicherPruefung } = require('../database/speicher-pruefung');
 // Epic 3E-000267: Schema-Auftrag, Definitions-Beleg und Rückfrage (eigener Auszug);
@@ -733,12 +733,14 @@ function createMainWiring(deps) {
     // 4T-001938 (Epic 3E-000257): Das Tor als dritter Verbraucher für den
     // lesenden Datensatz-Kanal; EINE Funktion, damit kein Kanal es nachbaut.
     datenbankAktiv,
-    eingriffsSchutz,
+    // 4T-002949 (Story 4S-001088): Beide Schutz-Bausteine gehen umschlossen
+    // hinaus; bei ineinander liegenden Bereichen urteilt der innerste offene.
+    eingriffsSchutz: eingriffMitWurzel(eingriffsSchutz, () => appRegistry.areaRoots()),
     // 4T-003054 (Epic 3E-000463): Die Workflow-Schritte `create` und `copy`
     // prüfen eine neue Definition mit diesem Schutz; sie bekommen ihn über
     // die Abhängigkeiten der Workflow-Kanäle (`...wiring` in main.js). Die
     // Bereichs-Wurzel geben die Schritte selbst mit.
-    definitionsSchutz,
+    definitionsSchutz: mitBereichsWurzel(definitionsSchutz, () => appRegistry.areaRoots()),
     speicherPruefung,
     // Epic 3E-000267: schemaAuftrag, definitionsBeleg und definitionsRueckfrage;
     // dazu (4T-002771, 4T-002775) paketEinlesen, paketAktualisierung und paketDaten

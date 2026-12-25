@@ -169,7 +169,7 @@ Diese Seite gilt immer **einem** Bereich, dem geöffneten. Eine knappe Kennzahle
 
 ### Zuletzt geöffnete Bereiche
 
-„Datei → Bereich → Zuletzt geöffnete Bereiche" listet die zuletzt geöffneten Bereiche mit ihrem Ordnernamen. Ein Klick öffnet den Bereich nach den üblichen Regeln. Bereiche werden mit der Sitzung wiederhergestellt; fehlt ein Bereichs-Ordner beim Start, wird die zugehörige Applikation nicht wiederhergestellt und ein Hinweis gezeigt.
+„Datei → Bereich → Zuletzt geöffnete Bereiche" listet die zuletzt geöffneten Bereiche mit ihrem Ordnernamen. Ein Klick öffnet den Bereich nach den üblichen Regeln. Bereiche werden mit der Sitzung wiederhergestellt; fehlt ein Bereichs-Ordner beim Start, wird die zugehörige Applikation nicht wiederhergestellt und ein Hinweis gezeigt. Ein Fenster ohne Bereich, das an ihre Stelle tritt, öffnet in Lage, Größe und Maximierung ihres ersten Fensters; Reiter und Bereich gehen nicht mit.
 
 ### Start-Seite eines Bereichs
 

@@ -198,3 +198,17 @@ describe('Abschnitt «Felder»: verspätete Vorschau und Doppelklick (Zweitblick
     expect(window.api.databaseTable.mock.calls.length).toBe(ladungen);
   });
 });
+
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+describe('Abschnitt «Felder»: eine Datei, die nur dem Namen nach zur Tabelle gehört', () => {
+  it('nennt in der Meldung die Datei', async () => {
+    const container = await oeffneFelder();
+    const datei = 'Library•part-00002.md';
+    vorschau = { ok: false, code: 'schemaTeilPasstNicht', tabelle: 'Library.md', datei };
+    container.querySelectorAll('.db-fields-down')[0].click();
+    await warte();
+    expect(container.querySelector('.db-fields-message').textContent).toBe(
+      de['database.fields.error.schemaTeilPasstNicht'].replace('{datei}', datei),
+    );
+  });
+});

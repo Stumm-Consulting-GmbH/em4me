@@ -305,7 +305,7 @@
   "help.featureAccess.databaseOverview": "View → Database overview; context menu of the area panel; command palette",
   "help.featureAccess.databaseRoles": "Frontmatter of the fact sheet, setting `roles` in the container `db-database`; database overview, section «Roles»",
   "help.featureAccess.databaseRoleAssignment": "Frontmatter of the fact sheet, settings `users` and `defaultRole` in the container `db-database`; database overview, line «Own role»",
-  "help.featureAccess.databasePermissionCheck": "Takes effect when the application saves and when a table file or the fact sheet is saved",
+  "help.featureAccess.databasePermissionCheck": "Takes effect when the application saves, when a table file or the fact sheet is saved and when a file with a table definition or fact sheet is created",
   "help.featureAccess.databasePermissionForms": "Form, list form, line items section, button «New record» below the table; database overview, line «Permissions» per table",
   "help.featureAccess.databaseCardForm": "Frontmatter of the table file, setting `storage: cards` in the container `db-table`; database overview, column «Storage»",
   "help.featureAccess.databaseCardAssignment": "Frontmatter of a card, setting `db-record: r-00042`, in the folder of the table file; View → Database overview, action «Check consistency»",

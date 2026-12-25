@@ -17,23 +17,29 @@ const { steckbriefNamen } = require('./database-steckbrief.js');
 /**
  * Meldungs-Schlüssel und Platzhalter-Werte zu einer Abweisung.
  *
+ * 4T-002949: Die Sätze gibt es zweimal, für eine geänderte Definition im Editor
+ * (`database.schutz`, «Der Text bleibt im Editor.») und für eine neue Datei mit
+ * Definition, die ein Befehl anlegen will (`database.neu`, «nicht angelegt»).
+ * Die Auswahl ist dieselbe; allein der Namensraum unterscheidet sie.
+ *
  * @param {object} urteil Abweisung aus der Prüfung (`code`, `art`, `tabelle`,
  *   `rolle`, `grund`, bei mehreren Steckbriefen `steckbriefe`).
+ * @param {string} [praefix] Namensraum der Sätze, Vorgabe `database.schutz`.
  * @returns {{schluessel: string, werte: {rolle: string, tabelle: string,
  *   steckbriefe?: string[]}}} `steckbriefe` als Dateinamen in Pfad-Reihenfolge.
  */
-function schutzMeldung(urteil) {
+function schutzMeldung(urteil, praefix = 'database.schutz') {
   const werte = { rolle: urteil.rolle || '', tabelle: urteil.tabelle || '' };
   if (urteil.code === 'defineNichtErlaubt') {
     const art = urteil.art === 'steckbrief' ? 'defineSteckbrief' : 'defineTabelle';
-    return { schluessel: `database.schutz.${art}`, werte };
+    return { schluessel: `${praefix}.${art}`, werte };
   }
   if (urteil.grund === 'steckbriefMehrdeutig' && Array.isArray(urteil.steckbriefe))
     return {
-      schluessel: 'database.schutz.defineSteckbriefMehrdeutig',
+      schluessel: `${praefix}.defineSteckbriefMehrdeutig`,
       werte: { ...werte, steckbriefe: steckbriefNamen(urteil.steckbriefe) },
     };
-  return { schluessel: 'database.schutz.defineRechteNichtBestimmbar', werte };
+  return { schluessel: `${praefix}.defineRechteNichtBestimmbar`, werte };
 }
 
 // Eine Liste in Satz-Form wie in den Meldungen der Schreib-Schnittstelle
@@ -53,10 +59,11 @@ function listenText(eintraege, t) {
  * @param {{code?: string, art?: string, rolle?: string, tabelle?: string,
  *   grund?: string, steckbriefe?: string[]}} urteil
  * @param {(key: string) => string} t Übersetzung.
+ * @param {{praefix?: string}} [optionen] Namensraum der Sätze (`schutzMeldung`).
  * @returns {string}
  */
-function abweisungsText(urteil, t) {
-  const { schluessel, werte } = schutzMeldung(urteil);
+function abweisungsText(urteil, t, { praefix } = {}) {
+  const { schluessel, werte } = schutzMeldung(urteil, praefix);
   const texte = {
     rolle: werte.rolle,
     tabelle: werte.tabelle,

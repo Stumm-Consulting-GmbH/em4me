@@ -388,6 +388,78 @@ describe('Paket einlesen: Abweisungen (AK3, AK5, AK7)', () => {
     expect(nachher).toBe(0);
   });
 
+  it('ein Wert im reservierten Feld nennt beim Einlesen das Feld und den Grund (4T-002668)', async () => {
+    antworte('databasePaketImportApply', {
+      ok: false,
+      code: 'datenAbgewiesen',
+      lagen: [{ code: 'auftragFeldReserviert', datei: 'Library.md', feld: 'db-record' }],
+      rueckweg: { ok: true, entfernt: ['Library.md'] },
+    });
+    await oeffne();
+    q('.db-paket-import-ok').click();
+    await auslaufen();
+    expect(texte('.db-paket-import-rejected-list li')).toEqual([
+      satz(`${P}findingLine`, {
+        ort: 'Library.md',
+        grund: satz('database.auftrag.auftragFeldReserviert', { feld: 'db-record' }),
+      }),
+    ]);
+  });
+
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 111): Ohne
+  // die Kennung standen zwei Lagen gleichen Grunds als zwei gleiche Zeilen da.
+  it('zwei Lagen gleichen Grunds nennen je ihren Datensatz', async () => {
+    const lage = { code: 'auftragFeldReserviert', datei: 'Library.md', feld: 'db-record' };
+    antworte('databasePaketImportApply', {
+      ok: false,
+      code: 'datenAbgewiesen',
+      lagen: [
+        { ...lage, id: 'r-00001' },
+        { ...lage, id: 'r-00002' },
+      ],
+      rueckweg: { ok: true, entfernt: ['Library.md'] },
+    });
+    await oeffne();
+    q('.db-paket-import-ok').click();
+    await auslaufen();
+    const grund = satz('database.auftrag.auftragFeldReserviert', { feld: 'db-record' });
+    expect(texte('.db-paket-import-rejected-list li')).toEqual([
+      satz(`${P}findingRecordLine`, { ort: 'Library.md', datensatz: 'r-00001', grund }),
+      satz(`${P}findingRecordLine`, { ort: 'Library.md', datensatz: 'r-00002', grund }),
+    ]);
+  });
+
+  it('Werte im reservierten Feld: der Satz nennt Tabelle, Feld und Abhilfe (Antwort 111)', async () => {
+    const befund = {
+      code: 'konsistenzFeldReserviert',
+      tabelle: 'Loans',
+      pfad: 'Loans.md',
+      datei: 'Loans.md',
+      feld: 'db-record',
+      anzahl: 2,
+    };
+    await oeffne({ ok: false, code: 'datenRegelwidrig', befunde: [befund] });
+    expect(texte('.db-paket-import-rejected-list li')).toEqual([
+      'Die Tabelle «Loans» enthält Werte im Feld «db-record». Dieser Name ist für die Kennung der Datensätze reserviert. Bitte den Ersteller des Pakets, das Feld umzubenennen. Es wurde nichts geändert.',
+    ]);
+  });
+
+  it('eine ausgelassene Teil-Datei steht mit ihrem Namen in der Abweisung (Antwort 122)', async () => {
+    const befund = {
+      code: 'konsistenzTeilAusgelassen',
+      tabelle: 'Library',
+      pfad: 'Library.md',
+      datei: 'Library•part-00002.md',
+      wert: 'Library•part-00002.md',
+      grund: 'anderePosition',
+    };
+    await oeffne({ ok: false, code: 'datenRegelwidrig', befunde: [befund] });
+    const grund = satz('database.konsistenz.konsistenzTeilAusgelassen', { wert: befund.wert });
+    expect(texte('.db-paket-import-rejected-list li')).toEqual([
+      satz(`${P}findingLine`, { ort: befund.datei, grund }),
+    ]);
+  });
+
   it('ein unvollständiger Rückweg nennt, was blieb; ohne Angabe sagt er, dass es offen ist', async () => {
     antworte('databasePaketImportApply', {
       ok: false,

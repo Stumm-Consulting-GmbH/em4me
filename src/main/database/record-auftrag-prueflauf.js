@@ -31,7 +31,7 @@ const {
   leseDefinition,
   leseTabellenBestand,
 } = require('./record-auftrag-bestand.js');
-const { loeseSchritte, pruefePflichtAmErgebnis } = require('./record-auftrag-plan.js');
+const { loeseSchritte, pruefeAmStand } = require('./record-auftrag-plan.js');
 // 4T-001926 (Epic 3E-000256, B3): die Ersetzungen der Prüf-Naht anwenden.
 const { wendeErsetzungenAn } = require('./record-regeln.js');
 // 4T-002389 (Epic 3E-000265): das zweite Schreib-Ziel, die Datei einer Karteikarte.
@@ -178,8 +178,9 @@ function erzeugeAuftragsPruefung({ torZu, fsp, sperrVerwaltung, pruefNaht, pruef
     if (stand.befunde.length > 0) return abgewiesen(stand.befunde);
 
     // Die Pflicht-Angaben am RESULTIERENDEN Datensatz (E22.8): Sie brauchen den
-    // vorgefundenen Stand und können deshalb erst hier laufen.
-    const amErgebnis = pruefePflichtAmErgebnis(schritte);
+    // vorgefundenen Stand und können deshalb erst hier laufen. 4T-002668: Davor
+    // steht die Prüfung, dass der Auftrag nicht in das Feld der Kennung schreibt.
+    const amErgebnis = pruefeAmStand(schritte);
     if (amErgebnis.length > 0) return abgewiesen(amErgebnis);
 
     if (pruefNaht !== null) {

@@ -35,6 +35,7 @@
   "save.error.diskFull": "There is no free space left on the storage medium.",
   "save.error.folderMissing": "The folder of the file was not found.",
   "save.error.outside": "The location is outside the area or the folder of the file.",
+  "save.error.foreignPart": "The document needs another file named '{name}'. A file that does not belong to the document already has this name. Rename or move it in the file manager, then save again. Nothing was written, your text stays in the tab.",
   "save.error.general": "An unexpected error occurred while writing.",
   "pdf.saveDialogTitle": "Export as PDF",
   "pdf.defaultUntitled": "Untitled",

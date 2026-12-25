@@ -14,7 +14,7 @@ Läuft das automatische Speichern im Hintergrund, wird **nicht** ungefragt getei
 
 Ein **Workflow** schreibt ein gewöhnliches Dokument, das dabei erstmals die Größe zum Teilen erreicht, ungeteilt weiter, ohne Frage; geteilt wird es beim nächsten Speichern von Hand mit der gewohnten Ankündigung (Seite [Workflows](workflows.md), Abschnitt „Text-Befehle und Dateien der Datenbank").
 
-**Für Datenbank-Tabellen gilt all das etwas anders.** Eine Tabellen-Datei der [Datenbank](database.md) ist technische Ablage und nicht Ihr Text: Sie wird schon ab rund 0,7 MB geteilt, der Schnitt liegt zwischen zwei Datensätzen statt vor einer Überschrift, und angekündigt wird nichts — die Datei war nie etwas, in dem Sie von Hand arbeiten. Alles Weitere auf dieser Seite gilt für sie unverändert, mit einer Ausnahme: Die Suche über den Bereich nimmt eine Tabellen-Datei ohne ihre Datensätze auf, gleich in welchem Teil sie stehen.
+**Für Datenbank-Tabellen gilt all das etwas anders.** Eine Tabellen-Datei der [Datenbank](database.md) ist technische Ablage und nicht Ihr Text: Sie wird schon ab rund 0,7 MB geteilt, der Schnitt liegt zwischen zwei Datensätzen statt vor einer Überschrift, und angekündigt wird nichts — die Datei war nie etwas, in dem Sie von Hand arbeiten. Alles Weitere auf dieser Seite gilt für sie unverändert, mit einer Ausnahme: Die Suche über den Bereich nimmt eine Tabellen-Datei ohne ihre Datensätze auf, gleich in welchem Teil sie stehen. Dazu kommt: Eine Datei, die nur wie ein Teil heißt, sperrt eine geteilte Tabelle für Änderungen, bis die Lage geklärt ist (Seite [Datenbank](database.md), Abschnitt „Aufteilung großer Datenbestände").
 
 ## Wo geschnitten wird
 
@@ -44,7 +44,7 @@ Reisebericht•part-00003.md
 
 Das Trennzeichen ist der **Aufzählungspunkt** `•`. Es ist bewusst ein anderes als das der [Unterseiten](subpages.md), die den Bruchstrich `∕` verwenden: Ein Teil ist keine Unterseite, und beide sollen auf den ersten Blick unterscheidbar sein.
 
-Liegt im Ordner schon eine Datei, deren Name zu einem Teil passt, die aber nicht zu diesem Dokument gehört, ersetzt die **erste Teilung** sie nie. Das Dokument bleibt dann ungeteilt in seiner Datei, und die Statusleiste sagt Ihnen einmal, warum. Ein Workflow schreibt in diesem Fall ebenfalls ungeteilt, ohne Hinweis. Benennen oder verschieben Sie die andere Datei, wird beim nächsten Speichern wie gewohnt geteilt.
+Liegt im Ordner schon eine Datei, deren Name zu einem Teil passt, die aber nicht zu diesem Dokument gehört, ersetzt die **erste Teilung** sie nie. Das Dokument bleibt dann ungeteilt in seiner Datei, und die Statusleiste sagt Ihnen einmal, warum. Ein Workflow schreibt in diesem Fall ebenfalls ungeteilt, ohne Hinweis. Benennen oder verschieben Sie die andere Datei, wird beim nächsten Speichern wie gewohnt geteilt. Ist das Dokument schon geteilt und belegt eine solche Datei den Namen seines nächsten Teils, wird das Speichern abgewiesen. Die Meldung nennt die Datei, geschrieben wird nichts, und Ihr Text bleibt im Reiter.
 
 Jede Teil-Datei ist eine gewöhnliche Markdown-Datei und für sich lesbar. In ihrem Kopf steht eine technische Zeile, die ihre Zugehörigkeit und ihre Position festhält:
 
@@ -61,7 +61,9 @@ Wenig, und das ist die Absicht:
 - **Reiter und Editor** zeigen ein durchgehendes Dokument.
 - **Die Datei-Liste des Bereichs** zeigt nur das Dokument, nicht seine Teile.
 - **Die Suche** meldet einen Treffer aus einem hinteren Teil als Treffer des Dokuments; der Sprung öffnet es an der Fundstelle.
-- **Umbenennen** nimmt alle Teile mit.
+- **Umbenennen, Verschieben und Löschen** nehmen alle Teile mit, auch beim Verschieben einer Kapitel-Datei in einem Buch und in einem Workflow. Liegt am Ziel schon eine Datei mit dem Namen des Dokuments oder eines seiner Teile, wird abgewiesen, und keine Datei bewegt sich. Die Meldung nennt die Datei, die den Namen belegt. Das kann ein übrig gebliebener Teil eines früher gelöschten geteilten Dokuments sein; dann hilft es, diese Datei umzubenennen, zu verschieben oder, wenn sie nicht mehr gebraucht wird, zu löschen. Auch eine Datei neben dem Dokument, die nur wie einer seiner Teile heißt, hält das Umbenennen und Verschieben an, selbst wenn das Dokument nicht geteilt ist: Die Meldung nennt sie, und keine Datei bewegt sich. Bleibt beim Löschen ein Teil zurück, nennt die Meldung ihn.
+- **Abfragen** mit `LIST` oder `TABLE` und der Daten-Abzug der Skript-Blöcke führen das Dokument in einer Zeile, mit den Schlagworten und Verweisen aller Teile; Größe und Änderungs-Zeitpunkt gelten für das ganze Dokument.
+- **Die Backlinks** nennen einen Verweis aus einem hinteren Teil unter dem Namen des Dokuments. Ein Klick darauf oder auf den Text einer Aufgabe in einer Abfrage öffnet das Dokument an der Fundstelle, ohne zweiten Reiter.
 - **Im Kopf der ersten Datei** steht die Zuordnungs-Zeile. Sie ist die sichtbare Spur der Teilung und erscheint auch in den Eigenschaften.
 
 Im Dateimanager Ihres Betriebssystems sehen Sie die Teile weiterhin — sie sind echte Dateien in Ihrem Ordner.
@@ -72,7 +74,17 @@ Fehlt beim Öffnen ein Teil, weil er gelöscht, verschoben oder noch nicht synch
 
 Zwei Wege führen heraus. Legen Sie die fehlende Datei zurück, dann ist das Dokument beim nächsten Öffnen wieder vollständig und beschreibbar, ohne dass Sie etwas zurücksetzen müssen. Oder löschen Sie die Begleitdatei `.mdd` des Dokuments, wenn Sie ohne den Teil weiterarbeiten wollen — dort steht das Verzeichnis der Teile, das die Lücke überhaupt sichtbar macht.
 
+Liegt im Ordner eine Datei, die wie ein Teil heißt, aber keine passende Zuordnungs-Zeile trägt, lässt die Anwendung sie aus und nennt sie beim Öffnen. Ist es die letzte Datei, bleibt das Dokument bearbeitbar; fehlt dadurch ein Teil in der Mitte, öffnet es nur lesend. Gehört die Datei nicht dazu, benennen oder verschieben Sie sie; gehört sie dazu, stellen Sie in ihrem Kopf die Zuordnungs-Zeile wieder her, die Meldung nennt die Zeile im Wortlaut.
+
 Wurde ein Teil außerhalb der Anwendung **geändert**, meldet das Speichern einen Konflikt und überschreibt nichts.
+
+## Speichern unter und eigenständige Kopien
+
+**«Speichern unter…»** macht aus einem geteilten Dokument eine eigenständige Datei: Sie trägt den ganzen Text, aber keine Zuordnungs-Zeile, und gehört damit nicht mehr zum Original. Was Sie danach in ihr ändern und speichern, lässt alle Dateien des Originals unverändert. Wählen Sie als Ziel die Datei des Dokuments selbst, wirkt der Befehl wie «Speichern». Gehört das Ziel zu einem anderen geteilten Dokument, ersetzt die Anwendung es nicht; eine Meldung sagt das, und der Speichern-Dialog erscheint erneut.
+
+Fehlte schon beim Öffnen ein Teil, schreibt «Speichern unter…» nichts und nennt den fehlenden Teil. Verschwindet ein Teil erst, nachdem das Dokument vollständig geöffnet war, ist der Text im Reiter noch ganz: «Speichern unter…» an einem anderen Ort sichert ihn dann als eigenständiges Dokument, auch wenn das Speichern zuvor abgewiesen wurde.
+
+Ebenso eigenständig und mit dem ganzen Text entstehen der Export als portables Markdown, eine neue Datei aus einer Vorlage, die selbst geteilt ist, und ein geteiltes Dokument, das als Anlage abgelegt wird. Fehlt dabei ein Teil, entsteht keine Datei.
 
 ## Teile wieder vereinen
 

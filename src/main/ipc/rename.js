@@ -35,6 +35,7 @@ const { eingriffsAbweisung } = require('../database/eingriffs-schutz');
  * @param {Function} deps.sendBookStateForDirs Zustands-Meldung betroffener Buecher.
  * @param {Function} deps.renamesFromPairs Rename-Paare in die Form des Rewrite-Kerns.
  * @param {Function} deps.applyLinkUpdatesForRename Eingehende Links anpassen.
+ * @param {Function} [deps.oeffnenAuskunft] Auskunft des Öffnens vor der Bewegung (4T-003231).
  * @param {Function} deps.computeLinkUpdatePreview Dry-Run der Link-Anpassung.
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
  */
@@ -47,6 +48,7 @@ function registerRenameIpc(handle, deps) {
     sendBookStateForDirs,
     renamesFromPairs,
     applyLinkUpdatesForRename,
+    oeffnenAuskunft,
     computeLinkUpdatePreview,
     broadcast,
     areaOfWindow,
@@ -60,6 +62,7 @@ function registerRenameIpc(handle, deps) {
     sendBookStateForDirs,
     renamesFromPairs,
     applyLinkUpdatesForRename,
+    oeffnenAuskunft,
     broadcast,
   });
 
@@ -171,13 +174,10 @@ function registerRenameIpc(handle, deps) {
     const parsed = path.parse(absolute);
     const ext = parsed.ext || '.md';
     const newPath = path.join(parsed.dir, newBasename + ext);
-    const oldBase = parsed.name;
-    const pairs = [{ from: absolute, to: newPath }];
-    for (const d of await kaskade.scanSubpageDescendants(absolute)) {
-      const dParsed = path.parse(d);
-      const rest = dParsed.name.slice(oldBase.length);
-      pairs.push({ from: d, to: path.join(dParsed.dir, newBasename + rest + dParsed.ext) });
-    }
+    // Dieselben Paare wie das Umbenennen selbst (`cascadePairs`): Eine Datei,
+    // die kein Dokument ist, zieht keine Unterseiten mit, und die Vorschau
+    // kündigt deshalb auch keine an.
+    const pairs = await kaskade.cascadePairs(absolute, newPath);
     const owner = senderWindow(event);
     const items = await computeLinkUpdatePreview(owner, pairs, absolute);
     return { ok: true, items };

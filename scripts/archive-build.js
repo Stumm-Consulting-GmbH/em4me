@@ -132,7 +132,12 @@ function pkgVersionAusDatei() {
 // Liefert true, wenn der lokale Git-Tag v<version> existiert.
 function gitTagExists(version) {
   try {
-    const out = execSync(`git tag -l v${version}`, { cwd: ROOT, encoding: 'utf8' });
+    // 4T-003416: `execSync` läuft über die Wirt-Shell; `windowsHide` gegen deren Fenster.
+    const out = execSync(`git tag -l v${version}`, {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
     return out.trim() === `v${version}`;
   } catch {
     // Ohne Git-Auskunft lieber NICHT blockieren (z.B. Build ausserhalb
@@ -157,7 +162,11 @@ function defaultGuardBuildNumber() {
   if (!info || info.version !== pkgVersion || !Number.isInteger(info.buildNumber)) return null;
   let gitCount;
   try {
-    const out = execSync('git rev-list --count HEAD', { cwd: ROOT, encoding: 'utf8' });
+    const out = execSync('git rev-list --count HEAD', {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
     gitCount = parseInt(out.trim(), 10);
   } catch {
     // Ohne Git-Auskunft nicht blockieren (wie der Tag-Guard).

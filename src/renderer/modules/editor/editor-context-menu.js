@@ -132,8 +132,12 @@ function buildLinkItems(view) {
 }
 // Format-Submenü in Hardcopy-Reihenfolge; „Formatierung entfernen" nach einem
 // Trenner. Alle Einträge rufen dieselben Registry-Kommandos wie die Hotkeys.
+// 4T-003196: «Kommentar» ist der private Kommentar und steht in jedem
+// Arbeitsmodus; die Anmerkung von Critic Markup entfällt mit ihrer Erweiterung
+// wie in Palette und Tastenkürzel-Seite.
 function buildFormatItems(view) {
   if (view.state.readOnly) return [];
+  const aus = disabledCommandIdSet(getDisabledExtensionIds());
   const fmt = (id, dataId) => ({
     key: `command.format.${id}`,
     dataId,
@@ -150,7 +154,8 @@ function buildFormatItems(view) {
         fmt('highlight', 'format-highlight'),
         fmt('code', 'format-code'),
         fmt('math', 'format-math'),
-        fmt('comment', 'format-comment'),
+        fmt('privateComment', 'format-private-comment'),
+        ...(aus.has('format.comment') ? [] : [fmt('comment', 'format-comment')]),
         { separator: true },
         fmt('clear', 'format-clear'),
       ],

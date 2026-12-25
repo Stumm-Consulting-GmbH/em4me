@@ -89,12 +89,27 @@ const KONSISTENZ_BEFUNDE = Object.freeze({
   // Datei-Name, `id` ihre Kennung), etwa nach dem Wechsel der Ablage-Form aus
   // der Kartei-Form; sie gilt nicht als Datensatz.
   karteikarteZurueckgeblieben: 'konsistenzKarteikarteZurueckgeblieben',
+  // 4T-003219: ein Dokument im Ordner einer Kartei-Tabelle, dessen Dateikopf
+  // sich nicht lesen lässt; `grund` ist die erste Zeile der Lese-Meldung.
+  karteikarteUnlesbar: 'konsistenzKarteikarteUnlesbar',
   // 4T-002533 (Epic 3E-000267, Schritt 4; Entscheidung des Product Owners vom
   // 2026-11-04): Eine Abfrage über Datensätze nennt in `datei` ab `zeile` das
   // Feld `feld`, das keine ihrer Tabellen führt; es liefert dort «fehlend».
   // Gilt für Abfrage-Dateien, Listen-Masken und Abfrage-Blöcke gleichermaßen
   // (`konsistenz-pruefung-abfrage-felder.js`).
   abfrageFeldUnbekannt: 'konsistenzAbfrageFeldUnbekannt',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 111) zu
+  // 4T-002668: Datensätze der Tabelle tragen einen Wert in einem Feld, dessen
+  // Name für ihre Kennung reserviert ist. EIN Befund je Tabelle, weil die
+  // Ursache der Feld-Name ist; `feld` nennt seine Schreibung, `anzahl` die
+  // betroffenen Datensätze.
+  feldReserviert: 'konsistenzFeldReserviert',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antworten 117 und
+  // 122): Eine Datei trägt den Namen eines Folge-Segments der Tabelle, zählt
+  // nach den Zuordnungs-Zeilen aber nicht dazu. Ihre Datensätze fehlen, und was
+  // ausgelassen wird, wird immer genannt. `wert` ist der Datei-Name, `grund`
+  // ein Wert aus `AUSLASS_GRUENDE`.
+  teilAusgelassen: 'konsistenzTeilAusgelassen',
 });
 
 // Die Gestalt eines Befunds: jede Angabe da, nicht zutreffende als `null`.

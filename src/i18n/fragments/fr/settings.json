@@ -27,7 +27,7 @@
   "settings.behavior": "Comportement",
   "settings.defaultViewMode.label": "Vue par défaut pour les nouveaux onglets",
   "settings.defaultViewMode.rendered": "Rendu",
-  "settings.defaultViewMode.split": "Divisé",
+  "settings.defaultViewMode.split": "Partagé",
   "settings.defaultViewMode.source": "Source",
   "settings.defaultViewMode.live": "Direct",
   "settings.editViewMode.label": "Vue lors du passage en mode édition",

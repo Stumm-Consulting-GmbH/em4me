@@ -14,6 +14,9 @@ import { mermaidAuswahlEintraege, zeigeMermaidAuswahl } from './mermaid-baustein
 // 4T-002513 (Epic 3E-000402): Titel der Gerüst-Kachel des Dashboards in der
 // Oberflächen-Sprache.
 import { t } from '../../i18n.js';
+// 4T-003196: meldet die Brücke als Code-Frage der Kommentar-Erkennung an, die
+// der Befehl «Kommentar» über den Format-Kern befragt.
+import '../app/kommentar-code-frage.js';
 import {
   applyInlineFormat,
   clearInlineFormats,
@@ -52,6 +55,12 @@ function dispatchFormat(view, compute, { guard = true } = {}) {
     return false;
   }
   const r = compute(text, from, to);
+  // 4T-003196: Ohne Ergebnis geschieht nichts (privater Kommentar an einer
+  // Stelle, an der er nicht gesetzt und nicht aufgelöst werden kann).
+  if (!r) {
+    view.focus();
+    return false;
+  }
   view.dispatch({
     changes: { from: r.from, to: r.to, insert: r.insert },
     selection: { anchor: r.selFrom, head: r.selTo },
@@ -187,7 +196,11 @@ export const FORMAT_COMMANDS = {
   'format.highlight': makeFormatCommand('highlight'),
   'format.code': makeFormatCommand('code'),
   'format.math': makeFormatCommand('math'),
+  // 4T-003196: `format.comment` bleibt die sichtbare Anmerkung von Critic
+  // Markup (eigene Tastenkürzel hängen an der Kennung); der private Kommentar
+  // ist ein eigener Befehl.
   'format.comment': makeFormatCommand('comment'),
+  'format.privateComment': makeFormatCommand('privateComment'),
   'format.clear': (view) => dispatchFormat(view, clearInlineFormats, { guard: false }),
   'link.insertWiki': (view) => dispatchFormat(view, insertWikiLink),
   'link.insertExternal': (view) => dispatchFormat(view, insertExternalLink),

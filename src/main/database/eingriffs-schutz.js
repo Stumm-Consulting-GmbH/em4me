@@ -47,6 +47,7 @@ const { extractFrontmatter } = require('../../shared/markdown/frontmatter');
 const { datenbankMarken } = require('../../shared/database/behaelter');
 const { markierteDateien, tabellenName, rechteZumSchreiben } = require('./table-catalog.js');
 const { pathCompareKey } = require('../../shared/platform.js');
+const { frageMitBereichsVorrang } = require('./definitions-schutz.js');
 
 // BOM als Escape-Form wie in `definitions-schutz.js`.
 const BOM_RE = new RegExp('^﻿');
@@ -334,10 +335,50 @@ function eingriffsFehlschlag(urteil) {
   return { code, detail: { table: urteil.tabelle || '', role: urteil.rolle || '' } };
 }
 
+/**
+ * 4T-002949 (Story 4S-001088): Der Eingriffs-Schutz mit der Bereichs-Wurzel
+ * des innersten Bereichs. Bei ineinander liegenden Bereichen gilt stets der
+ * innerste unter den offenen Bereichen und der mitgegebenen Wurzel
+ * (`wirksameBereichsWurzel`), je Datei; ein Ordner bekommt die Wurzel des
+ * innersten Bereichs, der ihn enthält. Gegenstück zu `mitBereichsWurzel` im
+ * Definitions-Schutz; die Aufrufer bleiben unverändert.
+ *
+ * @param {{pruefeDatei: Function, pruefeDateien: Function, pruefeOrdner: Function}} schutz
+ * @param {() => string[]} offeneWurzeln Wurzeln der offenen Bereiche.
+ * @returns {{pruefeDatei: Function, pruefeDateien: Function, pruefeOrdner: Function}}
+ */
+function eingriffMitWurzel(schutz, offeneWurzeln, optionen = {}) {
+  // 4T-003401 (Antwort 209): an der wirksamen Wurzel, mit Warten auf den Index
+  // des vorrangigen Bereichs und Rückfall wie im Definitions-Schutz.
+  const frage = (pfad, gegeben, ruf) =>
+    frageMitBereichsVorrang(ruf, offeneWurzeln, pfad, gegeben, optionen);
+  return {
+    pruefeDatei: ({ pfad, bereichsWurzel = null }) =>
+      frage(pfad, bereichsWurzel, (w) => schutz.pruefeDatei({ pfad, bereichsWurzel: w })),
+    // Je Datei mit ihrer eigenen Wurzel; die erste Abweisung gilt wie im Schutz.
+    // Eine leere Liste urteilt der Schutz selbst, damit eine ausgeschaltete
+    // Erweiterung auch hier «ausgeschaltet» meldet (Zweitblick 2026-12-22).
+    async pruefeDateien({ pfade, bereichsWurzel = null }) {
+      const liste = Array.isArray(pfade) ? pfade : [];
+      if (liste.length === 0) return schutz.pruefeDateien({ pfade: [], bereichsWurzel });
+      for (const pfad of liste) {
+        const letztes = await frage(pfad, bereichsWurzel, (w) =>
+          schutz.pruefeDateien({ pfade: [pfad], bereichsWurzel: w }),
+        );
+        if (letztes.abgewiesen || letztes.lage === 'ausgeschaltet') return letztes;
+      }
+      return { abgewiesen: false, lage: 'erlaubt' };
+    },
+    pruefeOrdner: ({ ordner, bereichsWurzel = null }) =>
+      frage(ordner, bereichsWurzel, (w) => schutz.pruefeOrdner({ ordner, bereichsWurzel: w })),
+  };
+}
+
 module.exports = {
   EINGRIFF_CODES,
   EINGRIFF_FEHLER,
   erzeugeEingriffsSchutz,
+  eingriffMitWurzel,
   eingriffsText,
   eingriffsAbweisung,
   eingriffsFehlschlag,

@@ -24,6 +24,7 @@ import {
 } from '../dialogs/context-menu-utils.js';
 import { syncEditorForPane, updateWindowTitle } from '../editor/editor.js';
 import { applyRenderPipeline } from '../render-mermaid.js';
+import { weiseTextLueckeAb } from '../tabs/tabs.js'; // 4T-003450
 import { renderTabbar } from './tabbar.js';
 import { scheduleAutoSave, showStatusbarHint } from './views.js';
 // 4T-000333 (Epic 3E-000060): Zugang zur Historien-Ansicht aus dem Klick-Menü.
@@ -102,6 +103,7 @@ async function setFileHistoryOverride(value) {
   const pane = state.panes[paneIdx];
   const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
   if (!tab || tab.systemPage || tab.manualPage) return;
+  if (weiseTextLueckeAb(tab)) return; // 4T-003450
   let fm;
   try {
     fm = api.getFrontmatter(tab.content || '');

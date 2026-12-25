@@ -180,7 +180,7 @@ function wirkungDesAuftrags(schritte, kopfSchluessel) {
  * @param {object} lauf Der Lauf der Prüfung.
  * @param {string} kopf Der absolute Pfad der Kopf-Datei.
  * @returns {Promise<{ok: true, name: string, bestand: object, definition: object,
- *   key: Array<string>|null, auftrag: object}|{ok: false, grund: string}>}
+ *   key: Array<string>|null, auftrag: object}|{ok: false, grund: string, lage: object}>}
  */
 async function bestandFuer(lauf, kopf) {
   const schluessel = pathCompareKey(kopf);
@@ -191,9 +191,15 @@ async function bestandFuer(lauf, kopf) {
   }
   let ergebnis;
   if (bestand === null) {
-    const gelesen = await leseTabellenBestand(lauf.fsp, kopf, tabellenName(kopf));
+    // Ohne Schritte ist der Lauf eine Auskunft (Konsistenz-Prüfung,
+    // Verwendungsnachweis); mit Schritten entscheidet er über ein Schreiben.
+    const nurLesen = lauf.schritte.length === 0;
+    const gelesen = await leseTabellenBestand(lauf.fsp, kopf, tabellenName(kopf), { nurLesen });
     if (gelesen.ok) bestand = gelesen;
-    else ergebnis = { ok: false, grund: gelesen.lage.grund || gelesen.lage.code };
+    else {
+      const { lage } = gelesen;
+      ergebnis = { ok: false, grund: lage.grund || lage.code, lage };
+    }
   }
   if (bestand !== null) {
     // Die Definition trägt der Bestand nur in Teilen (Felder und Stand); den

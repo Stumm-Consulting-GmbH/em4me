@@ -140,6 +140,17 @@ describe('mdd-store — Area_Cache-Container', () => {
       parseCacheContainer(JSON.stringify({ schemaVersion: 11, linkIndex: { files: {} } })).ok,
     ).toBe(false);
   });
+
+  // 4T-003189: Relative Unterseiten-Ziele aus einem Folgeteil tragen seither den
+  // Namen der Kopf-Datei. Ein Cache der Version 13 führt sie mit dem Namen der
+  // Teil-Datei; der Warmstart aus ihm ließe den Rückverweis auf die Unterseite
+  // für unveränderte Dateien fehlen.
+  it('Cache-schemaVersion ist mindestens 14, ein Cache der Version 13 wird verworfen', () => {
+    expect(MDDA_CACHE_SCHEMA_VERSION).toBeGreaterThanOrEqual(14);
+    expect(
+      parseCacheContainer(JSON.stringify({ schemaVersion: 13, linkIndex: { files: {} } })).ok,
+    ).toBe(false);
+  });
 });
 
 // --- Teil 2: Warmstart-Abgleich (backlinks-API) ------------------------------

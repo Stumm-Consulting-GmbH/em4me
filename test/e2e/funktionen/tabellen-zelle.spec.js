@@ -14,6 +14,16 @@ const { SEL } = require('../helpers/selectors');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
 
 const FIXTURE = path.resolve(__dirname, '..', '..', 'fixtures', 'funktionen', 'tabellen-klick.md');
+// 4T-002574: eine einzige Tabelle mit fünfundzwanzig Spalten, breiter als
+// jedes Fenster, darunter ein kurzer Absatz (TZ-11).
+const FIXTURE_BREIT = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  'fixtures',
+  'funktionen',
+  'tabelle-breiter-als-fenster.md',
+);
 
 async function sendMenuChannel(app, channel, ...args) {
   await hauptSenden(
@@ -145,13 +155,14 @@ test.describe('TZ-02: Kennzeichnung der bearbeiteten Zelle', () => {
         const tabelle = ersteTabelle(page);
         await expect(tabelle).toBeVisible();
         if (ueberlauf) {
-          // Vorbedingung: Der Editor ist waagerecht verschiebbar. Ohne sie
-          // prüfte die schmale Breite dasselbe wie die breite.
+          // Vorbedingung: Eine Tabelle ist breiter als das Fenster. Ohne sie
+          // prüfte die schmale Breite dasselbe wie die breite. 4T-002574: Den
+          // Überstand trägt der Kasten der Tabelle, nicht mehr der Editor.
           await expect
             .poll(() =>
               tabelle.evaluate((t) => {
-                const scroller = t.closest('.cm-scroller');
-                return scroller.scrollWidth - scroller.clientWidth;
+                const kaesten = t.closest('.cm-content').querySelectorAll('.cm-live-block');
+                return Math.max(...[...kaesten].map((k) => k.scrollWidth - k.clientWidth));
               }),
             )
             .toBeGreaterThan(20);
@@ -415,6 +426,79 @@ test.describe('TZ-10: Tabelle im Zitat und in der Hinweis-Box', () => {
       ]);
       expect(zeilen).toContain('> | Miete | 800 |');
     } finally {
+      await closeApp(app, userData, { force: true });
+    }
+  });
+});
+
+// 4T-002574 (Stories 4S-000859 und 4S-000112): Eine Tabelle, die breiter ist
+// als das Fenster, rollt in ihrem eigenen Rahmen; der übrige Editor wird nicht
+// waagerecht verschiebbar. Gemessen wird der waagerechte Überstand am
+// Bildlauf-Bereich des Editors (`.cm-scroller`) und am Block, dazu die
+// waagerechte Bildlauf-Position nach Pfeil-Schritten zwischen dem Absatz unter
+// der Tabelle und der leeren Zeile davor, je mit und ohne Zeilenumbruch. Der
+// Überstand des Editors wird vor dem des Blocks geprüft, damit ein roter Lauf
+// die gemessene Verschiebbarkeit des Editors zeigt.
+//
+// Mit Zeilenumbruch gibt es nichts zu rollen (gemessen am 2026-12-23 in der
+// Prüfmaschine): Die Zellen erben den Umbruch der Zeile, die Tabelle bricht in
+// ihren Zellen um und passt in das Fenster (1527 px breit bei 1527 px Kasten,
+// dafür 267 px hoch statt 75 px). Erwartet wird dort deshalb, dass weder der
+// Editor noch der Kasten einen Überstand hat.
+test.describe('TZ-11: Tabelle breiter als das Fenster', () => {
+  test('nur die Tabelle rollt waagerecht, der Editor nicht, mit und ohne Zeilenumbruch', async () => {
+    const { app, page, userData } = await launchApp({ args: [FIXTURE_BREIT] });
+    try {
+      await liveBearbeiten(app, page);
+      const scroller = page.locator('.pane-group[data-pane="0"] .pane-source .cm-scroller').first();
+      const block = page.locator(`${SEL.editorContent0} .cm-live-block`).first();
+      const absatz = page
+        .locator(`${SEL.editorContent0} .cm-line`, { hasText: 'Kurzer Absatz' })
+        .first();
+      const messung = async () => ({
+        umbruch: await page
+          .locator(SEL.editorContent0)
+          .evaluate((el) => el.classList.contains('cm-lineWrapping')),
+        editor: await scroller.evaluate((el) => el.scrollWidth - el.clientWidth),
+        block: await block.evaluate((el) => el.scrollWidth - el.clientWidth),
+        links: await scroller.evaluate((el) => el.scrollLeft),
+      });
+      const pruefe = async (zustand, umbruch) => {
+        await absatz.click();
+        await expect(block).toBeVisible();
+        const erst = await messung();
+        expect(erst.editor, `${zustand}: Editor waagerecht verschiebbar`).toBeLessThanOrEqual(0);
+        if (umbruch) {
+          await expect
+            .poll(async () => (await messung()).block, {
+              message: `${zustand}: Tabelle passt nicht in ihren Rahmen`,
+            })
+            .toBeLessThanOrEqual(0);
+        } else {
+          await expect
+            .poll(async () => (await messung()).block, {
+              message: `${zustand}: Tabelle rollt nicht in ihrem Rahmen`,
+            })
+            .toBeGreaterThan(0);
+        }
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowUp');
+        const nach = await messung();
+        expect(nach.links, `${zustand}: Pfeil-Schritt verschiebt den Editor`).toBe(0);
+        expect(
+          nach.editor,
+          `${zustand}: Editor nach Pfeil-Schritt verschiebbar`,
+        ).toBeLessThanOrEqual(0);
+      };
+      const vorher = (await messung()).umbruch;
+      await pruefe(vorher ? 'mit Zeilenumbruch' : 'ohne Zeilenumbruch', vorher);
+      // Den Zeilenumbruch umschalten und dasselbe im anderen Zustand messen.
+      await page.locator('#btn-wrap').click();
+      await expect.poll(async () => (await messung()).umbruch).toBe(!vorher);
+      await pruefe(vorher ? 'ohne Zeilenumbruch' : 'mit Zeilenumbruch', !vorher);
+    } finally {
+      // Der Schalter hinterlässt absichtlich einen geänderten Puffer (4T-000572).
       await closeApp(app, userData, { force: true });
     }
   });

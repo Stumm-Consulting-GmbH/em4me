@@ -76,6 +76,7 @@ const {
   tabellenDefinition,
   trifftMaskenAngabe,
 } = require('./table-catalog.js');
+const { liesAbfrageText } = require('./abfrage-text.js');
 
 // Die Antwort jeder Lage, in der die Datei keine Listen-Maske ist oder es sich
 // nicht feststellen lässt. Als Funktion, damit kein Aufrufer ein geteiltes
@@ -111,7 +112,9 @@ function abfrageDesTextes(body) {
 
 // Der Text der Abfrage-Datei: der ungespeicherte Stand vor der Platte, wie ihn
 // auch die Auswertung der Abfrage liest; sonst die Datei. Null, wenn beides
-// fehlt.
+// fehlt. Gelesen wird allein die Kopf-Datei: Sie trägt die Angaben der Liste, die
+// Abfrage reicht der Aufrufer. Wer den Abfrage-Block braucht, nimmt
+// `liesAbfrageText` (4T-003189).
 async function liesText({ fsp, pfad, bufferTextFor }) {
   const gepuffert = typeof bufferTextFor === 'function' ? bufferTextFor(pfad) : null;
   if (typeof gepuffert === 'string') return gepuffert;
@@ -227,7 +230,9 @@ async function zeilenSperren({ fsp, definition, kennungen }) {
   if (!hatBedingung(definition) || gefragt.length === 0) return leer;
   let bestand;
   try {
-    bestand = await leseTabellenBestand(fsp, definition.path, definition.path);
+    bestand = await leseTabellenBestand(fsp, definition.path, definition.path, {
+      nurLesen: true,
+    });
   } catch {
     bestand = null;
   }
@@ -344,7 +349,7 @@ async function liesListe({
   }
 }
 
-// 4T-002253: `liesText` und `tabelleDerAbfrage` auch für die Auskunft über den
+// 4T-002253: `tabelleDerAbfrage` auch für die Auskunft über den
 // Positions-Bereich einer Maske (`positions-auskunft.js`).
 // 4T-002254 (Epic 3E-000262): Der Hinweis «fremde Maske» für die Übersicht. Der
 // Katalog prüft die Angabe `form` einer Abfrage-Datei nur gegen alle
@@ -367,9 +372,9 @@ async function fremdeMaskenDerAbfragen({
     if (!eintrag || eintrag.editable !== true || typeof eintrag.form !== 'string') continue;
     if ((eintrag.hints || []).some((h) => h && h.code === 'listFormDateiUnbekannt')) continue;
     try {
-      const text = await liesText({ fsp, pfad: eintrag.path, bufferTextFor });
-      if (text === null) continue;
-      const fm = extractFrontmatter(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+      const dokument = await liesAbfrageText({ fsp, pfad: eintrag.path, bufferTextFor });
+      if (dokument === null) continue;
+      const fm = extractFrontmatter(dokument.text);
       const angabe = tabelleDerAbfrage(abfrageDesTextes(fm.body));
       const kopf = angabe === null ? null : findeZielTabelle({ wurzel, sicht, tabelle: angabe });
       if (kopf === null) continue;
@@ -401,6 +406,5 @@ module.exports = {
   feldDerSpalte,
   fremdeMaskenDerAbfragen,
   liesListe,
-  liesText,
   tabelleDerAbfrage,
 };

@@ -3,8 +3,9 @@
 //
 // Bestands-Lesung: Der Bereichs-Index legt `workflow: true` und
 // `workflow: "true"` gleich als `'true'` ab (`extractProperties` in
-// `src/main/index/parse.js`) und entfernt ein Byte-Order-Zeichen vor dem
-// Dateikopf (Zeile 236); die Erkennung folgt beidem.
+// `src/shared/markdown/frontmatter-werte.js`) und entfernt ein
+// Byte-Order-Zeichen vor dem Dateikopf (`src/main/index/parse.js`); die
+// Erkennung folgt beidem.
 import { describe, it, expect } from 'vitest';
 import {
   isWorkflowFlag,

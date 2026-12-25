@@ -30,7 +30,12 @@
 
 import { t } from '../../i18n.js';
 import { zeitpunktText } from './workflow-lauf-stand.js';
-import { einsetzen, ereignisHerkunft, ereignisInWorten } from './workflow-lauf-texte.js';
+import {
+  einsetzen,
+  ereignisHerkunft,
+  ereignisInWorten,
+  ungeteiltText,
+} from './workflow-lauf-texte.js';
 import {
   SCHARF,
   istSchaltbar,
@@ -167,9 +172,17 @@ function journalZeile(w, spalten) {
         record: e.record,
         transaction: e.transaction,
       });
-      liste.appendChild(el('li', null, text));
+      // 4T-003400 (Nachtrag Fehler-Release 2): Die Wirkung liegt allein im
+      // ungespeicherten Stand eines anderen Fensters; ohne Speichern dort ist sie fort.
+      const zusatz = e.otherWindow === true ? ` ${t('workflow.seite.journal.anderesFenster')}` : '';
+      const punkt = el('li', null, text + zusatz);
+      // 4T-003197: Das Dokument blieb ungeteilt; die Zeile nennt den Grund.
+      const grund = ungeteiltText('workflow.seite.journal.ungeteilt', e.hinweis);
+      if (grund !== null) punkt.appendChild(el('span', 'wf-runs-journal-hinweis', ` (${grund})`));
+      liste.appendChild(punkt);
     }
     zelle.appendChild(liste);
+    ohneIndexAnhaengen(liste, eintraege);
   }
   if (w.lastRun.journalTruncated === true) {
     zelle.appendChild(el('p', 'wf-runs-journal-truncated', t('workflow.seite.journal.gekuerzt')));
@@ -205,4 +218,17 @@ export function journalAufklapper(laufZelle, w, spalten) {
   });
   laufZelle.appendChild(knopf);
   return zeile;
+}
+
+// 4T-003402 (Nachtrag Fehler-Release 2): Ein Schritt `rename` oder `move` hat
+// Verweise ohne Endung in Dokumenten stehen lassen, deren Bereichs-Index noch
+// aufgebaut wurde; sein Punkt im Journal nennt Zahl und erstes Dokument.
+function ohneIndexAnhaengen(liste, eintraege) {
+  const punkte = liste.children;
+  eintraege.forEach((e, i) => {
+    const o = e.ohneIndex;
+    if (!o || !punkte[i]) return;
+    const zusatz = einsetzen(t('workflow.seite.journal.ohneIndex'), { n: o.anzahl, name: o.name });
+    punkte[i].appendChild(el('span', 'wf-runs-journal-ohne-index', ` (${zusatz})`));
+  });
 }

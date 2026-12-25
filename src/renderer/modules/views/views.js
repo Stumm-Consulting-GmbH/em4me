@@ -27,7 +27,7 @@ import {
 // Transformation ohne Preload-Bruecke unit-testbar bleibt.
 import { extractFrontmatter, writeFrontmatter } from '../../../shared/markdown/frontmatter.js';
 import { paneEditors, syncEditorForPane, updateWindowTitle } from '../editor/editor.js';
-import { reportMenuStateNow, syncToolbarToActiveTab } from '../tabs/tabs.js';
+import { reportMenuStateNow, syncToolbarToActiveTab, weiseTextLueckeAb } from '../tabs/tabs.js';
 // 4T-000459 (Epic 3E-000085): Gruppen-Anteil des Panes-Snapshots (reiner Helfer).
 import { buildGroupsSnapshot } from '../tabs/tab-groups.js';
 // 4T-002334 (Epic 3E-000264): Sitzungs-Einträge der System-Seiten (Masken-Dokument).
@@ -81,6 +81,7 @@ import {
   speichernVonHandOffen,
   stampTabTimestamps,
 } from './save-export.js';
+import { speichereGegenStand } from './speicher-fehler.js';
 import { zeigeDefinitionsBelegHinweis, zeigeKarteiBefunde } from './speicher-hinweise.js';
 import { renderTabbar } from './tabbar.js';
 import {
@@ -280,7 +281,9 @@ function toggleEditorViewFlag(field) {
   const paneIdx = state.activePaneIndex;
   const newValue = !tab[field];
   tab[field] = newValue;
-  const writable = !!tab.path && !tab.manualPage && !tab.systemPage && !tab.missing;
+  // 4T-003450: ebenso ein Text mit Lücke, dort gilt der Schalter nur am Reiter.
+  const writable =
+    !!tab.path && !tab.manualPage && !tab.systemPage && !tab.missing && !tab.textUnvollstaendig;
   if (writable) {
     const updated = buildEditorViewFrontmatterUpdate(tab.content, {
       [EDITOR_VIEW_FM_KEYS[field]]: newValue,
@@ -446,18 +449,16 @@ async function speichereImHintergrund(tab, pfad) {
   const ort = findeReiterOrt(tab);
   if (!ort || tab.path !== pfad || !istImHintergrundSpeicherbar(tab)) return 'uebersprungen';
   // 4T-000604 (Epic 3E-000113): Zeitstempel-Felder auch im Autosave-Pfad.
-  await stampTabTimestamps(ort.paneIdx, ort.tabIdx, tab);
+  await stampTabTimestamps(tab);
   // W-02 (4T-000309): {ok,error}-Vertrag — Fehler ueber den catch des Aufrufers.
   // 4T-000945 (Story 4S-000786): auch im Hintergrund wird der Stand geprueft.
   // Eine im Nachlade-Dialog getroffene Entscheidung gilt hier ebenso:
   // Sie ist gefallen, das Hintergrund-Speichern setzt sie um und sichert
   // die ueberschriebene Fassung, statt den Reiter auszusetzen.
-  const vorentschieden = tab.foreignOverride != null;
+  // 4T-003185: Erwartung und Verfall des Merkers in `speichereGegenStand`.
   // 4T-001923: der geschriebene Stand, wie in saveTab.
   const geschrieben = tab.content;
-  const res = await api.saveFile(tab.path, geschrieben, {
-    expected: vorentschieden ? tab.foreignOverride : tab.originalContent,
-    force: vorentschieden,
+  const res = await speichereGegenStand(tab, geschrieben, {
     // 4T-001291 (Epic 3E-000224): Das Hintergrund-Speichern gibt sich zu
     // erkennen, damit der Haupt-Prozess die Teilungs-Ankuendigung
     // unterlaesst statt sie ungefragt aufspringen zu lassen.
@@ -484,6 +485,7 @@ async function speichereImHintergrund(tab, pfad) {
   if (res && res.reason === 'partsMissing') {
     tab.readOnly = true;
     tab.fehlendeTeile = res.fehlend || null;
+    tab.ausgelasseneTeile = res.ausgelassen || null;
     return 'uebersprungen';
   }
   if (res && res.reason === 'conflict') {
@@ -502,7 +504,14 @@ async function speichereImHintergrund(tab, pfad) {
   // 4T-003204: Der Ordner des Bereichs fehlt. Kein Dialog im Hintergrund; der
   // Hinweis nennt den Grund, das Speichern von Hand zeigt den Ausweg.
   if (res && res.code === 'bereichFehlt') return 'bereichFehlt';
-  if (!res || !res.ok) throw new Error((res && res.error) || 'save failed');
+  if (!res || !res.ok) {
+    const fehler = new Error((res && res.error) || 'save failed');
+    // Nachtrag vom 2026-12-23 (Antwort 122): Eine fremde Datei trägt den Namen
+    // eines neuen Teils. Ohne den Satz bliebe unklar, warum jedes Speichern im
+    // Hintergrund scheitert und was dagegen hilft.
+    if (res && res.code === 'fremde-datei') fehler.satz = res.satz;
+    throw fehler;
+  }
   // 4T-001923 (AK9): Erwartung auf den geschriebenen Stand; die Aenderungs-
   // Markierung faellt nur, wenn der Puffer ihm gleicht.
   tab.originalContent = geschrieben;
@@ -526,6 +535,7 @@ export async function performAutoSave() {
   if (dialogDepth > 0) return;
   let savedAny = false;
   let failed = false;
+  let fehlerSatz = '';
   let konflikt = false;
   let splitOffen = false;
   let bereichFehlt = false;
@@ -549,6 +559,7 @@ export async function performAutoSave() {
       } catch (err) {
         console.error('Auto-Save fehlgeschlagen:', pfad, err);
         failed = true;
+        if (err && err.satz) fehlerSatz = err.satz;
       }
     }
   }
@@ -567,6 +578,8 @@ export async function performAutoSave() {
   } else if (definitionOffen) {
     // 4T-002539: dieselbe Lage wie beim Teilen, mit eigenem Grund.
     showStatusbarHint('database.textChange.pendingHint', { error: true, duration: 6000 });
+  } else if (fehlerSatz) {
+    showStatusbarHint(null, { text: fehlerSatz, error: true, duration: 12000 });
   } else if (failed) {
     showStatusbarHint('statusbar.saveFailed', { error: true, duration: 3000 });
   } else if (savedAny) {
@@ -590,6 +603,8 @@ export function toggleEditMode() {
   // wirkungslos (Statusbar-Stift ist zusaetzlich deaktiviert, Strg+E und
   // Menue-Pfad laufen ebenfalls hier durch). 4T-000277: System-Seiten ebenso.
   if (tab.manualPage || tab.systemPage) return;
+  // 4T-003450: Der Text hat eine Lücke und ließe sich nirgends speichern.
+  if (weiseTextLueckeAb(tab)) return;
   if (!uebernimmOffeneZellEingabe()) return;
   // 4T-002053: ebenso eine offene Zell-Eingabe im Raster der Datentabelle.
   if (!uebernimmOffeneDatentabellenEingabe()) return;

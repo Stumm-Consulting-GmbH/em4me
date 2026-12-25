@@ -376,7 +376,7 @@ Exemple :
 
 ## Édition via le menu contextuel
 
-Un clic droit dans le bloc ouvre le sous-menu **Tableau** dans le [Menu contextuel de l'éditeur](context-menu.md). Les opérations sur les lignes (déplacer, insérer, supprimer) travaillent sur les sections `|-` et conservent le texte brut des cellules inchangé, y compris les attributs, les classes de statut et les contenus multilignes ; elles sont toujours possibles, même en présence de spans.
+En mode direct, un clic dans le tableau ouvre d'abord le bloc en texte source ; le curseur se trouve alors dans la ligne de la cellule cliquée. Un clic droit dans le texte source du bloc affiche ensuite le sous-menu **Tableau** dans le [Menu contextuel de l'éditeur](context-menu.md). Les opérations sur les lignes (déplacer, insérer, supprimer) travaillent sur les sections `|-` et conservent le texte brut des cellules inchangé, y compris les attributs, les classes de statut et les contenus multilignes ; elles sont toujours possibles, même en présence de spans.
 
 Les opérations sur les colonnes et la transposition déplacent des blocs de cellules entiers (ligne de marqueur plus lignes suivantes) et ne sont disponibles que sans `colspan`/`rowspan` — avec des spans, l'affectation des colonnes serait ambiguë, l'opération est donc refusée avec un message dans la barre d'état. Lors de la transposition, la ligne d'en-tête devient la première colonne ; les marqueurs de cellule (`!` ou `|`) suivent leurs cellules.
 

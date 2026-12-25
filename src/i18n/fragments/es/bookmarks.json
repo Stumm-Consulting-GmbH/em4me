@@ -1,7 +1,7 @@
 {
   "bookmarks.title": "Marcadores",
   "bookmarks.toggle": "Marcadores",
-  "bookmarks.toggleTitle": "Mostrar/ocultar panel Marcadores (Ctrl+Mayús+L)",
+  "bookmarks.toggleTitle": "Mostrar/ocultar panel Marcadores",
   "bookmarks.empty": "Sin marcadores. Añade uno con Ctrl+D.",
   "bookmarks.add": "Marcar el archivo activo",
   "bookmarks.add.toast": "Marcador añadido: {name}",

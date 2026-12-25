@@ -36,6 +36,7 @@ const { herkunftsFelder, gleicheHerkunft } = require('./mdd-herkunft');
 // 4T-002420: Kalender- und Uhrzeit-Prüfung der Wanduhr-Zeit `nextDue` aus der
 // Heimat der Datums-Werte.
 const { isValidIsoDate, isValidTime } = require('../../shared/tasks/task-markers');
+const { UNGETEILT_GRUENDE } = require('../../shared/workflows/workflow-konstanten');
 
 const MDD_SCHEMA_VERSION = 1;
 // Anker-Abstand: alle N Pakete ein voller Stand. Begrenzt Rekonstruktions-
@@ -203,7 +204,13 @@ const MDDA_CACHE_FILENAME = 'Area_Cache.mdda';
 // Dateien, und ein Kommentar erschiene nach dem Update weiter in Abfrage,
 // Erinnerung und Rückverweis. Der Container trägt zusätzlich die Regel
 // `ohneKommentare`, nach der er gebaut wurde (index/cache.js).
-const MDDA_CACHE_SCHEMA_VERSION = 13;
+// Version 14 (4T-003189, Epic 3E-000492): Ein relatives Unterseiten-Ziel
+// (`[[/Name]]`, auch `doc=` einer Canvas-Karte) aus einem Folgeteil eines
+// geteilten Dokuments steht im hits-Feld gegen den Namen der Kopf-Datei
+// aufgelöst. Die Form ist unverändert, aber ein Alt-Cache trägt das Ziel mit dem
+// Namen der Teil-Datei, und der Warmstart übernähme es für unveränderte Dateien;
+// der Rückverweis auf die Unterseite fehlte dann weiter.
+const MDDA_CACHE_SCHEMA_VERSION = 14;
 
 // Format: { schemaVersion, linkIndex: { files: { <relPath>: { mtimeMs, size,
 // hash, parsed } } } }. `parsed` traegt das Datei-Parse-Ergebnis (hits,
@@ -597,7 +604,9 @@ function renameBlockAnchor(container, fromId, toId, nowMs) {
 //   letzten Lauf. Fehlt es, hat der Absender keines gemeldet — das ist etwas
 //   anderes als eine leere Liste (nichts berührt). Seit 4T-002545 trägt eine
 //   Zeile eines Datenbank-Schritts dazu { table, record, transaction }:
-//   Tabelle, Datensatz und Vorgangs-Kennung des Auftrags. `journalTruncated: true`,
+//   Tabelle, Datensatz und Vorgangs-Kennung des Auftrags. Seit 4T-003400 trägt
+//   eine Zeile `otherWindow: true`, wenn die Wirkung im ungespeicherten Stand
+//   eines anderen Fensters liegt. `journalTruncated: true`,
 //   wenn die Liste an ihrer Grenze abgeschnitten wurde.
 // - `armed`: Zeitpunkt der Scharf-Schaltung und Prüfsumme der Definition
 //   (src/main/workflows/workflow-definition-hash.js). Fehlt das Feld, ist der
@@ -643,8 +652,13 @@ function isWorkflowDefinitionHash(value) {
 
 // 4T-002545: eine Journal-Zeile; Tabelle, Datensatz und Vorgangs-Kennung nur
 // zusammen und wohlgeformt, sonst ohne sie.
+// 4T-003400 (Nachtrag Fehler-Release 2): `otherWindow` nur als `true`.
 function journalEintrag(e) {
   const zeile = { line: e.line, command: e.command, path: e.path };
+  if (e.otherWindow === true) zeile.otherWindow = true;
+  // 4T-003197: der Grund eines ungeteilt gebliebenen Dokuments, nur aus der
+  // geschlossenen Liste; jeder andere Wert entfällt beim Schreiben und Lesen.
+  if (UNGETEILT_GRUENDE.includes(e.hinweis)) zeile.hinweis = e.hinweis;
   const datenbank =
     typeof e.table === 'string' &&
     typeof e.record === 'string' &&
@@ -652,6 +666,21 @@ function journalEintrag(e) {
   return datenbank
     ? { ...zeile, table: e.table, record: e.record, transaction: e.transaction }
     : zeile;
+}
+
+// 4T-003402 (Nachtrag Fehler-Release 2): Eine Journal-Zeile behält die Angabe
+// `ohneIndex` ({ anzahl, name }), wenn der Verweis-Nachzug Verweise ohne Endung
+// stehen ließ, weil der Bereichs-Index noch aufgebaut wurde; nur wohlgeformt,
+// sonst entfällt sie beim Schreiben und Lesen.
+function journalEintragMitOhneIndex(e) {
+  const zeile = journalEintrag(e);
+  const o = e.ohneIndex;
+  const gueltig =
+    isPlainObject(o) &&
+    Number.isSafeInteger(o.anzahl) &&
+    o.anzahl > 0 &&
+    typeof o.name === 'string';
+  return gueltig ? { ...zeile, ohneIndex: { anzahl: o.anzahl, name: o.name } } : zeile;
 }
 
 function leseJournal(roh) {
@@ -664,7 +693,7 @@ function leseJournal(roh) {
         typeof e.command === 'string' &&
         typeof e.path === 'string',
     )
-    .map(journalEintrag);
+    .map(journalEintragMitOhneIndex);
 }
 
 function leseEreignis(roh) {
@@ -741,7 +770,7 @@ function recordWorkflowRun(container, run, nowMs) {
   if (typeof run.code === 'string') lastRun.code = run.code;
   if (typeof run.origin === 'string') lastRun.origin = run.origin;
   if (Array.isArray(run.journal)) {
-    lastRun.journal = run.journal.map(journalEintrag);
+    lastRun.journal = run.journal.map(journalEintragMitOhneIndex);
   }
   if (run.journalTruncated === true) lastRun.journalTruncated = true;
   const ereignis = leseEreignis(run.event);

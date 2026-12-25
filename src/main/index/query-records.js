@@ -73,7 +73,8 @@ const { nummerAus } = require('../../shared/database/record-identity.js');
 const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/record-verweis.js');
 const { findeZielTabelle } = require('../database/datensatz-liste.js');
 const { entryWithOverlay, overlaysUnder, bufferTextFor } = require('./overlay.js');
-const { buildLinkGraph, buildQueryContext } = require('./link-graph.js');
+const { buildLinkGraph } = require('./link-graph.js');
+const { dokumentKontexte } = require('./dokument-kontext.js');
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
 const { readRecordTable } = require('./record-table-read.js');
 const { stateResponse, resultResponse } = require('./query-result-set.js');
@@ -356,7 +357,10 @@ function recordsQueryFor({ filePath, ast, root, entry, locale, templatesFolder }
     linkGraph = entry.linkGraph;
   }
   const sicht = entryWithOverlay(entry, overlaysUnder(root));
-  const contextOf = (absPath) => buildQueryContext(sicht, root, absPath, linkGraph, now, null);
+  // 4T-003182 (Epic 3E-000492): Ein geteiltes Dokument ist eine Seite mit den
+  // vereinigten Werten aller Teile, als Träger der Abfrage wie als Kopf-Datei
+  // einer Tabelle (dokument-kontext.js).
+  const contextOf = dokumentKontexte(sicht, root, linkGraph, now, null).kontext;
   const selfAbs = path.resolve(filePath);
   const self = sicht.files.has(selfAbs) ? contextOf(selfAbs) : null;
 

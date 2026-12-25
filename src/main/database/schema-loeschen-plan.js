@@ -34,7 +34,7 @@ const {
   parseTableDefinition,
   istKarteiForm,
 } = require('../../shared/database/table-definition.js');
-const { DB_TABLE_KEY } = require('../../shared/database/behaelter.js');
+const { DB_TABLE_KEY, DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
 const { zellTexte } = require('../../shared/database/record-write.js');
 const { datensatzRumpf } = require('../../shared/database/record-segment.js');
 const { parseRecordBlock } = require('../../shared/database/record-block.js');
@@ -278,12 +278,24 @@ function planeLoeschen({ bestand, schritt }) {
   const entfernteWerte = [];
   let datensaetze = 0;
   let geschrieben = 0;
+  // 4T-002668: Heißt das Feld genau wie die Kennung (`db-record`), ist die
+  // gleichnamige Zeile einer Karteikarte deren Kennung und kein Wert des Felds.
+  // Gelöscht wird dann allein der Eintrag der Definition; die Karteikarten bleiben
+  // unberührt und behalten ihre Kennung, und es entfällt kein Wert.
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 116): Ein Feld
+  // in anderer Schreibung (`DB-Record`) hat eigene Zeilen neben der Kennung; sie
+  // entfallen und zählen mit, die Zeile der Kennung bleibt.
+  const kennungsFeld = g.feld === DB_RECORD_KEY;
   for (const datei of bestand.dateien) {
     let text = datei.kopf ? def.text : datei.text;
     if (datei.karteikarte === true) {
       datensaetze += 1;
+      if (kennungsFeld) continue;
       const [kennung] = [...datei.records.keys()];
-      const werte = karteikartenWerte(extractFrontmatter(datei.text).data, bestand.definition);
+      // Ohne die Kennung gelesen: `karteikartenWerte` achtet nicht auf die Schreibung
+      // und hielte sie sonst für den Wert eines Felds `DB-Record`.
+      const { [DB_RECORD_KEY]: _kennung, ...angaben } = extractFrontmatter(datei.text).data || {};
+      const werte = karteikartenWerte(angaben, bestand.definition);
       const wert = werte[g.index] ? werte[g.index].text : '';
       if (kennung && wert.trim() !== '') entfernteWerte.push({ kennung, feld: g.feld, wert });
       const weg = entferneDateikopfAngabe(datei.text, g.feld);

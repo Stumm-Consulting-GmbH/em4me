@@ -31,7 +31,12 @@ import {
   schreibeBeleg,
   verdichteBeiBedarf,
 } from '../../src/main/database/change-log.js';
-import { belegeZuDatensatz, pruefeVerkettung } from '../../src/shared/database/change-record.js';
+import {
+  anfuegeText,
+  baueBeleg,
+  belegeZuDatensatz,
+  pruefeVerkettung,
+} from '../../src/shared/database/change-record.js';
 import { VORGABE_MAX_BYTES } from '../../src/shared/database/change-compaction.js';
 import { SCHATTEN_MUSTER } from '../../src/main/documents/atomic-write.js';
 // 4T-002874: Die Verdichtung schreibt seither über den Baustein der Reihe je
@@ -118,6 +123,42 @@ async function baueBelege(pfad, id, anzahl) {
       },
       { jetzt: () => zeitpunkt(i), herkunft: HERKUNFT },
     );
+}
+
+// 4T-002155: Der Text eines Belegs für einen fremden Datensatz `n`, gebaut mit
+// denselben Bausteinen, die `schreibeBeleg` an die Datei anfügt (`baueBeleg`,
+// `anfuegeText`); `fuellung` verlängert den Wert um ebenso viele Zeichen. Bis
+// dahin füllte der Drossel-Fall die 64 KB mit rund dreihundert einzelnen
+// Anfüge-Aufrufen samt `statSync` je Runde auf, und genau das trug unter Windows
+// seine Laufzeit (isoliert bis 5019 von 5000 ms).
+function fremderBeleg(n, fuellung = 0) {
+  return anfuegeText(
+    baueBeleg({
+      art: 'create',
+      id: `r-${String(1000 + n).padStart(5, '0')}`,
+      vorgang: '1',
+      zeitpunkt: zeitpunkt(0),
+      herkunft: HERKUNFT(),
+      felder: [{ name: 'Ort', alt: null, neu: `w${'x'.repeat(fuellung)}` }],
+    }),
+  );
+}
+
+const bytes = (text) => Buffer.byteLength(text, 'utf8');
+
+// Beleg-Text von genau `laenge` Bytes: ganze fremde Belege, der letzte so weit
+// verlängert, dass die Summe aufgeht. Liefert dazu die nächste freie Nummer.
+function belegTextVonLaenge(laenge, ab = 0) {
+  const regel = bytes(fremderBeleg(ab));
+  let text = '';
+  let n = ab;
+  while (laenge - bytes(text) >= 2 * regel) text += fremderBeleg(n++);
+  const rest = laenge - bytes(text);
+  const letzter = fremderBeleg(n, rest - regel);
+  n += 1;
+  text += letzter;
+  expect(bytes(text)).toBe(laenge);
+  return { text, naechste: n };
 }
 
 // Ein Dateisystem, dessen Zugriffe gezählt werden; die echten Funktionen
@@ -288,15 +329,25 @@ describe('Verdichtung: die Größe als Auslöser (4T-001791, AK1)', () => {
     expect(zweite.grund).toBe(VERDICHTUNG_GRUENDE.gedrosselt);
     expect(sicht.lesen).not.toHaveBeenCalled();
 
-    // Nach dem Zuwachs wird wieder geprüft. Angefügt wird echter Beleg-Text,
-    // damit die Datei lesbar bleibt; aufgefüllt wird mit Belegen eines fremden
-    // Datensatzes, bis die Schwelle des Zuwachses überschritten ist.
-    let i = 0;
-    const ziel = fs.statSync(belegPfad).size + DROSSEL_ZUWACHS;
-    while (fs.statSync(belegPfad).size <= ziel) {
-      await baueBelege(pfad, `r-${String(1000 + i).padStart(5, '0')}`, 1);
-      i += 1;
-    }
+    // Erst nach dem Zuwachs wird wieder geprüft. Angefügt wird echter
+    // Beleg-Text, damit die Datei lesbar bleibt, aus Belegen fremder
+    // Datensätze. 4T-002155: in zwei Zügen und byte-genau an der Schwelle statt
+    // in vielen einzelnen Anfüge-Aufrufen über sie hinaus. Eine Beleg-Länge
+    // unter der Schwelle bleibt es gedrosselt, genau auf ihr wird geprüft.
+    // Die Schwelle, die der Titel nennt, und nicht bloß die exportierte Zahl.
+    expect(DROSSEL_ZUWACHS).toBe(64 * 1024);
+    const ergebnislos = fs.statSync(belegPfad).size;
+    const randBeleg = fremderBeleg(0);
+    const davor = belegTextVonLaenge(DROSSEL_ZUWACHS - bytes(randBeleg), 1);
+    fs.appendFileSync(belegPfad, davor.text, 'utf8');
+    expect(fs.statSync(belegPfad).size).toBe(ergebnislos + DROSSEL_ZUWACHS - bytes(randBeleg));
+    const knapp = beobachtet();
+    const unterSchwelle = await verdichteBeiBedarf(pfad, optionen, { ...naht(), fsp: knapp.fsp });
+    expect(unterSchwelle.grund).toBe(VERDICHTUNG_GRUENDE.gedrosselt);
+    expect(knapp.lesen).not.toHaveBeenCalled();
+
+    fs.appendFileSync(belegPfad, randBeleg, 'utf8');
+    expect(fs.statSync(belegPfad).size).toBe(ergebnislos + DROSSEL_ZUWACHS);
 
     const dritte = beobachtet();
     const spaeter = await verdichteBeiBedarf(pfad, optionen, { ...naht(), fsp: dritte.fsp });

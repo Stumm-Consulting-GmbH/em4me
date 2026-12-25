@@ -71,6 +71,10 @@ const REGEL_LAGEN = Object.freeze({
   verweisMehrdeutig: 'regelVerweisMehrdeutig',
   // Die Ziel-Tabelle eines Verweises ist im Bereich nicht zu finden.
   verweisTabelleUnbekannt: 'regelVerweisTabelleUnbekannt',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // Eine andere Tabelle, die die Regel lesen muss, hat eine Datei, die nur dem
+  // Namen nach zu ihr gehört. Der Befund nennt `zieltabelle` und `datei`.
+  teilPasstNicht: 'regelTeilPasstNicht',
   // Die Ziel-Tabelle hat einen mehrteiligen Schlüssel; ein Verweis über den
   // Schlüssel-Wert ist dann nicht eindeutig auflösbar.
   verweisSchluesselMehrteilig: 'regelVerweisSchluesselMehrteilig',

@@ -36,7 +36,8 @@ const {
   markierteDateien,
   tabellenDefinition,
 } = require('../database/table-catalog.js');
-const { abfrageDesTextes, liesText, tabelleDerAbfrage } = require('../database/listen-auskunft.js');
+const { abfrageDesTextes, tabelleDerAbfrage } = require('../database/listen-auskunft.js');
+const { liesAbfrageText } = require('../database/abfrage-text.js');
 const { checkRecordsQuery } = require('../index/query-records.js');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const { parseQuery } = require('../../shared/query/perspective-query.js');
@@ -49,8 +50,7 @@ function relativ(wurzel, absPfad) {
 
 // Die Auslegung einer Abfrage-Datei mit genau einem Block.
 function auslegung(text) {
-  const roh = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const abfrage = abfrageDesTextes(extractFrontmatter(roh).body);
+  const abfrage = abfrageDesTextes(extractFrontmatter(text).body);
   const geparst = abfrage === null ? null : parseQuery(abfrage);
   if (!geparst || !geparst.ok) return { state: 'invalid' };
   const { ast } = geparst;
@@ -117,11 +117,20 @@ async function workflowDbAuskunft({ wurzel, sicht, fsp, cache, bufferTextFor = n
   }
   const queries = [];
   for (const abfrage of await abfrageDateien({ sicht, fsp, cache, bufferTextFor })) {
-    const text =
-      abfrage.bloecke === 1 ? await liesText({ fsp, pfad: abfrage.path, bufferTextFor }) : null;
+    const pfad = relativ(wurzel, abfrage.path);
+    // 4T-003189: Fehlt ein Teil, hält der Befehl deswegen an und nicht wegen
+    // einer fehlerhaften Abfrage; die Prüfung sagt dasselbe.
+    if (abfrage.fehlendeTeile) {
+      queries.push({ path: pfad, state: 'partsMissing', parts: abfrage.fehlendeTeile });
+      continue;
+    }
+    const dokument =
+      abfrage.bloecke === 1
+        ? await liesAbfrageText({ fsp, pfad: abfrage.path, bufferTextFor })
+        : null;
     queries.push({
-      path: relativ(wurzel, abfrage.path),
-      ...(text === null ? { state: 'invalid' } : auslegung(text)),
+      path: pfad,
+      ...(dokument === null ? { state: 'invalid' } : auslegung(dokument.text)),
     });
   }
   return { tables, queries };

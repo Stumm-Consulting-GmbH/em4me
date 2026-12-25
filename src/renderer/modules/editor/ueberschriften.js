@@ -106,10 +106,12 @@ function ohneKommentare(doc, from, to, kommentare) {
 // Setext-Überschrift, die Pipeline schneidet den Kopf-Block vorher ab) und jeden
 // Knoten, der in einem `%%`-Kommentar beginnt (`kommentare`, die Bereiche bei
 // aktiver Erweiterung); Inline-Kommentare schneidet er aus dem Quelltext heraus.
-function knotenAusBaum(state, { kopfEnde = 0, kommentare = [] }, art) {
+// 4T-003195: `baum` ist ein schon zu Ende zerlegter Baum (Sprung in ein langes
+// Dokument); ohne ihn gilt der Baum des Zustands.
+function knotenAusBaum(state, { kopfEnde = 0, kommentare = [], baum = null }, art) {
   const doc = state.doc;
   const liste = [];
-  syntaxTree(state).iterate({
+  (baum || syntaxTree(state)).iterate({
     enter(node) {
       const wert = art(node.name);
       if (!wert) return;

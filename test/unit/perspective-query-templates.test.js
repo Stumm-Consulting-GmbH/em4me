@@ -24,7 +24,6 @@ import {
   backlinksFor,
   frontmatterQueryFor,
   lookupTreffer,
-  releaseRoot,
   rootForActiveFile,
   werteAusAbfrage,
 } from '../../src/main/backlinks.js';
@@ -39,6 +38,7 @@ import {
   resolveTemplatesConfig,
 } from '../../src/main/documents/templates.js';
 import mddStore from '../../src/main/documents/mdd-store.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { vergissAlleDefinitionen } = require_('../../src/main/index/datensatz-erfassung.js');
@@ -167,13 +167,12 @@ beforeEach(() => {
   wertevorrat.zwischenspeicherLeeren();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vergissAlleDefinitionen();
   clearCaches();
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

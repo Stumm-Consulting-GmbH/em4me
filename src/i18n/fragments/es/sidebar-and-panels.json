@@ -14,7 +14,7 @@
   "outline.title": "Índice",
   "outline.toggle": "Índice",
   "outline.empty": "Este documento no contiene encabezados",
-  "outline.toggleTitle": "Mostrar u ocultar el índice (Ctrl+Mayús+I)",
+  "outline.toggleTitle": "Mostrar u ocultar el índice",
   "settings.panelOrder.title": "Orden de los paneles",
   "settings.panelOrder.hint": "Orden de los accesos a los paneles en el menú Ver (submenú Paneles) y en la barra de estado; se aplica a ambos lugares a la vez y a toda la aplicación. Los cambios surten efecto con Aplicar u OK.",
   "settings.panelOrder.moveUp": "Subir",

@@ -7,7 +7,7 @@ Ein Rechtsklick im Editor öffnet ein Kontextmenü, das die Formatierungs-, Absa
 Das Menü gliedert sich von oben nach unten in sieben Gruppen:
 
 - **Link** — die Markierung als Wiki-Link oder als externen Link umschließen.
-- **Format** — Zeichen-Ebene: Fett, Kursiv, Durchgestrichen, Hervorheben, Quelltext, Mathe, Kommentar und „Formatierung entfernen".
+- **Format** — Zeichen-Ebene: Fett, Kursiv, Durchgestrichen, Hervorheben, Quelltext, Mathe, Kommentar (privater Kommentar, in keiner Ansicht und keinem Export sichtbar), bei eingeschalteter Erweiterung «Critic Markup» außerdem Anmerkung (Critic Markup), und „Formatierung entfernen".
 - **Absatz** — Zeilen-Ebene: Aufzählung, nummerierte Liste, Aufgabenliste, Überschrift 1 bis 6, Keine Überschrift und Zitat.
 - **Einfügen** — Schablonen: Fußnote, Tabelle, Hinweisblock, horizontale Linie und Quelltext-Block, bei eingeschalteter Erweiterung «Inhaltsverzeichnis-Block» außerdem Inhaltsverzeichnis-Block (siehe [Block-Konstrukte](blocks.md)), bei eingeschalteter Erweiterung «Mermaid-Diagramme» außerdem Mermaid-Diagramm mit der Auswahl der Gerüste und Bausteine (siehe [Mathematik und Diagramme](math-diagrams.md)).
 - **Tabelle** — Bearbeitungs-Operationen für die Tabelle am Cursor; erscheint nur, wenn der Cursor in einer Tabelle steht.

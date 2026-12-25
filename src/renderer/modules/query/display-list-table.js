@@ -43,6 +43,18 @@ import { markRecordHit } from './record-hit-click.js';
 // 4T-002451: dasselbe Warnzeichen wie die Berechnung im Fließtext.
 import { INLINE_CALC_ERROR_GLYPH } from '../../../shared/markdown/inline-calc.js';
 
+/**
+ * Klick-Ziel eines Aufgaben-Treffers. 4T-003189 (Epic 3E-000492): Stammt die
+ * Aufgabe aus einem Folgeteil eines geteilten Dokuments, nennt `sprung` das
+ * Dokument und dessen Zeile (`line: null` ohne bestimmbare Zeile); Pfad und Zeile
+ * der Herkunft gehören dann den Handgriffen, die in die Teil-Datei schreiben.
+ * @param {import('../../../shared/query/result-set.js').Origin} origin
+ * @returns {{ path: string, line?: number|null }}
+ */
+export function sprungZiel(origin) {
+  return origin.sprung || origin;
+}
+
 // Klickbarer Treffer-Link aus der Herkunft einer Zeile: absoluter Index-Pfad
 // als Klick-Ziel, beim Block der Anker mit ^-Präfix, bei der Aufgabe die
 // Zeile (4T-000355, 4T-000409, 4T-000502).
@@ -58,13 +70,14 @@ function hitLink(origin) {
     markRecordHit(a, origin);
     return a;
   }
-  a.title = origin.path;
-  a.dataset.fmPath = origin.path;
+  const ziel = sprungZiel(origin);
+  a.title = ziel.path;
+  a.dataset.fmPath = ziel.path;
   if (origin.kind === 'block' && typeof origin.anchor === 'string' && origin.anchor) {
     a.dataset.fmAnchor = '^' + origin.anchor;
   }
-  if (origin.kind === 'task' && typeof origin.line === 'number') {
-    a.dataset.fmLine = String(origin.line);
+  if (origin.kind === 'task' && typeof ziel.line === 'number') {
+    a.dataset.fmLine = String(ziel.line);
   }
   return a;
 }

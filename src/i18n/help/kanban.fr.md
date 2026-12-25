@@ -39,7 +39,7 @@ Le tableau de départ porte trois colonnes — **À faire**, **En cours** et **T
 
 ## Ouvrir la vue tableau
 
-Le tableau est le septième mode de vue, aux côtés de Source, Divisée, Rendu, Direct, Carte mentale et Canevas : **Affichage → Tableau**, le bouton de la barre d'état ou `Ctrl+7` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et non pour toute l'application, et il est rétabli au démarrage suivant.
+Le tableau est le septième mode de vue, aux côtés de Source, Partagé, Rendu, Direct, Carte mentale et Canevas : **Affichage → Tableau**, le bouton de la barre d'état ou `Ctrl+7` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et non pour toute l'application, et il est rétabli au démarrage suivant.
 
 **Le mode dépend du document.** Il n'est sélectionnable que si le document ouvert est un tableau — une vue tableau sans tableau ne montrerait qu'un message. Sans la marque d'en-tête, le bouton et l'entrée de menu restent **visibles et atténués** ; la raison figure dans l'infobulle du bouton. Le chemin par le raccourci et la palette de commandes ne mène alors nulle part et ne vous éjecte pas non plus de votre vue actuelle. Dès que la marque apparaît dans le texte ou en disparaît, l'accès suit, et un document qui était ouvert en vue tableau à la fermeture et qui n'est plus un tableau s'ouvre en vue de lecture. La [surface Canvas](canvas.md) a la même propriété ; les cinq autres modes sont disponibles sur tout document.
 

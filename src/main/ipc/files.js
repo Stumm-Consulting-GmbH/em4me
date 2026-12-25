@@ -46,16 +46,19 @@ const { assembleParts } = require('../../shared/document-assembly');
 // Zug 3E-000406, Nachzug auf 1.164.0: Plan des Speicherns, Teilungs-Frage,
 // Antwort des Bausteins, Rückfrage und Beleg einer geänderten Definition und
 // Prüfung der Karteikarte im Nachbar-Modul.
-const { erzeugeSpeicherWege, teilungsHinweis } = require('./files-speichern');
+const { erzeugeSpeicherWege, teilungsHinweis, fehlerAntwort } = require('./files-speichern');
 const { weiseGeschuetztesZielAb } = require('./protected-dialog-target');
+// 4T-003181: Tafel der Datei-Arten und Einordnung des Ziels von «Speichern unter».
+const {
+  DATEI_ARTEN,
+  bestimmeZiel,
+  meldeFremdesDokument,
+  vorbelegung,
+} = require('./speichern-unter-ziel');
 
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
 // Require-Cache).
 const markSelfWriting = selbstSchreib.merke;
-
-// 4T-001805: Die Datei-Arten des Speichern-Dialogs stehen seit 4T-003204 in
-// documents/datei-arten.js (Schnitt wegen des Zeilen-Budgets dieser Datei).
-const { DATEI_ARTEN } = require('../documents/datei-arten');
 
 /**
  * Registriert die Datei-Kanaele.
@@ -263,6 +266,8 @@ function registerFilesIpc(handle, deps) {
         content: docText,
         nurLesen: fehlend.length > 0 ? 'partsMissing' : undefined,
         fehlend: fehlend.length > 0 ? fehlend : undefined,
+        // Nachtrag vom 2026-12-23 (Antwort 122): Dateien, die nur so heißen.
+        ausgelassen: doc.ausgelassen.length > 0 ? doc.ausgelassen : undefined,
       };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -343,7 +348,10 @@ function registerFilesIpc(handle, deps) {
   // Jeder Fehlschlag trägt einen Code (`code`, sonst `reason`), den der
   // Fehler-Dialog in einen Satz übersetzt; `error` bleibt der rohe Text fürs
   // Protokoll (Plan-Punkt 11).
-  handle('file:save', async (event, filePath, content, opts) => {
+  // 4T-003181: benannt, weil «Speichern unter» auf eine Datei desselben
+  // geteilten Dokuments genau diesen Weg geht.
+  handle('file:save', speichere);
+  async function speichere(event, filePath, content, opts) {
     // W-02 (4T-000309): Typ-Guard und {ok,error}-Rueckgabe statt throw ueber die
     // IPC-Grenze (Entwicklungsrichtlinien §3).
     if (typeof filePath !== 'string' || !filePath) {
@@ -376,7 +384,7 @@ function registerFilesIpc(handle, deps) {
       // Datei > Bereich > App aus 4T-000332).
       const recordHistory = (await resolveHistoryFor(owner, absolute, normalized)).effective;
       const standVorher = await readStateForSave(absolute);
-      const vorpruefung = await pruefeUndPlane(standVorher, absolute, normalized, expected);
+      const vorpruefung = await pruefeUndPlane(standVorher, absolute, normalized, expected, owner);
       if (vorpruefung.antwort) return mitVorgefundenemStand(vorpruefung.antwort, absolute, owner);
       // 4T-002539 (Epic 3E-000267, F2 A, O6): Rückfrage bei geänderter Definition,
       // im Hintergrund Zurückhalten; nach der Erlaubnis, vor jedem Schreiben. Zug
@@ -396,7 +404,7 @@ function registerFilesIpc(handle, deps) {
       const vorlauf =
         text === normalized
           ? vorpruefung
-          : await pruefeUndPlane(standVorher, absolute, text, expected);
+          : await pruefeUndPlane(standVorher, absolute, text, expected, owner);
       if (vorlauf.antwort) return mitVorgefundenemStand(vorlauf.antwort, absolute, owner);
       if (vorlauf.ersteTeilung) {
         // Im Hintergrund wird NICHT gefragt und nicht geteilt. Ein Fenster,
@@ -481,11 +489,12 @@ function registerFilesIpc(handle, deps) {
         // schneiden liesse (AK3, O5). Es bleibt ungeteilt.
         // 4T-003048: ebenso, wenn die erste Teilung eine fremde Datei träfe.
         hinweis: teilungsHinweis(plan),
+        hinweisDatei: plan.fremdeDatei,
       };
     } catch (err) {
-      return { ok: false, error: fehlerText(err), code: fehlerCode(err) };
+      return fehlerAntwort(err);
     }
-  });
+  }
 
   // 4T-002876 (Epic 3E-000451, Plan-Punkt 6): Ein Zusammenstoß trägt den
   // vorgefundenen, zusammengesetzten Stand. Wählt der Anwender im Konflikt-Dialog
@@ -532,7 +541,7 @@ function registerFilesIpc(handle, deps) {
     // Erneut verglichen: Hat ein anderer Weg die Datei während der
     // Teilungs-Frage geändert, endet das Speichern hier mit `conflict`, und der
     // Anwender sieht den Konflikt-Dialog (AK3).
-    const lage = await pruefeUndPlane(stand, absolute, normalized, expected);
+    const lage = await pruefeUndPlane(stand, absolute, normalized, expected, owner);
     if (lage.antwort) return lage.antwort;
     // Hat sich die Antwort auf «erstes Teilen?» seit dem Vorlauf geändert, gilt
     // die Antwort des Anwenders nicht für diesen Stand. Das kann nur ohne
@@ -585,10 +594,11 @@ function registerFilesIpc(handle, deps) {
     // auch dann in die Historie gelegt, wenn diese abgeschaltet ist (ab Werk
     // ist sie das). Ohne .mdd legt recordSave einen Anker mit genau diesem
     // Stand an; die Fassung ist damit ueber die Historien-Ansicht abrufbar,
-    // und aus einer Entscheidung unter Druck wird eine umkehrbare.
-    if (recordHistory || force) {
-      await recordMddOnSave(owner, zielPfad, previousText, geschriebenerText);
-    }
+    // und aus einer Entscheidung unter Druck wird eine umkehrbare. 4T-003447:
+    // auch dann, wenn die Anwendung sie eben selbst geschrieben hat.
+    const angaben = { vorstandErhalten: force };
+    if (recordHistory || force)
+      await recordMddOnSave(owner, zielPfad, previousText, geschriebenerText, angaben);
     return { ok: true, zielPfad, geschriebenerText, previousText, plan };
   }
 
@@ -641,14 +651,6 @@ function registerFilesIpc(handle, deps) {
     return !ergebnis.ok && ergebnis.reason ? bausteinAntwort(owner, ergebnis) : ergebnis;
   });
 
-  function fehlerCode(err) {
-    return err && typeof err.code === 'string' && err.code ? err.code : 'unknown';
-  }
-
-  function fehlerText(err) {
-    return err && err.message ? err.message : String(err);
-  }
-
   // Speichern unter: OS-Dialog, dann schreiben. Returnt den gewaehlten Pfad
   // oder null, wenn der Nutzer abgebrochen hat.
   //
@@ -658,34 +660,28 @@ function registerFilesIpc(handle, deps) {
   // Speichern-Dialog beliebig umdeuten; so bleibt die Menge der moeglichen
   // Dialoge im Hauptprozess abgezaehlt. Ohne den Parameter verhaelt sich der
   // Kanal unveraendert.
-  handle('file:saveAs', async (event, suggestedPath, content, dateiArt) => {
+  //
+  // 4T-003181 (Epic 3E-000492): Vor dem Schreiben wird das Ziel eingeordnet
+  // (`bestimmeZiel`). Eine Datei desselben geteilten Dokuments wird über den
+  // Weg des Speicherns geschrieben, mit `opts.expected` als zuletzt gelesenem
+  // Stand; eine Datei eines anderen geteilten Dokuments wird nicht ersetzt;
+  // an jedes andere Ziel geht der Text ohne Zuordnungs-Zeile, und die Antwort
+  // trägt ihn dann als `content` zurück, wie beim Speichern.
+  handle('file:saveAs', async (event, suggestedPath, content, dateiArt, opts) => {
     const owner = senderWindow(event);
     const art = DATEI_ARTEN[dateiArt] || DATEI_ARTEN.markdown;
     // 4T-000323 (Epic 3E-000058): in Bereichs-Apps liegt die Vorbelegung im
     // Bereich; ein Ziel ausserhalb wird gemeldet und der Dialog erneut
     // geoeffnet (harte Grenze auch beim Speichern).
     const area = areaOfWindow(owner);
-    // Wenn der Tab keinen Pfad hat, lokalisierten "Unbenannt"-Stamm plus der
-    // Endung der Art als Default vorschlagen (z.B. "Unbenannt.md" auf Deutsch).
-    let defaultPath = suggestedPath || `${tForWindow(owner, 'save.untitled')}.${art.endung}`;
     // 4T-003204 (Bündel 3E-000494): Fehlt der Ordner des Bereichs, gilt die
     // Grenze für diesen Aufruf nicht, damit der Text einen Ort findet; sie ist
     // die eine benannte Ausnahme der Bereichs-Grenze (4S-000252, AK8). Das Ziel
     // bestimmt allein der Datei-Dialog des Systems; aus dem Vorschlag des
     // Fensters zählt nur der Dateiname (Einzelheiten in area/bereichs-wurzel.js).
     const grenze = await speichernUnterGrenze(area);
-    if (area && grenze.fehlt()) {
-      defaultPath = path.join(grenze.ordner(), path.basename(defaultPath));
-    } else if (area) {
-      if (!suggestedPath) {
-        defaultPath = path.join(
-          area.rootPath,
-          `${tForWindow(owner, 'save.untitled')}.${art.endung}`,
-        );
-      } else if (!isInsideArea(area.rootPath, suggestedPath)) {
-        defaultPath = path.join(area.rootPath, path.basename(suggestedPath));
-      }
-    }
+    const unbenannt = `${tForWindow(owner, 'save.untitled')}.${art.endung}`;
+    let defaultPath = vorbelegung({ area, grenze, suggestedPath, unbenannt });
     for (;;) {
       const dlgResult = await dialog.showSaveDialog(owner || undefined, {
         title: tForWindow(owner, 'save.saveAsTitle'),
@@ -738,7 +734,17 @@ function registerFilesIpc(handle, deps) {
         continue;
       }
       try {
-        const normalized = String(content || '').replace(/\r\n?/g, '\n');
+        const quellGrenze = { owner, liegtInLeseGrenze, checkTarget };
+        const lage = await bestimmeZiel(suggestedPath, absolute, content, quellGrenze);
+        if (lage.art === 'fremd') {
+          await meldeFremdesDokument({ dialog, owner, tForWindow, ziel: absolute });
+          continue;
+        }
+        if (lage.art === 'eigen') {
+          const antwort = await speichere(event, absolute, content, opts);
+          return antwort.ok ? antwort : { ...antwort, eigenesZiel: true, pfad: absolute };
+        }
+        const normalized = lage.text;
         // 4T-002875 (Epic 3E-000451, Weg W2): Geschrieben wird im Platz des
         // Ziels über den Baustein, verglichen gegen den eben gelesenen Inhalt.
         // Der Anwender hat im Dialog entschieden, die Datei zu ersetzen, ohne
@@ -836,16 +842,19 @@ function registerFilesIpc(handle, deps) {
           rueckfrage.schritte,
           rueckfrage.regelwidrig,
         );
+        // 4T-003181: Der geschriebene Text geht zurück, wenn er vom Puffer
+        // abweicht, weil die Zuordnungs-Zeile eines geteilten Dokuments entfernt
+        // wurde (`lage.geaendert`) oder Schema-Schritte eingetragen sind.
         return {
           ok: true,
           path: absolute,
           karteiBefunde,
           definitionsBeleg: belegDefinition,
           ...rueckfrage.angaben,
-          content: text === normalized ? undefined : text,
+          content: lage.geaendert || text !== normalized ? text : undefined,
         };
       } catch (err) {
-        return { ok: false, error: fehlerText(err), code: fehlerCode(err), pfad: absolute };
+        return { ...fehlerAntwort(err), pfad: absolute };
       }
     }
   });

@@ -225,7 +225,13 @@ describe('Auskunft über gleichnamige Dateien beim Umbenennen eines Bildes (4T-0
     expect(res.updated).toEqual([{ path: ordner, count: 1 }]);
     expect(fs.readFileSync(ordner, 'utf8')).toBe(R`![[bilder\foto.png]]` + '\n');
     expect(fs.readFileSync(name, 'utf8')).toBe('![[bild.png]]\n');
-    expect(res.auskunft).toEqual({ bereichsWurzel: bereich, gleichnamige: [zweites] });
+    // 4T-003231: Die Auskunft führt seither auch, welche Namen ohne Endung das
+    // Bild öffneten; ohne vorab erhobene Antwort ist die Liste leer.
+    expect(res.auskunft).toEqual({
+      bereichsWurzel: bereich,
+      gleichnamige: [zweites],
+      oeffnet: [],
+    });
   });
 
   it('Umbenennen eines Dokuments erzeugt keine Auskunft', async () => {

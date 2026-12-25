@@ -11,6 +11,8 @@
   "journal.nachtragen.keine": "No se han encontrado entradas existentes para este diario.",
   "journal.nachtragen.failed": "No se han podido completar las entradas.",
   "journal.nachtragen.fertig": "Completado: {geaendert} modificadas, {unveraendert} ya completas, {fehler} omitidas.",
+  "journal.nachtragen.ungespeichert.one": "1 entrada está abierta con cambios sin guardar y no se ha modificado.",
+  "journal.nachtragen.ungespeichert.other": "{anzahl} entradas están abiertas con cambios sin guardar y no se han modificado.",
   "journal.nachtragen.confirm.title": "Completar propiedades del diario",
   "journal.nachtragen.confirm.message": "En el diario «{journal}» se comprobarán {geprueft} entradas existentes y se completarán hasta {zuAendern} de ellas. Los valores existentes no cambian; la operación no se puede deshacer.",
   "journal.nachtragen.confirm.ok": "Completar",

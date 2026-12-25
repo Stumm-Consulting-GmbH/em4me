@@ -295,6 +295,11 @@ test.describe('SK-08: Skript-Einstellung — Umschalten wirkt sofort', () => {
       await oeffneEinstellungsSeite(page);
       await page.locator('.settings-nav-entry[data-section-id="behavior"]').click();
       await page.locator('#settings-run-script-blocks').check();
+      // 4T-003192: Das Häkchen allein fragt noch nicht nach. Die Abfrage des
+      // gespeicherten Werts läuft denselben Weg zum Hauptprozess wie die
+      // Rückfrage; ein vorher ausgelöster Dialog wäre danach gezählt.
+      expect(await page.evaluate(() => window.api.getSetting('scripts.run'))).not.toBe(true);
+      expect(await hauptLesen(app, () => globalThis.__skDialoge)).toBe(0);
       await page.locator('#btn-settings-ok').click();
 
       // Ohne Neustart: der Block führt aus und zeigt das Ergebnis.
@@ -319,6 +324,80 @@ test.describe('SK-08: Skript-Einstellung — Umschalten wirkt sofort', () => {
       cleanupDir(dir);
     }
   });
+});
+
+// 4T-003192 (Epic 3E-000493): Die Rückfrage gehört zum Übernehmen, nicht zum
+// Häkchen, und «Abbrechen» betrifft allein die Skript-Blöcke. Beides beschreibt
+// das Handbuch; die Fälle halten es für «Anwenden» und für «OK» fest.
+test.describe('SK-08: Skript-Einstellung — Rückfrage beim Übernehmen, Abbrechen', () => {
+  for (const { knopf, name, bleibtOffen } of [
+    { knopf: '#btn-settings-apply', name: 'Anwenden', bleibtOffen: true },
+    { knopf: '#btn-settings-ok', name: 'OK', bleibtOffen: false },
+  ]) {
+    test(`«${name}» fragt einmal; nach «Abbrechen» gilt die zweite Einstellung trotzdem`, async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmpp-script-'));
+      const doc = makeDocFile(
+        dir,
+        'Skript.md',
+        `# Skript\n\n${scriptFence(["pq.out('Ergebnis: ' + (6 * 7));"])}\n`,
+      );
+      const { app, page, userData } = await launchApp({ args: [doc] });
+      try {
+        const block = page.locator(`${SEL.markdownBody0} .perspective-script`);
+        await expect(block.locator('.perspective-script-banner')).toBeVisible({ timeout: 15000 });
+        await hauptSenden(app, ({ dialog }) => {
+          globalThis.__skDialoge = 0;
+          dialog.showMessageBox = async () => {
+            globalThis.__skDialoge += 1;
+            return { response: 1 };
+          };
+        });
+        const dialoge = () => hauptLesen(app, () => globalThis.__skDialoge);
+        const gespeichert = (key) => page.evaluate((k) => window.api.getSetting(k), key);
+        const skripte = page.locator('#settings-run-script-blocks');
+        const zweite = page.locator('#settings-tab-indents');
+        const verhalten = page.locator('.settings-nav-entry[data-section-id="behavior"]');
+
+        await oeffneEinstellungsSeite(page);
+        await verhalten.click();
+        await expect(zweite).toBeChecked();
+        await skripte.check();
+        await zweite.uncheck();
+
+        // Vor dem Übernehmen: keine Rückfrage, nichts gespeichert.
+        expect(await gespeichert('scripts.run')).not.toBe(true);
+        expect(await gespeichert('input.tabIndents')).not.toBe(false);
+        expect(await dialoge()).toBe(0);
+
+        await page.locator(knopf).click();
+        await expect.poll(dialoge).toBe(1);
+        await expect.poll(() => gespeichert('input.tabIndents')).toBe(false);
+        expect(await gespeichert('scripts.run')).not.toBe(true);
+
+        if (bleibtOffen) {
+          // Das Häkchen folgt der Antwort, die Seite bleibt stehen.
+          await expect(skripte).not.toBeChecked();
+        } else {
+          await expect(skripte).toBeHidden();
+          await oeffneEinstellungsSeite(page);
+          await verhalten.click();
+          await expect(skripte).not.toBeChecked();
+        }
+        await expect(zweite).not.toBeChecked();
+
+        // Ohne neue Änderung fragt ein weiteres «OK» nicht erneut, und der
+        // Block zeigt weiter seinen Quelltext.
+        await page.locator('#btn-settings-ok').click();
+        await expect(skripte).toBeHidden();
+        expect(await dialoge()).toBe(1);
+        await expect(block.locator('.perspective-script-banner')).toBeVisible();
+        await expect(block).not.toContainText('Ergebnis: 42');
+      } finally {
+        await closeApp(app, userData, { force: true });
+        cleanupDir(dir);
+      }
+    });
+  }
 });
 
 // 4T-000416-Befund (PO-Test-Iteration 0.53.0): Sandbox-iframes eines Fensters

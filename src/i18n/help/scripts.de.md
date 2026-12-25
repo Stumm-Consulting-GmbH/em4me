@@ -8,7 +8,7 @@ Die Beispiele dieser Seite sind bewusst als Code-Blöcke gesetzt; die Handbuch-S
 
 Die Skript-Ausführung ist standardmäßig **ausgeschaltet**. Ohne Aktivierung zeigt ein Skript-Block seinen Quelltext mit einem Hinweis-Banner; es entsteht keine Ausführungs-Umgebung.
 
-Eingeschaltet wird sie unter **Einstellungen → Verhalten → Skript-Blöcke ausführen**. Beim Einschalten fragt EM4me in einem eigenen Dialog nach („Skript-Blöcke ausführen?“): Erst „Einschalten“ schaltet die Einstellung ein, „Abbrechen“ lässt sie aus. Das Ausschalten geht ohne Rückfrage. Die Aktivierung ist eine bewusste Vertrauens-Entscheidung: Skripte stammen aus den geöffneten Dokumenten. Nur aktivieren, wenn die eigenen Dokumente vertrauenswürdig sind. Das Umschalten wirkt sofort in allen Fenstern, ohne Neustart. Dieselbe Einstellung gilt für den Skript-Schritt der [Workflows](workflows.md), der einen Skript-Block der Workflow-Datei in derselben Sandbox ausführt, rein lesend und mit derselben Zeitgrenze.
+Eingeschaltet wird sie unter **Einstellungen → Verhalten → Skript-Blöcke ausführen**. Beim Übernehmen mit „Anwenden“ oder „OK“ fragt EM4me in einem eigenen Dialog nach („Skript-Blöcke ausführen?“): Erst „Einschalten“ schaltet die Einstellung ein, „Abbrechen“ lässt sie aus; andere Änderungen auf der Seite gelten trotzdem. Das Ausschalten geht ohne Rückfrage. Die Aktivierung ist eine bewusste Vertrauens-Entscheidung: Skripte stammen aus den geöffneten Dokumenten. Nur aktivieren, wenn die eigenen Dokumente vertrauenswürdig sind. Nach dem Übernehmen wirkt das Umschalten sofort in allen Fenstern, ohne Neustart. Dieselbe Einstellung gilt für den Skript-Schritt der [Workflows](workflows.md), der einen Skript-Block der Workflow-Datei in derselben Sandbox ausführt, rein lesend und mit derselben Zeitgrenze.
 
 ## Laufzeit-Grenzen
 
@@ -34,7 +34,7 @@ pq.out('Ergebnis: ' + (6 * 7));
 
 Alle Daten-Funktionen sind rein lesend und arbeiten auf einem Schnappschuss des Index zum Start des Laufs. Ändert sich der Datei-Bestand, läuft der Block automatisch neu.
 
-- `pq.pages([quelle])` — alle Dateien des Suchraums als Seiten-Objekte, optional gefiltert über eine Quelle; Vorlagen fehlen, außer die Quelle nennt ihren Ordner (siehe Quellen).
+- `pq.pages([quelle])` — alle Dateien des Suchraums als Seiten-Objekte, ein geteiltes Dokument als eine Seite, optional gefiltert über eine Quelle; Vorlagen fehlen, außer die Quelle nennt ihren Ordner (siehe Quellen).
 - `pq.current()` — das Seiten-Objekt des eigenen Dokuments (oder `null`).
 - `pq.file(ref)` — eine Seite über absoluten Pfad, wurzel-relativen Pfad oder logischen Namen (unabhängig von Groß-/Kleinschreibung); `null`, wenn nichts passt.
 - `pq.blocks([quelle])` — die Block-Eigenschaften des Suchraums (siehe [Block-Eigenschaften](block-properties.md)); nur aktive Anker zählen.

@@ -21,6 +21,8 @@ const {
 } = require('../../src/main/ipc/workflow-runs.js');
 const { registerWorkflowsIpc } = require('../../src/main/ipc/workflows.js');
 const { createWorkflowRunState } = require('../../src/main/workflows/workflow-run-state.js');
+const { MAX_WORKFLOW_BYTES } = require('../../src/main/workflows/workflow-folder.js');
+const { writePartLine, PART_SEP, PART_INFIX } = require('../../src/shared/document-parts.js');
 
 let tmpDirs = [];
 
@@ -178,6 +180,29 @@ describe('listWorkflowRuns', () => {
 describe('listWorkflowRuns — Scharf-Zustand, nächster Lauf, Verfall, Herkunft und Journal', () => {
   const ZEITPLAN = ['trigger: schedule', 'schedule: every day at 23:00'];
   const { definitionsPruefsumme } = require('../../src/main/workflows/workflow-definition-hash.js');
+
+  // 4T-003189 (Story 4S-000846 AK15): Der Zustand gilt dem ganzen Dokument, der
+  // Block steht im zweiten Teil; die Größen-Grenze gilt der Summe der Teile.
+  it('liest einen Workflow in einem geteilten Dokument als Ganzes', async () => {
+    const teil = (text, index) => writePartLine(text, { index, base: 'Plan' }).text;
+    const kopf =
+      '---\nworkflow: true\nname: Plan\ntrigger: schedule\nschedule: every day at 23:00\n---\n';
+    const block = '```workflow\nnotify "x"\n```\n';
+    const zweiter = `Plan${PART_SEP}${PART_INFIX}00002.md`;
+    const b = bereich(
+      { 'Plan.md': teil(kopf, 1), [zweiter]: teil(block, 2) },
+      { index: ['Plan.md'] },
+    );
+    await schreibweg().setArmedSchedule(null, b.abs('Plan.md'), {
+      hash: definitionsPruefsumme(kopf + block),
+      nextDue: '2026-10-28T23:00',
+    });
+    const lies = async () => (await listWorkflowRuns(b.root, b.backlinks)).workflows[0];
+    expect(await lies()).toMatchObject({ name: 'Plan', scheduled: true, armed: 'armed' });
+
+    fs.writeFileSync(b.abs(zweiter), teil(block + 'x'.repeat(MAX_WORKFLOW_BYTES), 2));
+    expect(await lies()).toMatchObject({ scheduled: false, armed: 'definitionChanged' });
+  });
 
   it('ein scharfer Workflow trägt Zustand und nächsten Lauf, sein letzter Lauf Herkunft und Journal', async () => {
     const text = W('Plan', ...ZEITPLAN);

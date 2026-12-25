@@ -51,11 +51,12 @@
 const path = require('node:path');
 const { DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
 const { istKarteiForm } = require('../../shared/database/table-definition.js');
-const { anzeigeSpalte } = require('../../shared/database/record-identity.js');
 const {
   karteikartenKennung,
   karteikartenWerte,
   feldTextVon,
+  mitWahrheitswerten,
+  karteikartenName,
   FREMDE_MARKEN,
 } = require('../../shared/database/karteikarte.js');
 const { pathCompareKey } = require('../../shared/platform.js');
@@ -133,26 +134,6 @@ function karteiTabelleFuer(pfad) {
   return { pfad: tabellenPfad, definition: gelesen.definition, signatur: gelesen.signatur };
 }
 
-// 4T-002388: Der Index führt einen Wahrheitswert des Dateikopfs als Text
-// (`true`/`false`, `normalizePropertyValue` in `parse.js`). An einer
-// Wahrheitswert-Spalte wird er vor der Auslegung zurückverwandelt, damit
-// Schlüssel und Anzeige-Form im Index in der Schreibweise der Zelle stehen
-// (`x` für ja, leer für nein), wie sie der Lese-Weg der Abfrage aus dem
-// Dateikopf bildet (`record-kartei-read.js`).
-function mitWahrheitswerten(angaben, definition) {
-  const felder = Array.isArray(definition.fields) ? definition.fields : [];
-  const wandle = (w) => (w === 'true' ? true : w === 'false' ? false : w);
-  const kopie = { ...angaben };
-  for (const feld of felder) {
-    if (!feld || feld.type !== 'boolean') continue;
-    const name = String(feld.name || '').toLowerCase();
-    if (!Object.hasOwn(kopie, name)) continue;
-    const wert = kopie[name];
-    kopie[name] = Array.isArray(wert) ? wert.map(wandle) : wandle(wert);
-  }
-  return kopie;
-}
-
 /**
  * Erfasst eine Karteikarte für den Index.
  *
@@ -178,14 +159,15 @@ function erfasseKarteikarte(pfad, marken, werte) {
   // der Werte einer Karteikarte (`karteikartenWerte`), als Text wie die Zellen
   // der Tabellen-Form im Index. Die Werte des Index sind bereits beschnitten;
   // einen Wahrheitswert verwandelt `mitWahrheitswerten` zurück (4T-002388).
+  // 4T-003236: Die Anzeige-Form bildet `karteikartenName`, dieselbe Funktion
+  // wie im Lese-Weg (`datensatz-auskunft.js`).
   const zellen = karteikartenWerte(mitWahrheitswerten(angaben, definition), definition);
-  const anzeige = anzeigeSpalte(definition);
   const record = {
     id: kennung,
     key: Array.isArray(definition.key)
       ? definition.key.map((name) => feldTextVon(zellen, name))
       : null,
-    display: anzeige ? feldTextVon(zellen, anzeige) : null,
+    display: karteikartenName(angaben, definition),
     zeile: 0,
     kartei: tabelle.pfad,
   };

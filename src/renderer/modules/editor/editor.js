@@ -81,6 +81,8 @@ import { haengenderEinzugPlugin } from './editor-einzug.js';
 // Schreibschutz-Wache. Das Modul lädt nichts aus editor.js oder
 // editor-keymaps.js zurück.
 import { listEnterKeymap } from './editor-list-enter.js';
+import { rueckgaengigListe, zeigeReiter } from './rueckgaengig-je-reiter.js';
+import { schreibschutzFuer } from './text-luecke.js'; // 4T-003450
 import {
   calloutMarkerField,
   commentMarkerField,
@@ -103,6 +105,8 @@ import { blockMetaField, refreshBlockMetaForPane } from '../block-meta-indicator
 import { lageErweiterung } from '../charts/chart-lage.js';
 import { api, getDocText } from '../app/api.js';
 import { foldChangeNotifier, foldGutterExtensions, foldStructureField } from './folding.js';
+// 4T-003194 (Epic 3E-000493): Die Faltung gilt je Dokument, nicht je Editor.
+import { eingabeKlapptAuf, merkeFaltungen, stelleFaltungenHer } from './faltungen-merken.js';
 import { scheduleWordCountUpdate, updateWordCountStatusbar } from '../render-mermaid.js';
 import { activeTab, editorActivity, getPaneEls, state, tabDisplayName } from '../app/app-state.js';
 // 4T-000318 (Epic 3E-000057): gestufter Titel-Suffix (App/Bereich/Fenster) als
@@ -446,6 +450,9 @@ export function createEditorState(opts = {}) {
       // sonst nicht im State waere. Die Fold-Tastenkuerzel kommen seit
       // 4T-000207 aus der Kommando-Registry (commandKeymap-Compartment unten).
       codeFolding(),
+      // 4T-003414 (Bündel 3E-000493): Eine Eingabe bei Schreibmarke in einem
+      // zugeklappten Bereich klappt ihn zuerst auf und landet an der Marke.
+      eingabeKlapptAuf,
       // foldStructureField dauerhaft aktiv, weil das Outline-Panel (4T-000014)
       // seine Heading-Liste daraus liest. Nur die visuelle Spalte
       // (headingFoldGutter + foldGutterWidthSync) wird ueber das Compartment
@@ -477,7 +484,7 @@ export function createEditorState(opts = {}) {
       markdown({ extensions: [LezerTable, TabelleImZitat], pasteURLAsLink: false }),
       syntaxHighlighting(mdHighlightStyle, { fallback: true }),
       haengenderEinzugPlugin,
-      history(),
+      rueckgaengigListe, // 4T-003452: je Reiter eine eigene
       // 4T-000640 (Epic 3E-000069): Schreibschutz-Wache. Sie steht bewusst vor
       // allen anderen Belegungen und traegt Prec.highest, damit sie auch die
       // mit Prec.high eingehaengte Markdown-Belegung ueberholt.
@@ -697,6 +704,9 @@ export function ensureEditorForPane(paneIdx) {
   return view;
 }
 
+// 4T-003194: dieselbe Quelle, aus der auch das Inhaltsverzeichnis liest.
+const faltUeberschriften = (zustand) => zustand.field(foldStructureField).headings;
+
 // Setzt Doc, readOnly, Zeilennummern und Umbruch der EditorView einer Pane
 // passend zum aktiven Tab. Bei reinen Modus-Wechseln (z.B. Zeilennummern an)
 // wird nur das jeweilige Compartment rekonfiguriert, kein Doc-Reset.
@@ -705,13 +715,12 @@ export function syncEditorForPane(paneIdx) {
   if (!view) return;
   const pane = state.panes[paneIdx];
   const els = getPaneEls(paneIdx);
+  merkeFaltungen(paneIdx, state.panes.length, faltUeberschriften);
   if (!pane || pane.activeIndex < 0) {
-    if (view.state.doc.length > 0) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '' } });
-    }
-    view.dispatch({
+    zeigeReiter(view, null, {
+      changes: { from: 0, to: view.state.doc.length },
       effects: [
-        editorCompartments.readOnly.reconfigure(EditorState.readOnly.of(true)),
+        editorCompartments.readOnly.reconfigure(schreibschutzFuer(null)),
         editorCompartments.lineNumbers.reconfigure([]),
         editorCompartments.lineWrap.reconfigure([]),
         editorCompartments.foldGutter.reconfigure([]),
@@ -731,12 +740,12 @@ export function syncEditorForPane(paneIdx) {
   // 4T-001325 (Epic 3E-000236): Inhalt und Pfad in EINER Transaktion — getrennt gefahren
   // bauten die Live-Bloecke mit dem Pfad des VORHERIGEN Reiters (Begruendung im Task).
   const neuerText = tab.content || '';
-  view.dispatch({
+  zeigeReiter(view, tab, {
     ...(getDocText(view.state.doc) === neuerText
       ? {}
       : { changes: { from: 0, to: view.state.doc.length, insert: neuerText } }),
     effects: [
-      editorCompartments.readOnly.reconfigure(EditorState.readOnly.of(!tab.editMode)),
+      editorCompartments.readOnly.reconfigure(schreibschutzFuer(tab)),
       editorCompartments.lineNumbers.reconfigure(tab.showLineNumbers ? cmLineNumbers() : []),
       editorCompartments.lineWrap.reconfigure(tab.wrapLines ? EditorView.lineWrapping : []),
       editorCompartments.foldGutter.reconfigure(tab.showFoldGutter ? foldGutterExtensions : []),
@@ -753,6 +762,7 @@ export function syncEditorForPane(paneIdx) {
       ),
     ],
   });
+  stelleFaltungenHer(paneIdx, view, tab, faltUeberschriften);
   // 4T-002641 (Epic 3E-000397): Ein zurückgekehrter Reiter bekommt seine Schreibmarke.
   wendeSchreibmarkeAn(paneIdx, view, tab);
   if (els && els.sourceEditor) {

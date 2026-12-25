@@ -130,6 +130,9 @@ Con anclas de bloque se incrusta el bloque envolvente completo (elemento de list
 **Cuando el destino no aparece.** Si la aplicación no encuentra el destino, en el lugar de la incrustación aparece un aviso con el nombre del destino, igual en la vista de lectura, el modo en vivo y la vista dividida. Si el nombre coincide con varios archivos, aparece allí el aviso «No se puede incrustar» con los candidatos en lugar de uno cualquiera de ellos; una ruta en el enlace hace que el destino sea único.
 
 Si un archivo Markdown lleva el mismo nombre que un adjunto, gana el archivo Markdown; escrito con su extensión (`![[imagen.png]]`) el caso es inequívoco. Las imágenes Markdown corrientes `![](ruta.png)` no se ven afectadas: su escritura significa una ruta, no un nombre.
+
+La incrustación pertenece a la [extensión interna](extensions.md) «Incrustaciones wiki», que está activada a partir del modo de trabajo **Avanzado**. Si está desactivada, en su lugar aparece un enlace al archivo; las imágenes escritas como `![Texto](imagen.png)` aparecen en todos los modos.
+
 ## Vínculos entre áreas
 
 Dos áreas pueden vincularse para que una referencia cruce el límite del área. Se configura en **Configuración → Área actual → Vínculos entre áreas** (con un libro abierto el bloque se llama **Libro actual**, con una estantería abierta **Estantería actual**): allí se indican la carpeta de la otra área y un **prefijo** con el que se designará esa área.

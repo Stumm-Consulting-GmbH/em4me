@@ -69,6 +69,37 @@ function innersteBereichsWurzel(wurzeln, filePath) {
   return treffer;
 }
 
+// 4T-002949 (Story 4S-001088): Die Bereichs-Wurzel, deren Steckbrief für eine
+// Datei gilt. Bei ineinander liegenden Bereichen gilt stets der innerste unter
+// den offenen Bereichen und der mitgegebenen Wurzel. Eine mitgegebene Wurzel
+// weicht nur einem offenen Bereich, der in ihr liegt und die Datei enthält;
+// ohne mitgegebene Wurzel gilt der innerste offene Bereich der Datei, sonst null.
+//
+// 4T-003401 (Antwort 199 der Steuerung vom 2026-12-23): Enthält die
+// mitgegebene Wurzel die Datei nicht, etwa der Bereich eines Fensters, das eine
+// Datei aus einem Unterordner eines anderen offenen Bereichs hält, gilt der
+// innerste offene Bereich der Datei. Sonst fiele die Sicht auf den Ordner der
+// Datei zurück (`resolveRootInfo`), kennte den Steckbrief des Bereichs nicht
+// und ließe jede Definition zu.
+function wirksameBereichsWurzel(offeneWurzeln, filePath, gegeben = null) {
+  const innerst = innersteBereichsWurzel(offeneWurzeln, filePath);
+  const mitgegeben = typeof gegeben === 'string' && gegeben !== '';
+  if (innerst && mitgegeben && !isInsideArea(gegeben, filePath)) return innerst;
+  return bisherigeBereichsWurzel(offeneWurzeln, filePath, gegeben);
+}
+
+// 4T-003401 (Antwort 209 der Steuerung vom 2026-12-23): Die Regel bis 1.166.1,
+// ohne den Vorrang des offenen Bereichs vor einer Wurzel, die die Datei nicht
+// enthält. Die Umschläge der Schutz-Bausteine fallen auf sie zurück, solange
+// der Index des vorrangigen Bereichs nicht bereit ist, damit dort nicht
+// abgewiesen wird, wo bisher entschieden wurde.
+function bisherigeBereichsWurzel(offeneWurzeln, filePath, gegeben = null) {
+  const innerst = innersteBereichsWurzel(offeneWurzeln, filePath);
+  if (typeof gegeben !== 'string' || gegeben === '') return innerst;
+  if (innerst && isInsideArea(gegeben, innerst)) return innerst;
+  return gegeben;
+}
+
 // Bereichs-Objekt der App-Registry aus dem Wurzelpfad (Name = Ordnername).
 function areaFromRootPath(rootPath) {
   if (typeof rootPath !== 'string' || rootPath === '') return null;
@@ -198,6 +229,8 @@ module.exports = {
   isSamePath,
   isInsideArea,
   innersteBereichsWurzel,
+  wirksameBereichsWurzel,
+  bisherigeBereichsWurzel,
   areaFromRootPath,
   updatedRecentPaths,
   withoutRecentPath,

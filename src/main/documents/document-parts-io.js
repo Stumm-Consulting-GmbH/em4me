@@ -48,9 +48,17 @@ const {
 const mddStore = require('./mdd-store');
 // 4T-002946 (Weg W19): Der Katalog geht über den gemeinsamen Schreiber der Begleitdatei.
 const { aendereBegleitdatei } = require('./begleitdatei-schreiber');
-
-// Endungs-Liste wie im übrigen Bestand (src/main/area/area-path.js u.a.).
-const MD_EXTENSION_RE = /\.(md|markdown|mdown|mkd)$/i;
+// 4T-003216: Suche der Teil-Dateien und die Frage, welche davon zum Dokument
+// gehören, liegen in einem eigenen Modul; die Namen bleiben hier ausgeführt.
+const {
+  MD_EXTENSION_RE,
+  scanPartFiles,
+  auslassGrund,
+  gehoertZumDokument,
+  lueckenIn,
+  scanOwnParts,
+  teileNachNamen,
+} = require('./teil-zugehoerigkeit');
 
 // Begleitdatei zum Dokument: gleicher Basisname, Endung .mdd. Gleiche Bildung
 // wie mddPathFor in mdd-history.js; bewusst wiederholt statt dort exportiert,
@@ -90,7 +98,20 @@ function ungeteilt(absolute, content) {
     luecken: [],
     fehlend: [],
     dubletten: [],
+    ausgelassen: [],
   };
+}
+
+/**
+ * Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): die
+ * Zuordnungs-Zeile, mit der eine Datei als Teil `index` zum Dokument `base`
+ * gehört, so geschrieben, wie sie im Dateikopf steht. Der Hinweis beim Öffnen
+ * nennt sie, damit der Anwender eine ausgelassene Datei wieder zuordnen kann;
+ * gebildet wird sie vom Schreiber der Zeile, damit beide nie auseinanderlaufen.
+ */
+function zuordnungsZeile(index, base) {
+  const geschrieben = writePartLine('', { index, base });
+  return geschrieben.ok ? geschrieben.text.split('\n')[1] : '';
 }
 
 // Liest den Katalog aus der Begleitdatei des ersten Teils.
@@ -137,36 +158,6 @@ async function writeCatalog(headPath, catalog, markSelfWriting) {
     console.warn('[teile] Katalog nicht geschrieben:', headPath, err && err.message);
     return false;
   }
-}
-
-// Sucht die Teil-Dateien im Verzeichnis des Dokuments.
-// Geliefert werden Basenames OHNE Endung, wie orderPartFiles sie erwartet,
-// zusammen mit der Zuordnung Basename -> realer Dateiname.
-//
-// 4T-002771 (E3): `liesVerzeichnis` ersetzt auf Wunsch das Lesen von der
-// Platte, mit der Form von `fs.readdir(dir, { withFileTypes: true })`. Die
-// Prüfung eines Paket-Inhalts sieht so die Verzeichnisse des Inhalts statt die
-// der Platte; ohne Angabe bleibt alles, wie es war.
-async function scanPartFiles(dir, liesVerzeichnis = null) {
-  let eintraege;
-  try {
-    eintraege =
-      typeof liesVerzeichnis === 'function'
-        ? await liesVerzeichnis(dir, { withFileTypes: true })
-        : await fs.readdir(dir, { withFileTypes: true });
-  } catch {
-    return { basenames: [], dateien: new Map() };
-  }
-  const basenames = [];
-  const dateien = new Map();
-  for (const e of eintraege) {
-    if (!e.isFile()) continue;
-    if (!MD_EXTENSION_RE.test(e.name)) continue;
-    const basename = e.name.replace(MD_EXTENSION_RE, '');
-    basenames.push(basename);
-    dateien.set(pathCompareKey(basename), e.name);
-  }
-  return { basenames, dateien };
 }
 
 /**
@@ -230,24 +221,17 @@ async function readAssembledDocument(absolute, content, opts = {}) {
   // geöffneten Datei, sonst ist der Verweis ungültig (4T-002811).
   if (!isInFolder(headPath, dir)) return ungeteilt(absolute, content);
 
-  const geordnet = orderPartFiles(headBasename, basenames, pathCompareKey);
-  const katalog = await readCatalog(headPath);
-  const stimmt = catalogAgrees(katalog, headBasename, geordnet.parts, pathCompareKey);
-  // 4T-001292 (Option A des Product Owners vom 2026-08-31): Die Lücken aus den
-  // Dateinamen und die Vermisstenmeldung des Katalogs zusammengenommen.
-  const fehlend = [
-    ...new Set([...geordnet.luecken, ...fehlendeLautKatalog(katalog, geordnet.parts)]),
-  ].sort((a, b) => a - b);
+  const nachNamen = orderPartFiles(headBasename, basenames, pathCompareKey);
 
-  const inhalte = [];
-  for (const part of geordnet.parts) {
+  const gelesen = [];
+  for (const part of nachNamen.parts) {
     const datei = dateien.get(pathCompareKey(part.basename));
     const pfad = path.join(dir, datei || `${part.basename}${ext}`);
     // 4T-002811: Auch kein Teil wird außerhalb des Ordners gelesen.
     if (!isInFolder(pfad, dir)) return ungeteilt(absolute, content);
     if (pathCompareKey(pfad) === pathCompareKey(absolute)) {
       // Die bereits gelesene Datei nicht ein zweites Mal von der Platte holen.
-      inhalte.push({ index: part.index, basename: part.basename, pfad, content });
+      gelesen.push({ index: part.index, basename: part.basename, pfad, content });
       continue;
     }
     try {
@@ -256,7 +240,7 @@ async function readAssembledDocument(absolute, content, opts = {}) {
       // Lese-Weg es mit der geöffneten Datei tut (src/main/ipc/files.js).
       // Ohne das mischte ein Teil mit CRLF sich in einen LF-Puffer, und der
       // Geändert-Vergleich schlüge ohne Zutun des Anwenders an.
-      inhalte.push({
+      gelesen.push({
         index: part.index,
         basename: part.basename,
         pfad,
@@ -270,6 +254,51 @@ async function readAssembledDocument(absolute, content, opts = {}) {
       };
     }
   }
+
+  // 4T-003216 (Entscheidung der Steuerung vom 2026-12-16, Option A): Eine Datei
+  // mit dem Namen eines Folgeteils zählt nur zum Dokument, wenn ihre
+  // Zuordnungs-Zeile die Position ihres Namens nennt. Fehlt die Zeile oder
+  // nennt sie eine andere Position, ist die Datei fremd: Sie geht nicht in den
+  // Text ein, steht nicht im Katalog und gilt dem Schreib-Weg nicht als
+  // bekannter Teil, er überschreibt und löscht sie also nicht
+  // (`fremdeTeilDatei`). Der Grundname der Zeile entscheidet dabei nichts: Ein
+  // außerhalb der Anwendung umbenanntes Dokument nennt in allen Zeilen noch
+  // den alten Namen und muss vollständig bleiben.
+  const inhalte = gelesen.filter((teil) => gehoertZumDokument(teil, headPath));
+  // Ist die geöffnete Datei selbst ein solcher fremder Folgeteil, öffnet sie
+  // als das, was sie ist, und nicht als ein Dokument, in dem sie nicht vorkommt.
+  if (!inhalte.some((teil) => pathCompareKey(teil.pfad) === pathCompareKey(absolute))) {
+    return ungeteilt(absolute, content);
+  }
+  // Nachtrag vom 2026-12-23 (Antwort 122): Was der Lese-Weg auslässt, sagt er
+  // auch. Sonst fehlte dem Anwender Text, ohne dass irgendetwas es meldet.
+  const ausgelassen = gelesen
+    .filter((teil) => !inhalte.includes(teil))
+    .map((teil) => ({
+      pfad: teil.pfad,
+      index: teil.index,
+      grund: auslassGrund(teil, headPath),
+      zeile: zuordnungsZeile(teil.index, headBasename),
+    }));
+  const fremdePositionen = new Set(ausgelassen.map((teil) => teil.index));
+  const geordnet = {
+    parts: inhalte.map((teil) => ({ index: teil.index, basename: teil.basename })),
+    luecken: lueckenIn(inhalte),
+    dubletten: nachNamen.dubletten,
+  };
+  const katalog = await readCatalog(headPath);
+  const stimmt = catalogAgrees(katalog, headBasename, geordnet.parts, pathCompareKey);
+  // 4T-001292 (Option A des Product Owners vom 2026-08-31): Die Lücken aus den
+  // Dateinamen und die Vermisstenmeldung des Katalogs zusammengenommen.
+  // 4T-003216: Nennt der Katalog eine Position, an der eine fremde Datei liegt,
+  // hat ein früherer Lese-Weg sie nach dem Namen aufgenommen; sie wird nicht
+  // vermisst.
+  const fehlend = [
+    ...new Set([
+      ...geordnet.luecken,
+      ...fehlendeLautKatalog(katalog, geordnet.parts).filter((i) => !fremdePositionen.has(i)),
+    ]),
+  ].sort((a, b) => a - b);
 
   // Der Katalog wird nachgezogen, wenn er den Dateien widerspricht — verworfen
   // und neu gebaut, nie repariert. Ein Fehlschlag beim Schreiben bleibt
@@ -312,6 +341,9 @@ async function readAssembledDocument(absolute, content, opts = {}) {
     // (Synchronisation), ergäbe hinterher einen Mischtext.
     fehlend,
     dubletten: geordnet.dubletten,
+    // Dateien mit dem Namen eines Folgeteils, die nicht im Text stehen. Steht
+    // ihre Position auch in `fehlend`, reißt die Datei eine Lücke.
+    ausgelassen,
     katalogGenutzt: stimmt,
   };
 }
@@ -354,6 +386,7 @@ async function readStateForSave(absolute) {
     basisName: doc.basisName || path.parse(absolute).name,
     headPath: doc.path,
     fehlend: doc.fehlend || [],
+    ausgelassen: doc.ausgelassen || [],
   };
 }
 
@@ -491,7 +524,8 @@ async function fremdeTeilDatei(headPath, teile, bekannte) {
  * bei einer ersten Teilung die Prüfung, ob ein Teil eine vorhandene Datei
  * träfe, die nicht zum Dokument gehört (`fremdeTeilDatei`). Trifft er eine,
  * unterbleibt die Teilung: Das Ergebnis ist `{ ok: true, geteilt: false,
- * grund: 'fremde-datei' }`, und der Aufrufer speichert ungeteilt. Bei einer
+ * grund: 'fremde-datei', fremdeDatei }`, und der Aufrufer speichert ungeteilt;
+ * `fremdeDatei` ist ihr Pfad für den Hinweis (Nachtrag vom 2026-12-23). Bei einer
  * ersten Teilung gibt es keine bekannten Teile außer der Kopf-Datei; der
  * Bestand ist dann leer, und jede vorhandene Datei unter einem Teil-Namen ist
  * fremd.
@@ -512,8 +546,19 @@ async function planeTeilung(headPath, text, { base, bestand }) {
     bestand,
     segmentFelder: teilung.segmentFelder,
   });
-  if (plan.geteilt && plan.neuGeteilt && (await fremdeTeilDatei(headPath, plan.teile, bestand))) {
-    return { ok: true, geteilt: false, grund: 'fremde-datei', teilung };
+  const ersteTeilung = plan.geteilt && plan.neuGeteilt;
+  const belegt = ersteTeilung ? await fremdeTeilDatei(headPath, plan.teile, bestand) : null;
+  if (belegt) {
+    return { ok: true, geteilt: false, grund: 'fremde-datei', fremdeDatei: belegt, teilung };
+  }
+  // 4T-003216 (Option A): Die erste Teilung unterbleibt auch, wenn im Ordner
+  // irgendeine Datei mit dem Namen eines Folgeteils dieses Dokuments liegt,
+  // nicht nur an den Plätzen, die sie beschriebe. Ein ungeteiltes Dokument hat
+  // keine Teile; was dort so heißt, ist fremd und käme nach der Teilung beim
+  // nächsten Öffnen als Fortsetzung in den Text.
+  const [fremd] = ersteTeilung ? await teileNachNamen(headPath) : [];
+  if (fremd) {
+    return { ok: true, geteilt: false, grund: 'fremde-datei', fremdeDatei: fremd.pfad, teilung };
   }
   return { ...plan, teilung };
 }
@@ -555,30 +600,6 @@ async function schreibeTeileVerglichen(teile, pfadVon, opts) {
     error: ergebnis.error || ergebnis.reason,
     geschrieben: auftrag.slice(0, Math.max(stelle, 0)).map((a) => a.pfad),
   };
-}
-
-/**
- * Findet die FOLGETEILE eines Dokuments im selben Verzeichnis (4T-001292, AK3).
- *
- * Gesucht wird allein über den Namen: Die Teile eines Dokuments sind seine
- * Geschwister mit dem Trennzeichen und dem Grundnamen davor. Der Frontmatter
- * bleibt ungelesen — genau dafür trägt die Namensform ein eigenes Zeichen (F3).
- *
- * Die Kopf-Datei selbst ist NICHT enthalten; der Aufrufer hat sie bereits.
- * Liefert die absoluten Pfade in aufsteigender Positions-Ordnung.
- */
-async function scanOwnParts(absolute, liesVerzeichnis = null) {
-  const dir = path.dirname(absolute);
-  const basename = path.parse(absolute).name;
-  const { basenames, dateien } = await scanPartFiles(dir, liesVerzeichnis);
-  const geordnet = orderPartFiles(basename, basenames, pathCompareKey);
-  const pfade = [];
-  for (const part of geordnet.parts) {
-    if (part.index === 1) continue;
-    const datei = dateien.get(pathCompareKey(part.basename));
-    if (datei) pfade.push(path.join(dir, datei));
-  }
-  return pfade;
 }
 
 /**
@@ -828,11 +849,13 @@ module.exports = {
   readStateForSave,
   writeDocumentParts,
   fremdeTeilDatei,
+  zuordnungsZeile,
   planeTeilung,
   readCatalog,
   writeCatalog,
   scanPartFiles,
   scanOwnParts,
+  teileNachNamen,
   rewritePartBase,
   rejoinDocument,
 };

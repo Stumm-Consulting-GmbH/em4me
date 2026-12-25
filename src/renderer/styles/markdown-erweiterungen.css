@@ -731,6 +731,7 @@
   color: var(--danger, #c0392b);
 }
 .wf-runs-origin,
+.wf-runs-journal-hinweis,
 .wf-runs-skipped {
   color: var(--fg-muted);
 }

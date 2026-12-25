@@ -285,6 +285,8 @@ describe('Umbenennen im Programm und Kapitel-Datei im Buch (4T-002889)', () => {
     registerBooksIpc((k, fn) => handler.set(k, fn), {
       dialog: {},
       senderWindow: () => ({}),
+      // Wie die gemeinsamen Kanal-Angaben der Anwendung (main.js), seit 4T-003230.
+      isMarkdownPath: (p) => /\.(md|markdown|mdown|mkd)$/i.test(p),
       tForWindow: (_w, key) => tDe(key),
       broadcast: () => {},
       appIdOfWindow: () => 1,

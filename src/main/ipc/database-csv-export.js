@@ -40,6 +40,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { findeZielTabelle } = require('../database/datensatz-liste.js');
 const { leseTabellenBestand } = require('../database/record-auftrag-bestand.js');
+const { LAGEN } = require('../database/record-auftrag-pruefung.js');
 const { tabelleZulaessig } = require('./database.js');
 const { zellenNachFeldern } = require('../../shared/database/record-block.js');
 const { DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
@@ -65,6 +66,9 @@ const CSV_AUSGABE_CODES = Object.freeze({
   unavailable: 'unavailable',
   kennungsSpalteBelegt: 'csvKennungsSpalteBelegt',
   lesenFehlgeschlagen: 'csvLesenFehlgeschlagen',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
+  teilPasstNicht: 'csvTeilPasstNicht',
   nichtSchreibbar: 'csvNichtSchreibbar',
 });
 
@@ -92,8 +96,8 @@ function istObjekt(wert) {
   return !!wert && typeof wert === 'object' && !Array.isArray(wert);
 }
 
-function abgewiesen(code) {
-  return { ok: false, code };
+function abgewiesen(code, mehr) {
+  return { ok: false, code, ...(mehr || {}) };
 }
 
 /**
@@ -179,6 +183,8 @@ function registerDatabaseCsvExportIpc(handle, deps) {
       return abgewiesen(CSV_AUSGABE_CODES.unavailable);
 
     const bestand = await leseTabellenBestand(fsp, ziel, params.tabelle);
+    if (!bestand.ok && bestand.lage.code === LAGEN.teilPasstNicht)
+      return abgewiesen(CSV_AUSGABE_CODES.teilPasstNicht, { datei: bestand.lage.datei });
     if (!bestand.ok) return abgewiesen(CSV_AUSGABE_CODES.lesenFehlgeschlagen);
     const gefasst = csvZeilenAusBestand(bestand, { schutz: params.schutz });
     if (!gefasst.ok) return gefasst;

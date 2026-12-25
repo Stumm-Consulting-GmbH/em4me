@@ -25,11 +25,14 @@ import {
 // 4T-000471 (Epic 3E-000087): Gliederungs-Nummerierung in der Outline. Der Kern
 // liefert die Nummern, der Renderer-Zustand den effektiven Dokument-Kontext.
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
+import { gliederungsSchluessel, zugeklappteEintraege } from '../editor/faltungen-merken.js';
 import { foldStructureField } from '../editor/folding.js';
 import { extractHeadingText, sichtbareUeberschriften } from '../editor/ueberschriften.js';
 // 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors.
 import { computeCommentRanges } from '../live/live-marker-fields.js';
 import { resolveHeadingNumberingForDoc } from '../heading-numbering.js';
+// 4T-003195: Anker zur Zeile, dieselbe Heimat wie die Zeilensuche des Sprungs.
+import { ankerZurZeile } from '../live/live-toc.js';
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
 import { reportMenuStateNow } from '../tabs/tabs.js';
 import { isAllEmpty, persistSetting } from '../views/views.js';
@@ -214,12 +217,14 @@ export function renderOutline(paneIdx) {
 // --- 4T-002959: Zuklapp-Zustand der Liste -------------------------------------
 // Die Liste hat einen eigenen Zustand, getrennt vom Falten im Quelltext: Falten
 // über die Spur am Rand des Editors ändert die Liste nicht. Er gilt je
-// geöffnetem Dokument bis zum Schließen und wird nicht gespeichert; deshalb
-// hängt er am Reiter-Objekt (schwach, damit ein geschlossener Reiter ihn
-// mitnimmt). Der Schlüssel eines Eintrags ist Ebene, Text und das wievielte
+// Dokument bis zum Ende des Programms, auch über das Schließen hinweg, und wird
+// nicht gespeichert. Der Schlüssel eines Eintrags ist Ebene, Text und das wievielte
 // Vorkommen von beidem, nicht die Zeile: So übersteht er Bearbeitungen oberhalb
 // und den Reiter-Wechsel, bei dem der Editor den Text neu aufbaut.
-const zugeklappt = new WeakMap(); // Reiter -> Set der Schlüssel
+//
+// 4T-003194: Zustand und Schlüssel liegen in editor/faltungen-merken.js, weil
+// das Wiederherstellen der Faltung im Text denselben Schlüssel braucht und ein
+// Reiter, der eine andere Datei bekommt, beide Zustände zusammen verliert.
 
 function aktiverReiter(paneIdx) {
   const pane = state.panes[paneIdx];
@@ -231,22 +236,8 @@ function istLeseAnsicht(paneIdx) {
   return !!tab && tab.viewMode === 'rendered';
 }
 
-function gliederungsSchluessel(vorkommen, level, text) {
-  const basis = `${level}\u0000${text}`;
-  const n = vorkommen.get(basis) || 0;
-  vorkommen.set(basis, n + 1);
-  return `${basis}\u0000${n}`;
-}
-
 function zuklappSet(paneIdx, anlegen) {
-  const tab = aktiverReiter(paneIdx);
-  if (!tab) return null;
-  let set = zugeklappt.get(tab);
-  if (!set && anlegen) {
-    set = new Set();
-    zugeklappt.set(tab, set);
-  }
-  return set || null;
+  return zugeklappteEintraege(aktiverReiter(paneIdx), anlegen);
 }
 
 // Blendet die Einträge unter zugeklappten Kapiteln aus und stellt die Dreiecke
@@ -298,9 +289,15 @@ function readDocFrontmatter(doc) {
 // hat. Vorher holte jeder Neuaufbau den aktiven Eintrag zurück ins Bild;
 // gemessen sprang das Inhaltsverzeichnis beim Sprachwechsel von 800 auf 4
 // Pixel, auch bei einem Wechsel im anderen Fenster.
+//
+// 4T-003194: Liegt die aktive Überschrift in einem zugeklappten Kapitel, trägt
+// das nächste sichtbare übergeordnete die Klasse. Der Merker nennt den Eintrag,
+// der sie trägt; sonst rollte die Liste bei jeder Bewegung innerhalb eines
+// zugeklappten Kapitels. Nach dem Zu- und Aufklappen wird nicht gerollt
+// (`rollen` false), sonst spränge die Liste unter dem geklickten Dreieck weg.
 const gezeigterEintrag = [];
 
-export function applyOutlineActiveHighlight(paneIdx) {
+export function applyOutlineActiveHighlight(paneIdx, rollen = true) {
   const els = getPaneEls(paneIdx);
   if (!els || !els.outlineTree) return;
   const activeLine = state.outline.activeLineByPane[paneIdx] || 0;
@@ -311,14 +308,18 @@ export function applyOutlineActiveHighlight(paneIdx) {
     entry.classList.remove('is-active');
     if (ln === activeLine) activeEntry = entry;
   });
+  // Ausgeblendet sind genau die Einträge unter einem zugeklappten Kapitel; der
+  // nächste sichtbare davor ist dieses Kapitel.
+  while (activeEntry && activeEntry.hidden) activeEntry = activeEntry.previousElementSibling;
   if (activeEntry) {
+    const zeile = parseInt(activeEntry.dataset.line, 10);
     activeEntry.classList.add('is-active');
     const pane = state.panes[paneIdx];
     const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
     const vorher = gezeigterEintrag[paneIdx];
-    const neu = !vorher || vorher.tab !== tab || vorher.line !== activeLine;
-    gezeigterEintrag[paneIdx] = { tab, line: activeLine };
-    if (neu && typeof activeEntry.scrollIntoView === 'function') {
+    const neu = !vorher || vorher.tab !== tab || vorher.line !== zeile;
+    gezeigterEintrag[paneIdx] = { tab, line: zeile };
+    if (neu && rollen && typeof activeEntry.scrollIntoView === 'function') {
       const rect = activeEntry.getBoundingClientRect();
       const body = activeEntry.closest('.sidebar-section-body');
       if (body) {
@@ -411,6 +412,7 @@ export function computeActiveLineFromRender(paneIdx, headings) {
 // im Editor; ein Falten über die Spur lässt sie deshalb stehen.
 export function refreshAllOutlineFoldIndicators(paneIdx) {
   wendeZuklappenAn(paneIdx);
+  applyOutlineActiveHighlight(paneIdx, false);
 }
 
 // Sprung-Klick: setzt Cursor auf Heading-Zeile, entfaltet Region falls noetig,
@@ -437,12 +439,24 @@ export function jumpToHeading(paneIdx, lineNumber) {
   const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
   if (tab && (tab.viewMode === 'rendered' || tab.viewMode === 'split')) {
     const els = getPaneEls(paneIdx);
-    if (els && els.renderedHtml && view) {
+    // 4T-003195: Der Anker kommt aus der gemeinsamen Heimat (live-toc.js), so wie
+    // die gerenderte Ansicht ihn setzt. Eine Überschrift, die nur in einem
+    // privaten Kommentar steht, hat dort kein Ziel: Die Ansicht rollt zur
+    // nächsten sichtbaren Überschrift davor, ohne eine solche an den Anfang.
+    // Ohne Antwort der Brücke bleibt der bisherige Weg darunter.
+    const ziel = els && els.renderedHtml && view ? ankerZurZeile(view.state, lineNumber) : null;
+    if (ziel) {
+      const anchor = ziel.anker
+        ? els.renderedHtml.querySelector(`[id="${CSS.escape(ziel.anker)}"]`)
+        : null;
+      if (anchor) rolleLeseZielInSicht(els, anchor, 'auto');
+      else if (!ziel.genau && !ziel.anker && els.renderedEl) els.renderedEl.scrollTop = 0;
+    } else if (els && els.renderedHtml && view) {
       // 4T-002864 (Bündel 3E-000494): Titel und Vorkommen nach der Liste ohne
       // private Kommentare, wie die gerenderte Ansicht ihre Anker vergibt.
       const headings = getOutlineHeadings(paneIdx);
-      const ziel = headings.find((h) => h.fromLine === lineNumber);
-      const text = ziel ? ziel.titel : extractHeadingText(view.state.doc, lineNumber);
+      const eintrag = headings.find((h) => h.fromLine === lineNumber);
+      const text = eintrag ? eintrag.titel : extractHeadingText(view.state.doc, lineNumber);
       const slug =
         typeof api.slugifyHeading === 'function'
           ? api.slugifyHeading(text)
@@ -490,7 +504,7 @@ export function toggleHeadingFoldFromOutline(paneIdx, lineNumber) {
     if (zu && !gefaltet) foldHeadingRegion(view, lineNumber);
     else if (!zu && gefaltet) unfoldHeadingRegion(view, lineNumber);
   }
-  wendeZuklappenAn(paneIdx);
+  refreshAllOutlineFoldIndicators(paneIdx);
 }
 
 export function bindOutlineEvents(paneIdx) {

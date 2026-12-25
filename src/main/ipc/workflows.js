@@ -43,6 +43,10 @@
 //
 // **Ergebnis je Schritt** (übertragbar, sprachneutral):
 //   { ok: true, line, keyword, effect }    — im Hauptprozess ausgeführt;
+//                                            `effect.hinweis` (4T-003197) nennt
+//                                            mit `kein-schnittpunkt` oder
+//                                            `fremde-datei`, warum ein großes
+//                                            Dokument ungeteilt blieb;
 //   { ok: true, line, keyword, window }    — Fenster-Handgriff (open, close,
 //                                            Bearbeitung des eigenen Puffers);
 //   { ok: true, line, keyword, value }     — Antwort einer Bedingung (4T-002464);
@@ -116,6 +120,21 @@ const {
 // Längen-Grenzen der Nutzlast: Pfade wie im Dateisystem üblich, Texte so groß,
 // dass eine Vorlage passt (Grenze der gelesenen Markdown-Texte, MAX_EMBED_BYTES).
 const MAX_PFAD = 4096;
+// 4T-003400 (Nachtrag Fehler-Release 2): höchstens so viele Pfade, die ein Lauf
+// im ungespeicherten Stand eines anderen Fensters geändert hat, je Schritt.
+const MAX_FREMD_PFADE = 1000;
+
+// 4T-003400 (Nachtrag Fehler-Release 2): Die Pfade, die derselbe Lauf laut
+// Fenster im ungespeicherten Stand eines anderen Fensters geändert hat. Nur
+// absolute Pfade im Bereich zählen; alles andere fällt weg, und ohne Angabe
+// bleibt die Liste leer. Die Liste öffnet nichts: Sie lässt `copy` und `move`
+// allein den Stand eines Fensters nehmen, das ihn ohnehin hält.
+function fremdPufferPfade(lauf, root) {
+  const roh = istObjekt(lauf) && Array.isArray(lauf.otherBufferPaths) ? lauf.otherBufferPaths : [];
+  return roh
+    .slice(0, MAX_FREMD_PFADE)
+    .filter((p) => istText(p, MAX_PFAD) && path.isAbsolute(p) && isInsideArea(root, p));
+}
 const MAX_TEXT = 4 * 1024 * 1024;
 
 const istText = (v, max) => typeof v === 'string' && v.length <= max;
@@ -280,7 +299,9 @@ function registerWorkflowsIpc(handle, deps) {
   const { senderWindow, areaOfWindow, backlinks } = deps;
   const bufferRequests = deps.workflowBufferRequests || createBufferRequests();
   const cascade = createRenameCascade(deps);
-  const dateiSchritte = createWorkflowFileSteps({ ...deps, cascade });
+  // 4T-003400 (Nachtrag Fehler-Release 2): `copy` liest einen fremden Stand
+  // über denselben Lese-Auftrag wie die Inhalts-Schritte.
+  const dateiSchritte = createWorkflowFileSteps({ ...deps, cascade, bufferRequests });
   const inhaltsSchritte = createWorkflowContentSteps({ ...deps, bufferRequests });
   const pflegeSchritte = createWorkflowMaintenanceSteps(deps);
   const blockFragen = createWorkflowBlockQueries(deps);
@@ -346,7 +367,11 @@ function registerWorkflowsIpc(handle, deps) {
     // 4T-002690: Der Befehl des Schritts reist im Kontext mit, damit der Satz
     // eines Halts der Datenbank ihn auch dort nennt, wo ein anderer Befehl den
     // Schreibweg der Inhalts-Befehle nimmt (`db-query … into`).
-    const ctx = { ...lage.ctx, befehl: step.keyword };
+    const ctx = {
+      ...lage.ctx,
+      befehl: step.keyword,
+      otherBufferPaths: fremdPufferPfade(nutzlast.lauf, lage.ctx.root),
+    };
     // 4T-002461 (Story 4S-001144): Jeder Schritt läuft im Lauf-Zusammenhang
     // (documents/self-write.js, Abschnitt «Lauf-Marke»): Was er schreibt oder
     // bewegt, löst kein Ereignis aus, auch der Verweis-Nachzug einer Bewegung.

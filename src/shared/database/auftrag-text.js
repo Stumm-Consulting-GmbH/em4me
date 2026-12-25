@@ -41,6 +41,8 @@ const LISTEN = Object.freeze({
   positionen: false,
   // 4T-002931 (Story 4S-001267): die Dateinamen der Steckbriefe, in Anführung.
   steckbriefe: true,
+  // 4T-003219: die Dokumente mit unlesbarem Dateikopf, in Anführung.
+  dokumente: true,
 });
 
 // Die Gründe einer Regel, für die es einen eigenen Satz gibt; jeder andere
@@ -173,6 +175,13 @@ function textCode(code, angaben) {
     return 'regelLoeschenAbhaengigeEinzeln';
   if (code === 'regelVerweisTabelleUnbekannt' && angaben.zieltabelle === null)
     return 'regelVerweisTabelleFehlt';
+  // Nachtrag vom 2026-12-23: Beide Lagen nennen ihren wahren Grund. In der
+  // Tabellen-Form gibt es keine Karteikarte, und eine Vorlage mit doppelter
+  // Angabe der Kennung ist lesbar.
+  if (code === 'auftragFeldReserviert' && angaben.karteiForm === false)
+    return 'auftragFeldReserviertTabelle';
+  if (code === 'auftragKarteiVorlageUnbrauchbar' && angaben.grund === 'kennungDoppelt')
+    return 'auftragKarteiVorlageKennungDoppelt';
   return code;
 }
 

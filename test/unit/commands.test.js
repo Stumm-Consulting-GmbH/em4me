@@ -122,6 +122,7 @@ describe('Registry-Invarianten', () => {
       'format.highlight',
       'format.italic',
       'format.math',
+      'format.privateComment',
       'format.strikethrough',
       'insert.callout',
       'insert.canvas',
@@ -264,6 +265,17 @@ describe('mergeBindings', () => {
     const merged = mergeBindings({ 'search.open': 'CmdOrCtrl+Shift+7' });
     expect(merged['search.open']).toEqual(['CmdOrCtrl+Shift+7']);
     expect(merged['search.openReplace']).toEqual(['CmdOrCtrl+H']);
+  });
+
+  // 4T-003196: Der private Kommentar ist ein eigener Befehl ohne Vorgabe-Kürzel;
+  // eine gespeicherte Belegung auf format.comment bleibt bei der Anmerkung.
+  it('format.privateComment hat kein Vorgabe-Kürzel, format.comment behält seine Belegung', () => {
+    const neu = COMMANDS.find((c) => c.id === 'format.privateComment');
+    expect(neu.defaultBindings).toEqual([]);
+    expect(neu.menu).toBe(false);
+    const merged = mergeBindings({ 'format.comment': 'CmdOrCtrl+Alt+K' });
+    expect(merged['format.comment']).toEqual(['CmdOrCtrl+Alt+K']);
+    expect(merged['format.privateComment']).toEqual([]);
   });
 
   it('leerer String entbindet das Kommando', () => {

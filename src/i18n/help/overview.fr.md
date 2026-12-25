@@ -17,7 +17,7 @@ Bienvenue dans le manuel d'EM4me. Cette page d'aperçu est le point d'entrée ; 
 ## Écrire en Markdown
 
 - [Bases de Markdown](markdown-basics.md) — le cœur Markdown : titres, emphase, listes, tableaux, liens, plus les spécificités CommonMark.
-- [Menu contextuel de l'éditeur](context-menu.md) — mettre en forme par clic droit : structure du menu, sémantique de sélection, bascules avec coches, lecture seule et mode live.
+- [Menu contextuel de l'éditeur](context-menu.md) — mettre en forme par clic droit : structure du menu, sémantique de sélection, bascules avec coches, lecture seule et mode direct.
 - [Barre de format](toolbar.md) — mettre en forme par bouton : visibilité en mode édition, affichage de l'état, menu Titre, grille de tableau, affectation personnalisée.
 - [Constructions de bloc](blocks.md) — callouts, conteneurs personnalisés, listes de définitions, blocs de lignes, notes de bas de page, bloc table des matières.
 - [Constructions en ligne](inline.md) — surlignage, indice/exposant, soulignement, spoiler, Critic Markup, spans et abréviations.
@@ -83,8 +83,8 @@ Bienvenue dans le manuel d'EM4me. Cette page d'aperçu est le point d'entrée ; 
 
 ## Conseils d'utilisation
 
-- Toutes les pages du manuel sont en lecture seule ; les vues (Rendu, Scindée, Source, Direct et Carte mentale) restent librement sélectionnables.
-- La **vue scindée** montre la source Markdown et le rendu côte à côte — idéal pour comparer les exemples de syntaxe des pages thématiques avec leur résultat.
+- Toutes les pages du manuel sont en lecture seule ; les vues (Rendu, Partagé, Source, Direct et Carte mentale) restent librement sélectionnables.
+- La **vue partagée** montre la source Markdown et le rendu côte à côte — idéal pour comparer les exemples de syntaxe des pages thématiques avec leur résultat.
 - La **table des matières** dans la barre latérale permet de naviguer dans une page ; la **recherche plein texte** (défaut `Ctrl+F`) la parcourt.
 - Lors d'un changement de langue dans la barre d'état, les pages du manuel ouvertes changent immédiatement.
 - Les nouveautés, la feuille de route et la version actuelle se trouvent sur le site du produit [em4me.ch](https://em4me.ch/fr/). Le lien s'ouvre dans le navigateur par défaut.

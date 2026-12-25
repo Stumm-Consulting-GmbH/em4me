@@ -21,6 +21,7 @@ import {
 } from '../../../shared/subpages.js';
 import { activeTab, state, withDialog } from '../app/app-state.js';
 import { updateWindowTitle } from '../editor/editor.js';
+import { benenneFaltungenUm } from '../editor/faltungen-merken.js';
 // 4T-000585 (Epic 3E-000108): Titelzeile — nach Umbenennen den angezeigten
 // Dateinamen nachziehen (Laufzeit-Zyklus ueber title-line.js ist unkritisch,
 // Muster format-toolbar/editor-context-menu).
@@ -31,6 +32,7 @@ import { scheduleSubpagesRender } from '../panels/panel-subpages.js';
 import { updateBookmarkPathsForRename } from '../bookmarks/bookmarks.js';
 import { noteBookmarkFileExistence } from '../bookmarks/bookmarks-tree.js';
 import { openInPane } from '../tabs/tabs.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js'; // 4T-003450
 import { showNameInputDialog } from '../dialogs/dialogs.js';
 // 4T-000427 (Epic 3E-000080): Ordner-Regel-Trigger der Unterseiten-Anlage.
 // Laufzeit-Zyklus file-actions <-> templates ist unkritisch (Funktionsaufrufe
@@ -39,7 +41,8 @@ import { openCreatedFileWithRule } from '../templates.js';
 
 import { runLinkUpdatePreview, showLinkUpdateReport } from './link-update.js';
 // 4T-001789 (Epic 3E-000255): gemeinsame Meldung der Begleit-Fehlschlaege.
-import { begleitFehlerMeldung } from './rename-companion.js';
+// 4T-003216, Nachtrag vom 2026-12-23: Satz zum übrig gebliebenen Teil am Ziel.
+import { begleitFehlerMeldung, verwaisterTeilMeldung } from './rename-companion.js';
 // 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
 import { grundDesEingriffs } from './datenbank-abweisung.js';
 import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
@@ -301,6 +304,13 @@ async function applyRename(tab, newBase, updateLinks, showPreview) {
       });
       return;
     }
+    // 4T-003216, Nachtrag vom 2026-12-23: Belegt ein übrig gebliebener Teil eines
+    // früher geteilten Dokuments den Namen, nennt die Meldung diese Datei.
+    const teil = verwaisterTeilMeldung(result);
+    if (teil) {
+      showStatusbarHint(null, { text: teil.text, duration: teil.dauerMs, error: true });
+      return;
+    }
     const key = result && result.code === 'exists' ? 'rename.exists' : 'rename.failed';
     showStatusbarHint(key, { duration: 2500, error: true });
     return;
@@ -408,6 +418,7 @@ export function renameActiveFile() {
 export async function handleFileRenamed(oldPath, newPath) {
   if (!oldPath || !newPath) return;
   benenneVerlaufUm(oldPath, newPath);
+  benenneFaltungenUm(oldPath, newPath);
   let touchedActive = false;
   for (let p = 0; p < state.panes.length; p++) {
     const pane = state.panes[p];
@@ -509,8 +520,13 @@ export async function rejoinActiveDocumentParts() {
     tab.content = res.text;
     tab.originalContent = res.text;
     tab.dirty = false;
+    // 4T-003450: Der geschriebene Text ist ganz, eine frühere Sperre wegen eines
+    // fehlenden Teils ist gegenstandslos. Der Editor zieht im selben Schritt
+    // nach, sonst käme beim nächsten Tippen sein alter Text zurück.
+    uebernimmLeseZustand(tab, {});
   }
   invalidatePaneRenderCache();
+  renderPaneContent(paneIdx);
   renderTabbar(paneIdx);
   showStatusbarHint('statusbar.rejoinDone', { duration: 4000 });
 }

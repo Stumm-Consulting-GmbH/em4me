@@ -2,16 +2,12 @@
 // gegen den echten Backlinks-Index (Temp-Verzeichnis-Fixtures, Muster
 // perspective-query-index.test.js): Grundmenge über das Zuordnungs-Feld,
 // WHERE-Verfeinerung, Feld-Extraktion mit mtime, Fehler-Pfade.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  backlinksFor,
-  eventsForQuery,
-  releaseRoot,
-  rootForActiveFile,
-} from '../../src/main/backlinks.js';
+import { backlinksFor, eventsForQuery, rootForActiveFile } from '../../src/main/backlinks.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -39,13 +35,10 @@ async function indexFor(activeFile) {
   return result;
 }
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) {
-    releaseRoot(root);
-  }
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

@@ -43,7 +43,8 @@ const { isInsideArea } = require('../area/area-path.js');
 // Namens-Regel der Markdown-Dateien und der Weg zu den Folge-Teilen eines
 // geteilten Dokuments. Beides liegt fertig bereit; eine zweite Endungs-Liste und
 // ein zweiter Verzeichnis-Durchlauf entstehen hier nicht.
-const { MD_EXTENSION_RE, scanOwnParts } = require('../documents/document-parts-io.js');
+const { MD_EXTENSION_RE } = require('../documents/document-parts-io.js');
+const { teileMitAuslassung, teileNachNamen } = require('../documents/teil-zugehoerigkeit.js');
 const { LAGEN, befund, feldKarte } = require('./record-auftrag-pruefung.js');
 // 4T-002389 (Epic 3E-000265): die Karteikarten einer Kartei-Tabelle.
 const { leseKarteikarten } = require('./record-auftrag-kartei.js');
@@ -154,6 +155,9 @@ function leseDatensaetze(text, fields) {
  * @param {object} fsp Dateizugriff.
  * @param {string} pfad Pfad der Kopf-Datei.
  * @param {string} tabelle Die Angabe der Anweisung, für die Meldung.
+ * @param {{nurLesen?: boolean}} [optionen] `nurLesen` für Anzeige und Auskunft:
+ *   Eine Datei, die nach ihrem Namen ein Teil ist, nach ihrem Dateikopf aber
+ *   nicht, wird mitgelesen. Ohne die Angabe ist sie die Lage `teilPasstNicht`.
  * @returns {Promise<object>} `{ok: true, pfad, tabelle, fields, karte, lastId, grenzen,
  *   definition, dateien: Array<{pfad, text, kopf: boolean, records: Map, doppelt: Set}>,
  *   ziel: string}`
@@ -167,7 +171,28 @@ function verzeichnisZugang(fsp) {
     : null;
 }
 
-async function leseTabellenBestand(fsp, pfad, tabelle) {
+// 4T-003216: Die Teil-Suche liest seither auch die Zuordnungs-Zeilen; ein
+// Zugriff mit eigenem Verzeichnis-Zugang liest sie aus demselben Inhalt.
+function dateiZugang(fsp) {
+  return verzeichnisZugang(fsp) ? (pfad) => fsp.readFile(pfad, 'utf8') : null;
+}
+
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+// Die Dateien der Folgeteile einer geteilten Tabelle, oder die Lage zu der
+// ersten Datei, die nur dem Namen nach dazugehört. Wer schreibt oder ausgibt,
+// darf sie weder mitnehmen (der Dateikopf spricht dagegen) noch auslassen (ihre
+// Datensätze fehlten still, und eine Kennung entstünde doppelt). Der Lese-Modus
+// nimmt sie mit, wie die Anzeige der Tabelle.
+async function folgeTeile(fsp, pfad, tabelle, nurLesen) {
+  const verzeichnis = verzeichnisZugang(fsp);
+  if (nurLesen) return { teile: (await teileNachNamen(pfad, verzeichnis)).map((t) => t.pfad) };
+  const { teile, ausgelassen } = await teileMitAuslassung(pfad, verzeichnis, dateiZugang(fsp));
+  if (ausgelassen.length === 0) return { teile };
+  const [{ pfad: datei, grund }] = ausgelassen;
+  return { lage: befund(LAGEN.teilPasstNicht, { tabelle, datei: path.basename(datei), grund }) };
+}
+
+async function leseTabellenBestand(fsp, pfad, tabelle, { nurLesen = false } = {}) {
   const kopf = await leseDefinition(fsp, pfad, tabelle);
   if (!kopf.ok) return kopf;
   // 4T-002386 (Schritt 4, Story AK4): Die Zeilen eines Datensatz-Blocks in einer
@@ -187,7 +212,9 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
     try {
       // 4T-002771 (E3): Ein Zugriff mit eigenem Verzeichnis-Zugang (die
       // Prüfung eines Paket-Inhalts im Speicher) liefert auch die Verzeichnisse.
-      teile = await scanOwnParts(pfad, verzeichnisZugang(fsp));
+      const gefunden = await folgeTeile(fsp, pfad, tabelle, nurLesen);
+      if (gefunden.lage) return { ok: false, lage: gefunden.lage };
+      teile = gefunden.teile;
     } catch (err) {
       return {
         ok: false,
@@ -218,6 +245,7 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
   // Ordners, je eine Datei mit ihrem einen Datensatz (`karteikarte: true`).
   // Damit sehen Wertehilfe, Verweis-Regel, Lösch-Schutz, Stand-Vergleich und
   // Schreibweg sie ohne eigenen Anschluss.
+  let unlesbar = [];
   if (kartei) {
     const karten = await leseKarteikarten(fsp, pfad, kopf.definition);
     if (!karten.ok)
@@ -225,6 +253,9 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
         ok: false,
         lage: befund(LAGEN.lesenFehlgeschlagen, { tabelle, grund: karten.grund }),
       };
+    // 4T-003219: die Dokumente mit unlesbarem Dateikopf, für die Lage beim
+    // Ändern oder Löschen einer Karteikarte, die deshalb fehlt.
+    unlesbar = karten.unlesbar || [];
     // 4T-002635: angefügt ohne Spreizen; eine Kartei mit sehr vielen Karteikarten
     // sprengte sonst den Stapel.
     for (const datei of karten.dateien) dateien.push(datei);
@@ -240,6 +271,7 @@ async function leseTabellenBestand(fsp, pfad, tabelle) {
     grenzen: kopf.grenzen,
     definition: kopf.definition,
     dateien,
+    unlesbar,
     // Angelegt wird im LETZTEN Segment beziehungsweise in der ungeteilten
     // Kopf-Datei (B6). Das ist die Stelle, an der die Teilung ohnehin wächst;
     // ein neuer Datensatz mitten in einem früheren Segment verschöbe die
@@ -307,7 +339,18 @@ function kennungVorhanden(bestand, id) {
   return bestand.dateien.some((datei) => datei.records.has(id));
 }
 
+// Die Abweisung zu einem Bestand, der sich nicht lesen ließ. Alle Wege, die eine
+// Definition ändern, sagen dasselbe: Passt ein Teil nicht, nennen sie die Datei,
+// sonst ist die Tabelle nicht zu finden.
+// `codes` trägt die Codes des Wegs unter `teilPasstNicht` und `tabelleUnbekannt`.
+function abweisungZu(lage, tabelle, codes) {
+  if (lage.code !== LAGEN.teilPasstNicht)
+    return { ok: false, code: codes.tabelleUnbekannt, tabelle };
+  return { ok: false, code: codes.teilPasstNicht, tabelle, datei: lage.datei };
+}
+
 module.exports = {
+  abweisungZu,
   loeseTabelle,
   leseDefinition,
   leseTabellenBestand,

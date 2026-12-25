@@ -24,8 +24,14 @@ function workflowsBridge(ipcRenderer) {
   return {
     // Einen gefüllten Schritt im Hauptprozess ausführen; Nutzlast
     // { workflowPath, step }, Antwort das Ergebnis-Objekt des Schritts.
-    workflowStep: (workflowPath, step) =>
-      ipcRenderer.invoke('workflow:step', { workflowPath, step }),
+    // 4T-003400 (Nachtrag Fehler-Release 2): `lauf` trägt, was derselbe Lauf
+    // bisher im ungespeicherten Stand eines anderen Fensters geändert hat
+    // ({ otherBufferPaths }); ohne Angabe bleibt die Nutzlast, wie sie war.
+    workflowStep: (workflowPath, step, lauf) =>
+      ipcRenderer.invoke(
+        'workflow:step',
+        lauf === undefined ? { workflowPath, step } : { workflowPath, step, lauf },
+      ),
     // Auftrag des Hauptprozesses an dieses Fenster: Es hält den ungespeicherten
     // Stand der Ziel-Datei. Nutzlast { requestId, path, edit }.
     onWorkflowBufferEdit: (cb) =>

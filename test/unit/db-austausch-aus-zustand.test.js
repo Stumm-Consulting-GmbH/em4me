@@ -757,6 +757,16 @@ describe('Meldungen des Wechsels und des Ausgebens mit Katalog (4T-002688)', () 
     expect(konsole).not.toHaveBeenCalled();
   });
 
+  // Nachtrag vom 2026-12-23 (Regel aus Antwort 111 Punkt 3).
+  it('das reservierte Feld steht mit seinem Namen in der Abweisung des Wechsels', async () => {
+    const code = 'ablageFormFeldReserviert';
+    const text = await fehlerDesWechsels({ ok: false, code, feld: 'DB-Record' });
+    expect(text).toContain('Die Tabelle führt ein Feld namens «DB-Record».');
+    expect(text).toContain('Bitte das Feld zuerst umbenennen.');
+    expect(text).not.toContain('{');
+    expect(konsole).not.toHaveBeenCalled();
+  });
+
   it('der Dateiname steht in der Meldung des Ausgebens, wie er ist, auch mit $&', async () => {
     const datei = "Liste $& $' $1.csv";
     mitschreiben('databaseExportCsv', { ok: true, datensaetze: 2, datei });
@@ -770,6 +780,29 @@ describe('Meldungen des Wechsels und des Ausgebens mit Katalog (4T-002688)', () 
       .split('{datei}')
       .join(datei);
     expect(document.getElementById('statusbar-hint').textContent).toBe(erwartet);
+  });
+});
+
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+describe('Datei, die nur dem Namen nach zur Tabelle gehört: die Meldung nennt sie', () => {
+  const datei = 'Library•part-00002.md';
+  const satz = (weg) => DE[`database.${weg}.error.csvTeilPasstNicht`].replace('{datei}', datei);
+  const LIBRARY = { name: 'Library', path: 'C:\\Ablage\\Library.md' };
+  const hinweis = () => document.getElementById('statusbar-hint').textContent;
+
+  it('beim Ausgeben als CSV', async () => {
+    mitschreiben('databaseExportCsv', { ok: false, code: 'csvTeilPasstNicht', datei });
+    const lauf = tabelleAlsCsvAusgeben(LIBRARY);
+    await auslaufen();
+    document.querySelector('.db-csv-export-modal .db-csv-export-ok').click();
+    await lauf;
+    expect(hinweis()).toBe(satz('csvExport'));
+  });
+
+  it('beim Einlesen einer CSV', async () => {
+    mitschreiben('databaseCsvImportOpen', { ok: false, code: 'csvTeilPasstNicht', datei });
+    await csvInTabelleEinlesen(LIBRARY);
+    expect(hinweis()).toBe(satz('csvImport'));
   });
 });
 

@@ -491,6 +491,15 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
     // Ohne Angabe (bisherige Aufrufer) bleibt es beim bisherigen Verhalten.
     setBufferOverlay(quelle, '- [ ] Newsletter ⏰ 2020-01-01 09:00\n', 9);
     expect(bufferOwnerFor(quelle)).toBe(9);
+    // 4T-003185: Meldet Fenster 7 danach unverändert, bleibt Fenster 9 Besitzer,
+    // und gelesen wird dessen ungespeicherter Stand. Vorher überdeckte die
+    // unveränderte Meldung ihn, und ein Schreibweg ging an Fenster 9 vorbei
+    // auf die Platte.
+    setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
+    expect(bufferOwnerFor(quelle)).toBe(9);
+    expect(bufferTextFor(quelle)).toBe('- [ ] Newsletter ⏰ 2020-01-01 09:00\n');
+    // Fenster 9 nimmt seinen Stand zurück: Fenster 7 hält unverändert weiter.
+    clearBufferOverlay(quelle, 9);
     // Abweichende Schreibweise unter Windows: dieselbe Regel.
     setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
     try {
@@ -567,13 +576,27 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
     const quelle = write(root, 'Quelle.md', '- [ ] Newsletter\n');
     await indexFor(start);
 
-    // Zwei Fenster halten das Dokument unverändert, ein drittes hat geändert;
-    // der Eintrag der Schicht gehört dem zuletzt meldenden, unveränderten.
-    setBufferOverlay(quelle, '- [ ] Newsletter geändert\n', 5, true);
+    // Zwei Fenster halten das Dokument unverändert, beide Stände folgen.
     setBufferOverlay(quelle, '- [ ] Newsletter\n', 9, false);
     setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
     expect(folgePlattenStand(quelle, '- [ ] Newsletter\n- [ ] Neu\n')).toBe(true);
     expect(bufferTextFor(quelle)).toBe('- [ ] Newsletter\n- [ ] Neu\n');
+    expect(bufferTexteAllerFenster(quelle)).toEqual([
+      '- [ ] Newsletter\n- [ ] Neu\n',
+      '- [ ] Newsletter\n- [ ] Neu\n',
+    ]);
+    clearBufferOverlay(quelle);
+
+    // Zwei Fenster halten das Dokument unverändert, ein drittes hat geändert.
+    // 4T-003185: Der Eintrag der Schicht gehört dem ungespeicherten Fenster 5
+    // (vorher dem zuletzt meldenden, unveränderten) und folgt der Platte nicht;
+    // die beiden unveränderten Stände je Fenster folgen weiter.
+    setBufferOverlay(quelle, '- [ ] Newsletter geändert\n', 5, true);
+    setBufferOverlay(quelle, '- [ ] Newsletter\n', 9, false);
+    setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
+    expect(folgePlattenStand(quelle, '- [ ] Newsletter\n- [ ] Neu\n')).toBe(false);
+    expect(bufferTextFor(quelle)).toBe('- [ ] Newsletter geändert\n');
+    expect(bufferOwnerFor(quelle)).toBe(5);
     expect(bufferTexteAllerFenster(quelle).sort()).toEqual(
       [
         '- [ ] Newsletter geändert\n',
@@ -602,6 +625,65 @@ describe('Puffer-Overlay: Reichweite der Freischaltung', () => {
     setBufferOverlay(quelle, '- [ ] Newsletter mehr\n', 7, true);
     expect(folgePlattenStand(quelle, '- [ ] Platte\n')).toBe(false);
     expect(bufferTexteAllerFenster(quelle)).not.toContain('- [ ] Platte\n');
+    clearBufferOverlay(quelle);
+  });
+
+  // 4T-003185 (Zweitblick Runde 1, Hinweis 1): Text und Besitzer des
+  // ungespeicherten Stands kommen aus demselben Eintrag. Hält ein Fenster die
+  // Datei in genau der gefragten Schreibweise unverändert und ein zweites sie in
+  // anderer Schreibweise ungespeichert, nannte die Besitzer-Auskunft vorher
+  // keinen Besitzer, die Text-Auskunft aber den Text des zweiten Fensters: Ein
+  // Schritt hätte dessen Stand gelesen und über die Platte geschrieben.
+  it('4T-003185: Text und Besitzer des ungespeicherten Stands stammen aus demselben Eintrag, auch bei anderer Schreibweise', async () => {
+    const { ungespeicherterTextFor } = require_('../../src/main/index/overlay.js');
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    const quelle = write(root, 'Quelle.md', '- [ ] Newsletter\n');
+    await indexFor(start);
+    const anders = path.join(root, 'quelle.md');
+    try {
+      setPlatformForTests('win32');
+      setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
+      setBufferOverlay(anders, '- [ ] Newsletter geändert\n', 9, true);
+      expect({
+        text: ungespeicherterTextFor(quelle),
+        besitzer: bufferOwnerFor(quelle),
+      }).toEqual({ text: '- [ ] Newsletter geändert\n', besitzer: 9 });
+      // Wo das Dateisystem die Schreibweise unterscheidet, sind es zwei Dateien.
+      setPlatformForTests('linux');
+      expect({
+        text: ungespeicherterTextFor(quelle),
+        besitzer: bufferOwnerFor(quelle),
+      }).toEqual({ text: null, besitzer: null });
+    } finally {
+      setPlatformForTests(undefined);
+    }
+    clearBufferOverlay(anders);
+    clearBufferOverlay(quelle);
+  });
+
+  // 4T-003185 (Zweitblick Runde 1, Hinweis 4): Schließt das Fenster mit dem
+  // ungespeicherten Stand, bleibt der unveränderte Stand des zweiten Fensters
+  // ohne Eintrag in der Schicht zurück. Schreibt danach ein Workflow auf die
+  // Platte, folgt auch dieser Stand; vorher blieb er beim alten Text, und der
+  // Übertrag offener Aufgaben lehnte bis zum Nachladen im Fenster grundlos ab.
+  it('4T-003185: ein unveränderter Stand ohne Eintrag folgt der Platte, nachdem das ändernde Fenster geschlossen ist', async () => {
+    const { bufferTexteAllerFenster, clearBufferOverlaysOfOwner, folgePlattenStand } = require_(
+      '../../src/main/index/overlay.js',
+    );
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    const quelle = write(root, 'Quelle.md', '- [ ] Newsletter\n');
+    await indexFor(start);
+
+    setBufferOverlay(quelle, '- [ ] Newsletter geändert\n', 5, true);
+    setBufferOverlay(quelle, '- [ ] Newsletter\n', 7, false);
+    clearBufferOverlaysOfOwner(5);
+    expect(bufferTextFor(quelle)).toBe(null);
+    expect(bufferTexteAllerFenster(quelle)).toEqual(['- [ ] Newsletter\n']);
+
+    expect(folgePlattenStand(quelle, '- [ ] Newsletter\n- [ ] Neu\n')).toBe(false);
+    expect(bufferTexteAllerFenster(quelle)).toEqual(['- [ ] Newsletter\n- [ ] Neu\n']);
     clearBufferOverlay(quelle);
   });
 

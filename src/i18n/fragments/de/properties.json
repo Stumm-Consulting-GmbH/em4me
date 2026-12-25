@@ -19,7 +19,7 @@
   "blockProps.indicatorLabel": "Block-Metadaten anzeigen",
   "properties.title": "Properties",
   "properties.toggle": "Properties",
-  "properties.toggleTitle": "Properties-Panel ein-/ausblenden (Strg+;)",
+  "properties.toggleTitle": "Properties-Panel ein-/ausblenden",
   "properties.empty": "Keine Properties in diesem Dokument",
   "properties.parseError": "YAML-Parse-Fehler: {error}",
   "properties.addDisabledParseError": "Feld hinzufügen ist deaktiviert, solange das Frontmatter einen YAML-Fehler hat. Bitte zuerst im Editor reparieren.",

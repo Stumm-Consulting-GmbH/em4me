@@ -376,7 +376,7 @@ Example:
 
 ## Editing via the context menu
 
-A right-click in the block opens the **Table** submenu in the [Editor context menu](context-menu.md). Row operations (move, insert, delete) work on the `|-` sections and preserve the raw text of the cells unchanged, including attributes, status classes and multi-line content; they are always possible, even with existing spans.
+In the live view, first click in the table to open the block as source text; the cursor is then in the line of the cell you clicked. A right-click in the source text of the block then shows the **Table** submenu in the [Editor context menu](context-menu.md). Row operations (move, insert, delete) work on the `|-` sections and preserve the raw text of the cells unchanged, including attributes, status classes and multi-line content; they are always possible, even with existing spans.
 
 Column operations and transposing move whole cell blocks (marker line plus following lines) and are only available without `colspan`/`rowspan` — with spans the column assignment would be ambiguous, so the operation is rejected with a status bar hint. When transposing, the header row becomes the first column; the cell markers (`!` or `|`) travel with their cells.
 

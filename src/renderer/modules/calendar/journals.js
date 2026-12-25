@@ -24,6 +24,8 @@ import { api } from '../app/api.js';
 import { state } from '../app/app-state.js';
 import { openInPane } from '../tabs/tabs.js';
 import { showStatusbarHint } from '../views/views.js';
+// 4T-002949: der Grund, wenn das Recht «Definition ändern» fehlt.
+import { grundDesEingriffs } from '../views/datenbank-abweisung.js';
 import { showNameInputDialog } from '../dialogs/dialogs.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import {
@@ -159,16 +161,33 @@ async function buildEntryContent(journal, period, relPath) {
 // und keine Pflege-Aktion angestoßen hat.
 //
 // ZWEI Schutz-Bedingungen, beide aus der Vorsicht gegenüber fremden Dateien:
-// Erstens läuft die Pflege NUR, wenn die Datei in keinem Reiter offen ist —
-// sonst schriebe sie unter einem womöglich ungespeicherten Editor-Stand weg.
-// Zweitens läuft sie VOR dem Öffnen, damit der Anwender den fertigen Stand
-// sieht und keine Änderung unter seiner Schreibmarke erlebt.
+// Erstens ergänzt die Pflege keinen Eintrag, den ein Fenster mit
+// ungespeicherten Änderungen hält; sonst schriebe sie unter dem Editor-Stand
+// weg. Zweitens läuft sie VOR dem Öffnen, damit der Anwender den fertigen Stand
+// sieht.
+//
+// 4T-002899: Die erste Bedingung prüft der Hauptprozess, weil nur er alle
+// Fenster kennt. Die frühere Prüfung hier («in keinem Reiter offen») sah allein
+// die Reiter dieses Fensters und entfällt. Das Fenster nennt dem Kanal
+// stattdessen seine ungespeichert geänderten Reiter, weil es seinen Stand
+// sofort kennt und der Hauptprozess erst rund 0,3 Sekunden nach der Eingabe.
+// Ein unverändert offener Eintrag wird ergänzt, und jedes andere Fenster, das
+// ihn zeigt, lädt still nach. Dieses Fenster erhält keine Meldung (Merker mit
+// seiner Kennung) und lädt einen hier offenen Reiter selbst nach, BEVOR es ihn
+// zeigt; eine Eingabe danach trifft so den neuen Stand und keinen Konflikt-Dialog.
 async function pflegeEigenschaftenNach(journal, period, relPath, absPath) {
   try {
-    const { reiterFuerPfad } = await import('../tabs/tab-ersetzen.js');
-    if (reiterFuerPfad(absPath)) return;
     if (typeof api.journalsErgaenzeProperties !== 'function') return;
-    await api.journalsErgaenzeProperties(relPath, journalProperties(journal, period));
+    const ergebnis = await api.journalsErgaenzeProperties(
+      relPath,
+      journalProperties(journal, period),
+      ungespeicherteReiter(),
+    );
+    if (!ergebnis || !ergebnis.ok || !ergebnis.geaendert || !absPath) return;
+    const { reiterFuerPfad } = await import('../tabs/tab-ersetzen.js');
+    if (!reiterFuerPfad(absPath)) return;
+    const { reloadFile } = await import('../views/pane-render.js');
+    await reloadFile(absPath);
   } catch {
     // Die Pflege ist eine Zugabe zum Öffnen; ihr Fehlschlag darf das Öffnen
     // nicht verhindern und den Anwender nicht behelligen.
@@ -363,7 +382,10 @@ export async function openJournalEntry(
     created = null;
   }
   if (!created || !created.ok) {
-    showStatusbarHint('journal.createFailed', { duration: 3500, error: true });
+    // 4T-002949: fehlt das Recht «Definition ändern», steht der Grund da.
+    const recht = grundDesEingriffs(created);
+    if (recht) showStatusbarHint(null, { text: recht, duration: 4000, error: true });
+    else showStatusbarHint('journal.createFailed', { duration: 3500, error: true });
     return false;
   }
   // 4T-002738 (Epic 3E-000396): Übertrag offener Aufgaben VOR dem Zeigen, damit
@@ -457,7 +479,8 @@ export async function trageJournalEigenschaftenNach() {
   // Schritt 3: ausführen und das Ergebnis melden.
   let ergebnis;
   try {
-    ergebnis = await api.journalsErgaenzePropertiesBatch(eintraege);
+    // 4T-002899: samt den ungespeichert geänderten Reitern dieses Fensters.
+    ergebnis = await api.journalsErgaenzePropertiesBatch(eintraege, ungespeicherteReiter());
   } catch {
     ergebnis = null;
   }
@@ -471,12 +494,31 @@ export async function trageJournalEigenschaftenNach() {
     .replace('{geaendert}', String(ergebnis.geaendert))
     .replace('{unveraendert}', String(ergebnis.unveraendert))
     .replace('{fehler}', String(ergebnis.fehler));
-  const text = [meldung, ...abweisungsSaetze(ergebnis.abgewiesen)].join(' ');
+  const text = [
+    meldung,
+    ...ungespeichertSaetze(ergebnis.ungespeichert),
+    ...abweisungsSaetze(ergebnis.abgewiesen),
+  ].join(' ');
   showStatusbarHint('journal.nachtragen.fertig', {
     duration: 6000,
     error: ergebnis.fehler > 0,
     text,
   });
+}
+
+// 4T-002899: Einträge, die ein Fenster mit ungespeicherten Änderungen hält, hat
+// der Lauf nicht geändert. Sie bekommen einen eigenen Satz mit ihrer Zahl und
+// zählen nicht zu «übersprungen»: Die Meldung gälte sonst als Fehler, und der
+// Anwender erführe den Grund nicht. Ohne solche Einträge entfällt der Satz.
+export function ungespeichertSaetze(ungespeichert) {
+  const anzahl = Array.isArray(ungespeichert) ? ungespeichert.length : 0;
+  if (anzahl === 0) return [];
+  const vorlage = t(
+    anzahl === 1
+      ? 'journal.nachtragen.ungespeichert.one'
+      : 'journal.nachtragen.ungespeichert.other',
+  );
+  return [vorlage.replace('{anzahl}', String(anzahl))];
 }
 
 // 4T-002879 (Festlegung 3 aus 4T-002906): Das Ergebnis nennt die Dateien, die

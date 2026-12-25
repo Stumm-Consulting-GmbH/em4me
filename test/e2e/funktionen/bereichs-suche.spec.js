@@ -734,3 +734,61 @@ test.describe('BS-12: Sprung während des Suchlaufs (4T-002129)', () => {
     });
   }
 });
+
+// 4T-003193: Die Trefferliste zählt im Quelltext, die Lese-Ansicht zeigt davon
+// weniger (Verweis-Ziel) und den Dateikopf zugeklappt. Vor der Behebung nahm der
+// Klick die Marke mit derselben laufenden Nummer und hob den Nachbarn hervor.
+test.describe('BS-13: Klick trifft die angeklickte Fundstelle (4T-003193)', () => {
+  test('4T-003193: Begriff auch im Dateikopf und im Verweis-Ziel, Lese-Ansicht', async () => {
+    test.setTimeout(120000);
+    const dir = makeAreaDir();
+    const fuell = (von, bis) =>
+      Array.from({ length: bis - von + 1 }, (_, i) => `Absatz ${von + i}: Fülltext.`).join('\n\n');
+    fs.writeFileSync(
+      path.join(dir, 'kopf.md'),
+      `---\nthema: Quittengelee\n---\n\n# Kopf\n\nEin [Verweis](Quittengelee.md) vorweg.\n\n` +
+        `${fuell(1, 60)}\n\nErste Stelle Quittengelee im Text.\n\n` +
+        `${fuell(61, 120)}\n\nZweite Stelle Quittengelee im Text.\n\n${fuell(121, 180)}\n`,
+      'utf8',
+    );
+    const { app, page, userData } = await launchApp();
+    try {
+      await bindArea(page, dir);
+      await oeffneDokumentImFenster(app, page, path.join(dir, 'start.md'));
+      await sucheOeffnen(page, 'Quittengelee');
+      await warteAufTreffer(page, 1);
+      const zeilen = page.locator(`${PANEL} .search-results-item`);
+      await expect(zeilen).toHaveCount(4);
+      const aktuell = page.locator(`${PANE} .pane-rendered mark.mdv-match-current`);
+
+      for (const [nr, text] of [
+        [2, 'Erste Stelle'],
+        [3, 'Zweite Stelle'],
+      ]) {
+        await zeilen.nth(nr).click();
+        await expect.poll(() => page.title()).toContain('kopf');
+        await expect(aktuell).toHaveCount(1);
+        await erwarteTrefferInDerMitte(page, { art: 'gerendert', zeileEnthaelt: text });
+      }
+
+      // Verweis-Ziel: nichts ist hervorgehoben, der Absatz des Verweises steht da.
+      await zeilen.nth(1).click();
+      await expect(aktuell).toHaveCount(0);
+      await expect(
+        page.locator(`${PANE} .pane-rendered a`, { hasText: 'Verweis' }).first(),
+      ).toBeInViewport();
+
+      // Zugeklappter Dateikopf: Anfang des Dokuments, nichts hervorgehoben.
+      await zeilen.nth(3).click();
+      await expect(aktuell).toHaveCount(1);
+      await zeilen.nth(0).click();
+      await expect(aktuell).toHaveCount(0);
+      await expect
+        .poll(() => page.locator(`${PANE} .pane-rendered`).evaluate((el) => el.scrollTop))
+        .toBe(0);
+    } finally {
+      await closeApp(app, userData);
+      removeDir(dir);
+    }
+  });
+});

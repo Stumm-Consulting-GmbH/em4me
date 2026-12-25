@@ -611,8 +611,9 @@ test.describe('ZU-07: Zweite Zeile einer Aufgabe in «Gerendert» unter dem Text
 // Schreibmarke nicht steht, als Widget mit eigenem `pre`. Gemessen wird dort
 // der berechnete Stilwert und, weil ein Stilwert allein nicht beweist, dass die
 // Darstellung ihm folgt, der waagerechte Überstand: mit Umbruch weder am `pre`
-// noch am Bildlauf-Bereich des Editors, ohne Umbruch am Bildlauf-Bereich (der
-// Block wird dann so breit wie sein Inhalt, das `pre` selbst steht nicht über).
+// noch am Bildlauf-Bereich des Editors, ohne Umbruch am `pre` selbst und nicht
+// mehr am Bildlauf-Bereich (4T-002574; vorher wurde der Block so breit wie sein
+// Inhalt, und der ganze Editor rollte).
 // Zum Vergleich dasselbe in der Quellcode-Ansicht am Bildlauf-Bereich.
 
 const CODE_UMBRUCH = path.resolve(
@@ -645,19 +646,38 @@ test.describe('ZU-08: Code-Block im Live-Modus folgt dem Zeilenumbruch', () => {
           whiteSpace: getComputedStyle(el).whiteSpace,
           ueberstand: el.scrollWidth - el.clientWidth,
         }));
-      // Ohne Umbruch wird der Block so breit wie sein Inhalt; der waagerechte
-      // Bildlauf entsteht dann am Bildlauf-Bereich des Editors, nicht im Block.
-      // Gemessen wird deshalb in beiden Ansichten auch dort.
+      // 4T-002574: Ohne Umbruch rollt der Code-Block in seinem eigenen Rahmen,
+      // dem `pre`, der Bildlauf-Bereich des Editors bleibt ohne waagerechten
+      // Überstand. Vorher wurde der Block so breit wie sein Inhalt, und der
+      // ganze Editor rollte. Gemessen am 2026-12-23 in der Prüfmaschine: Das
+      // `pre` trägt selbst `overflow-x: auto` und hält den Überstand (2515 px
+      // Inhalt bei 1525 px Breite); der Kasten `.cm-live-block` darum bleibt
+      // ohne Überstand. Gemessen wird deshalb am `pre`, am Kasten und am
+      // Bildlauf-Bereich.
       const scroller = page.locator('.pane-group[data-pane="0"] .pane-source .cm-scroller').first();
       const quellUeberstand = () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
+      const blockUeberstand = () =>
+        pre.evaluate((el) => {
+          const block = el.closest('.cm-live-block');
+          return block.scrollWidth - block.clientWidth;
+        });
       // Umbruch an (Frontmatter): Die lange Zeile bricht im Widget um.
       await expect.poll(async () => (await messung()).whiteSpace).toBe('pre-wrap');
       expect((await messung()).ueberstand).toBeLessThanOrEqual(0);
       expect(await quellUeberstand()).toBeLessThanOrEqual(0);
-      // Umbruch aus: waagerechter Bildlauf wie bisher.
+      // Umbruch aus: waagerechter Bildlauf im Code-Block, weder im Kasten darum
+      // noch im Editor.
       await page.locator('#btn-wrap').click();
       await expect.poll(async () => (await messung()).whiteSpace).toBe('pre');
-      await expect.poll(quellUeberstand).toBeGreaterThan(0);
+      await expect
+        .poll(async () => (await messung()).ueberstand, {
+          message: 'Code-Block rollt nicht in seinem Rahmen',
+        })
+        .toBeGreaterThan(0);
+      expect(await blockUeberstand(), 'Kasten um den Code-Block verschiebbar').toBeLessThanOrEqual(
+        0,
+      );
+      expect(await quellUeberstand(), 'Editor waagerecht verschiebbar').toBeLessThanOrEqual(0);
       // Quellcode-Ansicht zum Vergleich: Dort steht der Block als gewöhnliche
       // Zeilen im Editor.
       await sendMenuChannel(app, 'menu:viewChange', 'source');

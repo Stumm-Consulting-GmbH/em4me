@@ -376,7 +376,7 @@ Ejemplo:
 
 ## Edición mediante el menú contextual
 
-Un clic derecho en el bloque abre el submenú **Tabla** en el [Menú contextual del editor](context-menu.md). Las operaciones de fila (mover, insertar, eliminar) trabajan sobre las secciones `|-` y conservan el texto en bruto de las celdas sin cambios, incluidos los atributos, las clases de estado y los contenidos multilínea; siempre son posibles, incluso con spans existentes.
+En el modo en vivo, primero un clic en la tabla abre el bloque como texto fuente; el cursor queda entonces en la línea de la celda pulsada. Un clic derecho en el texto fuente del bloque muestra después el submenú **Tabla** en el [Menú contextual del editor](context-menu.md). Las operaciones de fila (mover, insertar, eliminar) trabajan sobre las secciones `|-` y conservan el texto en bruto de las celdas sin cambios, incluidos los atributos, las clases de estado y los contenidos multilínea; siempre son posibles, incluso con spans existentes.
 
 Las operaciones de columna y la transposición mueven bloques de celdas completos (línea de marcador más líneas siguientes) y solo están disponibles sin `colspan`/`rowspan` — con spans, la asignación de columnas sería ambigua, por lo que la operación se rechaza con un aviso en la barra de estado. Al transponer, la fila de encabezado se convierte en la primera columna; los marcadores de celda (`!` o `|`) se desplazan con sus celdas.
 

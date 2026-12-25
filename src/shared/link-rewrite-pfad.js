@@ -25,7 +25,8 @@
 // damit das Modul in Haupt- und Anzeige-Prozess läuft.
 'use strict';
 
-const { normalizeNameKey } = require('./markdown/link-scan.js');
+const { normalizeNameKey, MD_EXT_RE } = require('./markdown/link-scan.js');
+const { pathCompareKey } = require('./platform.js');
 
 // Separator auf '/' vereinheitlichen. Die absoluten Pfade kommen vom Aufrufer
 // bereits absolut; hier wird nur der Rückstrich übersetzt.
@@ -183,6 +184,53 @@ function neuerNameMitEndung(kern, ctx) {
   return ersatz(r);
 }
 
+// 4T-003231: Ein Name ohne Endung wie `[[Plan]]` meint beim Öffnen zuerst ein
+// Dokument; eine andere Datei gleichen Namens, etwa `plan.png`, öffnet er nur,
+// wenn kein Dokument und kein Zweitname vorgeht. Der Nachzug baut diese
+// Rangfolge nicht nach: Der Hauptprozess fragt vor der Bewegung die Ziel-Suche
+// des Öffnens (`sucheVerweisZiel` in src/main/index/ziel-aufloesung.js) und
+// reicht das Ergebnis als Liste `oeffnet` herein, je Eintrag
+// `[Dokument, geschriebener Name, geöffnete Datei]`. Hier wird daraus die
+// Abbildung für ein Dokument: geschriebener Name auf Schlüssel der Datei.
+function oeffnetFuer(liste, kontext) {
+  const schluessel = dateiSchluessel(kontext);
+  const karte = new Map();
+  for (const eintrag of Array.isArray(liste) ? liste : []) {
+    if (!Array.isArray(eintrag) || dateiSchluessel(eintrag[0]) !== schluessel) continue;
+    karte.set(String(eintrag[1]), dateiSchluessel(eintrag[2]));
+  }
+  return karte;
+}
+
+// Schlüssel einer Datei für den Vergleich «ist es dieselbe Datei». Anders als
+// ein Name im Verweis unterscheidet ein Pfad unter Linux Groß- und
+// Kleinschreibung: `P/plan.png` und `P/Plan.png` sind dort zwei Dateien.
+function dateiSchluessel(p) {
+  return pathCompareKey(toPosix(p).normalize('NFC'));
+}
+
+// Eine Umbenennung ohne alten Pfad gilt als Dokument, wie bisher.
+function istDokument(r) {
+  return !r.oldAbs || MD_EXT_RE.test(toPosix(r.oldAbs));
+}
+
+// 4T-003231: Das Tor des Namens-Wegs. Liefert die Umbenennung `r`, wenn der
+// geschriebene Name `frage` sie meint, sonst null. Ein Dokument meint der
+// Name wie bisher. Eine andere Datei meint er nur, wenn das Öffnen laut
+// Auskunft genau sie wählt; ohne Auskunft bleibt der Verweis stehen, denn ein
+// stehen gebliebener Verweis ist sichtbar, ein falsch umgeschriebener nicht.
+// `frage === null` heißt: Die Stelle nimmt über den Namen nur Dokumente
+// (Angaben `doc=`, `table:`, `abfrage=`). Bleibt der Name der Datei gleich
+// (reines Verschieben), gilt der Verweis über den Namen weiter und bleibt
+// samt seiner Schreibweise stehen. In `ctx.fragen` sammelt der Hauptprozess
+// die Namen, nach denen er das Öffnen fragen muss.
+function nachNamenGemeint(r, frage, ctx) {
+  if (!r || istDokument(r)) return r || null;
+  if (frage === null || r.oldBase === r.newBase) return null;
+  if (ctx.fragen) ctx.fragen.push(frage);
+  return ctx.oeffnet.get(frage) === dateiSchluessel(r.oldAbs) ? r : null;
+}
+
 // 4T-003208 (Epic 3E-000494): Neuer Wert eines Bild-Ziels, das auf die
 // Umbenennung `r` zeigt. Bleibt der Ordner gleich oder trägt das Ziel keinen
 // Ordner-Anteil, ändert sich allein der Dateiname; der Ordner-Anteil bleibt
@@ -212,6 +260,10 @@ function neuesZiel(kern, r, ctx, grenze) {
 }
 
 module.exports = {
+  oeffnetFuer,
+  dateiSchluessel,
+  istDokument,
+  nachNamenGemeint,
   toPosix,
   posixBasename,
   posixDirname,

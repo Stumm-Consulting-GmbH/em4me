@@ -74,6 +74,9 @@ const PAKET_AUSGABE_CODES = Object.freeze({
   keineDatenbank: 'keineDatenbank',
   mehrereSteckbriefe: 'mehrereSteckbriefe',
   lesenFehlgeschlagen: 'lesenFehlgeschlagen',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // eine Datei, die nur dem Namen nach zu einer Tabelle gehört, mit `datei`.
+  teilPasstNicht: 'teilPasstNicht',
   standGeaendert: 'standGeaendert',
   steckbriefUngespeichert: 'steckbriefUngespeichert',
   wahlUnbekannt: 'wahlUnbekannt',
@@ -150,6 +153,11 @@ function ausZusammenstellen(wurzel, ergebnis) {
     const code = PLATZHALTER_ABWEISUNG[ergebnis.code] || PAKET_AUSGABE_CODES.unavailable;
     return abgewiesen(code, { pfad });
   }
+  if (ergebnis.code === 'teilPasstNicht')
+    return abgewiesen(PAKET_AUSGABE_CODES.teilPasstNicht, {
+      pfad,
+      datei: path.basename(ergebnis.pfad),
+    });
   if (WAHL_CODES.has(ergebnis.code)) return abgewiesen(PAKET_AUSGABE_CODES.wahlUnbekannt, { pfad });
   return abgewiesen(PAKET_AUSGABE_CODES.zusammenstellenAbgewiesen, { grund: ergebnis.code, pfad });
 }

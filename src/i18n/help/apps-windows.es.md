@@ -169,7 +169,7 @@ Esta página se refiere siempre a **un** área, la abierta. Una vista escueta de
 
 ### Áreas recientes
 
-«Archivo → Área → Áreas recientes» lista las áreas abiertas recientemente por su nombre de carpeta. Un clic abre el área con las reglas habituales. Las áreas se restauran con la sesión; si falta una carpeta de área al iniciar, la aplicación correspondiente no se restaura y se muestra un aviso.
+«Archivo → Área → Áreas recientes» lista las áreas abiertas recientemente por su nombre de carpeta. Un clic abre el área con las reglas habituales. Las áreas se restauran con la sesión; si falta una carpeta de área al iniciar, la aplicación correspondiente no se restaura y se muestra un aviso. Una ventana sin área que ocupa su lugar se abre con la posición, el tamaño y el estado maximizado de la primera ventana de esa aplicación; las pestañas y el área no se trasladan.
 
 ### Página de inicio de un área
 

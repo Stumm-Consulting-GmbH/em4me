@@ -179,10 +179,13 @@ export function renderBacklinks(paneIdx) {
       // R3-09 (4T-000185): Zeilen-Label lokalisiert (Muster vom Outgoing-
       // Panel); der Anker-Teil ('#<anker>') ist sprachneutrale Markdown-
       // Notation und bleibt unuebersetzt.
-      let metaText = t('backlinks.line').replace('{line}', String(hit.zeile));
-      if (hit.anker) metaText += ', #' + hit.anker;
-      metaText += '  ';
-      meta.textContent = metaText;
+      // 4T-003189: Ein Treffer aus einem Folgeteil eines geteilten Dokuments
+      // kann ohne Zeile kommen (teil-herkunft.js); dann entfällt die Angabe.
+      const angaben = [];
+      if (Number.isInteger(hit.zeile))
+        angaben.push(t('backlinks.line').replace('{line}', String(hit.zeile)));
+      if (hit.anker) angaben.push('#' + hit.anker);
+      meta.textContent = angaben.length > 0 ? angaben.join(', ') + '  ' : '';
       hitEl.appendChild(meta);
       const snip = document.createElement('span');
       snip.className = 'backlinks-hit-snippet';

@@ -13,8 +13,19 @@
 // Der Preload-Namensraum `books` ist gemockt (Muster area-panel-render.test.js:
 // window.api-Stub plus Pane-Markup VOR dem Modul-Import, weil getPaneEls die
 // Element-Referenzen beim ersten Zugriff memoisiert).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import './api-stub.js';
+
+// 4T-003216, Nachtrag vom 2026-12-23: Ohne geladene Sprache liefert t() den
+// Schlüssel ohne Platzhalter; für den Satz des übrig gebliebenen Teils steht
+// hier ein Muster, damit der eingesetzte Dateiname prüfbar ist.
+vi.mock('../../../src/renderer/i18n.js', async (original) => {
+  const echt = await original();
+  return {
+    ...echt,
+    t: (key) => (key === 'rename.orphanPartExists' ? 'belegt durch {name}' : echt.t(key)),
+  };
+});
 import { pathCompareKey } from '../../../src/shared/platform.js';
 
 const pane0 = document.querySelector('.pane-group[data-pane="0"]');
@@ -411,17 +422,35 @@ describe('Kapitel-Datei verschieben (4T-000847)', () => {
     expect(hinweis().classList.contains('error')).toBe(true);
   });
 
-  it('Kollision und Buch-Datei haben eigene Meldungen, Unbekanntes fällt zurück', async () => {
+  // Kollision, Buch-Datei und geschützter Ordner (Zusatzpunkt zu 4T-002654)
+  // haben eigene Meldungen, Unbekanntes fällt auf den allgemeinen Hinweis zurück.
+  it.each([
+    ['exists', 'bookPanel.moveExists'],
+    ['book-file', 'bookPanel.moveBookFile'],
+    ['protectedFolder', 'area.protectedFolderMessage'],
+    ['targetUnchecked', 'area.targetUncheckedMessage'],
+    ['write-failed', 'bookPanel.moveFailed'],
+  ])('Fehler %s meldet %s', async (error, schluessel) => {
     setBookState(buchStand());
-    moveAntwort = { ok: false, error: 'exists' };
+    moveAntwort = { ok: false, error };
     await moveChapterFile('Teil 1/Aufbruch.md');
-    expect(hinweis().textContent).toBe('bookPanel.moveExists');
-    moveAntwort = { ok: false, error: 'book-file' };
+    expect(hinweis().textContent).toBe(schluessel);
+  });
+
+  // 4T-003216, Nachtrag vom 2026-12-23 (Meldung 33, Fund 4): Belegt ein übrig
+  // gebliebener Teil eines früher geteilten Dokuments den Namen, nennt die
+  // Meldung diese Datei statt des allgemeinen Satzes.
+  it('ein übrig gebliebener Teil am Ziel wird mit seinem Dateinamen gemeldet', async () => {
+    setBookState(buchStand());
+    moveAntwort = {
+      ok: false,
+      error: 'exists',
+      orphanPart: true,
+      conflictPath: `${BOOK_DIR}\\Teil 2\\Gross•part-00002.md`,
+    };
     await moveChapterFile('Teil 1/Aufbruch.md');
-    expect(hinweis().textContent).toBe('bookPanel.moveBookFile');
-    moveAntwort = { ok: false, error: 'write-failed' };
-    await moveChapterFile('Teil 1/Aufbruch.md');
-    expect(hinweis().textContent).toBe('bookPanel.moveFailed');
+    expect(hinweis().textContent).toBe('belegt durch Gross•part-00002.md');
+    expect(hinweis().classList.contains('error')).toBe(true);
   });
 
   it('abgebrochener Dialog und unveränderte Lage bleiben still', async () => {

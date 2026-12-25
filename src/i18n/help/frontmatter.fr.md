@@ -20,7 +20,7 @@ final: false
 
 En tête de la vue rendue, le frontmatter apparaît comme une ligne repliée discrète avec le nombre de champs. Le survol déplie le YAML en clair (commentaires compris), l'éloignement le replie ; un clic sur la ligne l'épingle, un autre clic la libère. La ligne se manipule au clavier (focus, puis Entrée ou Espace) et est en lecture seule — l'édition passe par la barre Propriétés ou le texte source. En cas d'erreur de syntaxe YAML, la ligne montre le texte brut sans nombre de champs.
 
-En mode Live, la même ligne remplace les lignes YAML tant que le curseur reste à l'extérieur ; l'entrée du curseur ou un clic dans le YAML déplié bascule vers le texte source éditable, la sortie replie de nouveau.
+En mode Direct, la même ligne remplace les lignes YAML tant que le curseur reste à l'extérieur ; l'entrée du curseur ou un clic dans le YAML déplié bascule vers le texte source éditable, la sortie replie de nouveau.
 
 L'affichage se désactive sous Fichier → Paramètres… → Apparence (par défaut : activé). Le réglage supplémentaire « Afficher le frontmatter déplié » (par défaut : désactivé) y garde le bloc ouvert en permanence — dans la vue rendue, en mode direct et donc aussi dans l'export PDF.
 
@@ -68,7 +68,7 @@ Si l'image est renommée, l'application n'adapte pas la valeur de `cover` ; le n
 
 `cover-height` est la hauteur en pixels, 200 par défaut ; les valeurs inférieures à 80 ou supérieures à 600 sont ramenées à la limite la plus proche. `cover-position` choisit la partie visible de l'image : un nombre de 0 à 100, mesuré depuis le haut (0 montre le bord supérieur, 100 le bord inférieur), ou l'un des mots `top`, `center` et `bottom` ; par défaut, le milieu. Ce qui n'est pas compris revient silencieusement à la valeur par défaut.
 
-L'image de couverture apparaît dans la vue rendue, dans sa moitié de la vue partagée et en mode Live, sous la [ligne de titre](tools.md) avec le nom de fichier et au-dessus de la ligne du frontmatter. En mode Live, elle reste en place même lorsque le curseur se trouve dans les lignes YAML, et une modification de `cover` affiche aussitôt la nouvelle image. L'image de couverture ne dépend pas de l'affichage du frontmatter et apparaît même lorsque celui-ci est désactivé ; un bloc comportant une erreur de syntaxe YAML ne produit pas d'image de couverture.
+L'image de couverture apparaît dans la vue rendue, dans sa moitié de la vue partagée et en mode Direct, sous la [ligne de titre](tools.md) avec le nom de fichier et au-dessus de la ligne du frontmatter. En mode Direct, elle reste en place même lorsque le curseur se trouve dans les lignes YAML, et une modification de `cover` affiche aussitôt la nouvelle image. L'image de couverture ne dépend pas de l'affichage du frontmatter et apparaît même lorsque celui-ci est désactivé ; un bloc comportant une erreur de syntaxe YAML ne produit pas d'image de couverture.
 
 L'impression, l'export PDF et l'export HTML contiennent l'image de couverture telle que la vue rendue l'affiche. La [présentation](presentation.md), les documents intégrés, les cartes et les aperçus n'affichent pas d'image de couverture.
 

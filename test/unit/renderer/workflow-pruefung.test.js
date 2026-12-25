@@ -355,6 +355,11 @@ function korpusCodes() {
       ),
     ).findings,
   );
+  // 4T-003189: eine geteilte Abfrage-Datei, der ein Teil fehlt.
+  registriereRueckfragen(
+    createDbLookup({ queries: [{ path: 'Q.md', state: 'partsMissing', parts: '2' }] }),
+  );
+  sammle(pruefeWorkflow(datei('db-query "Q.md" into "Neu.md"')).findings);
   aus.add('database');
   sammle(pruefeWorkflow(datei('db-check')).findings);
   aus.clear();
@@ -402,6 +407,14 @@ describe('Durchlauf-Wächter: jeder Befund-Code hat einen Text (AK6)', () => {
   ])('jeder Schlüssel steht in der Sprachfassung %s', (_, katalog) => {
     const fehlend = schluessel.filter((k) => typeof katalog[k] !== 'string' || katalog[k] === '');
     expect(fehlend).toEqual([]);
+  });
+
+  // Derselbe Satz wie beim Halt im Lauf, deshalb kein Schlüssel unter `befund`.
+  it('nennt den fehlenden Teil einer geteilten Abfrage-Datei (4T-003189)', () => {
+    const befund = befunde.find((b) => b.code === 'partsMissing');
+    expect(befundSchluessel(befund)).toBe('workflow.fehlschlag.partsMissing');
+    expect(befundText(befund)).toContain("'Q.md' besteht aus mehreren Teilen");
+    expect(befundText(befund)).toContain('(fehlend: 2)');
   });
 
   it('kein Text eines Befunds bleibt ein Code', () => {

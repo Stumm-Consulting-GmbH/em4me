@@ -80,12 +80,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { isSamePath } = require('../area/area-path');
-const { pflichtBegleitPfade } = require('../documents/companion-files');
+const { pflichtBegleitPfade, verlaufGehoertDatei } = require('../documents/companion-files');
 const { buildTaskEnv } = require('../index/task-env');
 const { parseContent } = require('../index/parse');
 const { MDD_EXT, companionPathFor } = require('../../shared/markdown-data-family');
 const { merkeLaufAufgabe } = require('../documents/self-write');
-const { readStateForSave } = require('../documents/document-parts-io');
+const { readStateForSave, scanOwnParts } = require('../documents/document-parts-io');
 const { modelMatchesGlobalFilter, parseTaskLine } = require('../../shared/tasks/task-markers.js');
 const { resolveAreaPath } = require('./workflow-area-path.js');
 // 4T-002689 (Zweitblick, Runde 2): ein Dokument, wie die Anwendung es führt,
@@ -184,8 +184,12 @@ function createWorkflowMaintenanceSteps(deps) {
   // Beleg-Datei) schon selbst mit; dann bleibt allein `.mdd`.
   async function begleiterMitnehmen(abs, { nurMdd = false } = {}) {
     const begleiter = nurMdd ? [] : [...(await pflichtBegleitPfade(abs))];
+    // 4T-003230: Die Begleitdatei gehört einem Dokument; neben einem Bild
+    // gleichen Namens bleibt sie beim Dokument liegen. Nachtrag vom
+    // 2026-12-23 (Fund 4): Ohne gleichnamiges Dokument gehört sie der Datei
+    // selbst, etwa der Verlauf von `Notiz.txt`, und geht mit.
     const mdd = companionPathFor(abs, MDD_EXT);
-    if (await liegtDa(mdd)) begleiter.push(mdd);
+    if ((await liegtDa(mdd)) && (await verlaufGehoertDatei(abs))) begleiter.push(mdd);
     const liegenGeblieben = [];
     for (const pfad of begleiter) {
       try {
@@ -201,6 +205,16 @@ function createWorkflowMaintenanceSteps(deps) {
       }
     }
     return liegenGeblieben;
+  }
+
+  // 4T-003216: die eigenen Folgeteile eines geteilten Dokuments; ein nicht
+  // lesbarer Ordner heißt «keine», die Datei geht dann allein wie bisher.
+  async function eigeneFolgeteile(abs) {
+    try {
+      return await scanOwnParts(abs);
+    } catch {
+      return [];
+    }
   }
 
   // 4T-002889: Abweisung durch den Schutz der Definition als Fehlschlag, oder
@@ -229,6 +243,10 @@ function createWorkflowMaintenanceSteps(deps) {
     if (recht) return recht;
     // 4T-002691: Eine Karteikarte geht über die Weiche; ein Ordner nie.
     const karte = stat.isFile() ? await kartei.karteikarteVon(ziel.abs) : null;
+    // 4T-003216: Die eigenen Folgeteile eines geteilten Dokuments gehen mit.
+    // Ermittelt werden sie vor dem Löschen, weil die Zugehörigkeit an der
+    // Zuordnungs-Zeile der Kopf-Datei hängt.
+    const folgeteile = stat.isFile() && !karte ? await eigeneFolgeteile(ziel.abs) : [];
     if (karte) {
       const geloescht = await kartei.loesche(karte, ctx.root);
       if (!geloescht.ok) return geloescht;
@@ -249,6 +267,24 @@ function createWorkflowMaintenanceSteps(deps) {
     }
     if (stat.isFile()) {
       const liegenGeblieben = await begleiterMitnehmen(ziel.abs, { nurMdd: karte !== null });
+      // 4T-003216: Jeder Folgeteil samt seinen Pflicht-Begleit-Dateien; ein
+      // liegen gebliebener Teil wird gemeldet wie eine Begleit-Datei.
+      for (const teil of folgeteile) {
+        try {
+          await papierkorb(teil);
+          effect.paths.push(teil);
+        } catch (err) {
+          console.warn(
+            '[workflow] Folgeteil nicht mitgenommen:',
+            teil,
+            '—',
+            err && err.message ? err.message : err,
+          );
+          liegenGeblieben.push(teil);
+          continue;
+        }
+        liegenGeblieben.push(...(await begleiterMitnehmen(teil)));
+      }
       if (liegenGeblieben.length > 0) effect.companionLeft = liegenGeblieben;
     }
     return { ok: true, effect };

@@ -19,7 +19,7 @@
   "blockProps.indicatorLabel": "Mostrar los metadatos de bloque",
   "properties.title": "Propiedades",
   "properties.toggle": "Propiedades",
-  "properties.toggleTitle": "Mostrar/ocultar panel Propiedades (Ctrl+;)",
+  "properties.toggleTitle": "Mostrar/ocultar panel Propiedades",
   "properties.empty": "Sin propiedades en este documento",
   "properties.parseError": "Error de análisis YAML: {error}",
   "properties.addDisabledParseError": "Añadir campos está desactivado mientras el frontmatter tenga un error YAML. Corrígelo primero en el editor.",

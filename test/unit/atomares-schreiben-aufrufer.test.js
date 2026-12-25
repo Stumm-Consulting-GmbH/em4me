@@ -233,6 +233,22 @@ describe('Schreibwege des Haupt-Prozesses: kein direktes Ersetzen', () => {
     // Namens ersetzen, die ein gestalteter Workflow sein kann; ein vorhandenes
     // Ziel lässt die Anlage scheitern. Das exklusive Anlegen ist dort die
     // Prüfung selbst, wie bei `area:createFile` und `templates:createFile`.
-    expect(anlagen).toBe(16);
+    //
+    // 4T-003181 (Epic 3E-000492): 16 auf 17. Die Frage ist beantwortet: Das
+    // Ablegen eines geteilten Dokuments als Anlage (`attachment:store` in
+    // `src/main/ipc/attachments.js`) schreibt den ganzen Text ohne
+    // Zuordnungs-Zeile unter einen eben gesuchten freien Namen und darf nie
+    // eine vorhandene Datei ersetzen, die zwischen Namenssuche und Schreiben
+    // entstanden ist. Das exklusive Anlegen ist dort die Prüfung selbst, wie
+    // `COPYFILE_EXCL` beim Kopieren einer gewöhnlichen Datei gleich daneben.
+    //
+    // 4T-003400 (Nachtrag Fehler-Release 2): 17 auf 18. Die Frage ist
+    // beantwortet: `copy` eines Workflows (`src/main/workflows/workflow-file-steps.js`)
+    // schreibt den ungespeicherten Stand eines anderen Fensters, den derselbe
+    // Lauf dort geändert hat, als neue Datei und darf wie die Platten-Kopie mit
+    // `COPYFILE_EXCL` daneben nie ein vorhandenes Ziel ersetzen; ein
+    // vorhandenes Ziel lässt den Schritt mit `targetExists` scheitern. Das
+    // exklusive Anlegen ist dort die Prüfung selbst.
+    expect(anlagen).toBe(18);
   });
 });

@@ -28,7 +28,13 @@ import {
   openSystemPage,
   findSystemTabAcrossPanes,
 } from '../app/system-pages.js';
-import { activatePane, activateTab, findTabAcrossPanes, openInPane } from '../tabs/tabs.js';
+import {
+  activatePane,
+  activateTab,
+  findTabAcrossPanes,
+  openInPane,
+  weiseTextLueckeAb,
+} from '../tabs/tabs.js';
 import { renderTabbar } from './tabbar.js';
 import { showStatusbarHint } from './views.js';
 
@@ -334,6 +340,7 @@ async function restoreRevision(seq) {
   const tab = state.panes[found.paneIdx].tabs[found.tabIdx];
   activatePane(found.paneIdx);
   activateTab(found.paneIdx, found.tabIdx);
+  if (weiseTextLueckeAb(tab)) return; // 4T-003450
   if (tab.content !== res.text) {
     tab.content = res.text;
     tab.dirty = tab.content !== tab.originalContent;

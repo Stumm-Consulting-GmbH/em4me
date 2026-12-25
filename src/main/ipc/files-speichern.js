@@ -17,7 +17,7 @@
 const path = require('node:path');
 const selbstSchreib = require('../documents/self-write');
 const { urteileDefinitionVorab } = require('../documents/schreib-reihe');
-const { isInFolder, planeTeilung } = require('../documents/document-parts-io');
+const { isInFolder, planeTeilung, fremdeTeilDatei } = require('../documents/document-parts-io');
 const { abweisungsText, vergleicheDefinition } = require('../database/definitions-schutz');
 
 /**
@@ -49,7 +49,7 @@ function erzeugeSpeicherWege(deps) {
   // 4T-002875: Prüfungen und Plan des Speicherns an einem gelesenen Stand, für
   // Vorlauf und Schreib-Abschnitt dieselben. Liefert `{ antwort }` bei einem
   // Halt, sonst den Plan samt der Angabe, ob das erste Teilen ansteht.
-  async function pruefeUndPlane(stand, absolute, normalized, expected) {
+  async function pruefeUndPlane(stand, absolute, normalized, expected, owner) {
     // Ein Lesevorgang deckt alle Zwecke ab: Aenderungsprotokoll,
     // Konflikt-Pruefung, Sicherung der ueberschriebenen Fassung und seit
     // 4T-001291 (Epic 3E-000224) den Bestand der Teile eines geteilten
@@ -73,7 +73,11 @@ function erzeugeSpeicherWege(deps) {
       return { antwort: { ok: false, code: stand.code || 'unknown', error: stand.error } };
     }
     if (stand.ok && stand.fehlend && stand.fehlend.length > 0) {
-      return { antwort: { ok: false, reason: 'partsMissing', fehlend: stand.fehlend } };
+      // Nachtrag vom 2026-12-23 (Antwort 122): Reißt eine ausgelassene Datei die
+      // Lücke, nennt die Meldung sie statt eines fehlenden Teils.
+      const { fehlend } = stand;
+      const ausgelassen = stand.ausgelassen.length > 0 ? stand.ausgelassen : undefined;
+      return { antwort: { ok: false, reason: 'partsMissing', fehlend, ausgelassen } };
     }
     const previousText = stand.ok ? stand.text : null;
     // Bei einem geteilten Dokument ist der Vergleichsstand der
@@ -106,6 +110,14 @@ function erzeugeSpeicherWege(deps) {
     });
     if (plan.ok === false) {
       return { antwort: { ok: false, code: 'split-failed', error: plan.error } };
+    }
+    // Nachtrag vom 2026-12-23 (Antwort 122): Braucht ein schon geteiltes
+    // Dokument einen weiteren Teil und trägt eine fremde Datei dessen Namen, endet
+    // das Speichern hier, vor der Sicherung in der Historie und vor jedem
+    // Schreiben. Der Schreiber selbst hielte ebenso an, aber erst danach.
+    if (plan.geteilt && !plan.neuGeteilt) {
+      const pfad = await fremdeTeilDatei(zielPfad, plan.teile, stand.teile || []);
+      if (pfad) return { antwort: bausteinAntwort(owner, { code: 'fremde-datei', pfad }) };
     }
     // Das ERSTE Teilen einer Datei, die dem Anwender gehoert, wird angekuendigt,
     // mit «nur lesen» als Ausweg; weitere Teile kommen still dazu, weil er die
@@ -148,6 +160,14 @@ function erzeugeSpeicherWege(deps) {
     }
     if (['conflict', 'busy', 'collision'].includes(ausgang.reason)) {
       return { ok: false, reason: ausgang.reason, code: ausgang.reason };
+    }
+    // Nachtrag vom 2026-12-23 (Antwort 122): Der Satz nennt die Datei, die den
+    // Namen des neuen Teils belegt, und den Ausweg.
+    if (ausgang.code === 'fremde-datei') {
+      const satz = tForWindow(owner, 'save.error.foreignPart').replace('{name}', () =>
+        path.basename(ausgang.pfad || ''),
+      );
+      return { ok: false, code: ausgang.code, error: satz, satz, pfad: ausgang.pfad };
     }
     // Der Teile-Schreiber meldet ein Ziel außerhalb des Ordners nur in `error`
     // (`writeDocumentParts` in document-parts-io.js); hier wird es zum Code.
@@ -302,4 +322,21 @@ function teilungsHinweis(plan) {
   return grund === 'kein-schnittpunkt' || grund === 'fremde-datei' ? grund : undefined;
 }
 
-module.exports = { erzeugeSpeicherWege, teilungsHinweis };
+/**
+ * Antwort eines Speicher-Kanals auf einen unerwarteten Fehler: `error` ist der
+ * rohe Text fürs Protokoll, `code` die Kennung, die der Fehler-Dialog in einen
+ * Satz übersetzt. Aus files.js verlegt beim Nachzug vom 2026-12-21, damit der
+ * Kanal-Satz in seinem Zeilen-Budget bleibt.
+ *
+ * @param {unknown} err
+ * @returns {{ ok: false, error: string, code: string }}
+ */
+function fehlerAntwort(err) {
+  return {
+    ok: false,
+    error: err && err.message ? err.message : String(err),
+    code: err && typeof err.code === 'string' && err.code ? err.code : 'unknown',
+  };
+}
+
+module.exports = { erzeugeSpeicherWege, teilungsHinweis, fehlerAntwort };

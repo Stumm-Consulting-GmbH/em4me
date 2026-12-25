@@ -90,7 +90,7 @@ function main(deps = {}) {
   }
 
   try {
-    exec('docker --version', { stdio: 'ignore' });
+    exec('docker --version', { stdio: 'ignore', windowsHide: true });
   } catch {
     fehler(
       'build-linux-docker: ABBRUCH — Docker ist nicht verfügbar. Der Linux-Bau läuft im ' +
@@ -100,7 +100,11 @@ function main(deps = {}) {
     return;
   }
 
-  exec(dockerAufruf({ root: ROOT, ziele: argumente, zeitzone }), { cwd: ROOT, stdio: 'inherit' });
+  exec(dockerAufruf({ root: ROOT, ziele: argumente, zeitzone }), {
+    cwd: ROOT,
+    stdio: 'inherit',
+    windowsHide: true,
+  });
 }
 
 if (require.main === module) {

@@ -42,13 +42,14 @@
 // **Geteilte Dokumente** urteilt die Erhebung wie die Editor-Prüfung, die das
 // Dokument zusammengesetzt unter dem Pfad der Kopf-Datei prüft: Bezugs-Datei
 // eines Folgeteils ist seine Kopf-Datei, für Anker im selben Dokument wie für
-// die relativen Unterseiten-Formen.
+// die relativen Unterseiten-Formen; letztere trägt der Index seit 4T-003189
+// schon gegen den Namen der Kopf-Datei aufgelöst (parse.js).
 //
 // Gespeichert und geschrieben wird nichts (L6 Punkt 8).
 'use strict';
 
 const path = require('node:path');
-const { SUBPAGE_SEP, isRelativeTarget, expandRelativeTarget } = require('../../shared/subpages.js');
+const { isRelativeTarget, expandRelativeTarget } = require('../../shared/subpages.js');
 const {
   MD_EXT_RE,
   createWikiLinkRegex,
@@ -184,8 +185,10 @@ function zielMitAnker(ziel, anker) {
 // Wortlaut eines Wiki-Treffers: im Ausschnitt gesucht, sonst aus Ziel und
 // Anker zurückgebildet (der Ausschnitt ist auf 120 Zeichen gekürzt, und die
 // Canvas-Karte zeigt ihre Beschriftung). `rang` wählt unter mehreren passenden
-// Stellen derselben Zeile die so vielte (ab 0).
-function wikiWortlaut(treffer, pfad, herkunft, rang = 0) {
+// Stellen derselben Zeile die so vielte (ab 0). `bezug` ist die Datei, gegen
+// deren Namen der Index die relativen Ziele aufgelöst hat (bei einem Folgeteil
+// die Kopf-Datei).
+function wikiWortlaut(treffer, bezug, herkunft, rang = 0) {
   const snippet = treffer.snippet || '';
   if (treffer.linkTyp === 'canvas')
     return `doc="${zielMitAnker(treffer.zielBasename, treffer.anker)}"`;
@@ -193,7 +196,7 @@ function wikiWortlaut(treffer, pfad, herkunft, rang = 0) {
     const m = ABFRAGE_RE.exec(snippet);
     return m ? m[0] : `abfrage="${zielMitAnker(treffer.zielBasename, treffer.anker)}"`;
   }
-  const eigenerName = path.basename(pfad).replace(MD_EXT_RE, '');
+  const eigenerName = path.basename(bezug).replace(MD_EXT_RE, '');
   const re = createWikiLinkRegex();
   let gefunden = 0;
   let m;
@@ -247,31 +250,12 @@ function wikiAusserhalb(wurzel, pfad, ziel) {
   return !isInsideArea(wurzel, absolut);
 }
 
-// Ziel eines Wiki-Treffers, wie die Editor-Prüfung es für das Dokument bildet.
-// Ein Folgeteil eines geteilten Dokuments hat die relative Unterseiten-Form
-// `[[/Name]]` im Parser gegen den eigenen Dateinamen aufgelöst; der Editor
-// löst sie gegen die Kopf-Datei auf, unter deren Pfad er das Dokument prüft.
-// Die Eltern-Form `[[..]]` ergibt für beide dasselbe.
-function zielFuerUrteil(treffer, teilPraefix, kopfPraefix) {
-  const ziel = treffer.zielBasename;
-  if (teilPraefix && typeof ziel === 'string' && ziel.startsWith(teilPraefix)) {
-    return kopfPraefix + ziel.slice(teilPraefix.length);
-  }
-  return ziel;
-}
-
 // Urteil über die Wiki-Treffer eines Dokuments: ein Aufruf des Kerns je
 // Dokument mit allen Zielen. `bezug` ist die Datei, für die der Editor urteilt
 // (bei einem Folgeteil die Kopf-Datei). Liefert je Treffer eine Grund-Kennung
 // oder null.
-function urteileWikiTreffer(entry, wurzel, pfad, bezug, treffer) {
-  let teilPraefix = null;
-  let kopfPraefix = null;
-  if (bezug !== pfad) {
-    teilPraefix = path.basename(pfad).replace(MD_EXT_RE, '') + SUBPAGE_SEP;
-    kopfPraefix = path.basename(bezug).replace(MD_EXT_RE, '') + SUBPAGE_SEP;
-  }
-  const zielVon = (t) => zielMitAnker(zielFuerUrteil(t, teilPraefix, kopfPraefix), t.anker);
+function urteileWikiTreffer(entry, wurzel, bezug, treffer) {
+  const zielVon = (t) => zielMitAnker(t.zielBasename, t.anker);
   const ziele = [...new Set(treffer.map(zielVon))];
   const r = urteileWikiZiele(entry, bezug, ziele);
   const vorhanden = new Set([...r.existing, ...r.ambiguous]);
@@ -350,7 +334,7 @@ function erhebeVerweiseOhneZiel(entry, optionen = {}) {
     );
     const wikiGruende = new Map();
     if (wiki.length > 0) {
-      const gruende = urteileWikiTreffer(entry, wurzel, pfad, bezug, wiki);
+      const gruende = urteileWikiTreffer(entry, wurzel, bezug, wiki);
       wiki.forEach((t, i) => wikiGruende.set(t, gruende[i]));
     }
     // Rang eines Treffers unter den gleichen Zielen seiner Zeile: Stehen etwa
@@ -375,7 +359,7 @@ function erhebeVerweiseOhneZiel(entry, optionen = {}) {
       if (!grund) continue;
       const verweis = istMd
         ? mdWortlaut(t, pfad, rang)
-        : wikiWortlaut(t, pfad, blockHerkunft(blockZeilen, t), rang);
+        : wikiWortlaut(t, bezug, blockHerkunft(blockZeilen, t), rang);
       eintraege.push({ ...kopf, zeile: t.zeile, verweis, grund });
     }
   }

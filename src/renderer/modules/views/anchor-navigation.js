@@ -10,7 +10,7 @@
 'use strict';
 
 import { EditorView } from '@codemirror/view';
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language';
 
 import { getDocText } from '../app/api.js';
 // K-02 (4T-000186): identische Slugs wie der markdown-it-anchor-Render-Pfad.
@@ -27,7 +27,8 @@ import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { extractHeadingText } from '../panels/panel-outline.js';
 
 // 4T-003052: Überschriften und ihr Quelltext wie für den Inhaltsverzeichnis-Block.
-import { tocUeberschriftenMitQuelle } from '../live/live-toc.js';
+// 4T-003195: samt den Ankern der gerenderten Ansicht, aus einer Heimat.
+import { ueberschriftenMitAnker } from '../live/live-toc.js';
 
 import { findRenderElementForLine } from './scroll-sync.js';
 // 4T-002641 (Epic 3E-000397, Story AK2): Ein Sprung an ein Ziel geht der
@@ -155,21 +156,101 @@ export function scrollEditorToLine(paneIdx, lineNumber) {
 // Unterstriche oder mit eigener Kennung `{#id}` denselben Anker hat wie in der
 // gerenderten Ansicht; Kopf-Block und Kommentare zählen wie dort nicht. Ohne
 // Brücke oder bei abweichender Zahl bleibt die Suche nach dem Zeilentext.
+//
+// 4T-003195: Der Baum des Zustands reicht nach dem Öffnen nur wenig über die
+// sichtbare Stelle hinaus und wächst ohne Fokus nicht weiter; ein Ziel weit
+// hinten fehlte darin, und der Sprung blieb am Anfang stehen. Fehlt der Anker
+// im vorhandenen Baum und deckt dieser das Dokument nicht, wird einmal bis zum
+// Ende zerlegt, höchstens SPRUNG_ZERLEGUNG_MS lang; reicht das nicht, bleibt
+// die Antwort 0, und der Aufrufer holt den Sprung nach (holeSprungNach).
 export function findHeadingLineForSlug(view, slug) {
   if (!view || !slug) return 0;
-  const bruecke = typeof window !== 'undefined' && window ? window.api : null;
-  if (bruecke && typeof bruecke.ueberschriftenAnker === 'function') {
-    const { liste, quelle } = tocUeberschriftenMitQuelle(view.state);
-    const anker = bruecke.ueberschriftenAnker(quelle);
-    if (Array.isArray(anker) && anker.length === liste.length) {
-      const i = anker.indexOf(slug);
-      return i >= 0 ? liste[i].zeile : 0;
+  const zeile = zeileImBaum(view, slug, null);
+  if (zeile || zustandsBaumDeckt(view.state)) return zeile;
+  const baum = ensureSyntaxTree(view.state, view.state.doc.length, SPRUNG_ZERLEGUNG_MS);
+  return baum ? zeileImBaum(view, slug, baum) : 0;
+}
+
+// Feste Zeitgrenze der Zerlegung im Sprung selbst. Gemessen in Node am
+// 2026-12-19: ein Text von 1.000.000 Zeichen aus Absätzen ist in 78 bis 151 ms
+// zerlegt, einer von 365.000 Zeichen in 31 bis 84 ms. Ein Sprung ist ein
+// einzelner Bedienschritt; länger als 100 ms hält er die Oberfläche nicht an.
+export const SPRUNG_ZERLEGUNG_MS = 100;
+// Der Rest in Scheiben mit Pausen, wie die Gliederung es tut
+// (scheduleOutlineParseCompletion in panels/panel-outline.js).
+const NACHHOL_SCHEIBE_MS = 20;
+const NACHHOL_PAUSE_MS = 30;
+const nachholZeitgeber = []; // paneIdx -> Zeitgeber
+
+// Deckt der Baum des Zustands das Dokument? Ein Editor ohne Sprache hat nichts
+// zu zerlegen.
+function zustandsBaumDeckt(zustand) {
+  return !zustand.facet(language) || syntaxTree(zustand).length >= zustand.doc.length;
+}
+
+// Ist die Zerlegung zu Ende, im Zustand oder schon im Zerleger (ein fertiger
+// Baum kommt erst mit der nächsten Transaktion in den Zustand)?
+function baumDeckt(zustand) {
+  return zustandsBaumDeckt(zustand) || !!ensureSyntaxTree(zustand, zustand.doc.length, 0);
+}
+
+/**
+ * 4T-003195: Holt einen Sprung nach, dessen Ziel der Baum an der Zeitgrenze noch
+ * nicht kannte: zerlegt in Scheiben zu Ende und ruft dann `springe`. Der Sprung
+ * entfällt, wenn der Anwender inzwischen Dokument oder Reiter gewechselt,
+ * getippt, die Schreibmarke versetzt oder selbst gerollt hat; er soll nicht
+ * von der Stelle gerissen werden, an der er inzwischen arbeitet. Ein neuer
+ * Sprung in derselben Spalte ersetzt den offenen.
+ *
+ * @param {number} paneIdx Spalte.
+ * @param {() => void} springe Führt den Sprung aus; der Baum ist dann fertig.
+ * @returns {boolean} true, wenn etwas nachzuholen ist.
+ */
+export function holeSprungNach(paneIdx, springe) {
+  const view = paneEditors[paneIdx];
+  if (!view || baumDeckt(view.state)) return false;
+  const pane = state.panes[paneIdx];
+  const merke = {
+    tab: pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null,
+    doc: view.state.doc,
+    marke: view.state.selection.main.head,
+    oben: view.scrollDOM.scrollTop,
+  };
+  const unberuehrt = () => {
+    const p = state.panes[paneIdx];
+    const tab = p && p.activeIndex >= 0 ? p.tabs[p.activeIndex] : null;
+    return (
+      paneEditors[paneIdx] === view &&
+      tab === merke.tab &&
+      view.state.doc === merke.doc &&
+      view.state.selection.main.head === merke.marke &&
+      view.scrollDOM.scrollTop === merke.oben
+    );
+  };
+  const schritt = () => {
+    nachholZeitgeber[paneIdx] = null;
+    if (!unberuehrt()) return;
+    if (!ensureSyntaxTree(view.state, view.state.doc.length, NACHHOL_SCHEIBE_MS)) {
+      nachholZeitgeber[paneIdx] = setTimeout(schritt, NACHHOL_PAUSE_MS);
+      return;
     }
+    springe();
+  };
+  if (nachholZeitgeber[paneIdx]) clearTimeout(nachholZeitgeber[paneIdx]);
+  nachholZeitgeber[paneIdx] = setTimeout(schritt, NACHHOL_PAUSE_MS);
+  return true;
+}
+
+function zeileImBaum(view, slug, baum) {
+  const alle = ueberschriftenMitAnker(view.state, baum);
+  if (alle) {
+    const i = alle.anker.indexOf(slug);
+    return i >= 0 ? alle.liste[i].zeile : 0;
   }
   const doc = view.state.doc;
   const seen = new Map();
   let found = 0;
-  syntaxTree(view.state).iterate({
+  (baum || syntaxTree(view.state)).iterate({
     enter(node) {
       if (found) return false;
       if (!/^(?:ATX|Setext)Heading[1-6]$/.test(node.name)) return;
@@ -217,7 +298,16 @@ function zeileDesAnkers(view, anchorId) {
 // 4T-002642: `nachOeffnen` kennzeichnet den Sprung nach dem Öffnen des Ziels.
 // Ein Anker, den weder der Text noch die Lese-Fläche kennt, ist kein Sprung: Er
 // legt keinen Verlaufs-Eintrag an und lässt die offene Stelle stehen.
-export function navigateToAnchorInPane(paneIdx, anchorId, { nachOeffnen = false } = {}) {
+// 4T-003195: Kennt der Text den Anker nicht und ist der Baum an der Zeitgrenze
+// noch unfertig, wird die Editor-Seite nachgeholt (`nachgeholt` verhindert die
+// Schleife). Hat die Lese-Fläche das Ziel schon gezeigt und den Besuch
+// eingetragen (Geteilt), folgt nur noch der Editor (`nurEditor`). In der reinen
+// Lese-Ansicht wird nichts nachgeholt: Dort springt die Lese-Fläche selbst.
+export function navigateToAnchorInPane(
+  paneIdx,
+  anchorId,
+  { nachOeffnen = false, nachgeholt = false, nurEditor = false } = {},
+) {
   if (!anchorId) return;
   const pane = state.panes[paneIdx];
   const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
@@ -225,7 +315,21 @@ export function navigateToAnchorInPane(paneIdx, anchorId, { nachOeffnen = false 
   const view = paneEditors[paneIdx];
   // Der Editor trägt den Text des aktiven Reiters auch in der Lese-Ansicht.
   const line = zeileDesAnkers(view, anchorId);
-  if (!line && !renderZielDesAnkers(getPaneEls(paneIdx), anchorId)) return;
+  if (nurEditor) {
+    if (line) scrollEditorToLine(paneIdx, line);
+    return;
+  }
+  const renderZiel = !!renderZielDesAnkers(getPaneEls(paneIdx), anchorId);
+  if (!line && !nachgeholt && tab.viewMode !== 'rendered') {
+    holeSprungNach(paneIdx, () =>
+      navigateToAnchorInPane(paneIdx, anchorId, {
+        nachOeffnen,
+        nachgeholt: true,
+        nurEditor: renderZiel,
+      }),
+    );
+  }
+  if (!line && !renderZiel) return;
   verwirfStelle(paneIdx);
   merkeSprung(paneIdx, line, { nachOeffnen });
   if (tab.viewMode === 'rendered' || tab.viewMode === 'split') {

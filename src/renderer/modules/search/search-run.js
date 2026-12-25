@@ -22,6 +22,7 @@ import {
   setzeLaufAusstehend,
 } from './search-panel.js';
 import { state } from '../app/app-state.js';
+import { indexDerStelle, stelleVon } from './search-fundstelle.js';
 
 // Lieferanten je Raum. Ein Lieferant gibt entweder die Eintrags-Liste des
 // Kerns zurück (Gruppe, Titel, Volltext) — dann sucht dieses Modul darin —
@@ -44,6 +45,18 @@ export function registriereLieferant(raum, fn) {
 // Laufender Bestand des zuletzt ausgeführten Raum-Suchlaufs. Die Suchleiste
 // liest daraus ihren Zähler, die Sprung-Logik ihre Ziele.
 let bestand = { treffer: [], gruppen: [], abgeschnitten: false, raum: null, index: -1 };
+
+// 4T-003193: Die zuletzt angesprungene Fundstelle samt der Anfrage, aus deren
+// Ergebnis sie stammt, und dem Lauf, der bei ihrem Sprung der jüngste war. Der
+// Zeiger allein ist eine Nummer; ein neues Ergebnis zählt anders, und dieselbe
+// Nummer meinte danach eine andere Fundstelle (gemessen: Klick in der noch
+// stehenden Liste des alten Begriffs, das Ergebnis des neuen trifft ein).
+// { stelle, anfrage, lauf } oder null
+let ziel = null;
+// Hat der jüngste Lauf seinen Zeiger an dieser Fundstelle wiedergefunden?
+let zielGehalten = false;
+
+const kennungDerAnfrage = (anfrage) => JSON.stringify([anfrage.muster, anfrage.flags]);
 
 // Generation gegen Lade-Races: Ein Lieferant arbeitet asynchron (IPC), und
 // bis er antwortet, kann der Anwender weitergetippt oder den Reiter
@@ -88,6 +101,7 @@ export function leereRaumBestand(raum = null) {
   generation++;
   // 4T-002129: Mit dem Bestand verfallen die vorgemerkten Sprünge.
   vormerkung = null;
+  ziel = null;
   bestand = { treffer: [], gruppen: [], abgeschnitten: false, raum, index: -1 };
   leereTreffer(raum);
 }
@@ -107,6 +121,9 @@ export function leereRaumBestand(raum = null) {
 export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
   const lieferant = LIEFERANTEN.get(raum);
   const meine = ++generation;
+  // Ein neuer Begriff verwirft die Fundstelle des alten; ein Nachzug danach
+  // mäße das neue Ergebnis sonst an ihr. Ein Klick während des Laufs setzt sie neu.
+  if (!behalteIndex) ziel = null;
   // 4T-001525 (Epic 3E-000169): Die Anfrage reist zur Trefferliste mit. Sie
   // entscheidet dort, ob eine bestehende Auswahl weiterhin gilt — dasselbe
   // Muster im selben Raum meint dieselben Fundstellen, ein anderes nicht.
@@ -128,7 +145,6 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
   }
   if (meine !== generation) return false;
   ausstehend = 0;
-  const vorherigerIndex = behalteIndex && bestand.raum === raum ? bestand.index : -1;
 
   // Eintrags-Liste: hier suchen. Fertiges Ergebnis: übernehmen, aber die
   // erwarteten Felder absichern — ein Lieferant, der über eine Prozess-Grenze
@@ -143,18 +159,15 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
         // Bereich über dem Vorrats-Deckel liegt und je Lauf gelesen wird.
         vorratModus: (geliefert && geliefert.vorratModus) || null,
       };
-  const index =
-    vorherigerIndex >= 0 && vorherigerIndex < ergebnis.treffer.length
-      ? vorherigerIndex
-      : ergebnis.treffer.length > 0
-        ? 0
-        : -1;
+  const kennung = kennungDerAnfrage(anfrage);
+  const index = zeigerImErgebnis(ergebnis.treffer, { raum, kennung, behalteIndex, lauf: meine });
   bestand = {
     treffer: ergebnis.treffer,
     gruppen: ergebnis.gruppen,
     abgeschnitten: ergebnis.abgeschnitten,
     raum,
     index,
+    anfrage: kennung,
   };
   // 4T-001921 (Epic 3E-000341): Der F3-Zeiger kommt nur noch über die
   // Panel-Auswahl, wenn die Liste keine übernommen hat. Bei einem Neuzeichen-Lauf
@@ -165,11 +178,31 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
   // diese Zeile. Übrig bleibt der Zeiger für die Läufe ohne übernommene Auswahl,
   // etwa nach einem umgeschalteten Options-Schalter — dort wie bisher.
   const uebernommen = zeigeTreffer({ ...ergebnis, raum, ...anfrage });
-  if (index > 0 && !uebernommen) setzeAuswahl(index);
+  // 4T-003193: auch «keine Zeile», wenn die angesprungene Fundstelle im
+  // Ergebnis einer anderen Anfrage fehlt; die Liste wählte sonst die erste.
+  if (!uebernommen && index !== 0 && ergebnis.treffer.length > 0) setzeAuswahl(index);
   // Ein Treffer, den niemand sieht, ist keiner: Bei Fundstellen öffnet sich
   // das Panel, falls es zu ist.
   if (ergebnis.treffer.length > 0) await zeigeSuchPanel(state.activePaneIndex);
   return true;
+}
+
+// 4T-003193: Wo steht der Zeiger im eintreffenden Ergebnis? Die angesprungene
+// Fundstelle entscheidet, wenn der Lauf den Zeiger behalten soll oder der
+// Sprung in seine Laufzeit fiel (Klick in der Liste des alten Begriffs). Fehlt
+// sie im Ergebnis einer ANDEREN Anfrage, gilt keine Zeile als aktuell; bei
+// derselben Anfrage bleibt es bei der Nummer, weil eine Eingabe davor die
+// Stelle nur verschoben hat.
+function zeigerImErgebnis(treffer, { raum, kennung, behalteIndex, lauf }) {
+  zielGehalten = false;
+  if (ziel && bestand.raum === raum && (behalteIndex || ziel.lauf >= lauf)) {
+    const gefunden = indexDerStelle(treffer, ziel.stelle);
+    zielGehalten = gefunden >= 0;
+    if (gefunden >= 0 || ziel.anfrage !== kennung) return gefunden;
+  }
+  const bisher = behalteIndex && bestand.raum === raum ? bestand.index : -1;
+  if (bisher >= 0 && bisher < treffer.length) return bisher;
+  return treffer.length > 0 ? 0 : -1;
 }
 
 // Setzt den aktiven Treffer und hält die Trefferliste synchron. Der Sprung
@@ -177,6 +210,8 @@ export async function sucheImRaum(raum, regex, { behalteIndex = false } = {}) {
 export function setzeRaumIndex(index) {
   if (index < 0 || index >= bestand.treffer.length) return null;
   bestand.index = index;
+  const stelle = stelleVon(bestand.treffer[index]);
+  ziel = stelle ? { stelle, anfrage: bestand.anfrage, lauf: generation } : null;
   setzeAuswahl(index);
   return bestand.treffer[index];
 }
@@ -252,7 +287,10 @@ export function starteRaumLauf(zustand, regex, behalteIndex, neu, nachher) {
     const spruenge = vormerkung;
     vormerkung = null;
     // 4T-002107: Die neue Menge kommt erst jetzt an und ist noch nicht gezeigt.
-    if (neu || spruenge) zustand.angesprungen = false;
+    // 4T-003193: Steht der Zeiger weiter auf der angesprungenen Fundstelle und
+    // kam kein Tastatur-Sprung dazu, ist sie schon gezeigt.
+    const gezeigt = zielGehalten && !(spruenge && spruenge.length > 0);
+    if ((neu || spruenge) && !gezeigt) zustand.angesprungen = false;
     nachher(zielDerSpruenge(spruenge, zustand.angesprungen));
   });
 }
@@ -285,7 +323,8 @@ export function naechsterRaumTreffer({ angesprungen = true } = {}) {
 
 export function vorherigerRaumTreffer() {
   if (bestand.treffer.length === 0) return null;
-  const n = (bestand.index - 1 + bestand.treffer.length) % bestand.treffer.length;
+  // Ohne aktuellen Treffer (-1) geht es wie vom ersten aus zum letzten.
+  const n = (Math.max(bestand.index, 0) - 1 + bestand.treffer.length) % bestand.treffer.length;
   return setzeRaumIndex(n);
 }
 

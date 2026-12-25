@@ -141,7 +141,10 @@ function buildHotkeyRow(cmd, hotkeysDraft) {
   const label = document.createElement('span');
   label.className = 'hotkey-label';
   label.textContent = t(cmd.labelKey);
-  label.title = cmd.id;
+  // 4T-002809: Der Hinweis erklärt den Befehl, nie mit seiner internen Kennung.
+  // Nur die kurzen Texte der Kürzel-Übersicht taugen dafür; ein Verweis auf den
+  // Funktions-Katalog wäre ein ganzer Absatz, dort genügt der Name der Zeile.
+  if (cmd.descKey && cmd.descKey.startsWith('help.shortcut.')) label.title = t(cmd.descKey);
 
   const binding = document.createElement('span');
   binding.className = 'hotkey-binding';

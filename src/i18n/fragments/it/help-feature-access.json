@@ -305,7 +305,7 @@
   "help.featureAccess.databaseOverview": "Visualizza → Panoramica della banca dati; menu contestuale del pannello dell'area; palette dei comandi",
   "help.featureAccess.databaseRoles": "Frontmatter della scheda, indicazione `roles` nel contenitore `db-database`; panoramica della banca dati, sezione «Ruoli»",
   "help.featureAccess.databaseRoleAssignment": "Frontmatter della scheda, indicazioni `users` e `defaultRole` nel contenitore `db-database`; panoramica della banca dati, riga «Ruolo proprio»",
-  "help.featureAccess.databasePermissionCheck": "Agisce nel salvataggio da parte dell'applicazione e nel salvataggio di un file di tabella o della scheda",
+  "help.featureAccess.databasePermissionCheck": "Agisce nel salvataggio da parte dell'applicazione, nel salvataggio di un file di tabella o della scheda della banca dati e nella creazione di un file con una definizione di tabella o una scheda della banca dati",
   "help.featureAccess.databasePermissionForms": "Maschera, maschera elenco, sezione delle posizioni, pulsante «Nuovo record» sotto la tabella; panoramica della banca dati, riga «Permessi» per tabella",
   "help.featureAccess.databaseCardForm": "Frontmatter del file di tabella, indicazione `storage: cards` nel contenitore `db-table`; panoramica della banca dati, colonna «Archiviazione»",
   "help.featureAccess.databaseCardAssignment": "Frontmatter di una scheda, indicazione `db-record: r-00042`, nella cartella del file di tabella; Visualizza → Panoramica della banca dati, azione «Verifica coerenza»",

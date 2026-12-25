@@ -171,6 +171,8 @@ describe('Ziel entsteht zwischen Prüfung und Bewegung: nichts wird ersetzt', ()
       renameSingleFile: k.lu.renameSingleFile,
       renamesFromPairs: k.lu.renamesFromPairs,
       applyLinkUpdatesForRename: async () => ({ updated: [], failed: [] }),
+      // Wie die gemeinsamen Kanal-Angaben der Anwendung (main.js), seit 4T-003230.
+      isMarkdownPath: (x) => /\.(md|markdown|mdown|mkd)$/i.test(x),
       areaOfWindow: () => ({ rootPath: root }),
     });
     const res = await handler.get('books:moveChapterFileTo')(

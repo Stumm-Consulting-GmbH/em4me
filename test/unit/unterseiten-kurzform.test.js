@@ -20,7 +20,7 @@
 // Konstruktion ist, dass ein roter Lauf die **Stelle** meldet und nicht nur den
 // Fehler. Stand 2026-08-29 sind die Stufen 1 bis 3 unter Linux belegt gruen;
 // damit sind Namens-Index und Kurzform-Expansion als Ursache ausgeschieden.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -29,11 +29,11 @@ import { fileURLToPath } from 'node:url';
 import {
   backlinksFor,
   existingWikiTargets,
-  releaseRoot,
   resolveWikiTargetInIndex,
   rootForActiveFile,
 } from '../../src/main/backlinks.js';
 import { DEMO_SOURCE_DIR, copyDirRecursive } from '../../src/main/area/demo-area.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const SEP = '∕'; // U+2215 DIVISION SLASH — der Unterseiten-Trenner im Dateinamen.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -70,11 +70,10 @@ async function indexFor(activeFile, ownerKey, areaRoot) {
   return result;
 }
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

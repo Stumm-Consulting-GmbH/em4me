@@ -50,6 +50,10 @@ const {
   wirksamerHochwasserstand,
 } = require('../../shared/database/record-identity.js');
 const {
+  istReservierterFeldName,
+  istKarteiForm,
+} = require('../../shared/database/table-definition.js');
+const {
   ART_CREATE,
   ART_UPDATE,
   ART_DELETE,
@@ -68,11 +72,13 @@ const {
 } = require('./record-auftrag-pruefung.js');
 const { dateiFuerKennung, kennungVorhanden } = require('./record-auftrag-bestand.js');
 // 4T-002389 (Epic 3E-000265): der Text einer Karteikarte.
-const { schreibeKarteikarte } = require('../../shared/database/karteikarte-schreiben.js');
+const {
+  schreibeKarteikarte,
+  KARTEIKARTE_SCHREIBEN_CODES,
+} = require('../../shared/database/karteikarte-schreiben.js');
 // 4T-003206 (Bündel 3E-000494): Ein Pflicht-Feld allein aus privaten Kommentaren
 // ist im Datensatz-Block leer, wie in Maske und Tabellen-Anzeige.
 const { sichtbarerZellText } = require('../../shared/database/zell-sichtbar.js');
-const { istKarteiForm } = require('../../shared/database/table-definition.js');
 
 // Die Art des Belegs zur Art der Anweisung. Beide Vokabulare tragen dieselben
 // drei Wörter; die Zuordnung steht trotzdem ausgeschrieben da, weil sie ein
@@ -241,6 +247,14 @@ function beruehrteFelder(schritt) {
   }
   if (anweisung.art === ART_ANLEGEN) {
     const zellen = zellenAus(anweisung.werte, bestand.karte);
+    // 4T-002668: Ein Feld mit dem Namen der Kennung zeigt an einer Karteikarte
+    // die Kennung selbst. Beleg und Stand führen sie deshalb; stünde dort ein
+    // leerer Text, wiche die nächste Änderung des Aufrufers davon ab.
+    const datei = dateiVon(schritt);
+    if (datei && datei.karteikarte === true)
+      felder.forEach((feld, i) => {
+        if (istReservierterFeldName(feld.name)) zellen[i] = schritt.id;
+      });
     return {
       zellen,
       felder: felder.map((feld, i) => ({
@@ -275,6 +289,43 @@ function dateiVon(schritt) {
 function datensatzVon(schritt) {
   const datei = dateiVon(schritt);
   return datei ? datei.records.get(schritt.id) || null : null;
+}
+
+/**
+ * 4T-002668: Weist ein Ändern ab, das in das Feld mit dem Namen der Kennung
+ * schreibt. Gemessen wird am vorgefundenen Stand: Ein unverändert
+ * mitgeschickter Wert ist kein Schreiben und fällt aus der Anweisung weg, damit
+ * auch keine spätere Ersetzung eines Regel-Moduls ihn noch schreibt.
+ *
+ * @param {Array<object>} schritte Ergebnis von `loeseSchritte`.
+ * @returns {Array<object>} Die Befunde; leer heißt «keine Beanstandung».
+ */
+function pruefeReserviertesFeld(schritte) {
+  const lagen = [];
+  for (const schritt of schritte) {
+    const { anweisung, bestand } = schritt;
+    if (anweisung.art !== ART_AENDERN) continue;
+    const texte = schritt.fehlt
+      ? erwarteteTexte(anweisung.erwartet, bestand.karte)
+      : werteDes(datensatzVon(schritt));
+    for (const name of Object.keys(anweisung.werte).filter(istReservierterFeldName)) {
+      const { index, feld } = bestand.karte.get(name.toLowerCase());
+      if (anweisung.werte[name] === zellText(texte, index)) {
+        delete anweisung.werte[name];
+        continue;
+      }
+      lagen.push(
+        befund(LAGEN.feldReserviert, {
+          position: anweisung.position,
+          tabelle: anweisung.tabelle,
+          id: schritt.id,
+          feld: feld.name,
+          karteiForm: !!(bestand.definition && istKarteiForm(bestand.definition)),
+        }),
+      );
+    }
+  }
+  return lagen;
 }
 
 /**
@@ -318,7 +369,8 @@ function pruefePflichtAmErgebnis(schritte) {
     const definition = schritt.bestand.definition;
     const kommentare = !(definition && istKarteiForm(definition));
     schritt.bestand.fields.forEach((feld, i) => {
-      if (feld.required !== true) return;
+      // 4T-002668: Das reservierte Feld kann niemand nachpflegen.
+      if (feld.required !== true || istReservierterFeldName(feld.name)) return;
       const text = zellText(texte, i);
       if (!istNichtGesetzt(kommentare ? sichtbarerZellText(text) : text, feld.type)) return;
       lagen.push(
@@ -332,6 +384,14 @@ function pruefePflichtAmErgebnis(schritte) {
     });
   }
   return lagen;
+}
+
+// 4T-002668: Die beiden Prüfungen, die den vorgefundenen Stand brauchen. Das
+// reservierte Feld geht vor, weil sein unveränderter Wert dabei aus der
+// Anweisung fällt und danach kein Ergebnis mehr berührt.
+function pruefeAmStand(schritte) {
+  const reserviert = pruefeReserviertesFeld(schritte);
+  return reserviert.length > 0 ? reserviert : pruefePflichtAmErgebnis(schritte);
 }
 
 // --- Schritt 3: der Plan ----------------------------------------------------------------
@@ -420,6 +480,39 @@ function planeSchritt(schritt, abweichung) {
   };
 }
 
+// 4T-002668: Der Text einer Karteikarte ohne das Feld, dessen Name der Kennung
+// gehört. Die Kennung schreibt `schreibeKarteikarte` selbst; mit dem Feld stünde
+// der Schlüssel doppelt im Dateikopf, und die Karteikarte wäre kein Datensatz.
+function karteikartenText(datei, felder, operationen) {
+  const stellen = [...felder.keys()].filter((i) => !istReservierterFeldName(felder[i].name));
+  return schreibeKarteikarte(
+    datei,
+    stellen.map((i) => felder[i]),
+    operationen.map((o) => ({ ...o, zellen: stellen.map((i) => o.zellen[i]) })),
+  );
+}
+
+// Der Plan-Fehler zu einem abgewiesenen Text. 4T-003219 (Auflage 3): Ließe
+// sich die Karteikarte danach nicht lesen, nennt die Lage ihren Namen.
+function schreibFehler(gebaut, tabelle, pfad) {
+  if (gebaut.code === KARTEIKARTE_SCHREIBEN_CODES.ergebnisUnlesbar)
+    return planFehler(LAGEN.karteikarteNichtLesbar, {
+      tabelle,
+      datei: pfad,
+      name: dateiName(pfad),
+    });
+  return planFehler(LAGEN.schreibenFehlgeschlagen, { tabelle, datei: pfad, grund: gebaut.code });
+}
+
+// Der Dateiname ohne Ordner und Endung, wie ihn die Liste der Karteikarten
+// zeigt; beide Trenner, weil der Pfad je nach Plattform den einen oder den
+// anderen trägt. Ein Name, der mit dem Punkt beginnt, behält ihn.
+function dateiName(pfad) {
+  const name = pfad.slice(Math.max(pfad.lastIndexOf('/'), pfad.lastIndexOf('\\')) + 1);
+  const punkt = name.lastIndexOf('.');
+  return punkt > 0 ? name.slice(0, punkt) : name;
+}
+
 function planFehler(code, mehr) {
   return { ok: false, lagen: [befund(code, mehr)] };
 }
@@ -430,7 +523,7 @@ function planFehler(code, mehr) {
 function neuerText(datei, felder, operationen, stand) {
   // 4T-002389: Eine Karteikarte trägt ihre Werte im Dateikopf und keinen
   // Hochwasserstand; ihren Text bildet der zweite Schreibweg.
-  if (datei.karteikarte === true) return schreibeKarteikarte(datei, felder, operationen);
+  if (datei.karteikarte === true) return karteikartenText(datei, felder, operationen);
   if (operationen.length === 0) {
     if (stand === null) return null;
     return schreibeHochwasserstand(datei.text, stand);
@@ -556,12 +649,7 @@ function baueSchreibPlan({
     const fortschreiben = datei.kopf && stand !== null && stand !== bestand.lastId ? stand : null;
     const gebaut = neuerText(datei, bestand.fields, operationen, fortschreiben);
     if (gebaut === null) continue;
-    if (!gebaut.ok)
-      return planFehler(LAGEN.schreibenFehlgeschlagen, {
-        tabelle: bestand.tabelle,
-        datei: pfad,
-        grund: gebaut.code,
-      });
+    if (!gebaut.ok) return schreibFehler(gebaut, bestand.tabelle, pfad);
     // Ein Text, der sich nicht geändert hat, wird nicht geschrieben: Das spart
     // eine Ersetzung und hält den Datei-Beobachter des Bereichs ruhig.
     if (gebaut.text === datei.text) continue;
@@ -591,8 +679,13 @@ module.exports = {
   // 4T-001932: der zuletzt gelesene Stand als Zell-Liste, geteilt mit den
   // Regel-Modulen, die einen von Hand gelöschten Datensatz beurteilen.
   erwarteteTexte,
+  // 4T-003219: die Übersetzung eines abgewiesenen Textes, für den Prüffall.
+  schreibFehler,
   loeseSchritte,
   beruehrteFelder,
+  pruefeAmStand,
+  // Die Pflicht-Prüfung allein, für den Prüffall der privaten Kommentare in
+  // Masken und Auswertungen (Nachzug vom 2026-12-21).
   pruefePflichtAmErgebnis,
   baueSchreibPlan,
 };

@@ -15,6 +15,10 @@
 // - Der Fehler-Dialog zu `force-ohne-stand` zeigt den allgemeinen Satz, nie
 //   die Kennung.
 //
+// 4T-003447 (Block «mit eingeschalteter Historisierung»): dieselbe Zusage mit
+// der echten Historie und echter Begleitdatei, wenn die überschriebene Fassung
+// aus der Anwendung selbst stammt und ihr Paket noch offen ist.
+//
 // Den Anzeige-Prozess (Schleife in `schreibeReiter`) deckt
 // test/unit/renderer/eigene-version-behalten-reiter.test.js. Aufbau der Kanäle
 // nach dem Vorbild test/unit/speichern-über-den-baustein.test.js.
@@ -34,6 +38,8 @@ const { registerFilesIpc } = require(PFAD_KANAELE);
 const { registerDialogsIpc } = require('../../src/main/ipc/dialogs.js');
 const saveGuard = require('../../src/main/documents/save-guard.js');
 const reihe = require('../../src/main/documents/schreib-reihe.js');
+const { createMddHistory } = require('../../src/main/documents/mdd-history.js');
+const mddStore = require('../../src/main/documents/mdd-store.js');
 
 const fragment = (sprache) =>
   JSON.parse(
@@ -66,8 +72,9 @@ function notiz(inhalt) {
 }
 
 // Die Kanäle mit nachgebauten Dialogen; `historie` hält jeden Aufruf von
-// `recordMddOnSave` als Paar aus altem und neuem Stand fest.
-function kanaele(registrieren = registerFilesIpc) {
+// `recordMddOnSave` als Paar aus altem und neuem Stand fest. `echteHistorie`
+// (4T-003447) ersetzt den Mitschnitt durch die Fabrik der Anwendung.
+function kanaele(registrieren = registerFilesIpc, echteHistorie = null) {
   const handlers = new Map();
   const historie = [];
   registrieren((k, fn) => handlers.set(k, fn), {
@@ -88,6 +95,10 @@ function kanaele(registrieren = registerFilesIpc) {
       historie.push([alt, neu]);
       return { ok: true };
     },
+    ...(echteHistorie && {
+      resolveHistoryFor: echteHistorie.resolveHistoryFor,
+      recordMddOnSave: echteHistorie.recordMddOnSave,
+    }),
     saveGuard,
     pushRecent: () => {},
     getStore: () => null,
@@ -211,6 +222,88 @@ describe('Eigene Version behalten im Hauptprozess (4T-002876)', () => {
     expect(r).toEqual({ ok: false, code: 'force-ohne-stand', error: 'force-ohne-stand' });
     expect(lies(datei)).toBe('fremd\n');
     expect(k.historie).toHaveLength(0);
+  });
+});
+
+describe('Eigene Version behalten mit eingeschalteter Historisierung (4T-003447)', () => {
+  // Die Historie der Anwendung mit ihren Vorgabe-Zeiten: Ein Paket fasst
+  // Speicherungen zusammen, die höchstens zwei Minuten auseinander liegen.
+  function mitHistorie() {
+    const historie = createMddHistory({
+      getStore: () => ({ get: (k, vorgabe) => (k === 'historyEnabled' ? true : vorgabe) }),
+      areaOfWindow: () => null,
+      readAreaHistoryDefault: async () => undefined,
+    });
+    return { historie, k: kanaele(registerFilesIpc, historie) };
+  }
+
+  // Alle wiederherstellbaren Fassungen, der Ausgangsstand zuerst.
+  function fassungen(datei) {
+    const gelesen = mddStore.parseContainer(lies(datei.replace(/\.md$/, '.mdd')));
+    expect(gelesen.ok).toBe(true);
+    const { history } = gelesen.container;
+    const alle = [];
+    for (let seq = -1; seq < history.packets.length; seq++) {
+      alle.push(mddStore.reconstructRevision(history, seq));
+    }
+    return alle;
+  }
+
+  // Ein Workflow der Anwendung schreibt die Datei und trägt sein Paket ein.
+  async function workflowSchreibt(historie, datei, vorher, nachher) {
+    fs.writeFileSync(datei, nachher, 'utf8');
+    expect(await historie.recordMddOnSave(null, datei, vorher, nachher)).toEqual({ ok: true });
+  }
+
+  async function ueberschreibeNachDialog(k, datei, text, erwartet) {
+    const erste = await k.speichere(datei, text, { expected: erwartet });
+    expect(erste).toMatchObject({ ok: false, reason: 'conflict' });
+    const r = await k.speichere(datei, text, { expected: erste.vorgefunden, force: true });
+    expect(r).toMatchObject({ ok: true, gesichert: true });
+  }
+
+  it('die eben von einem Workflow geschriebene Fassung bleibt abrufbar', async () => {
+    const datei = notiz('Ausgang\n');
+    const { historie, k } = mitHistorie();
+    await workflowSchreibt(historie, datei, 'Ausgang\n', 'Ausgang\nWorkflow\n');
+
+    await ueberschreibeNachDialog(k, datei, 'Eigene\n', 'Ausgang\n');
+
+    expect(lies(datei)).toBe('Eigene\n');
+    expect(fassungen(datei)).toEqual(['Ausgang\n', 'Ausgang\nWorkflow\n', 'Eigene\n']);
+  });
+
+  it('sie bleibt es auch, wenn der Anwender danach gewöhnlich weiter speichert', async () => {
+    const datei = notiz('Ausgang\n');
+    const { historie, k } = mitHistorie();
+    await workflowSchreibt(historie, datei, 'Ausgang\n', 'Ausgang\nWorkflow\n');
+    await ueberschreibeNachDialog(k, datei, 'Eigene\n', 'Ausgang\n');
+
+    await k.speichere(datei, 'Eigene 2\n', { expected: 'Eigene\n' });
+    await k.speichere(datei, 'Eigene 3\n', { expected: 'Eigene 2\n' });
+
+    // Das gewöhnliche Speichern danach fasst wieder zusammen.
+    expect(fassungen(datei)).toEqual(['Ausgang\n', 'Ausgang\nWorkflow\n', 'Eigene 3\n']);
+  });
+
+  it('sie bleibt es auch, wenn die eigene Fassung dem Ausgangsstand gleicht', async () => {
+    const datei = notiz('Ausgang\n');
+    const { historie, k } = mitHistorie();
+    await workflowSchreibt(historie, datei, 'Ausgang\n', 'Ausgang\nWorkflow\n');
+
+    await ueberschreibeNachDialog(k, datei, 'Ausgang\n', 'Zuletzt gelesen\n');
+
+    expect(fassungen(datei)).toEqual(['Ausgang\n', 'Ausgang\nWorkflow\n', 'Ausgang\n']);
+  });
+
+  it('Kontrolle: zwei gewöhnliche Speicherungen bleiben ein Eintrag', async () => {
+    const datei = notiz('Ausgang\n');
+    const { k } = mitHistorie();
+
+    await k.speichere(datei, 'Eins\n', { expected: 'Ausgang\n' });
+    await k.speichere(datei, 'Zwei\n', { expected: 'Eins\n' });
+
+    expect(fassungen(datei)).toEqual(['Ausgang\n', 'Zwei\n']);
   });
 });
 

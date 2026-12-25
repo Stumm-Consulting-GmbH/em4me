@@ -1,6 +1,6 @@
 {
   "locales.template.saveDialogTitle": "Enregistrer le modèle de langue",
-  "locales.template.fileStem": "modele-de-langue",
+  "locales.template.fileStem": "modèle-de-langue",
   "locales.template.done": "Modèle de langue enregistré. Renseignez @@locale et @@name en haut du fichier",
   "locales.template.failed": "Le modèle de langue n’a pas pu être enregistré",
   "locales.import.openDialogTitle": "Charger votre fichier de langue",
@@ -42,7 +42,7 @@
   "locales.update.detail": "Le fichier est enregistré avec vos traductions ; les entrées ajoutées par cette version y figurent en anglais, prêtes à être traduites.",
   "locales.update.cancel": "Annuler",
   "locales.update.saveDialogTitle": "Enregistrer le fichier de langue mis à jour",
-  "locales.update.fileStem": "mis-a-jour",
+  "locales.update.fileStem": "mis-à-jour",
   "locales.update.saved": "Fichier de langue « {name} » enregistré, {n} entrées encore en anglais",
   "locales.update.none": "Aucune langue personnelle n’est chargée",
   "locales.update.failed": "Le fichier de langue n’a pas pu être enregistré"

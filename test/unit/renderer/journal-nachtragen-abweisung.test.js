@@ -9,6 +9,8 @@ vi.mock('../../../src/renderer/i18n.js', () => ({
     ({
       'database.schutz.defineTabelle': 'Rolle {rolle} darf {tabelle} nicht definieren',
       'database.schutz.defineRechteNichtBestimmbar': 'Rechte nicht bestimmbar',
+      'journal.nachtragen.ungespeichert.one': '1 Eintrag ungespeichert geöffnet',
+      'journal.nachtragen.ungespeichert.other': '{anzahl} Einträge ungespeichert geöffnet',
     })[key] || key,
   intlLocale: () => 'de',
 }));
@@ -34,7 +36,8 @@ vi.mock('../../../src/renderer/modules/extensions/extension-lifecycle.js', () =>
   isExtensionActive: () => true,
 }));
 
-const { abweisungsSaetze } = await import('../../../src/renderer/modules/calendar/journals.js');
+const { abweisungsSaetze, ungespeichertSaetze } =
+  await import('../../../src/renderer/modules/calendar/journals.js');
 
 const urteil = (tabelle) => ({
   code: 'defineNichtErlaubt',
@@ -61,5 +64,23 @@ describe('Abgewiesene Dateien im Ergebnis des Nachtragens (4T-002879)', () => {
     expect(
       abweisungsSaetze([{ relPath: 'x.md', urteil: { code: 'defineRechteNichtBestimmbar' } }]),
     ).toEqual(['Rechte nicht bestimmbar (x.md)']);
+  });
+});
+
+// 4T-002899 (AK8): Einträge, die ein Fenster mit ungespeicherten Änderungen
+// hält, nennt das Ergebnis in einem eigenen Satz mit ihrer Zahl.
+describe('Ungespeichert geöffnete Einträge im Ergebnis des Nachtragens (4T-002899)', () => {
+  it('nennt einen Eintrag in der Einzahl und mehrere mit ihrer Zahl', () => {
+    expect(ungespeichertSaetze(['Journal/2026-12-19.md'])).toEqual([
+      '1 Eintrag ungespeichert geöffnet',
+    ]);
+    expect(ungespeichertSaetze(['a.md', 'b.md', 'c.md'])).toEqual([
+      '3 Einträge ungespeichert geöffnet',
+    ]);
+  });
+
+  it('ohne solche Einträge und ohne Liste entfällt der Satz', () => {
+    expect(ungespeichertSaetze([])).toEqual([]);
+    expect(ungespeichertSaetze(undefined)).toEqual([]);
   });
 });

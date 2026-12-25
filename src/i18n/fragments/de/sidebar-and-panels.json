@@ -14,7 +14,7 @@
   "outline.title": "Inhaltsverzeichnis",
   "outline.toggle": "Inhalt",
   "outline.empty": "Keine Überschriften in diesem Dokument",
-  "outline.toggleTitle": "Inhaltsverzeichnis ein-/ausblenden (Strg+Umschalt+I)",
+  "outline.toggleTitle": "Inhaltsverzeichnis ein-/ausblenden",
   "settings.panelOrder.title": "Panel-Reihenfolge",
   "settings.panelOrder.hint": "Reihenfolge der Panel-Zugänge im Ansichtsmenü (Untermenü Panels) und in der Statusbar-Leiste; wirkt auf beide Orte gleichzeitig und gilt für die ganze App. Änderungen wirken bei Anwenden oder OK.",
   "settings.panelOrder.moveUp": "Nach oben",

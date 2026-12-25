@@ -381,6 +381,72 @@ function schreibeStellenUm(text, stellen, neu) {
   return { ok: true, text: bom + zeilen.join('\n') };
 }
 
+// 4T-002668: aus `schema-auftrag-plan.js` hierher verlegt (Zeilen-Budget); die
+// Text-Arbeit an der Definition liegt hier, der Schema-Auftrag reicht sie weiter.
+function einrueckung(zeile) {
+  return ohneWagen(zeile).match(/^[ \t]*/)[0];
+}
+
+// Die Zeilen des Frontmatters: Index der öffnenden und der schließenden Zeile.
+function frontmatterGrenzen(zeilen) {
+  if (zeilen.length === 0 || ohneBom(ohneWagen(zeilen[0])) !== '---') return null;
+  for (let i = 1; i < zeilen.length; i++) if (ohneWagen(zeilen[i]) === '---') return { bis: i };
+  return null;
+}
+
+// Die Feld-Liste im Text: Einrückung des Strichs und die Zeilen-Bereiche der
+// Einträge (`von` einschließlich, `bis` ausschließlich). null, wenn der
+// zeilenweise Weg die Liste nicht sicher trifft.
+function feldListe(zeilen) {
+  const fm = frontmatterGrenzen(zeilen);
+  if (!fm) return null;
+  const behaelter = zeilen.findIndex(
+    (z, i) => i < fm.bis && /^db-table:\s*(#.*)?$/.test(ohneWagen(z)),
+  );
+  if (behaelter < 0) return null;
+  let felderZeile = -1;
+  let ebene = null;
+  for (let i = behaelter + 1; i < fm.bis; i++) {
+    const z = ohneWagen(zeilen[i]);
+    if (z.trim() === '') continue;
+    if (!/^[ \t]/.test(z)) break;
+    if (ebene === null) ebene = einrueckung(z).length;
+    if (einrueckung(z).length === ebene && /^\s*fields:\s*(#.*)?$/.test(z)) {
+      felderZeile = i;
+      break;
+    }
+  }
+  if (felderZeile < 0) return null;
+  const eintraege = [];
+  let strich = null;
+  let ende = felderZeile + 1;
+  for (let i = felderZeile + 1; i < fm.bis; i++) {
+    const z = ohneWagen(zeilen[i]);
+    if (z.trim() === '') continue;
+    const tief = einrueckung(z).length;
+    if (strich === null) {
+      if (!/^\s*- /.test(z) || tief < ebene) break;
+      strich = tief;
+    }
+    if (tief < strich || (tief === strich && !/^\s*-( |$)/.test(z))) break;
+    if (tief === strich) eintraege.push({ von: i, bis: i + 1 });
+    else eintraege[eintraege.length - 1].bis = i + 1;
+    ende = i + 1;
+  }
+  const kind = eintraege.length > 0 ? zeilen[eintraege[0].von + 1] : undefined;
+  const merkmal =
+    kind !== undefined && eintraege[0].bis > eintraege[0].von + 1
+      ? einrueckung(kind)
+      : ' '.repeat((strich === null ? ebene + 2 : strich) + 2);
+  return {
+    felderZeile,
+    ende,
+    strich: strich === null ? ' '.repeat(ebene + 2) : ' '.repeat(strich),
+    merkmal,
+    eintraege,
+  };
+}
+
 module.exports = {
   UMBENENNEN_CODES,
   yamlText,
@@ -390,4 +456,5 @@ module.exports = {
   // 4T-002537: die Angaben des Behälters für das Löschen.
   behaelterBereich,
   angabenIn,
+  feldListe,
 };

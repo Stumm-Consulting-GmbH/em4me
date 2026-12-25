@@ -12,6 +12,7 @@
 // Rechnen des neuen Inhalts benutzen.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
@@ -743,7 +744,9 @@ describe('Definitions-Schutz: die Sicht ohne Puffer (4T-002310)', () => {
       expect(ohnePuffer.meta.wurzel).toBe(mitPuffer.meta.wurzel);
     } finally {
       backlinks.clearAllBufferOverlays();
-      backlinks.releaseRoot(backlinks.rootForActiveFile(kopf, root));
+      // 4T-003347: Soft-Timer ablaufen lassen und das Schreiben des Abbaus
+      // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+      await baueIndizesAb([backlinks.rootForActiveFile(kopf, root)]);
     }
   });
 });
@@ -761,7 +764,8 @@ describe('Definitions-Schutz: die Verdrahtung (4T-002310)', () => {
     // 4T-002875: Speichern und Speichern unter bekommen den Schutz nicht mehr
     // selbst. 4T-003054: Die Verdrahtung reicht ihn genau einmal hinaus, für
     // die Workflow-Schritte `create` und `copy` (Sicherheits-Review Runde 4).
-    expect(verdrahtung.match(/^\s*definitionsSchutz,$/gm)).toHaveLength(1);
+    // 4T-002949: umschlossen mit der Wurzel des innersten offenen Bereichs.
+    expect(verdrahtung.match(/^\s*definitionsSchutz: mitBereichsWurzel\(/gm)).toHaveLength(1);
     expect(lesen('ipc/files.js')).not.toContain('definitionsSchutz');
     // 4T-002878: Das Ersetzen im Bereich bekommt den Schutz nicht mehr selbst;
     // er läuft über die Einhänge-Stelle des Schreib-Bausteins, mit der
@@ -783,13 +787,23 @@ describe('Definitions-Schutz: die Verdrahtung (4T-002310)', () => {
     );
     const tief = path.join(ROOT_FUER_WURZEL, 'Kunden', 'Tabellen', 'kunden.md');
     await schutz({ pfad: tief, alterText: 'a', neuerText: 'b' });
+    // 4T-003401 (Antwort 199): Eine mitgegebene Wurzel, die die Datei nicht
+    // enthält, weicht dem innersten offenen Bereich der Datei; eine, die sie
+    // enthält, bleibt.
     await schutz({ pfad: tief, bereichsWurzel: '/gegeben', alterText: 'a', neuerText: 'b' });
+    const kunden = path.join(ROOT_FUER_WURZEL, 'Kunden');
+    await schutz({ pfad: tief, bereichsWurzel: kunden, alterText: 'a', neuerText: 'b' });
     await schutz({
       pfad: path.join(path.sep, 'ausserhalb', 'x.md'),
       alterText: 'a',
       neuerText: 'b',
     });
-    expect(auftraege.map((a) => a.bereichsWurzel)).toEqual([ROOT_FUER_WURZEL, '/gegeben', null]);
+    expect(auftraege.map((a) => a.bereichsWurzel)).toEqual([
+      ROOT_FUER_WURZEL,
+      ROOT_FUER_WURZEL,
+      kunden,
+      null,
+    ]);
     expect(auftraege[0]).toMatchObject({ pfad: tief, alterText: 'a', neuerText: 'b' });
   });
 });

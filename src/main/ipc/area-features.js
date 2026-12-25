@@ -43,6 +43,8 @@ const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
  * @param {Function} deps.resolveHistoryFor Aufloesung der Historisierungs-Schaltung.
  * @param {Function} deps.readPreviousTextFor Datei-Stand vor dem Ueberschreiben.
  * @param {Function} deps.recordMddOnSave Historien-Paket beim Speichern schreiben.
+ * @param {{ensureIndexForDemand: Function}} [deps.backlinks] Index-Modul; geht an
+ *   den Kalender-Eintrag weiter (4T-003401).
  */
 function registerAreaFeaturesIpc(handle, deps) {
   const {
@@ -59,6 +61,9 @@ function registerAreaFeaturesIpc(handle, deps) {
     resolveHistoryFor,
     readPreviousTextFor,
     recordMddOnSave,
+    definitionsSchutz,
+    tForWindow,
+    backlinks,
   } = deps;
 
   // 4T-001407 (Epic 3E-000244): Journal-Kanaele aus dem Nachbar-Modul; die
@@ -75,6 +80,12 @@ function registerAreaFeaturesIpc(handle, deps) {
     resolveHistoryFor,
     readPreviousTextFor,
     recordMddOnSave,
+    // 4T-002949: Rechte-Prüfung einer neuen Definition und ihre Meldung.
+    definitionsSchutz,
+    tForWindow,
+    // 4T-003401 (Nachtrag Fehler-Release 2): Der Kalender-Eintrag aus einer
+    // Vorlage stößt damit das Einlesen des Bereichs für die Prüfung an.
+    backlinks,
   });
 
   // --- 4T-000543 (Epic 3E-000097): Kalender-Systeme (calendarSystems-Sektion) -----

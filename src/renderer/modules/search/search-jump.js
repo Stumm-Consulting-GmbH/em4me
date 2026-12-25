@@ -14,9 +14,9 @@
 import { activeTab, getPaneEls, state } from '../app/app-state.js';
 import { openManualPage } from '../manual.js';
 import { buildRegex, clearSearchHighlights, highlightInContainer, search } from './search.js';
-import { aktuellerRaumTreffer, indexInGruppe, raumIndex } from './search-run.js';
+import { aktuellerRaumTreffer, raumBestand } from './search-run.js';
 import { springeZuDatensatz } from './search-records.js';
-import { zeigeFundstelleInDerLeseAnsicht } from './search-fundstelle.js';
+import { ortInDerLeseAnsicht, zeigeFundstelleInDerLeseAnsicht } from './search-fundstelle.js';
 // 4T-002641 (Epic 3E-000397, Story AK2): Der Treffer geht der Lese-Stelle vor.
 import { verwirfStelle } from '../views/lese-position.js';
 
@@ -40,19 +40,46 @@ async function warteAufSeitenInhalt(paneIdx, regex, versuche = 60) {
   return getPaneEls(paneIdx);
 }
 
-// Hebt die Fundstellen der aktuellen Seite hervor und scrollt die gesuchte
-// heran. Welche das ist, sagt die laufende Nummer des Treffers innerhalb
-// seiner Gruppe: Die Hervorhebung zählt je Seite wieder bei null.
+// 4T-003193: Hebt in der Lese-Ansicht die Marke hervor, die zur Fundstelle des
+// Treffers gehört, und liefert ihren Ort (search-fundstelle.js); der gemeinsame Weg
+// für Bereichs-Datei und Handbuch-Seite. Vorher zählte jeder Raum die Marken
+// der Seite ab, und die Seite zählt anders als der Quelltext der Trefferliste.
 //
-function hebeHervorUndScrolle(els, nummerInGruppe, regex) {
-  if (!els || !els.renderedHtml || !regex) return;
-  const marks = highlightInContainer(els.renderedHtml, regex);
+// `marks` sind alle Marken der Seite (der Zähler zeigt in sie), `zaehlbar` die,
+// die die Trefferliste mitzählt; `derSeite` wählt deren Treffer zu dieser Seite.
+export function hebeFundstelleHervor(container, marks, treffer, derSeite, quelltext, zaehlbar) {
   search.matches = marks;
-  const ziel = marks[nummerInGruppe] || marks[0];
-  if (!ziel) return;
-  search.currentIndex = marks.indexOf(ziel);
-  ziel.classList.add('mdv-match-current');
-  rolleZurFundstelleInDerLeseAnsicht(ziel);
+  search.currentIndex = -1;
+  if (!treffer) return null;
+  const ort = ortInDerLeseAnsicht(
+    container,
+    zaehlbar || marks,
+    raumBestand().treffer.filter(derSeite),
+    treffer,
+    quelltext,
+  );
+  if (ort.marke) {
+    search.currentIndex = marks.indexOf(ort.marke);
+    ort.marke.classList.add('mdv-match-current');
+  }
+  return ort;
+}
+
+// Markiert die Fundstellen der offenen Handbuch-Seite und hebt die des Treffers
+// hervor, sofern er zu DIESER Seite gehört; sonst steht er auf einer anderen
+// Seite des Raums.
+function markiereHandbuchSeite(els, regex, treffer) {
+  const tab = activeTab();
+  if (!els || !els.renderedHtml || !regex || !tab || !tab.manualPage) return null;
+  const marks = highlightInContainer(els.renderedHtml, regex);
+  const seite = tab.manualPage;
+  return hebeFundstelleHervor(
+    els.renderedHtml,
+    marks,
+    treffer && treffer.gruppe === seite ? treffer : null,
+    (t) => t.gruppe === seite,
+    tab.content,
+  );
 }
 
 // 4T-002099: Rollt die Lese-Ansicht der aktiven Spalte zu einer Fundstelle
@@ -82,6 +109,22 @@ export function rolleZurFundstelleInDerLeseAnsicht(ziel) {
   if (tab && els && els.renderedEl && els.renderedEl.contains(ziel)) {
     tab.scrollRen = els.renderedEl.scrollTop;
   }
+}
+
+// 4T-003193: Rollt zum Ort einer Fundstelle (search-fundstelle.js): zu ihrer Marke,
+// ohne Marke zur nächstliegenden sichtbaren Stelle, ohne beides an den Anfang
+// der Seite (Fundstelle im ausgeblendeten oder zugeklappten Dateikopf).
+export function rolleZumOrtInDerLeseAnsicht(ort) {
+  const ziel = ort && (ort.marke || ort.anker);
+  if (ziel) {
+    rolleZurFundstelleInDerLeseAnsicht(ziel);
+    return;
+  }
+  verwirfStelle(state.activePaneIndex);
+  const els = getPaneEls(state.activePaneIndex);
+  const tab = activeTab();
+  if (els && els.renderedEl) els.renderedEl.scrollTop = 0;
+  if (tab) tab.scrollRen = 0;
 }
 
 // Sprung-Weg je Herkunft. Das Handbuch trägt sich unten selbst ein, die
@@ -120,7 +163,10 @@ async function springeZuHandbuchSeite(treffer) {
   clearSearchHighlights();
   await openManualPage(treffer.gruppe);
   const els = await warteAufSeitenInhalt(state.activePaneIndex, regex);
-  hebeHervorUndScrolle(els, indexInGruppe(raumIndex()), regex);
+  // 4T-003193: nach der Fundstelle des übergebenen Treffers, nicht nach dem
+  // gemeinsamen Zeiger und ohne Rückfall auf die erste Marke der Seite.
+  const ort = markiereHandbuchSeite(els, regex, treffer);
+  if (ort) rolleZumOrtInDerLeseAnsicht(ort);
 }
 
 registriereSprungWeg('manual', springeZuHandbuchSeite);
@@ -168,18 +214,5 @@ export function markiereOffeneRaumSeite() {
   } catch {
     return;
   }
-  const els = getPaneEls(state.activePaneIndex);
-  if (!els || !els.renderedHtml) return;
-  const marks = highlightInContainer(els.renderedHtml, regex);
-  search.matches = marks;
-  search.currentIndex = -1;
-
-  // Der aktive Treffer bekommt seine Auszeichnung nur zurück, wenn er zu
-  // DIESER Seite gehört; sonst steht er auf einer anderen Seite des Raums.
-  const treffer = aktuellerRaumTreffer();
-  if (!treffer || treffer.gruppe !== tab.manualPage) return;
-  const ziel = marks[indexInGruppe(raumIndex())];
-  if (!ziel) return;
-  search.currentIndex = marks.indexOf(ziel);
-  ziel.classList.add('mdv-match-current');
+  markiereHandbuchSeite(getPaneEls(state.activePaneIndex), regex, aktuellerRaumTreffer());
 }

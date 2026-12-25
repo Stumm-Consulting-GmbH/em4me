@@ -36,12 +36,12 @@ import { abfrageDatei } from '../../src/main/index/dashboard-quellen.js';
 import { loeseZielDreistufig } from '../../src/main/index/ziel-aufloesung.js';
 import {
   backlinksFor,
-  releaseRoot,
   rootForActiveFile,
   setBufferOverlay,
   clearAllBufferOverlays,
 } from '../../src/main/backlinks.js';
 import * as subpages from '../../src/shared/subpages.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const de = JSON.parse(readFileSync(path.join(dir, '../../src/i18n/de.json'), 'utf8'));
@@ -97,8 +97,10 @@ async function indexFuer(datei, areaRoot = null) {
   return erg;
 }
 
-afterEach(() => {
-  for (const r of openRoots) releaseRoot(r, OWNER);
+afterEach(async () => {
+  // 4T-003347: Kennung freigeben, Soft-Timer ablaufen lassen und das Schreiben
+  // des Abbaus abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   clearAllBufferOverlays();
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });

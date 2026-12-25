@@ -43,6 +43,8 @@ const { uebergibAnPufferBesitzer } = require('./puffer-fenster.js');
 const { createAreaReplace } = require('../area/area-replace.js');
 // Zweitblick zu 3E-000392, Hinweis A1: Schalter der Verweise ohne Ziel.
 const { verweisSchalter } = require('../area/area-stats.js');
+// 4T-003189 (Epic 3E-000492): Fundstellen geteilter Dokumente, wie der Editor sie zeigt.
+const { backlinksJeDokument, mitSprungZielen } = require('../area/teil-herkunft.js');
 // 4T-001531 (Epic 3E-000175): Die Fundstellen einer Tag-Umbenennung. Sie
 // braucht jede Datei des Bereichs und laeuft deshalb hier, nicht im Renderer.
 const { ermittleUmbenennung } = require('../area/tag-rename.js');
@@ -176,14 +178,17 @@ function registerIndexViewsIpc(handle, deps) {
   // angefragte Datei.
   // B-01 (4T-000175): Owner-Key statt blindem Refcount — Mehrfach-Requests
   // desselben Owners (Editor-Sync, Invalidate-Refresh) leaken nicht mehr.
-  handle('backlinks:request', (event, params) => {
+  // 4T-003189: Der Owner wird vor dem ersten await registriert; gewartet wird
+  // allein auf das Lesen geteilter Dokumente.
+  handle('backlinks:request', async (event, params) => {
     const filePath = params && params.filePath;
     const paneIdx = params && Number.isInteger(params.paneIdx) ? params.paneIdx : 0;
-    return backlinks.backlinksFor(
+    const antwort = backlinks.backlinksFor(
       filePath,
       `${event.sender.id}:${paneIdx}`,
       areaRootForEvent(event),
     );
+    return backlinksJeDokument(antwort, filePath);
   });
   handle('backlinks:release', (event, params) => {
     const filePath = params && params.filePath;
@@ -246,7 +251,7 @@ function registerIndexViewsIpc(handle, deps) {
     // 4T-002082 (Epic 3E-000259): der Vorlagen-Ordner des Fensters, je Lauf frisch
     // aufgelöst wie taskEnv; was darin liegt, ist kein Treffer.
     const templatesFolder = await resolveQueryTemplatesFolder(senderWindow(event));
-    return backlinks.frontmatterQueryFor(
+    const antwort = backlinks.frontmatterQueryFor(
       filePath,
       query,
       areaRoot,
@@ -255,6 +260,8 @@ function registerIndexViewsIpc(handle, deps) {
       templatesFolder,
       werte,
     );
+    // 4T-003189: das Sprung-Ziel der Aufgaben aus Folgeteilen geteilter Dokumente.
+    return mitSprungZielen(antwort, backlinks.rootForActiveFile(filePath, areaRoot));
   });
 
   // 4T-000504 (Epic 3E-000096): Rueckschreiben aus der Abfrage-Ansicht in NICHT

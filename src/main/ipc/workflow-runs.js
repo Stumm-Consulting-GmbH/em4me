@@ -58,34 +58,66 @@ const mddStore = require('../documents/mdd-store');
 const { mddPathFor } = require('../documents/document-parts-io');
 const { readWorkflowDocument } = require('../../shared/workflows/workflow-document.js');
 const { MAX_WORKFLOW_BYTES } = require('../workflows/workflow-folder.js');
+const {
+  fensterStandFuerLauf,
+  liesDokument,
+} = require('../workflows/workflow-platten-schreibweg.js');
+const { readPartLine } = require('../../shared/document-parts');
 const { createLinkedWorkflowSources } = require('../workflows/workflow-linked-sources.js');
 const { SCHEDULE_TRIGGER } = require('../../shared/workflows/workflow-schedule.js');
 const { EVENT_TRIGGER } = require('../../shared/workflows/workflow-event.js');
 const { ARMED_STATUS, armedStatus } = require('../workflows/workflow-run-state.js');
 
 /**
- * Der Text einer Workflow-Datei: ungespeicherter Stand vor der Platte; null,
- * wenn sie nicht lesbar oder zu groß ist. Seit 4T-002421 liest auch der
- * Zeitplan-Prüfer (checks/workflow-schedule-check.js) über diese Funktion, damit
+ * Der Text einer Workflow-Datei: ungespeicherter Stand vor der Platte, oder der
+ * Grund, warum sie nicht lesbar ist (auch: zu groß). Seit 4T-002421 liest auch der
+ * Zeitplan-Prüfer (checks/workflow-schedule-check.js) über diesen Weg, damit
  * er dieselbe Definition sieht wie die Seite «Workflow-Läufe».
  *
+ * 4T-003189 (Story 4S-000846 AK15): Ein geteiltes Dokument kommt als Ganzes,
+ * über denselben Leseweg wie bei den Datei-Befehlen; sonst fehlte ein Block in
+ * einem hinteren Teil, und die Prüfsumme passte nicht zum Stand im Editor. Fehlt
+ * ein Teil, nennt der Fehlschlag ihn. Eine ungeteilte Datei kommt unverändert
+ * samt Byte-Order-Zeichen zurück, damit ihre Prüfsumme bleibt.
+ *
  * @param {string} absPath absoluter Pfad der Workflow-Datei.
- * @param {object} backlinks Index-Fassade (`bufferTextFor`).
- * @returns {Promise<string|null>}
+ * @param {object} backlinks Index-Fassade (`ungespeicherterTextFor`).
+ * @param {string|null} root Wurzel des Bereichs; die Teile müssen darin liegen.
+ * @returns {Promise<{ok: true, text: string}|{ok: false, code: string, detail?: object}>}
+ *   Codes `partsMissing` mit `detail: { path, teile }` und `unreadable`.
  */
-async function readWorkflowText(absPath, backlinks) {
-  const puffer =
-    backlinks && typeof backlinks.bufferTextFor === 'function'
-      ? backlinks.bufferTextFor(absPath)
-      : null;
-  if (typeof puffer === 'string') return puffer;
+async function readWorkflowSource(absPath, backlinks, root) {
+  const unlesbar = { ok: false, code: 'unreadable' };
+  // 4T-003185: wie bei den Schritten nur der ungespeicherte Stand eines Fensters.
+  const puffer = fensterStandFuerLauf(backlinks, absPath);
+  if (typeof puffer === 'string') return { ok: true, text: puffer };
   try {
     const stat = await fsp.stat(absPath);
-    if (stat.size > MAX_WORKFLOW_BYTES) return null;
-    return await fsp.readFile(absPath, 'utf8');
+    if (stat.size > MAX_WORKFLOW_BYTES) return unlesbar;
+    const roh = await fsp.readFile(absPath, 'utf8');
+    if (!readPartLine(roh)) return { ok: true, text: roh };
+    const dokument = await liesDokument(
+      backlinks,
+      root,
+      absPath,
+      path.basename(absPath),
+      'unreadable',
+    );
+    if (!dokument.ok) return dokument.code === 'partsMissing' ? dokument : unlesbar;
+    if (Buffer.byteLength(dokument.text, 'utf8') > MAX_WORKFLOW_BYTES) return unlesbar;
+    return { ok: true, text: dokument.text };
   } catch {
-    return null;
+    return unlesbar;
   }
+}
+
+/**
+ * Wie `readWorkflowSource` für Aufrufer, denen der Grund gleich ist: der Text,
+ * oder null.
+ */
+async function readWorkflowText(absPath, backlinks, root) {
+  const quelle = await readWorkflowSource(absPath, backlinks, root);
+  return quelle.ok ? quelle.text : null;
 }
 
 /**
@@ -107,8 +139,8 @@ async function readRunState(absPath) {
   return { stand: mddStore.getWorkflowRun(parsed.container), defekt: false };
 }
 
-async function eintrag(datei, backlinks) {
-  const text = await readWorkflowText(datei.absPath, backlinks);
+async function eintrag(datei, backlinks, root) {
+  const text = await readWorkflowText(datei.absPath, backlinks, root);
   const basis = path.basename(datei.absPath);
   const doc = text === null ? null : readWorkflowDocument(text, { fileName: basis });
   // Der Index kann einer Änderung um einen Takt nachlaufen: Was der Kern nicht
@@ -165,14 +197,14 @@ function fremderEintrag(w) {
  * danach die Workflows der zugestimmten verknüpften Bereiche ohne Lauf-Stand.
  *
  * @param {string} root Bereichs-Wurzel.
- * @param {object} backlinks Index-Fassade (`workflowFilesFor`, `bufferTextFor`).
+ * @param {object} backlinks Index-Fassade (`workflowFilesFor`, `ungespeicherterTextFor`).
  * @param {{linked?: object[]}} [optionen] `linked` je Quelle aus `workflow-linked-sources.js`.
  * @returns {Promise<{ok: true, status: string, workflows: object[]}>}
  */
 async function listWorkflowRuns(root, backlinks, optionen = {}) {
   const sicht = backlinks.workflowFilesFor(null, root);
   if (sicht.status !== 'ready') return { ok: true, status: sicht.status, workflows: [] };
-  const eintraege = await Promise.all(sicht.dateien.map((d) => eintrag(d, backlinks)));
+  const eintraege = await Promise.all(sicht.dateien.map((d) => eintrag(d, backlinks, root)));
   const workflows = eintraege.filter(Boolean);
   workflows.sort((a, b) => a.name.localeCompare(b.name) || a.relPath.localeCompare(b.relPath));
   for (const quelle of Array.isArray(optionen.linked) ? optionen.linked : []) {
@@ -211,4 +243,10 @@ function registerWorkflowRunsIpc(handle, deps) {
   });
 }
 
-module.exports = { listWorkflowRuns, readRunState, readWorkflowText, registerWorkflowRunsIpc };
+module.exports = {
+  listWorkflowRuns,
+  readRunState,
+  readWorkflowSource,
+  readWorkflowText,
+  registerWorkflowRunsIpc,
+};

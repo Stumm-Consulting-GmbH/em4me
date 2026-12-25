@@ -20,6 +20,17 @@ vi.mock('../../../src/renderer/modules/dialogs/dialogs.js', () => ({
   })),
 }));
 
+// 4T-003216, Nachtrag vom 2026-12-23: Ohne geladene Sprache liefert t() den
+// Schlüssel ohne Platzhalter; für den Satz des übrig gebliebenen Teils steht
+// hier ein Muster, damit der eingesetzte Dateiname prüfbar ist.
+vi.mock('../../../src/renderer/i18n.js', async (original) => {
+  const echt = await original();
+  return {
+    ...echt,
+    t: (key) => (key === 'rename.orphanPartExists' ? 'belegt durch {name}' : echt.t(key)),
+  };
+});
+
 const gesichert = [];
 vi.mock('../../../src/renderer/modules/views/save-export.js', () => ({
   saveTab: vi.fn(async (paneIdx, tabIdx) => {
@@ -74,5 +85,39 @@ describe('renameFileAtPath (4T-001350)', () => {
     await renameFileAtPath('');
     await renameFileAtPath(null);
     expect(aufrufe).toEqual([]);
+  });
+});
+
+// 4T-003216, Nachtrag vom 2026-12-23 (Meldung 33, Fund 4): Belegt ein übrig
+// gebliebener Teil eines früher geteilten Dokuments den neuen Namen, nennt die
+// Meldung des Umbenennen-Dialogs diese Datei; eine echte gleichnamige Datei
+// behält den gewöhnlichen Satz.
+describe('Meldung bei belegtem Namen (4T-003216, Nachtrag)', () => {
+  const hinweis = () => document.getElementById('statusbar-hint');
+  const antwortet = (ergebnis) => {
+    window.api.renameFile = async () => ergebnis;
+  };
+
+  it('ein übrig gebliebener Teil wird mit seinem Dateinamen gemeldet', async () => {
+    antwortet({
+      ok: false,
+      error: 'exists',
+      code: 'exists',
+      orphanPart: true,
+      conflictPath: 'C:\\Bereich\\Neuer Name•part-00002.md',
+    });
+    await renameFileAtPath(PFAD);
+    expect(hinweis().textContent).toBe('belegt durch Neuer Name•part-00002.md');
+  });
+
+  it('Gegenprobe: eine echte gleichnamige Datei behält den gewöhnlichen Satz', async () => {
+    antwortet({
+      ok: false,
+      error: 'exists',
+      code: 'exists',
+      conflictPath: 'C:\\Bereich\\Neuer Name.md',
+    });
+    await renameFileAtPath(PFAD);
+    expect(hinweis().textContent).toBe('rename.exists');
   });
 });

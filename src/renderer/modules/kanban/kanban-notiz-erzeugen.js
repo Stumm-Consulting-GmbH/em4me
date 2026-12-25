@@ -163,7 +163,7 @@ export async function erzeugeNotizAusKarte(umfeld, werkzeuge = standardWerkzeuge
     }
     const angelegt = await w.legeAn(ordner, benannt.name, inhalt);
     if (!angelegt || !angelegt.ok) {
-      w.anlageHinweis(angelegt ? angelegt.error : 'failed');
+      w.anlageHinweis(angelegt ? angelegt.error : 'failed', angelegt && angelegt.meldung);
       return false;
     }
     neu = { pfad: angelegt.path, cursor };
@@ -241,8 +241,8 @@ export function standardWerkzeuge(hinweis) {
         ),
       ),
     legeAn: (ordner, name, text) => vorlagen().then((m) => m.legeNeueDateiAn(ordner, name, text)),
-    anlageHinweis: (fehler) => {
-      vorlagen().then((m) => m.zeigeAnlageHinweis(fehler));
+    anlageHinweis: (fehler, meldung) => {
+      vorlagen().then((m) => m.zeigeAnlageHinweis(fehler, meldung));
     },
     oeffne: (pfad, cursor) => vorlagen().then((m) => m.oeffneNeueDatei(pfad, cursor)),
   };

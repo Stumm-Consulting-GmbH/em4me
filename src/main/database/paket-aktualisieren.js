@@ -86,6 +86,7 @@ const { planeFolge } = require('./schema-migration.js');
 const { definitionsEintraege } = require('./definitions-beleg.js');
 const { stabil } = require('./definitions-schutz.js');
 const { markierteDateien } = require('./table-catalog.js');
+const { LAGEN } = require('./record-auftrag-pruefung.js');
 const { SCHEMA_CODES, belegText } = require('./schema-auftrag.js');
 const { EINLESE_CODES, sha256 } = require('./paket-einlesen-plan.js');
 const {
@@ -250,6 +251,12 @@ function erzeugePaketAktualisierung(deps) {
       const t = tabellen[name];
       if (!t) continue;
       const bestand = await leseTabellenBestand(n.fsp, t.pfad, t.rel);
+      // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+      if (!bestand.ok && bestand.lage.code === LAGEN.teilPasstNicht)
+        return abgewiesen(SCHEMA_CODES.teilPasstNicht, {
+          tabelle: name,
+          datei: bestand.lage.datei,
+        });
       if (!bestand.ok) continue;
       t.bestand = bestand;
       const storage = istKarteiForm(bestand.definition) ? 'cards' : 'table';

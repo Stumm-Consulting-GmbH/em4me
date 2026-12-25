@@ -118,6 +118,8 @@ export function befundSchluessel(befund) {
     const art = befund.detail && befund.detail.kind === 'absolute' ? 'Absolute' : 'Parent';
     return `workflow.befund.pathOutsideArea${art}`;
   }
+  // 4T-003189: derselbe Satz wie beim Halt im Lauf.
+  if (befund.code === 'partsMissing') return 'workflow.fehlschlag.partsMissing';
   return `workflow.befund.${befund.code}`;
 }
 

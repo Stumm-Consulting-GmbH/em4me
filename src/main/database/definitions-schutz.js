@@ -71,7 +71,7 @@ const {
   datenbankMarken,
 } = require('../../shared/database/behaelter');
 const { tabellenName } = require('./table-catalog.js');
-const { innersteBereichsWurzel } = require('../area/area-path');
+const { wirksameBereichsWurzel, bisherigeBereichsWurzel } = require('../area/area-path');
 // 4T-002769 (A5): der Name des Unter-Behälters, an seiner einen Stelle.
 const {
   PAKET_KEY,
@@ -261,17 +261,72 @@ function erzeugeDefinitionsSchutz({ tabellenSicht, rechteFuer, erweiterungAktiv 
  * den Ordner der Datei, fände dort keinen Index und wiese jede geänderte
  * Definition einer Tabelle in einem Unterordner ab.
  *
+ * 4T-002949 (Story 4S-001088): Bei ineinander liegenden Bereichen gilt stets
+ * der innerste unter den offenen Bereichen und der mitgegebenen Wurzel
+ * (`wirksameBereichsWurzel`); seither umschließt er auch den Schutz, den die
+ * Kanäle mit Fenster und die Workflow-Schritte bekommen.
+ *
  * @param {Function} schutz Schutz aus `erzeugeDefinitionsSchutz`.
  * @param {() => string[]} offeneWurzeln Wurzeln der offenen Bereiche.
  * @returns {Function} Schutz mit derselben Schnittstelle.
  */
-function mitBereichsWurzel(schutz, offeneWurzeln) {
+function mitBereichsWurzel(schutz, offeneWurzeln, optionen = {}) {
   return (auftrag) =>
-    schutz({
-      ...auftrag,
-      bereichsWurzel:
-        auftrag.bereichsWurzel || innersteBereichsWurzel(offeneWurzeln(), auftrag.pfad),
-    });
+    frageMitBereichsVorrang(
+      (bereichsWurzel) => schutz({ ...auftrag, bereichsWurzel }),
+      offeneWurzeln,
+      auftrag.pfad,
+      auftrag.bereichsWurzel,
+      optionen,
+    );
+}
+
+// 4T-003401 (Antwort 209 der Steuerung vom 2026-12-23): Frist und Takt des
+// Wartens auf den Index des vorrangigen Bereichs, wie beim Ablegen
+// (`database/neue-definition.js`).
+const INDEX_FRIST_MS = 3000;
+const INDEX_TAKT_MS = 25;
+const WARTE_GRUENDE = new Set(['unavailable', 'indexing']);
+
+function wartetAufIndex(urteil) {
+  return (
+    !!urteil &&
+    urteil.abgewiesen === true &&
+    urteil.code === 'defineRechteNichtBestimmbar' &&
+    WARTE_GRUENDE.has(urteil.grund)
+  );
+}
+
+/**
+ * 4T-003401 (Antwort 209 der Steuerung vom 2026-12-23): Fragt einen Schutz an
+ * der wirksamen Bereichs-Wurzel. Weicht sie von der bisherigen Regel ab, weil
+ * die Datei in einem anderen offenen Bereich liegt als der mitgegebenen Wurzel,
+ * und ist dessen Index noch nicht bereit, wird im Takt erneut gefragt; das
+ * Einlesen hält die Bereichs-App seit dem Binden (`area/area-apps.js`). Bleibt
+ * der Index bis zum Ablauf der Frist aus, gilt das Urteil der bisherigen
+ * Regel, damit Speichern und Umbenennen nicht dort abgewiesen werden, wo bis
+ * 1.166.1 entschieden wurde.
+ *
+ * @param {(bereichsWurzel: string|null) => Promise<object>} frage Ruft den Schutz.
+ * @param {() => string[]} offeneWurzeln Wurzeln der offenen Bereiche.
+ * @param {string} pfad Datei oder Ordner, über den geurteilt wird.
+ * @param {string|null} gegeben Mitgegebene Bereichs-Wurzel.
+ * @param {{fristMs?: number}} [optionen] Frist des Wartens, für die Prüfungen.
+ * @returns {Promise<object>} Urteil des Schutzes.
+ */
+async function frageMitBereichsVorrang(frage, offeneWurzeln, pfad, gegeben, optionen = {}) {
+  const offen = offeneWurzeln();
+  const wurzel = wirksameBereichsWurzel(offen, pfad, gegeben);
+  const bisher = bisherigeBereichsWurzel(offen, pfad, gegeben);
+  let urteil = await frage(wurzel);
+  if (wurzel === bisher || !wartetAufIndex(urteil)) return urteil;
+  const frist = Number.isFinite(optionen.fristMs) ? optionen.fristMs : INDEX_FRIST_MS;
+  const ende = Date.now() + frist;
+  while (wartetAufIndex(urteil) && Date.now() < ende) {
+    await new Promise((weiter) => setTimeout(weiter, INDEX_TAKT_MS));
+    urteil = await frage(wurzel);
+  }
+  return wartetAufIndex(urteil) ? frage(bisher) : urteil;
 }
 
 // 4T-002400 (Epic 3E-000267, S7): Stabile Form und Lesung des Frontmatters
@@ -281,6 +336,7 @@ function mitBereichsWurzel(schutz, offeneWurzeln) {
 module.exports = {
   erzeugeDefinitionsSchutz,
   mitBereichsWurzel,
+  frageMitBereichsVorrang,
   vergleicheDefinition,
   abweisungsText,
   schutzMeldung,

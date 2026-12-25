@@ -9,7 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { ensureAreaIndex, releaseRoot, tagsFor } from '../../src/main/backlinks.js';
-import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import {
+  baueIndizesAb,
+  merkeZwischenspeicher,
+  warteAufZwischenspeicher,
+} from './index-abbau-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -166,5 +170,22 @@ describe('index-abbau-helfer (4T-002885)', () => {
     }
     expect(warnungen).toHaveBeenCalledTimes(1);
     expect(String(warnungen.mock.calls[0][0])).toContain('bis zuletzt in Bewegung');
+  });
+
+  // 4T-003313 (Epic 3E-000503): Der Abbau-Weg der Aufräum-Routinen gibt jede
+  // Halter-Kennung frei; eine Freigabe ohne Kennung ließe den Index stehen.
+  it('baueIndizesAb baut einen Index mit zwei Halter-Kennungen ab und wartet auf sein Schreiben', async () => {
+    const wurzel = neueWurzel();
+    const cache = path.join(wurzel, 'Area_Cache.mdda');
+    ensureAreaIndex(wurzel, HALTER);
+    ensureAreaIndex(wurzel, 'zweiter-halter');
+    await bereit(wurzel);
+    const vorher = fs.existsSync(cache) ? fs.statSync(cache, { bigint: true }).mtimeNs : null;
+
+    expect(await baueIndizesAb(new Set([wurzel]))).toEqual([]);
+    expect(indexes.has(wurzel)).toBe(false);
+    expect(fs.existsSync(cache)).toBe(true);
+    expect(fs.statSync(cache, { bigint: true }).mtimeNs).not.toBe(vorher);
+    expect(schattenkopien(wurzel)).toEqual([]);
   });
 });

@@ -542,6 +542,35 @@ describe('Erstes Überschreiten der Schwelle (AK8)', () => {
     expect(byteLength(lies(pfad))).toBeGreaterThan(DOKUMENT_SCHWELLE);
     expect(readPartLine(lies(pfad))).toBeNull();
     expect(fs.readdirSync(w.root)).toEqual(['Gross.md']);
+    // 4T-003197 (AK4): Mit zulässigem Schnittpunkt bleibt die Wirkung ohne Grund.
+    expect(res.effect).not.toHaveProperty('hinweis');
+  });
+
+  // 4T-003197 (AK1, AK4, AK6): Ohne Schnittpunkt nennt die Wirkung den Grund,
+  // unter der Schwelle nicht; geschrieben wird in beiden Fällen.
+  it('ohne Überschrift über der Schwelle trägt die Wirkung den Grund, darunter nicht', async () => {
+    const w = welt({ historie: true });
+    const gross = path.join(w.root, 'Gross.md');
+    const klein = path.join(w.root, 'Klein.md');
+    const grossVorher = `${'x'.repeat(99)}\n`.repeat(12000);
+    fs.writeFileSync(gross, grossVorher);
+    fs.writeFileSync(klein, `${'x'.repeat(99)}\n`.repeat(10));
+    const anhang = VORLAGE('Neuer Eintrag.');
+    const ueber = await w.lauf('append', ['Gross.md'], anhang);
+    const unter = await w.lauf('append', ['Klein.md'], anhang);
+    expect(ueber).toMatchObject({
+      ok: true,
+      effect: { kind: 'edited', hinweis: 'kein-schnittpunkt' },
+    });
+    expect(unter.ok).toBe(true);
+    expect(unter.effect).not.toHaveProperty('hinweis');
+    expect(lies(gross)).toContain('Neuer Eintrag.');
+    expect(readPartLine(lies(gross))).toBeNull();
+    expect(fs.readdirSync(w.root).sort()).toEqual(['Gross.md', 'Klein.md']);
+    // AK6: Der Rückgängig-Weg hat genau einen Eintrag mit altem und neuem Stand.
+    expect(w.historien.filter((h) => h.p === gross)).toEqual([
+      { p: gross, vorher: grossVorher, nachher: lies(gross) },
+    ]);
   });
 
   it('eine Tabellen-Datei wird geteilt wie beim Speichern von Hand', async () => {

@@ -10,19 +10,22 @@
 // Steckbrief nicht bestimmbar, und das Speichern einer geänderten Beschriftung
 // wird mit der eigenen Meldung abgewiesen, die beide Steckbriefe nennt.
 //
+// **Seit 4T-002949 entsteht die Kopie gar nicht erst:** «Kopieren» und «Neue
+// Datei aus Vorlage» verlangen für einen Steckbrief das Recht «Definition
+// ändern» (Story 4S-001088, AK7). Beide Fälle prüfen deshalb zuerst die
+// Abweisung samt ihrer Meldung und legen den zweiten Steckbrief danach über das
+// Dateisystem an, wie ein zweites Programm es täte. Der Schutz bei mehreren
+// Steckbriefen bleibt nötig, weil dieser Weg offen ist.
+//
 // **Warum es diesen Fall neben den Unit-Fällen gibt.** Die Unit-Fälle
 // (`test/unit/db-steckbrief-mehrdeutig.test.js`) bauen die Index-Sicht von
-// Hand. Nur hier zeigt sich, dass die Kopie aus dem Panel als zweiter
+// Hand. Nur hier zeigt sich, dass die zweite Datei als zweiter
 // Steckbrief im echten Index ankommt und die Meldung als Fehler-Dialog des
 // Speicherns beim Anwender.
 //
-// **Die Kopie wird über das Dateisystem geändert, nicht im Editor:** Ein
-// Speichern im Editor wäre mit zwei Steckbriefen selbst eine geschützte
-// Änderung und würde abgewiesen. Der Weg über das Dateisystem entspricht einem
-// zweiten Programm, das die Datei schreibt.
-//
-// **Fall 3** (zweiter Prüffall): Ein Steckbrief entsteht über «Neue Datei aus
-// Vorlage» aus einer Vorlage mit offener Vorgabe-Rolle; derselbe Ablauf danach.
+// **Fall 3** (zweiter Prüffall): Ein Steckbrief sollte über «Neue Datei aus
+// Vorlage» aus einer Vorlage mit offener Vorgabe-Rolle entstehen; derselbe
+// Ablauf.
 //
 // **Sprachfrei geprüft:** Die Meldung wird gegen alle fünf Sprachfassungen des
 // Schlüssels `database.schutz.defineSteckbriefMehrdeutig` gemessen, die
@@ -39,7 +42,6 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
 const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
-const { warteAufText } = require('../helpers/dateien');
 const { SEL } = require('../helpers/selectors');
 const { LOCALE_CODES } = require('../../../src/shared/locales.js');
 
@@ -113,6 +115,19 @@ async function steckbriefeImHinweis(page) {
   return hinweis && Array.isArray(hinweis.expected) ? hinweis.expected : [];
 }
 
+// Der Hinweis der Statusleiste nennt die fehlende Erlaubnis an der neuen Datei
+// mit Rolle und Tabelle (4T-002949).
+async function erwarteAbweisung(page) {
+  const hinweis = page.locator('#statusbar-hint');
+  await expect
+    .poll(async () => inEinerSprache(await hinweis.innerText(), 'database.neu.defineSteckbrief'), {
+      timeout: 15000,
+    })
+    .toBe(true);
+  await expect(hinweis).toContainText('«assistant»');
+  await expect(hinweis).toContainText('«Library»');
+}
+
 // Der Fehler-Dialog des Speicherns, ersetzt und mitgeschrieben.
 async function fangeMeldungen(app) {
   await hauptSenden(app, ({ dialog }) => {
@@ -150,7 +165,7 @@ function inEinerSprache(satz, key) {
 }
 
 test.describe('DB-ROL-04: mehrere Steckbriefe sperren den Schutz der Definition (4T-002931)', () => {
-  test('eine Kopie des Steckbriefs mit offener Vorgabe-Rolle hebt den Schutz nicht auf', async () => {
+  test('Kopieren des Steckbriefs wird abgewiesen, eine Kopie mit offener Vorgabe-Rolle hebt den Schutz nicht auf', async () => {
     const { wurzel, tabelle } = baueBereich();
     const vorher = fs.readFileSync(tabelle, 'utf8');
     const kopie = path.join(wurzel, 'Datenbank-1.md');
@@ -159,16 +174,18 @@ test.describe('DB-ROL-04: mehrere Steckbriefe sperren den Schutz der Definition 
       await bindeBereich(page, wurzel);
       await expect(page.locator(SEITE)).toBeVisible({ timeout: 20000 });
 
-      // Fall 2: den Steckbrief im Panel «Bereich» kopieren.
+      // Fall 2: den Steckbrief im Panel «Bereich» kopieren. Die Vorgabe-Rolle
+      // darf nicht definieren, also entsteht keine Datei.
       const section = page.locator(`${PANE} .sidebar-area`);
       await expect(section).toBeVisible();
       await dateiZeile(section, 'Datenbank').click({ button: 'right' });
       const menu = page.locator('#context-menu');
       await menu.locator('[data-menu-id="area-file-copy"]').click();
-      await expect(dateiZeile(section, 'Datenbank-1')).toBeVisible();
-      await expect.poll(() => fs.existsSync(kopie)).toBe(true);
+      await erwarteAbweisung(page);
+      expect(fs.existsSync(kopie)).toBe(false);
 
-      // Die Kopie so ändern, dass die Vorgabe-Rolle alles darf.
+      // Die Kopie legt ein zweites Programm an, und in ihr darf die
+      // Vorgabe-Rolle alles.
       fs.writeFileSync(kopie, steckbriefText(true), 'utf8');
 
       // Der Index kennt beide Steckbriefe, die Kopie zuerst nach dem Pfad.
@@ -213,12 +230,13 @@ test.describe('DB-ROL-04: mehrere Steckbriefe sperren den Schutz der Definition 
     }
   });
 
-  // Fall 3 der Aufgabe: Der Weg «Neue Datei aus Vorlage» schreibt eine Datei mit
-  // Steckbrief-Inhalt ohne jede Prüfung (`templates:createFile`). Die Vorlage
+  // Fall 3 der Aufgabe: Der Weg «Neue Datei aus Vorlage» schrieb eine Datei mit
+  // Steckbrief-Inhalt ohne jede Prüfung (`templates:createFile`); seit
+  // 4T-002949 weist er sie ohne «Definition ändern» ab. Die Vorlage
   // liegt im globalen Vorlagen-Ordner, das Ziel ist die Bereichs-Wurzel, weil
   // die Übersicht der Datenbank als Systemseite aktiv ist. «A Datenbank.md»
   // sortiert nach dem Pfad vor das Original.
-  test('ein Steckbrief aus einer Vorlage hebt den Schutz nicht auf', async () => {
+  test('ein Steckbrief aus einer Vorlage wird abgewiesen, dieselbe Datei hebt den Schutz nicht auf', async () => {
     const { wurzel, tabelle } = baueBereich();
     const vorher = fs.readFileSync(tabelle, 'utf8');
     const vorlagen = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-db-vorlagen-'));
@@ -248,10 +266,11 @@ test.describe('DB-ROL-04: mehrere Steckbriefe sperren den Schutz der Definition 
       await expect(page.locator('#name-input-modal')).toBeVisible();
       await page.locator('#name-input-field').fill('A Datenbank');
       await page.locator('#btn-name-input-ok').click();
-      // 4T-003042: Das Programm legt die Datei erst leer an und füllt sie
-      // danach. Gewartet wird deshalb auf den Inhalt, nicht auf die Existenz.
-      const inhalt = await warteAufText(neu, steckbriefText(true));
-      expect(inhalt).toBe(steckbriefText(true));
+      await erwarteAbweisung(page);
+      expect(fs.existsSync(neu)).toBe(false);
+
+      // Dieselbe Datei legt ein zweites Programm an.
+      fs.writeFileSync(neu, steckbriefText(true), 'utf8');
 
       // Der Index kennt beide Steckbriefe, die angelegte Datei zuerst.
       await expect

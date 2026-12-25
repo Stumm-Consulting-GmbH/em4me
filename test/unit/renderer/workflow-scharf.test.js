@@ -152,6 +152,16 @@ describe('schalteScharf', () => {
     await scharf.schalteScharf('C:/b/Plan.md', true);
     expect(letzterHinweis().text).toContain(t('workflow.scharf.fehler.unexpected'));
   });
+
+  it('nennt den fehlenden Teil eines geteilten Workflow-Dokuments (4T-003189)', async () => {
+    antwort = { ok: false, code: 'partsMissing', detail: { path: 'Plan.md', teile: '2, 3' } };
+    await scharf.schalteScharf('C:/b/Plan.md', true);
+    const { text } = letzterHinweis();
+    expect(text).toContain("'Plan.md'");
+    expect(text).toContain('2, 3');
+    expect(text).not.toContain('{');
+    expect(text).not.toContain(t('workflow.scharf.fehler.unexpected'));
+  });
 });
 
 describe('scharfTitel', () => {

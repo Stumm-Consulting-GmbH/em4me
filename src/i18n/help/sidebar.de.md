@@ -73,6 +73,6 @@ Die Panel-Überschriften lassen sich von Text auf das Symbol des jeweiligen Pane
 
 Das Panel «Inhaltsverzeichnis» zeigt die Überschriften des Dokuments der Spalte als Liste, eingerückt nach ihrer Ebene. Ein Klick auf eine Überschrift springt an ihre Stelle im Dokument.
 
-Das Dreieck vor einer Überschrift klappt ihre Unterkapitel in der Liste zu und wieder auf; so bleibt in einem langen Dokument nur die Gliederung stehen, die gerade gebraucht wird. Ein zugeklapptes Unterkapitel bleibt zu, wenn das Kapitel darüber wieder aufgeklappt wird. Was zugeklappt ist, gilt je geöffnetem Dokument, bis es geschlossen wird, und wird nicht in der Datei gespeichert.
+Das Dreieck vor einer Überschrift klappt ihre Unterkapitel in der Liste zu und wieder auf; so bleibt in einem langen Dokument nur die Gliederung stehen, die gerade gebraucht wird. Ein zugeklapptes Unterkapitel bleibt zu, wenn das Kapitel darüber wieder aufgeklappt wird. Was zugeklappt ist, gilt je Dokument bis zum Beenden der Anwendung, auch wenn das Dokument zwischendurch geschlossen wird, und wird nicht in der Datei gespeichert.
 
 In der Lese-Ansicht steht das Dreieck nur an Überschriften mit Unterkapiteln, und das Dokument selbst bleibt unverändert. In den Ansichten Quellcode, Geteilt und Live steht es an jeder Überschrift und faltet mit demselben Klick zugleich den Text unter der Überschrift im Editor, ohne die Schreibmarke zu bewegen. Wer im Editor über den Rand links faltet, ändert die Liste dagegen nicht.

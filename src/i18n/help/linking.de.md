@@ -130,6 +130,9 @@ Bei Block-Ankern wird der vollständige umschließende Block eingebettet (Listen
 **Wenn das Ziel nicht erscheint.** Findet die Anwendung das Ziel nicht, steht an der Stelle der Einbettung ein Hinweis mit dem Namen des Ziels — in der Lese-Ansicht, im Live-Modus und in der geteilten Ansicht gleich. Passt der Name auf mehrere Dateien, steht dort statt einer beliebigen von ihnen der Hinweis «Einbetten nicht möglich» mit den Kandidaten; ein Pfad im Verweis macht das Ziel eindeutig.
 
 Trägt eine Markdown-Datei denselben Namen wie eine Anlage, gewinnt die Markdown-Datei; mit Endung geschrieben (`![[bild.png]]`) ist die Sache eindeutig. Gewöhnliche Markdown-Bilder `![](pfad.png)` bleiben davon unberührt — ihre Schreibweise meint einen Pfad und keinen Namen.
+
+Das Einbetten gehört zur [internen Erweiterung](extensions.md) «Wiki-Embeds», die ab dem Arbeitsmodus **Fortgeschritten** eingeschaltet ist. Ist sie aus, steht an der Stelle ein Verweis auf die Datei; Bilder in der Schreibweise `![Text](bild.png)` erscheinen in jedem Modus.
+
 ## Bereichs-Verknüpfungen
 
 Zwei Bereiche lassen sich verknüpfen, damit ein Verweis über die Bereichs-Grenze führt. Eingerichtet wird das unter **Einstellungen → Aktueller Bereich → Bereichs-Verknüpfungen** (bei geöffnetem Buch heißt der Block **Aktuelles Buch**, bei geöffnetem Bücherregal **Aktuelles Bücherregal**): Dort stehen der Ordner des anderen Bereichs und ein **Kürzel**, unter dem dieser Bereich künftig angesprochen wird.

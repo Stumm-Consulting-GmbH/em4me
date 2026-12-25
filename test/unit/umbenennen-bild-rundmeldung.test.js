@@ -128,6 +128,9 @@ async function verschiebeImBuch(root, relPath, zielOrdner, nachzugErgebnis) {
     },
     renamesFromPairs: (paare) => paare,
     applyLinkUpdatesForRename: async () => nachzugErgebnis,
+    // Wie die gemeinsamen Kanal-Angaben der Anwendung (main.js); die Kaskade
+    // fragt seit 4T-003230, ob die bewegte Datei ein Dokument ist.
+    isMarkdownPath: (p) => /\.(md|markdown|mdown|mkd)$/i.test(p),
     areaOfWindow: () => ({ rootPath: root }),
   });
   const antwort = await handler.get('books:moveChapterFileTo')(

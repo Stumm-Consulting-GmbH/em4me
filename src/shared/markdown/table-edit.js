@@ -19,18 +19,15 @@
 // des Epics 3E-000109); eine fehlende Trenn-Zeile wird ergänzt.
 'use strict';
 
+// 4T-003218: Die Zerlegung folgt der Anzeige. markdown-it (`escapedSplit` in
+// rules_block/table) wertet allein das Zeichen unmittelbar vor dem Strich: Ein
+// Rückstrich dort maskiert ihn, gleich wie viele davor stehen. Wer die
+// Rückstriche zählt, sieht bei `\\|` eine Zellgrenze, die der Anwender nicht
+// sieht; «Spalte löschen» entfernte dann den falschen Text.
 function findUnescapedPipes(text) {
   const positions = [];
   for (let i = 0; i < text.length; i++) {
-    if (text[i] !== '|') continue;
-    // Prüfen, ob das Pipe escaped ist (ungerade Anzahl Backslashes davor).
-    let backslashes = 0;
-    let j = i - 1;
-    while (j >= 0 && text[j] === '\\') {
-      backslashes++;
-      j--;
-    }
-    if (backslashes % 2 === 0) positions.push(i);
+    if (text[i] === '|' && text[i - 1] !== '\\') positions.push(i);
   }
   return positions;
 }

@@ -148,6 +148,42 @@ describe('delete (P1)', () => {
     expect(res.effect.companionLeft).toEqual([begleit]);
     expect(weg).toEqual([datei]);
   });
+
+  // Nachtrag vom 2026-12-23 (Fehler-Release 2, Fund 4): Die Historie legt
+  // `Notiz.mdd` auch für eine Textdatei an. In 1.166.1 ging sie beim Löschen
+  // mit; seit 4T-003230 blieb sie liegen. Sie geht wieder mit, solange kein
+  // gleichnamiges Dokument daneben liegt.
+  it('Fehlerbild: legt bei einer Datei ohne Markdown-Endung ihren Verlauf mit in den Papierkorb', async () => {
+    const b = bereich();
+    const datei = b.schreibe('Notiz.txt', 'eins\n');
+    const begleit = b.schreibe('Notiz.mdd', '{}');
+    const res = await b.lauf('delete', ['Notiz.txt']);
+    expect(res).toEqual({ ok: true, effect: { kind: 'trashed', paths: [datei], via: 'disk' } });
+    expect(b.weg).toEqual([datei, begleit]);
+    expect(fs.readdirSync(b.root)).toEqual([]);
+  });
+
+  it('Gegenprobe: neben einem gleichnamigen Dokument bleibt dessen Verlauf liegen', async () => {
+    const b = bereich();
+    const datei = b.schreibe('Gross.txt', 'eins\n');
+    b.schreibe('Gross.md', '# Gross\n');
+    b.schreibe('Gross.mdd', 'Verlauf von Gross.md');
+    const res = await b.lauf('delete', ['Gross.txt']);
+    expect(res.ok).toBe(true);
+    expect(b.weg).toEqual([datei]);
+    expect(fs.readdirSync(b.root).sort()).toEqual(['Gross.md', 'Gross.mdd']);
+    expect(fs.readFileSync(path.join(b.root, 'Gross.mdd'), 'utf8')).toBe('Verlauf von Gross.md');
+  });
+
+  it('Gegenprobe: die Beleg-Datei einer Datei ohne Markdown-Endung bleibt liegen', async () => {
+    const b = bereich();
+    const datei = b.schreibe('Notiz.txt', 'eins\n');
+    b.schreibe('Notiz.mddl', '');
+    const res = await b.lauf('delete', ['Notiz.txt']);
+    expect(res.ok).toBe(true);
+    expect(b.weg).toEqual([datei]);
+    expect(fs.readdirSync(b.root)).toEqual(['Notiz.mddl']);
+  });
 });
 
 describe('complete-task (P3)', () => {

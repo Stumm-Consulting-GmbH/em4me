@@ -104,4 +104,61 @@ function findHeadingSection(lines, wantedSlug) {
   return null;
 }
 
-module.exports = { HEADING_RE, headingSections, findHeadingSection };
+/**
+ * 4T-003195: Der Abschnitt der Überschrift, die in der gerenderten Ansicht den
+ * Anker trägt (Klartext ohne Auszeichnung, eigene Kennung `{#id}`, Gleichnamige
+ * mit `-1`, unterstrichene Überschriften; Kopf-Block und private Kommentare
+ * zählen nicht). Seit 4T-003404 (Nachtrag Fehler-Release 2) endet ein Ziel mit
+ * Raute nach der Regel von `findHeadingSection` wie im Release 1.166.1; nur ein
+ * Ziel ohne Raute endet vor der nächsten Überschrift der Ansicht gleichen oder
+ * höheren Rangs, auch einer unterstrichenen. Eine Überschrift in Zitat oder Liste
+ * trägt zwar einen Anker, ist aber kein Abschnitt und beendet auch keinen.
+ *
+ * Nur für die Einbettung: Die Workflow-Befehle suchen weiter allein über
+ * `headingSections`, weil ein gezählter Anker oder eine eigene Kennung einen
+ * schreibenden Befehl in einen fremden Abschnitt führen kann.
+ *
+ * @param {{slug: string, ebene: number, zeile: number, tiefe: number}[]|null} liste
+ *   Die Überschriften der Anzeige in Dokument-Reihenfolge, Zeilen ab 0 im ganzen
+ *   Text (`anzeigeUeberschriftenQuelle` in toc.js); null ohne Antwort des Kerns.
+ * @param {string[]} lines Zeilen des Textes ohne BOM.
+ * @param {string} anker Anker aus dem Verweis.
+ * @returns {{start: number, end: number, level: number}|null}
+ */
+function findeAbschnittNachAnzeige(liste, lines, anker) {
+  if (!anker || !Array.isArray(liste)) return null;
+  // Wie beim Sprung: erst die Kennung des Ankers, dann der Anker wörtlich
+  // (eine eigene Kennung mit Großbuchstaben).
+  const gesucht = githubLikeSlug(anker) || anker;
+  let i = liste.findIndex((e) => e.slug === gesucht);
+  if (i < 0 && gesucht !== anker) i = liste.findIndex((e) => e.slug === anker);
+  if (i < 0) return null;
+  const ziel = liste[i];
+  if (ziel.tiefe !== 0 || ziel.zeile < 0 || ziel.zeile >= lines.length) return null;
+  // 4T-003404 (Nachtrag Fehler-Release 2): Steht das Ziel mit Raute da, endet
+  // der Abschnitt wie im Release 1.166.1 an der nächsten Raute gleichen oder
+  // höheren Rangs (Akzeptanzkriterium 5 von 4T-003195). Ein Absatz mit `---`
+  // oder `===` ohne Leerzeile darunter beendet ihn nicht, obwohl die Ansicht ihn
+  // als Überschrift zeigt. Nur ein Ziel ohne Raute (unterstrichen oder
+  // eingerückt), das 1.166.1 gar nicht fand, endet nach den Überschriften der
+  // Ansicht.
+  if (HEADING_RE.test(lines[ziel.zeile])) {
+    const level = rangVon(lines[ziel.zeile]);
+    return { start: ziel.zeile, end: abschnittsEnde(lines, ziel.zeile, level), level };
+  }
+  let end = lines.length;
+  for (let k = i + 1; k < liste.length; k++) {
+    if (liste[k].tiefe === 0 && liste[k].ebene <= ziel.ebene && liste[k].zeile > ziel.zeile) {
+      end = liste[k].zeile;
+      break;
+    }
+  }
+  return { start: ziel.zeile, end, level: ziel.ebene };
+}
+
+module.exports = {
+  HEADING_RE,
+  headingSections,
+  findHeadingSection,
+  findeAbschnittNachAnzeige,
+};

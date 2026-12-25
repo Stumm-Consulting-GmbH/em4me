@@ -21,9 +21,14 @@ const { pruefeBegleitZiele, bewegeMitBegleitDateien } = require('./companion-fil
 const { computeLinkRewrites } = require('../../shared/link-rewrite');
 // 4T-003143 (Epic 3E-000488): Schlüssel-Bildung wie im Rewrite-Kern, für die
 // Auskunft über gleichnamige Dateien.
-const { toPosix } = require('../../shared/link-rewrite-pfad');
+const { toPosix, dateiSchluessel } = require('../../shared/link-rewrite-pfad');
 const { normalizeNameKey } = require('../../shared/markdown/link-scan');
 const { isInsideArea } = require('../area/area-path');
+// 4T-003231: Der Nachzug fragt die Ziel-Suche des Öffnens und den Index.
+const { sucheVerweisZiel } = require('../index/ziel-aufloesung');
+const backlinks = require('../backlinks');
+const { resolveRootInfo } = require('../index/store');
+const subpages = require('../../shared/subpages');
 const selbstSchreib = require('./self-write');
 // 4T-002460 (Epic 3E-000367): Sammelstelle des Ereignis-Prüfers der Workflows.
 const { meldeWorkflowEreignis } = require('../checks/workflow-event-check');
@@ -33,6 +38,9 @@ const lesePositionen = require('../lese-positionen');
 // 4T-000947: dieselbe Instanz wie in der Verdrahtung (Modul-Singleton ueber den
 // Require-Cache).
 const markSelfWriting = selbstSchreib.merke;
+
+// 4T-003231: So lange wartet die Auskunft des Öffnens auf einen Index im Aufbau.
+const INDEX_FRIST_MS = 3000;
 
 /**
  * Baut die Link-Update-Strecke.
@@ -151,6 +159,125 @@ function createLinkUpdate(deps) {
     };
   }
 
+  // 4T-003231: Auskunft, welche Datei ein Wiki-Name ohne Endung **vor** der
+  // Bewegung öffnet. Der Kern schreibt einen solchen Namen für eine Datei, die
+  // kein Dokument ist, nur um, wenn das Öffnen genau sie wählt; die Rangfolge
+  // (Dokument vor anderer Datei, Dateiname vor Zweitname, Mehrdeutigkeit) wird
+  // dafür nicht nachgebaut, sondern bei der Ziel-Suche des Klicks erfragt
+  // (`sucheVerweisZiel`, dieselbe Funktion wie im Kanal `embed:resolveTarget`).
+  //
+  // Ablauf: Der Kern nennt je Dokument des Suchraums die Namen, die eine
+  // Auskunft brauchen (`fragen`), gelesen am Stand der Platte und, wo ein
+  // Fenster einen ungespeicherten Stand gemeldet hat, auch an diesem. Je Name
+  // antwortet die Ziel-Suche; festgehalten wird nur, was auf den alten Pfad
+  // eines Paares ohne Markdown-Endung führt. Die Namens-Suche braucht den
+  // Index: Er wird je Dokument angefordert, wie es der Klick tut (ohne Bereich
+  // hat jeder Ordner seine eigene Wurzel), und insgesamt höchstens
+  // `INDEX_FRIST_MS` abgewartet. Steht er dann nicht, bleiben die Verweise
+  // dieses Dokuments stehen, statt auf Verdacht umgeschrieben zu werden, und
+  // das Protokoll nennt es. Halter ist das Fenster; ohne Fenster ein eigener
+  // Halter, der nach der Auskunft wieder freigegeben wird.
+  //
+  // Muss vor der Bewegung laufen (`anker` ist der alte Pfad der Hauptdatei);
+  // danach läge die Datei nicht mehr dort, wo das Öffnen sie findet. Bei reinen
+  // Markdown-Paaren entsteht keine Auskunft (`null`) und kein Durchlauf.
+  //
+  // 4T-003402 (Nachtrag Fehler-Release 2): Die Vorsicht bleibt, das Schweigen
+  // nicht. Die Auskunft gibt neben `oeffnet` die Zahl der übersprungenen
+  // Dokumente (`uebersprungen`) und das erste davon (`erstesUebersprungen`,
+  // sonst `null`) zurück; der Nachzug reicht beides als `ohneIndex` an
+  // Umbenennen von Hand, Buch und Workflow weiter, die es dem Anwender nennen.
+  async function oeffnenAuskunft(owner, pairs, anker) {
+    const alte = new Set(
+      pairs.filter((p) => !isMarkdownPath(p.from)).map((p) => dateiSchluessel(p.from)),
+    );
+    if (alte.size === 0) return null;
+    const renames = renamesFromPairs(pairs);
+    const area = owner ? areaOfWindow(owner) : null;
+    const areaRoot = (area && area.rootPath) || null;
+    const zielImIndex = (...args) => backlinks.zielImIndex(...args);
+    const fenster = owner && owner.webContents ? owner.webContents.id : null;
+    const halter = fenster === null ? 'nachzug:demand' : `${fenster}:demand`;
+    const wurzeln = new Set();
+    const frist = Date.now() + INDEX_FRIST_MS;
+    const indexBereit = async (filePath) => {
+      const { root } = resolveRootInfo(filePath, areaRoot);
+      if (root && !wurzeln.has(root)) {
+        wurzeln.add(root);
+        backlinks.ensureIndexForDemand(filePath, halter, areaRoot);
+      }
+      while (zielImIndex(filePath, 'x', areaRoot).status === 'indexing' && Date.now() < frist) {
+        await new Promise((weiter) => setTimeout(weiter, 25));
+      }
+      return zielImIndex(filePath, 'x', areaRoot).status === 'ready';
+    };
+    const oeffnet = [];
+    const ohneIndex = [];
+    try {
+      for (const filePath of await collectMarkdownFilesInScope(owner, anker)) {
+        const fragen = [];
+        const puffer = backlinks.bufferTextFor(filePath);
+        const texte = [];
+        if (puffer !== null) texte.push(puffer);
+        try {
+          texte.push(await fs.readFile(filePath, 'utf8'));
+        } catch {
+          /* Lesefehler: Die Datei stellt keine Frage und zieht nicht nach. */
+        }
+        for (const text of texte)
+          computeLinkRewrites(text, { renames, contextPath: filePath, fragen });
+        const namen = new Set(fragen);
+        if (namen.size === 0) continue;
+        if (!(await indexBereit(filePath))) {
+          ohneIndex.push(filePath);
+          continue;
+        }
+        for (const name of namen) {
+          const ziel = await sucheVerweisZiel({
+            basePath: filePath,
+            ziel: name,
+            art: 'name',
+            areaRoot,
+            subpages,
+            zielImIndex,
+          });
+          if (ziel.ok && alte.has(dateiSchluessel(ziel.path))) {
+            oeffnet.push([filePath, name, ziel.path]);
+          }
+        }
+      }
+    } finally {
+      if (fenster === null) for (const wurzel of wurzeln) backlinks.releaseRoot(wurzel, halter);
+    }
+    if (ohneIndex.length > 0) {
+      console.warn(
+        '[link-update] Index nicht bereit, Verweise ohne Endung bleiben stehen:',
+        ohneIndex.length,
+        'Datei(en), zuerst',
+        ohneIndex[0],
+      );
+    }
+    return {
+      oeffnet,
+      uebersprungen: ohneIndex.length,
+      erstesUebersprungen: ohneIndex.length > 0 ? ohneIndex[0] : null,
+    };
+  }
+
+  // 4T-003402 (Nachtrag Fehler-Release 2): Die Auskunft des Öffnens kommt als
+  // Ergebnis von `oeffnenAuskunft` oder, wie bis hierher, als bloße Liste.
+  function oeffnetAus(auskunft) {
+    if (Array.isArray(auskunft)) return auskunft;
+    return auskunft && Array.isArray(auskunft.oeffnet) ? auskunft.oeffnet : [];
+  }
+
+  // 4T-003402: die übersprungenen Dokumente für das Ergebnis des Nachzugs, oder
+  // `null`, wenn keines übersprungen ist.
+  function ohneIndexAus(auskunft) {
+    if (!auskunft || Array.isArray(auskunft) || !(auskunft.uebersprungen > 0)) return null;
+    return { anzahl: auskunft.uebersprungen, erstes: auskunft.erstesUebersprungen };
+  }
+
   // 4T-000345 (Epic 3E-000062): Rename-Paare (from/to absolut) in die renames-Form des
   // Rewrite-Kerns bringen (logischer Basename ohne Endung plus absolute Pfade).
   function renamesFromPairs(pairs) {
@@ -172,6 +299,12 @@ function createLinkUpdate(deps) {
   // { updated:[{path,count}], failed:[{path,error}] }, bei einem Paar ohne
   // Markdown-Endung dazu `auskunft` (4T-003143) für die Rundmeldung an die
   // Fenster, deren ungespeicherte Dokumente mit derselben Auskunft nachziehen.
+  // 4T-003231: `oeffnet` ist die vor der Bewegung erhobene Auskunft des Öffnens
+  // (`oeffnenAuskunft`); sie reist in `auskunft` mit. Fehlt sie, zieht ein
+  // Wiki-Name ohne Endung für eine Datei ohne Markdown-Endung nicht nach.
+  // 4T-003402 (Nachtrag Fehler-Release 2): Hat die Auskunft Dokumente ohne
+  // bereiten Index übersprungen, trägt das Ergebnis `ohneIndex`
+  // ({ anzahl, erstes }); es reist mit `updated` und `failed` zum Aufrufer.
   //
   // 4T-002879 (Weg W8): Lesen, Umschreiben und Schreiben je Datei laufen im
   // Platz der Datei über `mitErneutemVersuch`; weicht der Stand vor dem
@@ -181,10 +314,12 @@ function createLinkUpdate(deps) {
   // Abweisung dazu mit `urteil`
   // (4T-002906, Festlegung 3). Die Wurzel für den Definitions-Schutz ist die des
   // Fensters, wie beim Speichern.
-  async function applyLinkUpdatesForRename(owner, pairs, anchorNew) {
+  async function applyLinkUpdatesForRename(owner, pairs, anchorNew, oeffnet) {
     const renames = renamesFromPairs(pairs);
     const candidates = await collectMarkdownFilesInScope(owner, anchorNew);
     const auskunft = await nachzugAuskunft(owner, anchorNew, pairs);
+    if (auskunft) auskunft.oeffnet = oeffnetAus(oeffnet);
+    const ohneIndex = ohneIndexAus(oeffnet);
     const area = owner ? areaOfWindow(owner) : null;
     const bereichsWurzel = (area && area.rootPath) || null;
     const updated = [];
@@ -213,7 +348,8 @@ function createLinkUpdate(deps) {
       }
       updated.push({ path: filePath, count: ausgang.count });
     }
-    return auskunft ? { updated, failed, auskunft } : { updated, failed };
+    const ergebnis = ohneIndex ? { updated, failed, ohneIndex } : { updated, failed };
+    return auskunft ? { ...ergebnis, auskunft } : ergebnis;
   }
 
   // Plant das Umschreiben am gelesenen Stand; ohne Änderung bleibt die Datei
@@ -258,6 +394,11 @@ function createLinkUpdate(deps) {
     const renames = renamesFromPairs(pairs);
     const candidates = await collectMarkdownFilesInScope(owner, anchorAbsolute);
     const auskunft = await nachzugAuskunft(owner, anchorAbsolute, pairs);
+    // 4T-003231: In der Vorschau liegen die Dateien noch am alten Ort; die
+    // Auskunft des Öffnens entsteht deshalb hier selbst.
+    if (auskunft) {
+      auskunft.oeffnet = oeffnetAus(await oeffnenAuskunft(owner, pairs, anchorAbsolute));
+    }
     const items = [];
     for (const filePath of candidates) {
       try {
@@ -432,6 +573,7 @@ function createLinkUpdate(deps) {
     collectMarkdownFilesInScope,
     renamesFromPairs,
     applyLinkUpdatesForRename,
+    oeffnenAuskunft,
     computeLinkUpdatePreview,
     renameSingleFile,
   };

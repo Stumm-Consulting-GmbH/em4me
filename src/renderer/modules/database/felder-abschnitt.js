@@ -190,6 +190,7 @@ export function abweisungsText(antwort) {
   return setzeEin(satz, {
     feld: a.feld || '',
     dateien: Array.isArray(a.dateien) ? a.dateien.join(', ') : '',
+    datei: a.datei || '',
     angaben: Array.isArray(a.hinweise) ? a.hinweise.join(', ') : '',
     benutzer: k.benutzer || '?',
     rechner: k.rechner || '?',

@@ -12,9 +12,12 @@ import { getPaneEls } from '../app/app-state.js';
 import { showStatusbarHint } from '../views/views.js';
 // 4T-001789 (Epic 3E-000255): dieselbe Meldung wie im Umbenennen-Dialog und in
 // der Titel-Zeile; das Verschieben im Buch läuft über dieselbe Strecke.
-import { begleitFehlerMeldung } from '../views/rename-companion.js';
+// 4T-003216, Nachtrag vom 2026-12-23: ebenso der Satz zum übrig gebliebenen Teil.
+import { begleitFehlerMeldung, verwaisterTeilMeldung } from '../views/rename-companion.js';
 // 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
 import { grundDesEingriffs } from '../views/datenbank-abweisung.js';
+// 4T-003402 (Nachtrag Fehler-Release 2): derselbe Satz wie im Bericht des Umbenennens.
+import { ohneIndexAngabe, ohneIndexText } from '../views/link-update-fehler.js';
 
 import { pathKey, SCHREIB_BAUSTEIN_KEYS } from './book-helpers.js';
 import { activeBook, activeChapter, booksApi } from './book-state.js';
@@ -28,6 +31,9 @@ const MOVE_ERROR_KEYS = {
   'outside-book': 'bookPanel.moveOutsideBook',
   exists: 'bookPanel.moveExists',
   'book-file': 'bookPanel.moveBookFile',
+  // Zusatzpunkt zu 4T-002654: Quelle oder Ziel in einem Ordner des Programms.
+  protectedFolder: 'area.protectedFolderMessage',
+  targetUnchecked: 'area.targetUncheckedMessage',
 };
 
 // Abgebrochener Ordner-Dialog und ein Ziel, das der aktuelle Ordner ist: kein
@@ -47,7 +53,13 @@ export async function moveChapterFile(relPath) {
     console.warn('Kapitel-Datei verschieben fehlgeschlagen:', relPath, err);
     result = null;
   }
-  if (result && result.ok) return true;
+  if (result && result.ok) {
+    // 4T-003402 (Nachtrag Fehler-Release 2): Blieben Verweise ohne Endung
+    // stehen, weil der Bereichs-Index noch aufgebaut wurde, sagt es der Hinweis.
+    const ohneIndex = ohneIndexText(ohneIndexAngabe(result.linkUpdate), t);
+    if (ohneIndex) showStatusbarHint(null, { text: ohneIndex, duration: 8000 });
+    return true;
+  }
   if (result && result.canceled) return false;
   const error = result ? result.error : undefined;
   if (MOVE_ERRORS_SILENT.has(error)) return false;
@@ -64,6 +76,13 @@ export async function moveChapterFile(relPath) {
   const begleit = begleitFehlerMeldung(error, result || {});
   if (begleit) {
     showStatusbarHint(null, { text: begleit.text, duration: begleit.dauerMs, error: true });
+    return false;
+  }
+  // 4T-003216, Nachtrag vom 2026-12-23: Belegt ein übrig gebliebener Teil eines
+  // früher geteilten Dokuments den Namen im Ziel-Ordner, nennt die Meldung ihn.
+  const teil = verwaisterTeilMeldung(result);
+  if (teil) {
+    showStatusbarHint(null, { text: teil.text, duration: teil.dauerMs, error: true });
     return false;
   }
   showStatusbarHint(MOVE_ERROR_KEYS[error] || 'bookPanel.moveFailed', {

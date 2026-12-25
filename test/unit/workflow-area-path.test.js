@@ -84,6 +84,26 @@ describe('resolveAreaPath', () => {
     expect((await resolveAreaPath(wurzel, 'Knoten/Neu/Neu.md')).code).toBe('outsideArea');
   });
 
+  // 4T-002654, AK6: Der frühere eigene Aufstieg stieg an einer Verknüpfung
+  // ohne Ziel zum Eltern-Ordner im Bereich auf und ließ den Schritt durch; ein
+  // Schreib-Schritt legte dann das Ziel außerhalb an.
+  it('eine Verknüpfung ohne Ziel mit Ziel außerhalb wird abgewiesen', async (ctx) => {
+    const wurzel = tempOrdner('em4me-wf-grenze-');
+    const fremd = tempOrdner('em4me-wf-fremd-');
+    const fehlt = path.join(fremd, 'Gibtsnicht');
+    try {
+      fs.symlinkSync(fehlt, path.join(wurzel, 'Leer'), 'junction');
+    } catch (err) {
+      ctx.skip(`Verzeichnis-Knoten nicht anlegbar (${err.code})`);
+    }
+    expect(await resolveAreaPath(wurzel, 'Leer')).toMatchObject({
+      ok: false,
+      code: 'outsideArea',
+      detail: { fsCode: 'danglingLink' },
+    });
+    expect((await resolveAreaPath(wurzel, 'Leer/Neu.md')).code).toBe('outsideArea');
+  });
+
   it('eine andere Schreibweise der Wurzel ändert das Urteil nicht', async () => {
     const wurzel = tempOrdner('em4me-wf-grenze-');
     const schreibweise = process.platform === 'linux' ? wurzel : wurzel.toUpperCase();

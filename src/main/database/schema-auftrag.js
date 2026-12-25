@@ -73,7 +73,7 @@ const {
 } = require('./lock-store.js');
 const { zieheVorgang, hebeVorgangMindestensAuf } = require('./vorgangs-kennung.js');
 const { haengtNoch } = require('./intent-recovery.js');
-const { loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { abweisungZu, loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
 const { leseRechteAntwort } = require('./record-regeln.js');
 const { istErlaubt, nameDerAngabe } = require('./record-regel-berechtigung.js');
 const { baueDefinitionsBeleg } = require('./definitions-beleg.js');
@@ -107,6 +107,9 @@ const SCHEMA_CODES = Object.freeze({
   erweiterungAus: 'schemaErweiterungAus',
   form: 'schemaAuftragUngueltig',
   tabelleUnbekannt: 'schemaTabelleUnbekannt',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
+  teilPasstNicht: 'schemaTeilPasstNicht',
   nichtErlaubt: 'schemaNichtErlaubt',
   rechteNichtBestimmbar: 'schemaRechteNichtBestimmbar',
   ungespeichert: 'schemaDateiUngespeichert',
@@ -287,7 +290,7 @@ function erzeugeSchemaAuftrag(deps) {
   // andere Datei gilt die Abweisung bei ungespeichertem Stand unverändert.
   async function plane(bereichsWurzel, ziel, auftrag, mitVerwendungen = false, ersetzt = null) {
     const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
-    if (!bestand.ok) return abgewiesen(SCHEMA_CODES.tabelleUnbekannt, { tabelle: ziel.tabelle });
+    if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, SCHEMA_CODES);
     // 4T-002536: Der Typ-Wechsel schreibt allein die Definition; ein neuer
     // Datensatz-Verweis braucht eine Ziel-Tabelle, die im Bereich steht.
     const typWechsel = auftrag.schritt.art === SCHEMA_ARTEN.typWechsel;
@@ -614,7 +617,7 @@ function erzeugeSchemaAuftrag(deps) {
     const gesperrt = await datensatzSperre(bereichsWurzel, ziel.tabelle);
     if (gesperrt !== null) return gesperrt;
     const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
-    if (!bestand.ok) return abgewiesen(SCHEMA_CODES.tabelleUnbekannt, { tabelle: ziel.tabelle });
+    if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, SCHEMA_CODES);
     const geplant = await plane(bestand, {
       sicht: sichtDes(bereichsWurzel),
       zaehle: (vorher, plan) => pruefeGegenPlan(bereichsWurzel, vorher, plan),

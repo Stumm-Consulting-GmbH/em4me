@@ -157,7 +157,12 @@ describe('Alle Dateien einer Tabelle: Abweisungen (4T-002769)', () => {
     await expect(dateienDerTabelle({ fsp: NUR_LESEN, wurzel: '', kopf: 'y' })).rejects.toThrow(
       TypeError,
     );
-    expect(FEHLER_CODES).toEqual(['ausserhalb', 'keineTabelle', 'lesenFehlgeschlagen']);
+    expect(FEHLER_CODES).toEqual([
+      'ausserhalb',
+      'keineTabelle',
+      'lesenFehlgeschlagen',
+      'teilPasstNicht',
+    ]);
   });
 
   it('rechnet relative Pfade nur im Bereich', () => {

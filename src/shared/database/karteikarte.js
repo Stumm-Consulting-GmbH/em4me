@@ -40,9 +40,10 @@
 'use strict';
 
 const { DB_RECORD_KEY, datenbankMarken } = require('./behaelter.js');
-const { nummerAus, kennungFuer } = require('./record-identity.js');
+const { nummerAus, kennungFuer, anzeigeSpalte } = require('./record-identity.js');
 const { baueHinweis } = require('./table-hinweise.js');
 const { isPartBasename } = require('../document-parts.js');
+const { extractProperties } = require('../markdown/frontmatter-werte.js');
 const { pathCompareKey } = require('../platform.js');
 const { zellWert } = require('./record-values.js');
 const { DB_DEFAULT_COLUMN_TYPE, MULTI_VALUE_TYPE } = require('./table-columns.js');
@@ -182,7 +183,7 @@ function istKarteikarteVon(p) {
 // die Feld-Liste der Definition (`toLowerCase`, `parseDefinitionsListe` in
 // `table-definition.js`). Tragen zwei Angaben denselben Namen in anderer
 // Schreibung, gilt die spätere, wie im Index (`extractProperties` in
-// `parse.js`). **Werte zeichengenau:** Ein Text-Typ behält Leerraum, wie
+// `frontmatter-werte.js`). **Werte zeichengenau:** Ein Text-Typ behält Leerraum, wie
 // `zellWert` es hält; ein Schlüssel wird deshalb nie beschnitten.
 //
 // **Verweis-Felder** (`link`, `record`) tragen hier ihren Verweis-Text; die
@@ -260,6 +261,55 @@ function feldTextVon(werte, feldName) {
   return treffer ? treffer.text : '';
 }
 
+// --- Der Name einer Karteikarte (4T-003236) ----------------------------------------------
+
+// 4T-002388: Der Index führt einen Wahrheitswert des Dateikopfs als Text
+// (`true`/`false`, `normalizePropertyValue` in `frontmatter-werte.js`). An einer
+// Wahrheitswert-Spalte wird er vor der Auslegung zurückverwandelt, damit
+// Schlüssel und Anzeige-Form im Index in der Schreibweise der Zelle stehen
+// (`x` für ja, leer für nein), wie sie der Lese-Weg der Abfrage aus dem
+// Dateikopf bildet (`record-kartei-read.js`).
+function mitWahrheitswerten(angaben, definition) {
+  const felder = Array.isArray(definition.fields) ? definition.fields : [];
+  const wandle = (w) => (w === 'true' ? true : w === 'false' ? false : w);
+  const kopie = { ...angaben };
+  for (const feld of felder) {
+    if (!feld || feld.type !== 'boolean') continue;
+    const name = String(feld.name || '').toLowerCase();
+    if (!Object.hasOwn(kopie, name)) continue;
+    const wert = kopie[name];
+    kopie[name] = Array.isArray(wert) ? wert.map(wandle) : wandle(wert);
+  }
+  return kopie;
+}
+
+/**
+ * Der Name einer Karteikarte: der Text ihrer Anzeige-Spalte.
+ *
+ * **Eine Funktion für Index und Lese-Weg.** Der Index kennt nur die bereinigten
+ * Werte (`extractProperties`: Listen-Einträge beschnitten, leere entfernt), der
+ * Lese-Weg den rohen Dateikopf. Die Funktion bereinigt selbst und nimmt deshalb
+ * beides; an schon bereinigten Werten ändert die Bereinigung nichts mehr, und
+ * für beide kommt derselbe Name heraus. Der zeichengenaue Text der Zelle für
+ * Anzeige, Erwartung und Schreiben bleibt Sache von `karteikartenWerte`.
+ *
+ * @param {object|null} frontmatter Der ausgelegte Dateikopf oder die Werte des
+ *   Index (`propertiesPerFile`).
+ * @param {object|null} definition Die Tabellen-Definition.
+ * @returns {string|null} Der Name; der leere Text ohne Wert in der
+ *   Anzeige-Spalte, null ohne Anzeige-Spalte.
+ */
+function karteikartenName(frontmatter, definition) {
+  const spalte = anzeigeSpalte(definition);
+  if (!spalte) return null;
+  const roh =
+    frontmatter && typeof frontmatter === 'object' && !Array.isArray(frontmatter)
+      ? frontmatter
+      : {};
+  const werte = mitWahrheitswerten(extractProperties(roh), definition);
+  return feldTextVon(karteikartenWerte(werte, definition), spalte);
+}
+
 // --- Abweichender Typ eines Profil-Feldes (Schnitt C, Entscheidung F5 A) ------------------
 //
 // In der Datenbank-Sicht gewinnt die Tabellen-Definition: Die Werte einer
@@ -333,6 +383,9 @@ module.exports = {
   zellTextAusDateikopf,
   karteikartenWerte,
   feldTextVon,
+  // 4T-003236: der eine Name für Index und Lese-Weg.
+  mitWahrheitswerten,
+  karteikartenName,
   profilTypAbweichungen,
   KARTEIKARTEN_ARTEN,
   karteikartenKennung,

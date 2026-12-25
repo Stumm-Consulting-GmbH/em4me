@@ -104,12 +104,12 @@ An den Enden gibt es keinen Umlauf. Statt still ans andere Ende zu springen, mel
 
 ## Kapitel-Dateien verschieben
 
-Weil die Ordner-Lage frei ist, gibt es für ihre Änderung ein eigenes Kommando: **Kapitel-Datei verschieben…** im Kontextmenü eines Eintrags. Es fragt nach einem Ziel-Ordner innerhalb des Buch-Ordners und bewegt die Datei dorthin. Dabei ziehen nach:
+Weil die Ordner-Lage frei ist, gibt es für ihre Änderung ein eigenes Kommando: **Kapitel-Datei verschieben…** im Kontextmenü eines Eintrags. Es fragt nach einem Ziel-Ordner innerhalb des Buch-Ordners und bewegt die Datei dorthin, bei einem [geteilten Dokument](document-parts.md) mit allen Teilen; Unterseiten bleiben an ihrem Ort. Dabei ziehen nach:
 
 - die **Verweise** auf die Datei aus anderen Dokumenten,
 - der **Kapitel-Baum**, dessen Eintrag denselben Platz und dieselben Unterkapitel behält.
 
-Ein Ziel außerhalb des Buch-Ordners wird abgewiesen, ebenso ein Ziel, in dem bereits eine Datei dieses Namens liegt. Die Buch-Datei selbst lässt sich nicht verschieben. Das Umbenennen einer Kapitel-Datei läuft wie bei jeder anderen Datei und führt den Kapitel-Baum genauso nach.
+Ein Ziel außerhalb des Buch-Ordners wird abgewiesen, ebenso ein Ziel, in dem bereits eine Datei dieses Namens liegt oder eine Datei mit dem Namen eines ihrer Teile. Die Meldung nennt die Datei, die den Namen belegt. Das kann ein übrig gebliebener Teil eines früher gelöschten geteilten Dokuments sein; dann hilft es, diese Datei umzubenennen, zu verschieben oder, wenn sie nicht mehr gebraucht wird, zu löschen. Die Buch-Datei selbst lässt sich nicht verschieben. Das Umbenennen einer Kapitel-Datei läuft wie bei jeder anderen Datei und führt den Kapitel-Baum genauso nach.
 
 ## Fehlende Kapitel reparieren
 

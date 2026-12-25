@@ -18,10 +18,11 @@ import { state } from '../app/app-state.js';
 import { paneEditors } from '../editor/editor.js';
 import { showLinkPreviewDialog, showLinkReportDialog } from '../dialogs/dialogs.js';
 
-import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
+import { zeichneNachgeladenenReiter } from './pane-render.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js'; // 4T-003450
 import { renderTabbar } from './tabbar.js';
 // 4T-002879: Satz für eine nicht geschriebene Datei.
-import { linkFehlerText } from './link-update-fehler.js';
+import { linkFehlerText, ohneIndexAngabe, ohneIndexText } from './link-update-fehler.js';
 
 // 4T-000346 (Epic 3E-000062): Anzeigename einer Datei im Vorschau-/Bericht-Dialog
 // (Basename, Unterseiten in Slash-Schreibweise).
@@ -80,6 +81,10 @@ export function showLinkUpdateReport(result) {
     text: linkUpdateDisplayName(f.path),
     detail: linkFehlerText(f, t),
   }));
+  // 4T-003402 (Nachtrag Fehler-Release 2): Verweise ohne Endung, die stehen
+  // blieben, weil der Bereichs-Index noch aufgebaut wurde, nennt der Bericht
+  // unter den Abschnitten.
+  const ohneIndex = ohneIndexText(ohneIndexAngabe(lu), t);
   return showLinkReportDialog({
     title: t('linkUpdate.report.title'),
     sections: [
@@ -99,6 +104,7 @@ export function showLinkUpdateReport(result) {
         emptyText: t('linkUpdate.report.empty'),
       },
     ],
+    notes: ohneIndex ? [ohneIndex] : [],
     okLabel: t('dialog.ok'),
   });
 }
@@ -132,6 +138,8 @@ export async function handleLinkUpdateApplied(payload) {
           contextPath: tab.path,
           bereichsWurzel: payload.bereichsWurzel,
           gleichnamige: payload.gleichnamige,
+          // 4T-003231: welche Datei ein Wiki-Name ohne Endung vorher öffnete.
+          oeffnet: payload.oeffnet,
         });
         if (!res.changed) continue;
         const view = paneEditors[p];
@@ -157,9 +165,9 @@ export async function handleLinkUpdateApplied(payload) {
             tab.content = data.content;
             tab.originalContent = data.content;
             tab.dirty = false;
+            uebernimmLeseZustand(tab, data); // 4T-003450
             if (isActive) {
-              invalidatePaneRenderCache();
-              renderPaneContent(p);
+              zeichneNachgeladenenReiter(p);
             }
             touchedPane = true;
           }

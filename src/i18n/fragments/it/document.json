@@ -35,6 +35,7 @@
   "save.error.diskFull": "Non c'è più spazio libero sul supporto dati.",
   "save.error.folderMissing": "La cartella del file non è stata trovata.",
   "save.error.outside": "La posizione si trova fuori dall'area o dalla cartella del file.",
+  "save.error.foreignPart": "Il documento ha bisogno di un altro file con il nome '{name}'. Un file che non fa parte del documento ha già questo nome. Lo rinomini o lo sposti nel gestore file, poi salvi di nuovo. Non è stato scritto nulla, il suo testo resta nella scheda.",
   "save.error.general": "Si è verificato un errore imprevisto durante la scrittura.",
   "pdf.saveDialogTitle": "Esporta come PDF",
   "pdf.defaultUntitled": "Senza titolo",

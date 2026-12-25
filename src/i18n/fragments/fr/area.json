@@ -92,7 +92,7 @@
   "areaPanel.copyDone": "Copie « {name} » créée",
   "areaPanel.copyFailed": "Le fichier n'a pas pu être copié ; aucune copie n'a été créée",
   "areaPanel.copySplit": "Un document scindé ne peut pas être copié",
-  "areaPanel.deleteCompanionLeft": "Le fichier est dans la corbeille ; ses justificatifs de modification n'ont pas pu être déplacés avec lui et se trouvent encore dans le dossier sous le nom '{name}'.",
+  "areaPanel.deleteCompanionLeft": "Le fichier est dans la corbeille, mais une partie de ce qui lui appartient n'a pas pu être déplacée avec lui. Encore dans le dossier : {name}",
   "areaPanel.deleteConfirmCard": "Le fichier est une fiche de la table « {tabelle} » et est supprimé par la base de données : si un autre enregistrement y renvoie, la suppression n’a pas lieu ; sinon ses justificatifs de modification, avec celui de la suppression, passent à la table, et la fiche va à la corbeille avec son fichier de justificatifs.",
   "areaPanel.deleteRefused": "« {name} » n’a pas été supprimé : {grund}",
   "areaPanel.deleteKeptUnsaved": "La fiche a été supprimée. Ce qui a été saisi après la question reste ouvert comme document sans titre ; l’enregistrement demande un nouveau nom.",

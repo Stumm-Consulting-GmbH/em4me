@@ -90,7 +90,10 @@ import {
 } from '../query/script-sandbox-lauf.js';
 import { ABBRUCH_MS, meldeEnde, meldeNotify } from './workflow-benachrichtigung.js';
 import { initWorkflowStatusleiste } from './workflow-statusleiste.js';
+// 4T-003402 (Nachtrag Fehler-Release 2): übersprungene Dokumente des Verweis-Nachzugs.
+import { vermerkeOhneIndex } from './workflow-hinweis-ohne-index.js';
 import { einsetzen } from './workflow-lauf-texte.js';
+import { neueUngeteiltHinweise } from './workflow-hinweis-ungeteilt.js';
 import { ZEITPLAN_HERKUNFT, laufVerbucht } from './workflow-lauf-stand.js';
 import { aktuelleRueckfragen, pruefeWorkflow } from './workflow-pruefung.js';
 import {
@@ -110,7 +113,10 @@ import {
   templateRefs,
   workflowInputs,
 } from '../../../shared/workflows/workflow-core.js';
-import { WORKFLOWS_EXTENSION_ID } from '../../../shared/workflows/workflow-konstanten.js';
+import {
+  UNGETEILT_GRUENDE,
+  WORKFLOWS_EXTENSION_ID,
+} from '../../../shared/workflows/workflow-konstanten.js';
 import {
   MAX_CALL_DEPTH,
   dbDeleteTargets,
@@ -443,9 +449,15 @@ async function workflowListe() {
 // Das Journal eines Laufs (2g): je Workflow-Datei die Pfade, die ein Schritt
 // als berührt meldet, mit Zeile und Befehl. Ein Fenster-Handgriff meldet seine
 // Wirkung erst nach seiner Ausführung; er gehört zur Datei des Schritts davor.
+// 4T-003400 (Nachtrag Fehler-Release 2): Eine Wirkung im ungespeicherten Stand
+// eines anderen Fensters (`via: 'otherBuffer'`) trägt im Journal
+// `otherWindow: true`, und ihr Pfad reist mit jedem weiteren Schritt desselben
+// Laufs mit, damit `copy` und `move` im Hauptprozess diesen Stand kennen.
 function neuesJournal() {
   const jeDatei = new Map();
+  const fremdGeaendert = new Set();
   let letzteDatei = null;
+  const meldeUngeteilt = neueUngeteiltHinweise();
   function vermerke(pfad, antwort) {
     const wirkung = antwort && antwort.ok ? antwort.effect : null;
     if (!wirkung || !Array.isArray(wirkung.paths) || UNBERUEHRT.includes(wirkung.kind)) return;
@@ -455,11 +467,24 @@ function neuesJournal() {
       wirkung.kind === 'db'
         ? { table: wirkung.table, record: wirkung.record, transaction: wirkung.transaction }
         : {};
+    const fremd = wirkung.via === 'otherBuffer' ? { otherWindow: true } : {};
+    // 4T-003197: Ein großes Dokument blieb ungeteilt; der Grund steht an jeder
+    // seiner Journal-Zeilen, die Statusleiste nennt ihn je Dokument einmal.
+    const ungeteilt = UNGETEILT_GRUENDE.includes(wirkung.hinweis)
+      ? { hinweis: wirkung.hinweis }
+      : {};
     for (const p of wirkung.paths) {
       if (typeof p !== 'string' || p === '') continue;
-      jeDatei
-        .get(pfad)
-        .push({ line: antwort.line, command: antwort.keyword, path: p, ...datenbank });
+      if (wirkung.via === 'otherBuffer') fremdGeaendert.add(p);
+      jeDatei.get(pfad).push({
+        line: antwort.line,
+        command: antwort.keyword,
+        path: p,
+        ...datenbank,
+        ...fremd,
+        ...ungeteilt,
+      });
+      if (ungeteilt.hinweis) meldeUngeteilt(p, ungeteilt.hinweis);
     }
   }
   return {
@@ -473,8 +498,12 @@ function neuesJournal() {
         const detail = { path: step.args[0] };
         return { ok: false, line: step.line, keyword: step.keyword, code: 'closeCanceled', detail };
       }
-      const antwort = await api.workflowStep(pfad, step);
+      const antwort =
+        fremdGeaendert.size > 0
+          ? await api.workflowStep(pfad, step, { otherBufferPaths: [...fremdGeaendert] })
+          : await api.workflowStep(pfad, step);
       vermerke(pfad, antwort);
+      vermerkeOhneIndex(jeDatei.get(pfad), antwort);
       return antwort;
     },
     async runWindowAction(antwort) {

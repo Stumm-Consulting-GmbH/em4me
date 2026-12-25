@@ -1,6 +1,6 @@
 # Vues et affichage
 
-L'apparence d'un document se décide à deux niveaux. La **vue** appartient à l'onglet : elle détermine si le document est montré rendu, en source, scindé ou en direct. L'**apparence** vaut pour toute l'application : thème, zoom, largeur du contenu et polices. Cette page réunit les deux niveaux et nomme l'emplacement de chaque réglage.
+L'apparence d'un document se décide à deux niveaux. La **vue** appartient à l'onglet : elle détermine si le document est montré rendu, en source, partagé ou en direct. L'**apparence** vaut pour toute l'application : thème, zoom, largeur du contenu et polices. Cette page réunit les deux niveaux et nomme l'emplacement de chaque réglage.
 
 ## Les huit vues
 
@@ -9,7 +9,7 @@ Chaque onglet se trouve dans exactement une des huit vues. Le mode choisi vaut p
 | Vue         | Ce qu'elle montre                                     | Raccourci par défaut |
 | ----------- | ----------------------------------------------------- | -------------------- |
 | **Rendu**   | uniquement le résultat mis en forme                   | `Ctrl+1`             |
-| **Scindée** | la source et le résultat côte à côte                  | `Ctrl+2`             |
+| **Partagé** | la source et le résultat côte à côte                  | `Ctrl+2`             |
 | **Source**  | uniquement la source Markdown                         | `Ctrl+3`             |
 | **Direct**  | la source, mise en forme là où l'on écrit             | `Ctrl+4`             |
 | **Carte mentale** | la structure du document sous forme de carte    | `Ctrl+5`             |
@@ -23,7 +23,7 @@ Le changement se fait par les boutons de la barre d'état ou par le haut du menu
 
 Le mode direct rend le Markdown directement dans l'éditeur : gras et italique, liens, tableaux, code, images, formules KaTeX et diagrammes Mermaid apparaissent tels qu'ils sont dans le résultat rendu. Lorsque le curseur se trouve dans une ligne, cette ligne précise montre sa source brute et reste modifiable. Le va-et-vient entre écrire et vérifier disparaît ainsi.
 
-**Les tableaux font exception à cette règle.** Ils restent mis en forme même lorsque le curseur s’y trouve : le clic atteint la cellule, la tabulation et les flèches mènent de cellule en cellule, et ce que vous saisissez arrive au bon endroit de la source. Si vous avez besoin de la syntaxe brute d’un tableau — la ligne de séparation avec ses deux-points d’alignement, par exemple —, passez à la vue code source ou à la vue partagée.
+**Les tableaux en syntaxe pipe font exception à cette règle.** Ils restent mis en forme même lorsque le curseur s’y trouve : le clic atteint la cellule, la tabulation et les flèches mènent de cellule en cellule, et ce que vous saisissez arrive au bon endroit de la source. Si vous avez besoin de la syntaxe brute d’un tableau — la ligne de séparation avec ses deux-points d’alignement, par exemple —, passez à la vue code source ou à la vue partagée. Une [Perspective Table](perspective-table.md), en revanche, s’ouvre en texte source au clic, et le curseur se place dans la ligne de la cellule cliquée ; c’est aussi le cas lorsque la modification est désactivée.
 
 **Saisir dans une cellule.** La tabulation dans la dernière cellule de la dernière ligne ajoute une nouvelle ligne avec le même nombre de colonnes et place le curseur dans sa première cellule, exactement comme dans la vue code source ; Maj+Tab n’en ajoute pas. Ce que vous saisissez dans une cellule est repris quelle que soit la façon de quitter la cellule : avec Entrée, Tab ou une flèche, par un clic dans une autre cellule ou n’importe où hors du tableau, à l’enregistrement, au changement de document ou de vue et à la fermeture du document. Échap abandonne la saisie de la cellule. Tant qu’une cellule est ouverte, Ctrl+Z annule ce qui y a été saisi ; l’annulation dans le document agit dès que la cellule est quittée.
 
@@ -51,7 +51,7 @@ La vue Diapositives montre une présentation diapositive par diapositive, avec c
 
 ### Modifier
 
-Le mode modification active l'éditeur et agit dans la vue source, la vue scindée et la vue directe (défaut `Ctrl+E`, crayon dans la barre d'état, Affichage → Modifier). Un clic sur le crayon dans la vue de lecture pure bascule d'elle-même vers une vue d'édition et y active l'éditeur. Laquelle est déterminée par le réglage « Vue lors du passage en mode édition » (Fichier → Paramètres… → Comportement ; Scindée, Source et Direct sont proposées, Scindée par défaut). Si la vue est déjà l'une des trois, elle reste — le crayon n'y active que l'éditeur. La vue de lecture elle-même montre le mode modification désactivé. Un passage par elle ne le change pourtant pas : s'il était actif auparavant, il l'est de nouveau au retour dans la vue source, la vue scindée ou la vue directe ; s'il était inactif, il le reste. Les moyens de mise en forme du mode modification sont décrits par les pages [Menu contextuel de l'éditeur](context-menu.md) et [Barre de format](toolbar.md).
+Le mode modification active l'éditeur et agit dans la vue source, la vue partagée et la vue directe (défaut `Ctrl+E`, crayon dans la barre d'état, Affichage → Modifier). Un clic sur le crayon dans la vue de lecture pure bascule d'elle-même vers une vue d'édition et y active l'éditeur. Laquelle est déterminée par le réglage « Vue lors du passage en mode édition » (Fichier → Paramètres… → Comportement ; Partagé, Source et Direct sont proposées, Partagé par défaut). Si la vue est déjà l'une des trois, elle reste — le crayon n'y active que l'éditeur. La vue de lecture elle-même montre le mode modification désactivé. Un passage par elle ne le change pourtant pas : s'il était actif auparavant, il l'est de nouveau au retour dans la vue source, la vue partagée ou la vue directe ; s'il était inactif, il le reste. Les moyens de mise en forme du mode modification sont décrits par les pages [Menu contextuel de l'éditeur](context-menu.md) et [Barre de format](toolbar.md).
 
 ## Affichage de l'éditeur
 
@@ -60,12 +60,12 @@ Le sous-menu Affichage → Affichage de l'éditeur regroupe les cinq interrupteu
 - **Pliage** affiche la gouttière de pliage au bord gauche : titres, listes et blocs s'y replient, et la hiérarchie reste visible comme trace.
 - **Numéros de ligne** affiche la colonne des numéros.
 - **Retour à la ligne** coupe les longues lignes au bord de la fenêtre au lieu de défiler horizontalement. La suite d'une ligne renvoyée commence au niveau de retrait de son contenu : pour une entrée de liste derrière la puce, pour une entrée numérotée derrière le numéro, pour une tâche derrière la case à cocher, numérotée ou non, pour une ligne en retrait à son propre retrait. Un paragraphe sans retrait reste aligné à gauche.
-- **Synchronisation du défilement** couple les deux moitiés de la vue scindée : en faisant défiler la source, le résultat suit par le contenu, et inversement. L'interrupteur vaut par onglet.
+- **Synchronisation du défilement** couple les deux moitiés de la vue partagée : en faisant défiler la source, le résultat suit par le contenu, et inversement. L'interrupteur vaut par onglet.
 - **Défilement machine à écrire** garde la ligne du curseur centrée verticalement dès que le curseur bouge. Il n'agit qu'en mode modification.
 
 Les trois premiers interrupteurs sont **liés au document** : leur valeur passe dans le frontmatter du fichier (`fold-gutter`, `line-numbers`, `word-wrap`) et voyage avec lui. La bascule y écrit la nouvelle valeur et marque le fichier comme modifié ; un document sans indication propre suit le réglage par défaut sous Fichier → Paramètres… → Apparence. L'ordre de résolution est décrit sur la page [Frontmatter et propriétés](frontmatter.md).
 
-L'emplacement des voies des listes se règle sous Fichier → Paramètres… → Apparence → Voies de hiérarchie des listes. Avec « au bord gauche », la valeur par défaut, les marqueurs de pliage et les lignes de liaison d'une liste à puces ou numérotée se trouvent dans la gouttière de pliage, comme ceux des titres. Avec « dans la structure de la liste », ils se placent en retrait au niveau de la liste, juste devant la puce ou le numéro de l'élément qu'ils plient ; la ligne qui relie les sous-éléments d'un même élément suit le même retrait. Les titres et les autres blocs pliables gardent leur voie au bord gauche dans les deux cas, et ce qui peut être plié reste inchangé. Le choix vaut partout où la voie apparaît, c'est-à-dire dans la vue source, la vue scindée et la vue directe, et s'applique aussitôt dans toutes les fenêtres sans déplier aucune zone repliée. C'est un réglage de l'application et non une propriété du fichier ; si le pliage est masqué pour un document, aucune voie n'apparaît non plus dans la structure de la liste.
+L'emplacement des voies des listes se règle sous Fichier → Paramètres… → Apparence → Voies de hiérarchie des listes. Avec « au bord gauche », la valeur par défaut, les marqueurs de pliage et les lignes de liaison d'une liste à puces ou numérotée se trouvent dans la gouttière de pliage, comme ceux des titres. Avec « dans la structure de la liste », ils se placent en retrait au niveau de la liste, juste devant la puce ou le numéro de l'élément qu'ils plient ; la ligne qui relie les sous-éléments d'un même élément suit le même retrait. Les titres et les autres blocs pliables gardent leur voie au bord gauche dans les deux cas, et ce qui peut être plié reste inchangé. Le choix vaut partout où la voie apparaît, c'est-à-dire dans la vue source, la vue partagée et la vue directe, et s'applique aussitôt dans toutes les fenêtres sans déplier aucune zone repliée. C'est un réglage de l'application et non une propriété du fichier ; si le pliage est masqué pour un document, aucune voie n'apparaît non plus dans la structure de la liste.
 
 ## Apparence
 
@@ -89,7 +89,7 @@ Le contenu de chaque onglet s'agrandit et se réduit indépendamment par pas de 
 
 ### Largeur du contenu
 
-La largeur du contenu détermine en pourcentage la place qu'occupe l'affichage rendu (20 à 100, valeur par défaut 80). Les valeurs plus étroites restent centrées. Elle vaut pour la vue rendue et la vue scindée ; l'export PDF utilise indépendamment toute la largeur d'impression. Réglage : Fichier → Paramètres… → Apparence.
+La largeur du contenu détermine en pourcentage la place qu'occupe l'affichage rendu (20 à 100, valeur par défaut 80). Les valeurs plus étroites restent centrées. Elle vaut pour la vue rendue et la vue partagée ; l'export PDF utilise indépendamment toute la largeur d'impression. Réglage : Fichier → Paramètres… → Apparence.
 
 ### Police et taille
 

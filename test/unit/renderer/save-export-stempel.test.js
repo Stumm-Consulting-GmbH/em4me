@@ -109,7 +109,7 @@ describe('Zeitstempel beim Speichern und Rückgängig (4T-002121)', () => {
     });
     tab.content = view.state.doc.toString();
 
-    await stampTabTimestamps(0, 0, tab);
+    await stampTabTimestamps(tab);
     const gestempelt = view.state.doc.toString();
     expect(gestempelt).toBe(MIT_SPALTE.replace('updated:', 'updated: 2026-10-30 09:30'));
     expect(tab.content).toBe(gestempelt);
@@ -124,19 +124,19 @@ describe('Zeitstempel beim Speichern und Rückgängig (4T-002121)', () => {
 
   it('ein Stempel ohne Änderung schreibt nichts in den Editor', async () => {
     const { view, tab } = aufbauen();
-    await stampTabTimestamps(0, 0, tab);
+    await stampTabTimestamps(tab);
     const nachErstem = view.state;
     expect(nachErstem.doc.toString()).toBe(GESTEMPELT);
 
     // Zweites Speichern in derselben Minute: gleicher Text, keine Transaktion,
     // also auch kein neues Einplanen des automatischen Speicherns.
-    await stampTabTimestamps(0, 0, tab);
+    await stampTabTimestamps(tab);
     expect(view.state).toBe(nachErstem);
   });
 
   it('nach einer Eingabe hinter dem Stempel nimmt ein Rückgängig nur diese zurück', async () => {
     const { view, tab } = aufbauen();
-    await stampTabTimestamps(0, 0, tab);
+    await stampTabTimestamps(tab);
     expect(view.state.doc.toString()).toBe(GESTEMPELT);
 
     const stelle = view.state.doc.toString().indexOf('| a1');

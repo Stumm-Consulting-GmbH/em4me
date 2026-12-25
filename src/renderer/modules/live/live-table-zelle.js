@@ -45,6 +45,7 @@ import {
   dokStelle,
   legtTabulatorZeileAn,
   maskiereZellText,
+  mitAbstandVorTrenner,
   nachbarZelle,
   neueZeileFuerBlock,
   ohneZitatPraefixe,
@@ -467,7 +468,7 @@ export function uebernehmeBearbeitung({
   const bearbeitung = offeneBearbeitung;
   offeneBearbeitung = null;
   const roh = String(bearbeitung.eingabe.value || '');
-  const neu = maskiereZellText(roh.trim());
+  let neu = maskiereZellText(roh.trim());
   const unveraendert = neu === bearbeitung.quellText;
   // 4T-001712: Wer nur liest (Speichern), findet ohne Aenderung nichts zu
   // schreiben; die Zelle bleibt dann einfach offen.
@@ -487,6 +488,7 @@ export function uebernehmeBearbeitung({
   const modell = block ? parsePipeTable(block.zeilen) : null;
   if (!block || !modell) return halteBearbeitungOffen(bearbeitung);
   const bereich = zellBereich(block, modell, bearbeitung.pos);
+  if (!unveraendert) neu = mitAbstandVorTrenner(block, bereich, neu);
   const transaktion = {};
   const aenderungen = [];
   if (!unveraendert) aenderungen.push({ from: bereich.from, to: bereich.to, insert: neu });
@@ -670,6 +672,10 @@ export function oeffneZelleFuerDokumentStelle(view, kopf) {
 // Eingabefeld holt sie beim Fokussieren selbst ins Bild, wenn sie verdeckt ist.
 // Für eine Stelle in einer Tabelle scrollt der Editor deshalb nur senkrecht,
 // nach derselben Regel wie CodeMirror, und lässt die waagerechte Lage stehen.
+// Seit 4T-002574 ist das Widget so breit wie der Editor (`contain:
+// inline-size` im Stilblatt), und eine breite Tabelle rollt in ihrem Kasten;
+// die Regel bleibt, weil sie für den Kasten selbst nichts ändert und eine
+// waagerechte Bitte von CodeMirror weiter ins Leere laufen soll.
 export function senkrechteVerschiebung(rect, oben, unten, y, rand, seite) {
   if (y === 'nearest') {
     if (rect.top < oben + rand) {

@@ -379,6 +379,9 @@ describe('Halt-Sätze der Datenbank-Regeln (4T-002692)', () => {
       dbCardRenamedAway: ['{path}', '{table}', '{name}', 'db-delete'],
       dbRecordRenamedIn: ['{path}', '{table}', '{name}', 'db-create'],
       partsMissing: ['{path}', '{teile}'],
+      // Nachtrag vom 2026-12-23: Dateien, die nur wie ein Teil heißen.
+      partForeign: ['{teile}'],
+      partNameTaken: ['{teile}'],
     };
     for (const [code, teile] of Object.entries(erwartet)) {
       for (const teil of teile) expect(satz(k, code), `${code}: ${teil}`).toContain(teil);

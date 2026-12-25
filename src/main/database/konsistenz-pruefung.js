@@ -45,12 +45,21 @@
 'use strict';
 
 const { performance } = require('node:perf_hooks');
+const path = require('node:path');
 
 // 4T-002288: als Ganzes geholt, weil die Liste der Namen sonst über die
 // Zeilenbreite wüchse.
 const identitaet = require('../../shared/database/record-identity.js');
-const { istKarteiForm } = require('../../shared/database/table-definition.js');
+const {
+  istKarteiForm,
+  istReservierterFeldName,
+} = require('../../shared/database/table-definition.js');
+const { DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
+const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
+const { datensatzRumpf } = require('../../shared/database/record-segment.js');
+const { parseRecordBlock, zellenNachFeldern } = require('../../shared/database/record-block.js');
 const { pathCompareKey } = require('../../shared/platform.js');
+const { teileMitAuslassung } = require('../documents/teil-zugehoerigkeit.js');
 const { LAGEN } = require('./record-auftrag-pruefung.js');
 const { kopfDateien, neuerLauf, bestandFuer } = require('./record-regel-hilfen.js');
 const { findeZielTabelle } = require('./datensatz-liste.js');
@@ -92,6 +101,79 @@ function kennungsDubletten(bestand, dateienJeKennung, stelleVon) {
     befunde.push(befund(KONSISTENZ_BEFUNDE.kennungDoppelt, { ...stelleVon(id), kennungen: [id] }));
   }
   return befunde;
+}
+
+// Die Namen des reservierten Feldes je betroffenem Datensatz einer Datei.
+//
+// **Tabellen-Form:** aus dem Text und nicht aus den Datensätzen des Bestands.
+// Jener führt allein Datensätze mit Kennung und jede Kennung einmal; das
+// Einlesen eines Pakets legt aber auch die übrigen an und scheiterte dort.
+//
+// **Kartei-Form:** Die Angabe `db-record` ist die Kennung der Karteikarte. Ein
+// Wert, den die Datenbank nicht liest, ist erst eine zweite Angabe in
+// abweichender Schreibung; dieselbe Bedingung weist die Schreib-Schnittstelle ab.
+function reservierteAngaben(datei, felder) {
+  if (datei.karteikarte) {
+    const kopf = extractFrontmatter(datei.text).data;
+    const name = Object.keys(kopf || {}).find(
+      (n) => n !== DB_RECORD_KEY && istReservierterFeldName(n),
+    );
+    return name === undefined ? [] : [name];
+  }
+  const rumpf = datensatzRumpf(datei.text);
+  if (!rumpf) return [];
+  const namen = [];
+  const text = rumpf.rumpf.replace(/\r$/gm, '');
+  for (const record of parseRecordBlock(text, felder).records) {
+    const zelle = zellenNachFeldern(record, felder).find(
+      (z) => istReservierterFeldName(z.name) && z.text !== '',
+    );
+    if (zelle) namen.push(zelle.name);
+  }
+  return namen;
+}
+
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 111): ein
+// Befund je Tabelle, sonst null. Eine Tabellen-Form ohne reservierten Namen
+// unter ihren Feldern kostet nichts; das ist der Regelfall.
+function feldReserviertBefund({ bestand, definition }, kopfStelle) {
+  const kartei = istKarteiForm(definition);
+  if (!kartei && !bestand.fields.some((f) => istReservierterFeldName(f.name))) return null;
+  let feld = null;
+  let anzahl = 0;
+  for (const datei of bestand.dateien) {
+    // Der Datensatz-Block einer Kartei-Tabelle zählt nicht als Datensätze.
+    if (kartei && !datei.karteikarte) continue;
+    const namen = reservierteAngaben(datei, bestand.fields);
+    if (feld === null && namen.length > 0) feld = namen[0];
+    anzahl += namen.length;
+  }
+  if (anzahl === 0) return null;
+  const angaben = { ...kopfStelle, datei: kopfStelle.pfad, feld, anzahl };
+  return befund(KONSISTENZ_BEFUNDE.feldReserviert, angaben);
+}
+
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antworten 117 und
+// 122): je ausgelassener Teil-Datei ein Befund. Gemeldet wird jeder der drei
+// Gründe, auch die ungeteilte Kopf-Datei: Hier ist sie stets eine Tabelle, und
+// eine liegengebliebene Datei ihres Namens kann deren Datensätze tragen. Die
+// Zugänge sind die des Bestands, damit die Prüfung eines Paket-Inhalts im
+// Speicher denselben Inhalt sieht.
+async function ausgelasseneTeile(fsp, kopfStelle) {
+  const eigen = typeof fsp.liesVerzeichnis === 'function';
+  const { ausgelassen } = await teileMitAuslassung(
+    kopfStelle.pfad,
+    eigen ? (ordner, optionen) => fsp.liesVerzeichnis(ordner, optionen) : null,
+    eigen ? (pfad) => fsp.readFile(pfad, 'utf8') : null,
+  );
+  return ausgelassen.map((teil) =>
+    befund(KONSISTENZ_BEFUNDE.teilAusgelassen, {
+      ...kopfStelle,
+      datei: teil.pfad,
+      wert: path.basename(teil.pfad),
+      grund: teil.grund,
+    }),
+  );
 }
 
 // --- Eine Tabelle --------------------------------------------------------------------------
@@ -160,6 +242,9 @@ async function pruefeTabelle(lauf, sicht, karten, kopf, kartei) {
   // 4T-002638 (Schritt 8): Karteikarten im Ordner einer Tabelle in Tabellen-Form.
   const umgebung = { lauf, sicht, ...kartei };
   for (const b of await zurueckgebliebeneKarteikarten(ziel, kopfStelle, umgebung)) befunde.push(b);
+  const reserviert = feldReserviertBefund(ziel, kopfStelle);
+  if (reserviert !== null) befunde.push(reserviert);
+  for (const b of await ausgelasseneTeile(lauf.fsp, kopfStelle)) befunde.push(b);
   return { form: definition.form, datensaetze: liste.length, befunde };
 }
 

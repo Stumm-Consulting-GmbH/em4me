@@ -457,31 +457,43 @@ export const headingFoldGutter = gutter({
   },
   domEventHandlers: {
     click(view, _line, event) {
-      const target =
-        event.target instanceof Element ? event.target.closest('[data-fold-line]') : null;
-      if (!target) return false;
-      const lineNumber = parseInt(target.dataset.foldLine, 10);
-      if (!Number.isFinite(lineNumber)) return false;
-      const kind = target.dataset.foldKind;
-      if (kind === 'heading') {
-        if (isHeadingRegionFolded(view, lineNumber)) {
-          unfoldHeadingRegion(view, lineNumber);
-        } else {
-          foldHeadingRegion(view, lineNumber);
-        }
-        return true;
-      }
-      if (kind === 'block') {
-        // 4T-002434: Bei «in der Struktur der Liste» trägt der Rand keine
-        // Listenpunkte mehr; beginnt ein anderer Block auf derselben Zeile
-        // (Code-Block direkt hinter dem Marker), gilt der Klick ihm.
-        const ohneListen = getListFoldTrackPosition() === LIST_FOLD_TRACK_STRUKTUR;
-        return toggleBlockRegion(view, lineNumber, (b) => !ohneListen || b.nodeType !== 'ListItem');
-      }
-      return false;
+      const getroffen = klickAufKlappMarke(view, event);
+      // 4T-003414: Der Rand liegt außerhalb der Schreibfläche. Der Mausklick gibt
+      // den Tastatur-Fokus an den Rollbereich ab, und danach getippter Text käme
+      // nirgends an. `focus` lässt die Schreibmarke stehen und rollt nicht. Im
+      // Lese-Zustand bleibt der Fokus, wo er ist: Bild-auf und Bild-ab gingen
+      // sonst von der Schreibmarke aus statt von der gelesenen Stelle.
+      if (getroffen && !view.state.readOnly) view.focus();
+      return getroffen;
     },
   },
 });
+
+// Klappt den Bereich der angeklickten Marke zu oder auf; `false`, wenn der Klick
+// keine Marke traf.
+function klickAufKlappMarke(view, event) {
+  const target = event.target instanceof Element ? event.target.closest('[data-fold-line]') : null;
+  if (!target) return false;
+  const lineNumber = parseInt(target.dataset.foldLine, 10);
+  if (!Number.isFinite(lineNumber)) return false;
+  const kind = target.dataset.foldKind;
+  if (kind === 'heading') {
+    if (isHeadingRegionFolded(view, lineNumber)) {
+      unfoldHeadingRegion(view, lineNumber);
+    } else {
+      foldHeadingRegion(view, lineNumber);
+    }
+    return true;
+  }
+  if (kind === 'block') {
+    // 4T-002434: Bei «in der Struktur der Liste» trägt der Rand keine
+    // Listenpunkte mehr; beginnt ein anderer Block auf derselben Zeile
+    // (Code-Block direkt hinter dem Marker), gilt der Klick ihm.
+    const ohneListen = getListFoldTrackPosition() === LIST_FOLD_TRACK_STRUKTUR;
+    return toggleBlockRegion(view, lineNumber, (b) => !ohneListen || b.nodeType !== 'ListItem');
+  }
+  return false;
+}
 
 // 4T-002434 (Epic 3E-000375): Falten und Entfalten eines Blocks über seine
 // Start-Zeile — die eine Stelle für den Rand-Marker und den Anzeiger in der

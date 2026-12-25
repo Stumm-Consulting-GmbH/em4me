@@ -34,7 +34,7 @@ La commande exige un document modifiable ; à défaut, la barre d'état le dit a
 
 ## Ouvrir la vue canevas
 
-Le canevas est le sixième mode d'affichage, à côté de Source, Scindée, Rendu, Live et Carte mentale : **Affichage → Canevas**, le bouton de la barre d'état ou `Ctrl+6` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et non pour toute l'application.
+Le canevas est le sixième mode d'affichage, à côté de Source, Partagé, Rendu, Direct et Carte mentale : **Affichage → Canevas**, le bouton de la barre d'état ou `Ctrl+6` par défaut. Comme pour les autres modes, le choix vaut par document ouvert et non pour toute l'application.
 
 **Il dépend du document, comme la vue tableau.** Il n'est sélectionnable que si le document contient une surface Canvas — une vue canevas sans surface ne montrerait qu'un message. Sans surface, le bouton et l'entrée de menu restent **visibles et atténués** ; la raison figure dans l'infobulle du bouton. Le chemin par le raccourci et la palette de commandes ne mène alors nulle part et ne vous éjecte pas non plus de votre vue actuelle. Dès qu'une surface apparaît dans le texte ou en disparaît, l'accès suit. Un document qui était ouvert en vue canevas à la fermeture et dont la surface a entre-temps disparu s'ouvre en vue de lecture.
 
@@ -274,9 +274,9 @@ Comme la surface se trouve dans un document Markdown ordinaire, elle se rencontr
 | Vue | Ce qui apparaît |
 | --- | --------------- |
 | Source | le bloc en clair — cette vue **est** la source |
-| Scindée | le texte en clair à gauche, le bloc de synthèse à droite |
+| Partagé | le texte en clair à gauche, le bloc de synthèse à droite |
 | Rendu | **le bloc de synthèse** : nature, volume en cartes, connexions, formes et groupes, un aperçu des textes de cartes et le bouton « Ouvrir la vue Canvas » |
-| Live | le même bloc ; lorsque le point d'insertion touche le bloc, celui-ci se déplie en texte brut et devient modifiable |
+| Direct | le même bloc ; lorsque le point d'insertion touche le bloc, celui-ci se déplie en texte brut et devient modifiable |
 | Carte mentale | une courte note avec nature et volume au lieu du texte brut |
 | Canevas | la surface elle-même |
 

@@ -89,6 +89,9 @@ module.exports = {
   meldeOverlayAenderung: overlay.meldeOverlayAenderung,
   // 4T-000948 (Befund E-01): Roh-Text der Schicht fuer die Wiki-Einbettung.
   bufferTextFor: overlay.bufferTextFor,
+  // 4T-003185 (Epic 3E-000492): Nur der ungespeicherte Stand; für die Schritte
+  // eines Workflows, die sonst die Platte lesen.
+  ungespeicherterTextFor: overlay.ungespeicherterTextFor,
   // 4T-001727 (Epic 3E-000305): Fenster, dessen ungespeicherter Stand gilt.
   bufferOwnerFor: overlay.bufferOwnerFor,
   // 4T-003066 (Epic 3E-000269): Ob eine Datei ungespeicherte Änderungen trägt

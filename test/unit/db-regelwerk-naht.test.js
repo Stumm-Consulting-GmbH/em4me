@@ -461,10 +461,11 @@ describe('Regel-Werk: Ersetzungen wirken auf die geschriebenen Werte (4T-001926,
 describe('Regel-Werk: je Regel-Lage ein Text in allen fünf Sprachen (4T-001926, AK3)', () => {
   // 4T-002309: fünfzehn Codes, seit `regelNichtErlaubt` und
   // `regelRechteNichtBestimmbar` der Berechtigung; 4T-002312: sechzehn, seit
-  // `regelFeldNichtBearbeitbar`; 4T-002931: siebzehn, seit `regelSteckbriefMehrdeutig`.
+  // `regelFeldNichtBearbeitbar`; 4T-002931: siebzehn, seit `regelSteckbriefMehrdeutig`;
+  // Nachtrag vom 2026-12-23: achtzehn, seit `regelTeilPasstNicht`.
   it('AK3 führt für jeden Code einen nicht leeren Text in jedem Fragment', () => {
     const codes = Object.values(REGEL_LAGEN);
-    expect(codes).toHaveLength(17);
+    expect(codes).toHaveLength(18);
     const fehlend = [];
     for (const { code: sprache, werte } of FRAGMENTE) {
       for (const code of codes) {

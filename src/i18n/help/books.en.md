@@ -104,12 +104,12 @@ There is no wrap-around at the ends. Instead of silently jumping to the other en
 
 ## Moving chapter files
 
-Because the folder location is free, changing it has a command of its own: **Move chapter file…** in the context menu of an entry. It asks for a target folder inside the book folder and moves the file there. Two things follow along:
+Because the folder location is free, changing it has a command of its own: **Move chapter file…** in the context menu of an entry. It asks for a target folder inside the book folder and moves the file there, for a [split document](document-parts.md) with all its parts; subpages stay where they are. Two things follow along:
 
 - the **references** to the file from other documents,
 - the **chapter tree**, whose entry keeps the same place and the same sub-chapters.
 
-A target outside the book folder is rejected, as is a target that already holds a file of that name. The book file itself cannot be moved. Renaming a chapter file works as for any other file and updates the chapter tree just the same.
+A target outside the book folder is rejected, as is a target that already holds a file of that name or a file with the name of one of its parts. The message names the file that occupies the name. This can be a leftover part of a split document deleted earlier; renaming or moving that file, or deleting it if it is no longer needed, resolves this. The book file itself cannot be moved. Renaming a chapter file works as for any other file and updates the chapter tree just the same.
 
 ## Repairing missing chapters
 

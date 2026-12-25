@@ -133,6 +133,23 @@ describe('Geteiltes Dokument: Schreibziel nach dem Merkmal «ungespeichert» (4T
     expect(w.anfragen).toEqual([]);
   });
 
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122).
+  it('ein weiterer Teil bräuchte den Namen einer fremden Datei: der Befehl nennt sie', async () => {
+    const w = merkmalWelt();
+    const fremd = `${teilName('Notizen', 3)}.md`;
+    fs.writeFileSync(path.join(w.root, fremd), '# Notiz des Anwenders\n');
+    const lang = Array.from({ length: 60 }, (_, i) => `\n## Neu ${i}\n${'Wort '.repeat(8000)}\n`);
+    const befehl = ['Notizen.md', 'alt-2', lang.join('')];
+    const vorher = bestand(w.root);
+    const res = await w.lauf('replace', befehl);
+    expect(res).toMatchObject({ ok: false, code: 'partNameTaken', detail: { teile: fremd } });
+    expect(bestand(w.root)).toEqual(vorher);
+    // Ausweg: Nach dem Umbenennen der Datei gelingt derselbe Befehl.
+    fs.renameSync(path.join(w.root, fremd), path.join(w.root, 'Notiz.md'));
+    expect(await w.lauf('replace', befehl)).toMatchObject({ ok: true });
+    expect((await readStateForSave(w.kopf)).text).toContain('## Neu 59');
+  });
+
   it('AK5: geändert unter der Kopf-Datei: der Stand im Fenster gilt, die Platte bleibt', async () => {
     const w = merkmalWelt();
     const stand = (await readStateForSave(w.kopf)).text;

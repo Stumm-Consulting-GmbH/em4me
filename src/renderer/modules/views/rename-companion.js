@@ -9,16 +9,26 @@
 //
 // Die Platzhalter tragen Dateinamen OHNE Ordner: Der Anwender kennt seine
 // Datei am Namen, und ein vollständiger Pfad sprengte die Hinweis-Fläche.
+//
+// 4T-003216, Nachtrag vom 2026-12-23: Hier steht auch der Satz, wenn ein übrig
+// gebliebener Teil eines früher geteilten Dokuments den Ziel-Namen belegt; er
+// erscheint auf denselben drei Bedienwegen.
 'use strict';
 
 import { t } from '../../i18n.js';
 
 import { api } from '../app/api.js';
+import { namenListe, zuordnungsZusatz } from '../app/teil-zustand.js';
 
 // Die Rollback-Meldung steht länger, weil sie zwei Namen trägt, die der
 // Anwender abschreiben muss.
 const DAUER_MS = 4000;
 const RUECKNAHME_DAUER_MS = 8000;
+// Dateinamen und ein Ausweg, der im Dateimanager zu gehen ist.
+const FREMDE_TEILE_DAUER_MS = 15000;
+// 4T-003216, Nachtrag: Der Satz zum übrig gebliebenen Teil trägt einen Namen
+// und einen Ausweg; er steht so lange wie die Rollback-Meldung.
+const TEIL_DAUER_MS = 8000;
 
 function nurName(pfad) {
   if (typeof pfad !== 'string' || pfad === '') return '';
@@ -51,5 +61,35 @@ export function begleitFehlerMeldung(code, felder = {}) {
       dauerMs: RUECKNAHME_DAUER_MS,
     };
   }
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): Eine
+  // Datei mit dem Namen eines Teils bliebe zurück; nichts ist bewegt.
+  if (code === 'partForeign') {
+    const ausgelassen = Array.isArray(felder.ausgelassen) ? felder.ausgelassen : [];
+    return {
+      text:
+        t('rename.foreignPart').replace('{dateien}', () => namenListe(ausgelassen, nurName)) +
+        zuordnungsZusatz(ausgelassen, t, nurName),
+      dauerMs: FREMDE_TEILE_DAUER_MS,
+    };
+  }
   return null;
+}
+
+/**
+ * 4T-003216, Nachtrag vom 2026-12-23 (Meldung 33, Fund 4): Belegt ein übrig
+ * gebliebener Teil eines früher geteilten Dokuments den Ziel-Namen, sieht der
+ * Name im Fenster frei aus; der gewöhnliche Satz «existiert bereits» führte in
+ * die Irre. Die Meldung nennt die störende Datei, für dieselben drei Bedienwege
+ * wie die Begleit-Fehlschläge.
+ *
+ * @param {object|null|undefined} ergebnis Ergebnis aus dem Hauptprozess.
+ * @returns {{text: string, dauerMs: number}|null} null, wenn kein übrig
+ *   gebliebener Teil den Namen belegt; dann gilt die bisherige Behandlung.
+ */
+export function verwaisterTeilMeldung(ergebnis) {
+  if (!ergebnis || ergebnis.orphanPart !== true) return null;
+  return {
+    text: t('rename.orphanPartExists').replace('{name}', nurName(ergebnis.conflictPath)),
+    dauerMs: TEIL_DAUER_MS,
+  };
 }

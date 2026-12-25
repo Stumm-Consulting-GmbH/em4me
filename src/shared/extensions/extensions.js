@@ -270,6 +270,9 @@ const INTERNAL_EXTENSIONS = [
     modeLevel: 'full',
     nameKey: 'help.featureName.criticMarkup',
     descKey: 'help.feature.criticMarkup',
+    // 4T-003196: Der Befehl «Anmerkung (Critic Markup)» fügt die Zeichen dieser
+    // Erweiterung ein und entfällt mit ihr an jedem Bedienort.
+    commands: ['format.comment'],
   },
   {
     // 4T-000479 (Epic 3E-000089): %%-Kommentare — privater Text zwischen

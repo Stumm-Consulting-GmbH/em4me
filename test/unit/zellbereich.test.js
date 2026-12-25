@@ -161,7 +161,8 @@ describe('alsPipeTabelle: Bau der Tabelle (T4, T7, AK4)', () => {
     expect(z[0]).toContain('a\\|b');
     expect(z[0]).toContain('**fett**');
     expect(z[2]).toContain('c\\|d');
-    // Zwei Rückstriche schützen den Strich nicht, deshalb kommt einer hinzu.
+    // Zwei Rückstriche schützen den Strich für den Tabellen-Zerleger des Editors
+    // nicht, er zählt paarweise; deshalb kommt einer hinzu.
     expect(z[2]).toContain('e\\\\\\|f');
     expect(parsePipeTable(z).columnCount).toBe(2);
   });

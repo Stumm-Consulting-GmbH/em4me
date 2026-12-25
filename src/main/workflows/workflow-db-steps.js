@@ -23,6 +23,14 @@
 // der Verweise (`loeseDatensatzVerweis`, Anzeige-Form am Platten-Stand des
 // Index); mehrere Treffer sind «uneindeutig», keiner «nicht gefunden».
 //
+// **Die Anzeige-Form wird am Treffer geprüft** (4T-003236): Der Index erfährt
+// von einer geänderten Datei erst über den Datei-Beobachter. Unmittelbar nach
+// einem Umbau der Tabelle benennt ein Name dort noch den Datensatz, der VOR
+// dem Umbau so hieß. Der Schritt vergleicht deshalb den Namen mit dem frisch
+// gelesenen Datensatz nach der frisch gelesenen Definition und endet sonst
+// als «überholt» (`dbRecordStale`), statt einen anderen Datensatz zu
+// schreiben. Eine Kennung braucht die Prüfung nicht: Sie überlebt den Umbau.
+//
 // **Erwartung und Sperre** (Ausführungs-Entscheidung 3, Df): `db-update` und
 // `db-delete` geben den unmittelbar davor gelesenen Stand als Erwartung mit.
 // Eine Datensatz-Sperre, die dieser Prozess hält (eine offene Maske in
@@ -159,7 +167,7 @@ function createWorkflowDbSteps(deps) {
     return { ok: true, name: antwort.name, rel: treffer.path, abs: treffer.abs };
   }
 
-  // Liest den Datensatz frisch wie die Maske: `{ ok, kennung, erwartet }`,
+  // Liest den Datensatz frisch wie die Maske: `{ ok, kennung, erwartet, anzeigeName }`,
   // `{ unbekannt: true }` oder ein Fehlschlag.
   async function liesFrisch(ctx, tabelle, kennung, ziel) {
     const gelesen = await lies({ fsp, wurzel: ctx.root, tabelle: tabelle.rel, kennung });
@@ -168,6 +176,7 @@ function createWorkflowDbSteps(deps) {
         ok: true,
         kennung: gelesen.kennung,
         erwartet: gelesen.erwartet,
+        anzeigeName: gelesen.anzeigeName,
         datei: gelesen.datei,
         karteikarte: gelesen.karteikarte === true,
       };
@@ -175,6 +184,19 @@ function createWorkflowDbSteps(deps) {
     const code = gelesen && typeof gelesen.code === 'string' ? gelesen.code : LAGEN.unerwartet;
     if (code === LAGEN.datensatzUnbekannt) return { unbekannt: true };
     return abgewiesen([{ code, tabelle: tabelle.rel, id: kennung }], ziel);
+  }
+
+  // 4T-003236: Trägt der frisch gelesene Datensatz nach der frisch gelesenen
+  // Definition den genannten Namen? Verglichen wird wie im Index
+  // (`merkeAnzeige` in `datensatz-zugriff.js`): der getrimmte Name, Groß- und
+  // Kleinschreibung, wie sie dastehen. Den Namen liefert die Auskunft
+  // (`anzeigeName`) und nicht die Erwartung: Bei einer Karteikarte bilden Index
+  // und Lese-Weg ihn über dieselbe Funktion (`karteikartenName`), während die
+  // Erwartung den zeichengenauen Text des Dateikopfs trägt. Ohne Namen, also
+  // ohne Anzeige-Spalte oder ohne Wert darin, ist kein Datensatz benannt.
+  function heisstNoch(gelesen, angabe) {
+    const name = typeof gelesen.anzeigeName === 'string' ? gelesen.anzeigeName.trim() : '';
+    return name !== '' && name === String(angabe).trim();
   }
 
   // Da: Kennung, sonst Anzeige-Form nach der Auflösungs-Ordnung der Verweise.
@@ -186,7 +208,10 @@ function createWorkflowDbSteps(deps) {
     if (status === 'mehrdeutig') return fehlschlag('dbRecordAmbiguous', ziel);
     if (status !== 'kennung' && status !== 'anzeige') return fehlschlag('dbRecordUnknown', ziel);
     const gelesen = await liesFrisch(ctx, tabelle, verweis.kennung, ziel);
-    return gelesen.unbekannt ? fehlschlag('dbRecordUnknown', ziel) : gelesen;
+    if (gelesen.unbekannt) return fehlschlag('dbRecordUnknown', ziel);
+    if (gelesen.ok && status === 'anzeige' && !heisstNoch(gelesen, angabe))
+      return fehlschlag('dbRecordStale', ziel);
+    return gelesen;
   }
 
   // Df, Ausführungs-Entscheidung 3: Hält dieser Prozess die Sperre des

@@ -140,6 +140,23 @@ function zuordnungDer(name, geliefert, tabellen, eintraege) {
   return { ok: true, tabelle: t, pfade: eigene };
 }
 
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 111): Auch
+// eine Lieferung ohne neue Tabelle wird auf Werte im reservierten Feld geprüft.
+// Allein diese Abweisung zählt; jeder andere Ausgang, auch eine Lieferung ohne
+// Tabellen-Dateien, bleibt für die vorhandenen Tabellen ohne Wirkung wie zuvor.
+async function pruefeOhneNeue(lieferung, wurzel, vorlagenOrdner) {
+  const geordnet = eintraegeDer(lieferung);
+  if (!geordnet.ok || geordnet.eintraege.length === 0) return ohneNeue;
+  const geprueft = await bausteine.pruefeInhalt({
+    wurzel,
+    eintraege: geordnet.eintraege,
+    vorlagenOrdner,
+    belegeReisenMit: true,
+    nurFuer: new Set(),
+  });
+  return !geprueft.ok && geprueft.code === EINLESE_CODES.datenRegelwidrig ? geprueft : ohneNeue;
+}
+
 /**
  * Plant die neuen Tabellen einer Aktualisierung, ohne zu schreiben.
  *
@@ -156,7 +173,7 @@ function zuordnungDer(name, geliefert, tabellen, eintraege) {
  *   ist null ohne neue Tabelle.
  */
 async function planeNeueTabellen({ fsp, wurzel, antwort, lieferung, neue, vorlagenOrdner = null }) {
-  if (neue.length === 0) return ohneNeue;
+  if (neue.length === 0) return pruefeOhneNeue(lieferung, wurzel, vorlagenOrdner);
   for (const name of neue)
     if (!Array.isArray(lieferung.tabellen[name].dateien))
       return abweisung(AKTUALISIEREN_CODES.neueTabelleOhneDateien, { tabelle: name });

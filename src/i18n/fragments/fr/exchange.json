@@ -6,7 +6,7 @@
   "exchange.export.nothingSelected": "Choisir au moins un type de données",
   "exchange.export.failed": "Les paramètres n’ont pas pu être exportés",
   "exchange.export.done": "Paramètres exportés",
-  "exchange.export.fileStem": "Parametres",
+  "exchange.export.fileStem": "Paramètres",
   "exchange.entryCountOne": "1 entrée",
   "exchange.entryCountMany": "{n} entrées",
   "exchange.kind.settings": "Paramètres",

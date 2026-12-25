@@ -338,8 +338,11 @@ function createAreaReplace(deps) {
   }
 
   // Die Zwangs-Sicherung. Erst ihr Gelingen gibt das Schreiben frei.
+  // 4T-003447: Sie schließt ein offenes Paket ab, damit der reguläre Eintrag
+  // nach dem Schreiben den Vor-Stand nicht darin ersetzt.
   async function sichere(owner, abs, vorStand) {
-    const sicherung = await recordMddOnSave(owner, abs, vorStand, vorStand);
+    const angaben = { vorstandErhalten: true };
+    const sicherung = await recordMddOnSave(owner, abs, vorStand, vorStand, angaben);
     if (!sicherung || sicherung.ok !== true) {
       return { ok: false, reason: 'sicherung', grund: sicherung && sicherung.grund };
     }

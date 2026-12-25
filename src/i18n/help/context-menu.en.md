@@ -7,7 +7,7 @@ A right-click in the editor opens a context menu that makes the formatting, para
 From top to bottom, the menu is organised into seven groups:
 
 - **Link** — wrap the selection as a wiki link or as an external link.
-- **Format** — character level: bold, italic, strikethrough, highlight, code, math, comment and "clear formatting".
+- **Format** — character level: bold, italic, strikethrough, highlight, code, math, comment (a private comment, visible in no view and no export), with the «Critic Markup» extension switched on also annotation (Critic Markup), and "clear formatting".
 - **Paragraph** — line level: bulleted list, numbered list, task list, heading 1 to 6, no heading and quote.
 - **Insert** — templates: footnote, table, callout, horizontal rule and code block, plus table of contents block when the extension «Table of contents block» is switched on (see [Block constructs](blocks.md)), and Mermaid diagram with the choice of skeletons and building blocks when the extension «Mermaid diagrams» is switched on (see [Math and diagrams](math-diagrams.md)).
 - **Table** — editing operations for the table at the cursor; appears only when the cursor is inside a table.

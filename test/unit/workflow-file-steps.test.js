@@ -162,6 +162,23 @@ describe('create', () => {
     expect((await w.lauf('create', ['../Fremd.md'])).code).toBe('outsideArea');
     expect(fs.existsSync(path.join(path.dirname(w.root), 'Fremd.md'))).toBe(false);
   });
+
+  // 4T-002654, AK6: eine Verknüpfung im Bereich, deren Ziel außerhalb liegt
+  // und noch nicht besteht; außerhalb entsteht weder Ordner noch Datei.
+  it('durch eine Verknüpfung ohne Ziel nach außen: outsideArea, außen entsteht nichts', async (ctx) => {
+    const w = welt();
+    const fremd = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-wf-fremd-'));
+    tmpDirs.push(fremd);
+    const fehlt = path.join(fremd, 'Gibtsnicht');
+    try {
+      fs.symlinkSync(fehlt, path.join(w.root, 'Leer'), 'junction');
+    } catch (err) {
+      ctx.skip(`Verzeichnis-Knoten nicht anlegbar (${err.code})`);
+    }
+    expect((await w.lauf('create', ['Leer/Neu.md'])).code).toBe('outsideArea');
+    expect((await w.lauf('mkdir', ['Leer/Unter'])).code).toBe('outsideArea');
+    expect(fs.existsSync(fehlt)).toBe(false);
+  });
 });
 
 describe('mkdir', () => {

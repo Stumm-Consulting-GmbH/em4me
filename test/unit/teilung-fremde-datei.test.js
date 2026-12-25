@@ -230,6 +230,9 @@ describe('Workflow-Schreibweg: erste Teilung neben einer fremden Datei (AK2, AK3
     fs.writeFileSync(fremd, NACHBAR);
     const res = await w.lauf('replace', [name, '| Name 1\n', `| ${'z'.repeat(60000)}\n`]);
     expect(res.ok).toBe(true);
+    // 4T-003197 (AK2): Allein die fremde Datei verhindert die Teilung; die
+    // Wirkung nennt den Grund.
+    expect(res.effect).toMatchObject({ kind: 'edited', hinweis: 'fremde-datei' });
     expect(lies(fremd)).toBe(NACHBAR);
     const danach = lies(pfad);
     expect(readPartLine(danach)).toBeNull();

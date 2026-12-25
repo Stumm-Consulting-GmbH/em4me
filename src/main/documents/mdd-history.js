@@ -129,7 +129,18 @@ function createMddHistory(deps) {
   // laeuft. Die Ersetzen-Strecke ruft sie dagegen VOR dem Schreiben und darf
   // nur schreiben, wenn der Vor-Stand wirklich weggelegt wurde; ohne ein
   // Ergebnis muesste sie die Zusicherung aus dem Nicht-Wissen behaupten.
-  async function recordMddOnSave(owner, absolute, previousText, newText) {
+  //
+  // 4T-003447: `vorstandErhalten` setzt, wer dem Anwender zusagt, dass der
+  // Stand vor dem Schreiben abrufbar bleibt. Ein noch offenes Paket wird dann
+  // nicht fortgeschrieben, denn das Fortschreiben ersetzt dessen Ende, also
+  // genau diesen Stand. Alle anderen Speicherungen fassen weiter zusammen.
+  async function recordMddOnSave(
+    owner,
+    absolute,
+    previousText,
+    newText,
+    { vorstandErhalten = false } = {},
+  ) {
     const key = mddKeyOf(absolute);
     // Ausgesetzt heisst: Es wird nichts protokolliert. Fuer das gewoehnliche
     // Speichern ist das der gewollte Schutz der defekten .mdd, fuer einen
@@ -156,7 +167,7 @@ function createMddHistory(deps) {
             previousText,
             newText,
             nowMs,
-            openPacket: mddOpenPackets.get(key) || null,
+            openPacket: (!vorstandErhalten && mddOpenPackets.get(key)) || null,
             herkunft,
             ...zeiten,
           });

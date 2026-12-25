@@ -9,6 +9,8 @@
 import { api } from './app/api.js';
 import { t } from '../i18n.js';
 import { showStatusbarHint } from './views/views.js';
+// 4T-002949: der Grund, wenn das Recht «Definition ändern» fehlt.
+import { grundDesEingriffs } from './views/datenbank-abweisung.js';
 // 4T-001746 (Epic 3E-000289): Endungen, die im Markdown als Bild-Verweis
 // erscheinen. Bewusst dieselbe Menge wie die Bild-Erkennung des
 // Wiki-Embed-Plugins, damit ein eingefuegtes Bild in beiden Schreibweisen
@@ -86,8 +88,13 @@ async function legeEineAb(eintrag, dokumentPfad) {
 // Uebersetzt die stabilen Fehler-Kennungen des Ablage-Kanals in Meldungen.
 // Unbekannte Kennungen (etwa durchgereichte Dateisystem-Fehler) landen im
 // allgemeinen Text, damit nie eine rohe Kennung in der Oberflaeche steht.
-function fehlerText(error) {
-  switch (error) {
+// 4T-002949: Weist der Schutz der Definition eine abgelegte Tabellen-Datei
+// oder einen Steckbrief ab, steht der Satz des Haupt-Prozesses mit Rolle und
+// Tabelle da.
+function fehlerText(ergebnis) {
+  const grund = grundDesEingriffs(ergebnis);
+  if (grund) return grund;
+  switch (ergebnis && ergebnis.error) {
     case 'kein-dokument':
       return t('attachments.error.unsavedDocument');
     case 'kein-bereich':
@@ -121,7 +128,7 @@ export async function legeAnlagenAb(eintraege, dokumentPfad) {
       ergebnis = { ok: false, error: (err && err.message) || String(err) };
     }
     if (ergebnis && ergebnis.ok) verweise.push(ergebnis.markdown);
-    else if (!fehler) fehler = ergebnis && ergebnis.error;
+    else if (!fehler) fehler = ergebnis || { ok: false, error: 'unbekannt' };
   }
   if (fehler) showStatusbarHint(null, { text: fehlerText(fehler), error: true, duration: 4000 });
   // Leerzeilen zwischen mehreren Verweisen, damit jeder ein eigener Absatz ist.

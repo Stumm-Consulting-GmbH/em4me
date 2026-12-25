@@ -241,10 +241,24 @@ FunctionEnd
   ; Eigenen Settings-Pfad entfernen (eigener Key, rekursiv ok)
   DeleteRegKey HKCU "Software\MarkdownViewer"
   ; 4T-003116: eigenen Anzeigenamen entfernen. Nach dem Muster X-04 nur der
-  ; eigene Wert und der Schlüssel nur, wenn er danach leer ist: Windows kann
-  ; unter demselben Schlüssel eigene Unterschlüssel anlegen, etwa wenn der
-  ; Anwender die Programmdatei über «Öffnen mit» einer weiteren Endung zuweist.
+  ; eigene Wert und der Schlüssel nur, wenn er danach weder Werte noch
+  ; Unterschlüssel enthält: Windows, andere Programme oder der Anwender können
+  ; dort eigene Angaben ablegen, etwa einen Unterschlüssel, wenn der Anwender
+  ; die Programmdatei über «Öffnen mit» einer weiteren Endung zuweist.
   ; Die Bau-Vorlage ruft dieses Makro auch bei jeder Aktualisierung auf.
+  ; 4T-003188: «/ifempty» schützt in der NSIS-Fassung des Bau-Werkzeugs (3.04)
+  ; nur die Unterschlüssel, nicht die Werte (in der Prüfmaschine am 2026-12-18
+  ; gemessen). Die Werte schützt deshalb die Abfrage davor: Findet
+  ; EnumRegValue keinen Wert mehr, setzt es das Fehler-Kennzeichen, und erst
+  ; dann wird der Schlüssel entfernt. Geprüft wird das Kennzeichen und nicht
+  ; ein leerer Name, weil der Vorgabe-Wert eines Schlüssels keinen Namen hat.
   DeleteRegValue SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe" "FriendlyAppName"
-  DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
+  Push $0
+  ClearErrors
+  EnumRegValue $0 SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe" 0
+  ${If} ${Errors}
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\Applications\${PRODUCT_FILENAME}.exe"
+  ${EndIf}
+  ClearErrors
+  Pop $0
 !macroend

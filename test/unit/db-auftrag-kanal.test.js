@@ -577,6 +577,11 @@ const PLATZHALTER = new Set([
   'name',
   // 4T-002931: die Dateinamen der Steckbriefe bei mehr als einem.
   'steckbriefe',
+  // 4T-003219: die Dokumente mit unlesbarem Dateikopf im Ordner einer Kartei-Tabelle.
+  'dokumente',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // die Datei, die nur dem Namen nach zur Tabelle gehört.
+  'datei',
 ]);
 
 // 4T-001926 (Epic 3E-000256, B6): Ein Text einer Regel-Lage setzt die Angaben
@@ -602,6 +607,8 @@ const REGEL_PLATZHALTER = new Set([
   'rolle',
   // 4T-002931: die Dateinamen der Steckbriefe bei mehr als einem.
   'steckbriefe',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  'datei',
 ]);
 // 4T-001940 (Epic 3E-000257, B3): die zweiten Fassungen zweier Regel-Texte, die
 // der Bedienort nach den Angaben des Befunds wählt (Einzahl beim Lösch-Schutz,
@@ -610,11 +617,17 @@ const REGEL_PLATZHALTER = new Set([
 const ZWEITE_FASSUNGEN = Object.freeze({
   regelLoeschenAbhaengigeEinzeln: REGEL_LAGEN.loeschenAbhaengige,
   regelVerweisTabelleFehlt: REGEL_LAGEN.verweisTabelleUnbekannt,
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // zwei Lagen der Schnittstelle nennen ihren wahren Grund.
+  auftragFeldReserviertTabelle: LAGEN.feldReserviert,
+  auftragKarteiVorlageKennungDoppelt: LAGEN.karteiVorlageUnbrauchbar,
 });
+const REGEL_CODES = Object.values(REGEL_LAGEN);
 const REGEL_SCHLUESSEL = new Set(
-  [...Object.values(REGEL_LAGEN), ...Object.keys(ZWEITE_FASSUNGEN)].map(
-    (code) => `${PRAEFIX}${code}`,
-  ),
+  [
+    ...REGEL_CODES,
+    ...Object.keys(ZWEITE_FASSUNGEN).filter((c) => REGEL_CODES.includes(ZWEITE_FASSUNGEN[c])),
+  ].map((code) => `${PRAEFIX}${code}`),
 );
 
 describe('Texte der Lagen: je Code ein Schlüssel in allen fünf Sprachen (4T-001825, AK6, AK7, B4)', () => {

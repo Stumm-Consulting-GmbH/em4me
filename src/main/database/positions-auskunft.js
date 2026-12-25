@@ -39,7 +39,8 @@ const { pathCompareKey } = require('../../shared/platform.js');
 const { findeZielTabelle } = require('./datensatz-liste.js');
 // 4T-002254: `abfrageDesTextes` liegt seither in `listen-auskunft.js`, weil auch die
 // Übersicht die Tabelle einer Abfrage-Datei aus ihrem Block bestimmt.
-const { abfrageDesTextes, liesText, tabelleDerAbfrage } = require('./listen-auskunft.js');
+const { abfrageDesTextes, tabelleDerAbfrage } = require('./listen-auskunft.js');
+const { liesAbfrageText } = require('./abfrage-text.js');
 const {
   abfrageDateien,
   createDatabaseCatalogCache,
@@ -119,9 +120,9 @@ async function liesPositionsListe({
     const treffer = abfragen.find((a) => trifftMaskenAngabe(a.path, datei));
     if (!treffer) return mitHinweis(POSITIONS_HINWEISE.dateiUnbekannt);
     // (b) ihr Text und der eine Abfrage-Block der obersten Ebene.
-    const text = await liesText({ fsp, pfad: treffer.path, bufferTextFor });
-    if (text === null) return mitHinweis(POSITIONS_HINWEISE.dateiUnbekannt);
-    const fm = extractFrontmatter(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    const dokument = await liesAbfrageText({ fsp, pfad: treffer.path, bufferTextFor });
+    if (dokument === null) return mitHinweis(POSITIONS_HINWEISE.dateiUnbekannt);
+    const fm = extractFrontmatter(dokument.text);
     // (c) ohne `editable: true` lesend: Die Auflösung läuft weiter, damit der
     // Bereich die Positionen lesend zeigen kann, und der Hinweis sagt es.
     const lesend = parseListAngaben(fm.data).editable !== true;

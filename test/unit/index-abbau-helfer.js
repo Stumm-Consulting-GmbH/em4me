@@ -37,6 +37,7 @@ import { vi } from 'vitest';
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
 const { istSchattenkopie } = require_('../../src/main/documents/atomic-write.js');
+const { releaseRoot } = require_('../../src/main/index/lifecycle.js');
 
 // Obergrenze des Wartens je Aufruf. Der Schreibvorgang dauert Millisekunden;
 // die Grenze greift nur, wenn er ausbleibt oder scheitert.
@@ -130,4 +131,28 @@ export async function warteAufZwischenspeicher(gemerkt, opts = {}) {
     }
     return rest;
   }
+}
+
+// 4T-003313 (Epic 3E-000503): Abbau-Weg für Prüfdateien, die ihre Indizes mit
+// Halter-Kennungen aufbauen. Eine Freigabe ohne Kennung baut einen gehaltenen
+// Index nicht ab (`releaseRoot` in src/main/index/lifecycle.js); er blieb
+// stehen, schrieb seinen Zwischenspeicher nach dem Löschen des Wegwerf-Ordners
+// und meldete «Area_Cache schreiben fehlgeschlagen … ENOENT». Hier wird jede
+// Kennung des Index freigegeben, die Freigabe-Frist vorgestellt und auf das
+// eine Schreiben des Abbaus gewartet. Rückgabe wie `warteAufZwischenspeicher`.
+export async function baueIndizesAb(wurzeln) {
+  const liste = [...wurzeln];
+  const gemerkt = merkeZwischenspeicher(liste);
+  vi.useFakeTimers();
+  try {
+    for (const wurzel of liste) {
+      const eintrag = indexes.get(wurzel);
+      for (const kennung of eintrag ? [...eintrag.ownerKeys] : []) releaseRoot(wurzel, kennung);
+      releaseRoot(wurzel);
+    }
+    vi.advanceTimersByTime(61_000);
+  } finally {
+    vi.useRealTimers();
+  }
+  return warteAufZwischenspeicher(gemerkt);
 }

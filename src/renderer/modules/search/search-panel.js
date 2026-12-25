@@ -124,6 +124,30 @@ function fokusAufTrefferZeile() {
   return !!(el && el.classList && el.classList.contains('search-results-item'));
 }
 
+// Der Schlüssel des fokussierten Elements der Trefferliste (Zeile oder
+// Ankreuzfeld), null bei einem Fokus außerhalb. Vor dem Neuzeichnen zu lesen:
+// Danach ist das Element aus dem Baum entfernt und der Fokus auf BODY.
+function fokussierterSchluessel() {
+  const aktiv = document.activeElement;
+  const el =
+    aktiv && aktiv.closest ? aktiv.closest('.sidebar-searchresults [data-schluessel]') : null;
+  return el ? el.dataset.schluessel : null;
+}
+
+// Zeichnet neu und hält einen Fokus, der in der Liste liegt. Das Neuzeichnen
+// entfernt die fokussierte Zeile aus dem Baum, der Fokus fiele auf BODY, und der
+// nächste Pfeil-Druck erreichte den Handler nicht mehr — die gehaltene Auswahl
+// wäre für die Tastatur wertlos. 4T-002224: Dasselbe gilt für ein fokussiertes
+// Ankreuzfeld, dort ginge die Leertaste ins Leere.
+//
+// Von einer Zeile geht der Fokus auf die gewählte Zeile, von einem Ankreuzfeld
+// auf dasselbe Feld; entfällt dieses, ebenfalls auf die gewählte Zeile.
+function zeichneMitGehaltenemFokus() {
+  const gewaehlt = bestand.treffer[bestand.auswahl];
+  const zeile = gewaehlt ? zeilenSchluessel(gewaehlt) : null;
+  zeichneAllePanes(fokusAufTrefferZeile() ? zeile : fokussierterSchluessel(), zeile);
+}
+
 /**
  * Zeigt eine Tag-Umbenennung zur Bestätigung an: Fundstellen als Trefferliste,
  * darüber der Balken mit beiden Namen und den Knöpfen.
@@ -201,10 +225,6 @@ export function zeigeTreffer({
   // Pfeiltasten gewählte Zeile auf die erste zurück. Neue Anfrage oder
   // verschwundene Fundstelle: wie bisher die erste Zeile.
   const gehalten = gehalteneAuswahl(neueTreffer, anfrage);
-  // Der Neuaufbau entfernt die fokussierte Zeile aus dem Baum, der Fokus fiele
-  // auf BODY, und der nächste Pfeil-Druck erreichte den Handler nicht mehr —
-  // die gehaltene Auswahl wäre für die Tastatur wertlos.
-  const fokusZurueck = fokusAufTrefferZeile();
   laufAusstehend = null;
   bestand = {
     treffer: neueTreffer,
@@ -216,8 +236,7 @@ export function zeigeTreffer({
     auswahl: gehalten >= 0 ? gehalten : neueTreffer.length > 0 ? 0 : -1,
     anfrage,
   };
-  const gewaehlt = neueTreffer[bestand.auswahl];
-  zeichneAllePanes(fokusZurueck && gewaehlt ? zeilenSchluessel(gewaehlt) : null);
+  zeichneMitGehaltenemFokus();
   // 4T-001921: Der Suchlauf erfährt so, ob eine Auswahl übernommen wurde; nur
   // wenn nicht, legt er seinen F3-Zeiger darüber (search-run.js).
   return gehalten >= 0;
@@ -248,11 +267,16 @@ export function leereTreffer(raum = null) {
 // die Suchleiste (F3 ueber setzeRaumIndex), und dort gehoert der Fokus in ihr
 // Eingabefeld — ihn ins Panel zu ziehen naehme dem Anwender die Tastatur unter
 // den Fingern weg.
+// 4T-002224: Ohne `fokus` wird nur GEHALTEN, was schon in der Liste liegt: Wer
+// F3 oder die Eingabetaste dort drückt, behält die Tastatur in der Liste, statt
+// dass der Fokus auf BODY fällt. Ein Sprung, der ihn danach in den Editor setzt,
+// gewinnt, weil hier nur der Augenblick des Zeichnens zählt.
 export function setzeAuswahl(index, { fokus = false } = {}) {
   if (index < -1 || index >= bestand.treffer.length) return;
   bestand.auswahl = index;
   const treffer = bestand.treffer[index];
-  zeichneAllePanes(fokus && treffer ? zeilenSchluessel(treffer) : null);
+  if (fokus && treffer) zeichneAllePanes(zeilenSchluessel(treffer));
+  else zeichneMitGehaltenemFokus();
 }
 
 export function aktuelleAuswahl() {
@@ -314,7 +338,9 @@ function ersetzbareTreffer() {
 // Umschalten eines Ankreuzfelds zeichnet die Liste neu, und das eben benutzte
 // Feld ist danach ein anderes DOM-Element. Der Schlüssel überlebt das
 // Neuzeichnen, also bekommt das neue Feld den Fokus darüber zurück.
-function zeichneAllePanes(fokusSchluessel = null) {
+// 4T-002224: `ersatzSchluessel` greift nur, wenn das Element zu `fokusSchluessel`
+// nicht mehr gezeichnet ist; ohne `fokusSchluessel` bleibt der Fokus unberührt.
+function zeichneAllePanes(fokusSchluessel = null, ersatzSchluessel = null) {
   for (let p = 0; p < state.panes.length; p++) {
     if (state.searchResults.visibleByPane[p]) zeichne(p);
   }
@@ -325,12 +351,11 @@ function zeichneAllePanes(fokusSchluessel = null) {
   // wird deshalb ueber das Merkmal statt ueber die Klasse. Die Schluessel-Raeume
   // sind getrennt (Zeilen tragen ein eigenes Praefix), eine Verwechslung von
   // Feld und Zeile ist damit ausgeschlossen.
-  for (const el of els.searchResultsList.querySelectorAll('[data-schluessel]')) {
-    if (el.dataset.schluessel === fokusSchluessel) {
-      el.focus();
-      return;
-    }
-  }
+  const elemente = [...els.searchResultsList.querySelectorAll('[data-schluessel]')];
+  const ziel =
+    elemente.find((el) => el.dataset.schluessel === fokusSchluessel) ||
+    elemente.find((el) => el.dataset.schluessel === ersatzSchluessel);
+  if (ziel) ziel.focus();
 }
 
 // Der Schluessel einer Trefferzeile. Eigener Praefix, damit er nie mit dem
@@ -762,10 +787,7 @@ export function initSearchResultsPanel() {
 // der Fokus auf einer Zeile oder einem Ankreuzfeld, kehrt er über den
 // Schlüssel dorthin zurück (Muster 4T-001561).
 function zeichneNachSprachwechsel() {
-  const aktiv = document.activeElement;
-  const feld =
-    aktiv && aktiv.closest ? aktiv.closest('.sidebar-searchresults [data-schluessel]') : null;
-  zeichneAllePanes(feld ? feld.dataset.schluessel : null);
+  zeichneAllePanes(fokussierterSchluessel());
 }
 
 registerSidebarPanel({

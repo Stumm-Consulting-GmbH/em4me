@@ -376,7 +376,7 @@ Beispiel:
 
 ## Bearbeiten über das Kontextmenü
 
-Ein Rechtsklick in den Block öffnet im [Editor-Kontextmenü](context-menu.md) das Untermenü **Tabelle**. Zeilen-Operationen (verschieben, einfügen, löschen) arbeiten auf den `|-`-Abschnitten und erhalten den Roh-Text der Zellen samt Attributen, Status-Klassen und mehrzeiligen Inhalten unverändert; sie sind auch bei vorhandenen Spans immer möglich.
+In der Live-Ansicht öffnet zuerst ein Klick in die Tabelle den Block als Quelltext, die Schreibmarke steht dann in der Zeile der angeklickten Zelle. Ein Rechtsklick in den Quelltext des Blocks zeigt danach im [Editor-Kontextmenü](context-menu.md) das Untermenü **Tabelle**. Zeilen-Operationen (verschieben, einfügen, löschen) arbeiten auf den `|-`-Abschnitten und erhalten den Roh-Text der Zellen samt Attributen, Status-Klassen und mehrzeiligen Inhalten unverändert; sie sind auch bei vorhandenen Spans immer möglich.
 
 Spalten-Operationen und Transponieren bewegen ganze Zell-Blöcke (Marker-Zeile plus Folgezeilen) und sind nur ohne `colspan`/`rowspan` verfügbar — mit Spans wäre die Spalten-Zuordnung mehrdeutig, die Operation wird deshalb mit einem Statusbar-Hinweis abgelehnt. Beim Transponieren wird die Kopf-Zeile zur ersten Spalte; die Zell-Marker (`!` bzw. `|`) wandern mit ihren Zellen.
 

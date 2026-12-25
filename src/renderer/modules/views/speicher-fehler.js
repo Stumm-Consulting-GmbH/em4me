@@ -20,6 +20,32 @@ export function verdrahteSpeicherFehler(u) {
   umgebung = u;
 }
 
+// 4T-003185 (AK8): Der Schreib-Aufruf beider Speicher-Wege mit der Erwartung
+// des Reiters. Ohne Vorentscheidung ist sie der zuletzt geladene Stand; nach
+// «Eigene Version behalten» der fremde Stand, gegen den entschieden wurde, und
+// die überschriebene Fassung wird gesichert (4T-000945). Trägt die Datei
+// inzwischen wieder den geladenen Stand, ist der Merker verfallen: Es zählt der
+// Inhalt der Datei, nicht ihre Zeit, und geschrieben wird ohne Rückfrage gegen
+// den geladenen Stand. Ein anderer fremder Stand bleibt ein Zusammenstoß.
+export async function speichereGegenStand(tab, text, zusatz = {}) {
+  const geladen = tab.originalContent;
+  const vorentschieden = tab.foreignOverride != null;
+  const res = await api.saveFile(tab.path, text, {
+    expected: vorentschieden ? tab.foreignOverride : geladen,
+    force: vorentschieden,
+    ...zusatz,
+  });
+  const verfallen =
+    vorentschieden &&
+    !!res &&
+    res.reason === 'conflict' &&
+    res.vorgefunden === geladen &&
+    tab.originalContent === geladen;
+  if (!verfallen) return res;
+  tab.foreignOverride = null;
+  return api.saveFile(tab.path, text, { expected: geladen, force: false, ...zusatz });
+}
+
 // 4T-002875 (Epic 3E-000451, Plan-Punkte 5 und 11): Die Meldung eines
 // Fehlschlags beim Speichern, bei «Speichern unter» und bei den beiden Exporten.
 // «Belegt» (`busy`) ist ein vorübergehender Zustand des Schreib-Bausteins und

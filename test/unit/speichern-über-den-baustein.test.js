@@ -49,8 +49,11 @@ const { registerFilesIpc } = require(PFAD_KANAELE);
 const { registerDialogsIpc } = require('../../src/main/ipc/dialogs.js');
 const saveGuard = require(PFAD_WAECHTER);
 const { readStateForSave } = require(PFAD_IO);
+const { bestimmeZiel } = require('../../src/main/ipc/speichern-unter-ziel.js');
+const fsPromises = require('node:fs/promises');
 const reihe = require('../../src/main/documents/schreib-reihe.js');
 const { DOKUMENT_SCHWELLE } = require('../../src/shared/document-split.js');
+const { readPartLine } = require('../../src/shared/document-parts.js');
 
 const DE = JSON.parse(
   fs.readFileSync(
@@ -81,11 +84,11 @@ function ordner() {
 
 // Ein Dokument über der Dokument-Schwelle mit Überschriften der obersten zwei
 // Ebenen (Vorbild speichern-teilungs-frage-verlust.test.js).
-function grossesDokument() {
+function grossesDokument(faktor = 1.2) {
   const absatz = `${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(40)}\n`;
   const teile = ['# Großes Dokument\n\n'];
   let i = 0;
-  while (teile.join('').length < DOKUMENT_SCHWELLE * 1.2) {
+  while (teile.join('').length < DOKUMENT_SCHWELLE * faktor) {
     i += 1;
     teile.push(`## Abschnitt ${i}\n\n`);
     for (let k = 0; k < 10; k++) teile.push(absatz, '\n');
@@ -94,15 +97,19 @@ function grossesDokument() {
 }
 
 // Die Kanäle mit nachgebauten Dialogen. `frage` ist die Teilungs-Frage bzw.
-// jede Meldung, `ziel` die Wahl im Speichern-Dialog; `historie` hält jeden
+// jede Meldung, `ziel` die Wahl im Speichern-Dialog (eine Liste gilt der Reihe
+// nach, danach bricht der Anwender ab); `historie` hält jeden
 // Aufruf von `recordMddOnSave` als Paar aus altem und neuem Stand fest.
-function kanaele(registrieren, { frage, ziel, historieAn = false } = {}) {
+function kanaele(registrieren, { frage, ziel, historieAn = false, checkTarget } = {}) {
   const handlers = new Map();
   const historie = [];
   registrieren((k, fn) => handlers.set(k, fn), {
     dialog: {
       showMessageBox: async (_owner, optionen) => (frage ? frage(optionen) : { response: 0 }),
-      showSaveDialog: async () => ({ canceled: false, filePath: ziel }),
+      showSaveDialog: async () => {
+        if (!Array.isArray(ziel)) return { canceled: false, filePath: ziel };
+        return ziel.length ? { canceled: false, filePath: ziel.shift() } : { canceled: true };
+      },
     },
     senderWindow: () => ({ id: 1 }),
     areaOfWindow: () => null,
@@ -121,12 +128,14 @@ function kanaele(registrieren, { frage, ziel, historieAn = false } = {}) {
     pushRecent: () => {},
     getStore: () => null,
     readAreaLinks: async () => [],
+    checkTarget,
   });
   const ev = { sender: { id: 1 } };
   return {
     historie,
     speichere: (p, text, opts) => handlers.get('file:save')(ev, p, text, opts),
-    speichereUnter: (vorschlag, text) => handlers.get('file:saveAs')(ev, vorschlag, text),
+    speichereUnter: (vorschlag, text, opts) =>
+      handlers.get('file:saveAs')(ev, vorschlag, text, undefined, opts),
   };
 }
 
@@ -490,5 +499,222 @@ describe('Fehler-Dialog beim Speichern (4T-002875, AK7 und AK8)', () => {
     const dlg = fehlerDialog();
     await dlg.melde({ pfad: 'C:\\A\\b.md', code: 'define', satz: 'Abgewiesen: Rolle ohne Recht.' });
     expect(dlg.gezeigt[0].detail).toBe('C:\\A\\b.md\nAbgewiesen: Rolle ohne Recht.');
+  });
+});
+
+// 4T-003181 (Epic 3E-000492): «Speichern unter» eines geteilten Dokuments. Der
+// Text im Reiter trägt die Zuordnungs-Zeile des Originals; ging sie mit in die
+// neue Datei, war diese ein Zeiger auf das Original und überschrieb es beim
+// nächsten Speichern. Die Fälle der Vorarbeit samt den weiteren Wegen stehen in
+// test/unit/speichern-unter-geteiltes-dokument.test.js; hier stehen die Fälle
+// des Lösungsansatzes am Kanal, dazu der Abgleich mit dem zuletzt gelesenen
+// Stand, wenn das Ziel das Dokument selbst ist.
+describe('«Speichern unter» eines geteilten Dokuments (4T-003181)', () => {
+  const dateien = (d) =>
+    new Map(
+      fs
+        .readdirSync(d)
+        .sort()
+        .map((n) => [n, lies(path.join(d, n))]),
+    );
+  const geaendert = (vorher, d) => {
+    const jetzt = dateien(d);
+    return [...new Set([...vorher.keys(), ...jetzt.keys()])].filter(
+      (n) => vorher.get(n) !== jetzt.get(n),
+    );
+  };
+
+  // Teilt ein Dokument über den Kanal und liefert den Text, wie ihn der Reiter
+  // nach dem Öffnen hält (mit Zuordnungs-Zeile).
+  // Mindestens drei Dateien: Fehlt die mittlere, ist die Lücke erkennbar; ein
+  // fehlender letzter Teil ist von einem kürzeren Dokument nicht zu unterscheiden.
+  async function geteilt(d, name) {
+    const datei = path.join(d, `${name}.md`);
+    const { text } = grossesDokument(2.5);
+    fs.writeFileSync(datei, text, 'utf8');
+    expect(await kanaele(registerFilesIpc).speichere(datei, text)).toMatchObject({ geteilt: true });
+    expect(fs.existsSync(path.join(d, `${name}•part-00003.md`))).toBe(true);
+    const stand = await readStateForSave(datei);
+    expect(readPartLine(stand.text)).not.toBe(null);
+    return { datei, puffer: stand.text };
+  }
+
+  it('AK2: Ziel gleich eigene Kopf-Datei wirkt wie Speichern, der Text steht danach einmal darin', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const neu = `${puffer}Nachtrag.\n`;
+
+    const r = await kanaele(registerFilesIpc, { ziel: datei }).speichereUnter(datei, neu, {
+      expected: puffer,
+    });
+
+    expect(r).toMatchObject({ ok: true, geteilt: true });
+    expect((await readStateForSave(datei)).text).toBe(neu);
+  });
+
+  it('AK2: Ziel gleich eigene Kopf-Datei gleicht mit dem zuletzt gelesenen Stand ab', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const vorher = dateien(d);
+
+    const r = await kanaele(registerFilesIpc, { ziel: datei }).speichereUnter(
+      datei,
+      `${puffer}Nachtrag.\n`,
+      { expected: `${puffer}Veraltet.\n` },
+    );
+
+    // Die Kennung sagt dem Fenster, dass der Speicher-Weg mit seiner
+    // Konflikt-Frage zuständig ist; geschrieben ist nichts.
+    expect(r).toMatchObject({ ok: false, reason: 'conflict', eigenesZiel: true, pfad: datei });
+    expect(geaendert(vorher, d)).toEqual([]);
+  });
+
+  it('AK1: ein neuer Name im selben Ordner ergibt eine eigenständige Datei, das Original bleibt', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const vorher = dateien(d);
+    const kopie = path.join(d, 'Kopie.md');
+
+    const r = await kanaele(registerFilesIpc, { ziel: kopie }).speichereUnter(datei, puffer);
+
+    expect(r).toMatchObject({ ok: true, path: kopie });
+    // Der geschriebene Text kommt zurück, damit der Reiter ihn übernimmt: der
+    // ganze Text ohne die Zuordnungs-Zeile.
+    expect(readPartLine(r.content)).toBe(null);
+    expect(r.content.length).toBeGreaterThan(DOKUMENT_SCHWELLE);
+    expect(lies(kopie)).toBe(r.content);
+    expect(geaendert(vorher, d)).toEqual(['Kopie.md']);
+  });
+
+  it('AK5: der Kopf eines fremden geteilten Dokuments wird nicht ersetzt, der Dialog öffnet erneut', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const fremd = await geteilt(d, 'Zweites');
+    const vorher = dateien(d);
+    const meldungen = [];
+    const k = kanaele(registerFilesIpc, {
+      ziel: [fremd.datei],
+      frage: (optionen) => {
+        meldungen.push(optionen.message);
+        return { response: 0 };
+      },
+    });
+
+    const r = await k.speichereUnter(datei, puffer);
+
+    // Nach der Meldung steht der Dialog wieder offen; hier bricht der Anwender ab.
+    expect(r).toMatchObject({ ok: false, canceled: true });
+    expect(meldungen).toEqual(['statusbar.saveAsForeignSplit']);
+    expect(geaendert(vorher, d)).toEqual([]);
+  });
+
+  it('AK3 und AK4: fehlt ein Teil, weist das eigene Dokument ab, ein neuer Name sichert den ganzen Text', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    fs.rmSync(path.join(d, 'Bericht•part-00002.md'));
+    const vorher = dateien(d);
+
+    const eigen = await kanaele(registerFilesIpc, { ziel: datei }).speichereUnter(datei, puffer, {
+      expected: puffer,
+    });
+
+    expect(eigen).toMatchObject({ ok: false, reason: 'partsMissing', fehlend: [2] });
+    expect(geaendert(vorher, d)).toEqual([]);
+
+    // Der Rettungsweg: Der Reiter hält den ganzen Text, ein anderes Ziel nimmt
+    // ihn als eigenständiges Dokument auf.
+    const kopie = path.join(d, 'Gerettet.md');
+    const frei = await kanaele(registerFilesIpc, { ziel: kopie }).speichereUnter(datei, puffer);
+
+    expect(frei).toMatchObject({ ok: true, path: kopie });
+    expect(readPartLine(lies(kopie))).toBe(null);
+    expect(lies(kopie)).toBe(frei.content);
+    expect(geaendert(vorher, d)).toEqual(['Gerettet.md']);
+  });
+
+  // Sicherheits-Review des Bündels 3E-000492, Runde 1, Hinweis 1: Den Pfad der
+  // Quelle nennt das Anzeige-Fenster. Der Hauptprozess liest sie nur innerhalb
+  // der Lese-Grenze des Fensters und nicht in einem geschützten Ordner; sonst
+  // gilt sie als unbekannt, und das Ziel ist «fremd».
+  it('eine Quelle außerhalb der Lese-Grenze wird nicht gelesen', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const quelle = await geteilt(d, 'Zweites');
+    const fenster = { id: 7 };
+    const gefragt = [];
+    const grenze = (innen) => ({
+      owner: fenster,
+      liegtInLeseGrenze: async (owner, pfad) => {
+        gefragt.push([owner, pfad]);
+        return innen;
+      },
+    });
+    const gelesen = vi.spyOn(fsPromises, 'readFile');
+    const vonQuelle = () =>
+      gelesen.mock.calls.filter(([p]) => path.basename(String(p)).startsWith('Zweites'));
+    try {
+      // Gegenprobe: Innerhalb der Grenze wird die Quelle gelesen.
+      expect(await bestimmeZiel(quelle.datei, datei, puffer, grenze(true))).toEqual({
+        art: 'fremd',
+      });
+      expect(vonQuelle().length).toBeGreaterThan(0);
+      expect(gefragt).toEqual([[fenster, quelle.datei]]);
+
+      gelesen.mockClear();
+      expect(await bestimmeZiel(quelle.datei, datei, puffer, grenze(false))).toEqual({
+        art: 'fremd',
+      });
+      expect(vonQuelle()).toEqual([]);
+
+      // Ohne Grenz-Prüfung wird nicht gelesen.
+      gelesen.mockClear();
+      expect(await bestimmeZiel(quelle.datei, datei, puffer)).toEqual({ art: 'fremd' });
+      expect(vonQuelle()).toEqual([]);
+    } finally {
+      gelesen.mockRestore();
+    }
+  });
+
+  it('das eigene Dokument gilt nur mit bestandener Grenz-Prüfung als eigen', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const innen = { owner: null, liegtInLeseGrenze: async () => true };
+    const aussen = { owner: null, liegtInLeseGrenze: async () => false };
+    const gefragt = [];
+    const geschuetzt = {
+      ...innen,
+      checkTarget: async (...angaben) => {
+        gefragt.push(angaben);
+        return { ok: false, error: 'guard:protectedFolder' };
+      },
+    };
+
+    expect(await bestimmeZiel(datei, datei, puffer, innen)).toEqual({ art: 'eigen' });
+    expect(await bestimmeZiel(datei, datei, puffer, aussen)).toEqual({ art: 'fremd' });
+    expect(await bestimmeZiel(datei, datei, puffer, geschuetzt)).toEqual({ art: 'fremd' });
+    expect(gefragt).toEqual([['file:saveAs', datei, 'read']]);
+  });
+
+  it('am Kanal: eine Quelle in einem geschützten Ordner macht das eigene Dokument nicht beschreibbar', async () => {
+    const d = ordner();
+    const { datei, puffer } = await geteilt(d, 'Bericht');
+    const vorher = dateien(d);
+    const meldungen = [];
+    const k = kanaele(registerFilesIpc, {
+      ziel: [datei],
+      frage: (optionen) => {
+        meldungen.push(optionen.message);
+        return { response: 0 };
+      },
+      // Das Ziel ist frei, das Lesen der Quelle weist die Prüfung ab.
+      checkTarget: async (_kanal, _pfad, umfang) =>
+        umfang === 'read' ? { ok: false, error: 'guard:protectedFolder' } : null,
+    });
+
+    const r = await k.speichereUnter(datei, `${puffer}Nachtrag.\n`, { expected: puffer });
+
+    expect(r).toMatchObject({ ok: false, canceled: true });
+    expect(meldungen).toEqual(['statusbar.saveAsForeignSplit']);
+    expect(geaendert(vorher, d)).toEqual([]);
   });
 });

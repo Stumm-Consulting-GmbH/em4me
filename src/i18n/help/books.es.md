@@ -104,12 +104,12 @@ En los extremos no hay vuelta circular. En lugar de saltar en silencio al otro e
 
 ## Mover archivos de capítulo
 
-Como la ubicación de la carpeta es libre, su cambio tiene un comando propio: **Mover el archivo del capítulo…** en el menú contextual de una entrada. Pide una carpeta de destino dentro de la carpeta del libro y mueve allí el archivo. Dos cosas se actualizan en consecuencia:
+Como la ubicación de la carpeta es libre, su cambio tiene un comando propio: **Mover el archivo del capítulo…** en el menú contextual de una entrada. Pide una carpeta de destino dentro de la carpeta del libro y mueve allí el archivo, en un [documento dividido](document-parts.md) con todas sus partes; las subpáginas se quedan en su sitio. Dos cosas se actualizan en consecuencia:
 
 - las **referencias** al archivo desde otros documentos,
 - el **árbol de capítulos**, cuya entrada conserva el mismo sitio y los mismos subcapítulos.
 
-Un destino fuera de la carpeta del libro se rechaza, igual que un destino en el que ya hay un archivo con ese nombre. El archivo del libro no se puede mover. Renombrar un archivo de capítulo funciona como con cualquier otro archivo y actualiza el árbol de capítulos del mismo modo.
+Un destino fuera de la carpeta del libro se rechaza, igual que un destino en el que ya hay un archivo con ese nombre o un archivo con el nombre de una de sus partes. El mensaje nombra el archivo que ocupa el nombre. Puede ser una parte sobrante de un documento dividido que se borró antes; cambiar el nombre de ese archivo o moverlo, o borrarlo si ya no se necesita, lo resuelve. El archivo del libro no se puede mover. Renombrar un archivo de capítulo funciona como con cualquier otro archivo y actualiza el árbol de capítulos del mismo modo.
 
 ## Reparar capítulos faltantes
 

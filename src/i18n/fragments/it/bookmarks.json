@@ -1,7 +1,7 @@
 {
   "bookmarks.title": "Segnalibri",
   "bookmarks.toggle": "Segnalibri",
-  "bookmarks.toggleTitle": "Mostra/nascondi pannello Segnalibri (Ctrl+Maiusc+L)",
+  "bookmarks.toggleTitle": "Mostra/nascondi pannello Segnalibri",
   "bookmarks.empty": "Nessun segnalibro. Aggiungine uno con Ctrl+D.",
   "bookmarks.add": "Aggiungi il file attivo",
   "bookmarks.add.toast": "Segnalibro aggiunto: {name}",

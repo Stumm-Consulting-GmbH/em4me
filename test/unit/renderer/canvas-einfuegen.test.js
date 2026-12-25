@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { EditorState } from '@codemirror/state';
+
 // getDocText ist im Bestand ein Cache über einer WeakMap; für die Attrappe
 // genügt die Zeichenketten-Form des Dokuments.
 vi.mock('../../../src/renderer/modules/app/api.js', () => ({
@@ -32,6 +34,7 @@ vi.mock('../../../src/renderer/modules/views/views.js', () => ({
 }));
 
 const { FORMAT_COMMANDS } = await import('../../../src/renderer/modules/editor/editor-format.js');
+const { schreibschutzFuer } = await import('../../../src/renderer/modules/editor/text-luecke.js');
 const { insertCanvas } = await import('../../../src/shared/markdown-format.js');
 const { findCanvasFences, parseCanvasFence } =
   await import('../../../src/shared/canvas/canvas-core.js');
@@ -190,9 +193,12 @@ describe('Canvas einfügen: ohne änderbares Dokument (4T-001682, AK4)', () => {
     // Dokument ohne Änderungsmodus trägt einen schreibgeschützten Editor, und
     // die Palette gibt ein Kommando nicht frei, dessen Verfügbarkeits-Bedingung
     // im aktuellen Kontext nicht zutrifft (gedimmter Eintrag).
-    expect(lies('src/renderer/modules/editor/editor.js')).toContain(
-      'EditorState.readOnly.of(!tab.editMode)',
-    );
+    // 4T-003450: Den Schreibschutz baut `schreibschutzFuer`; gemessen wird er am
+    // Editor-Zustand, der Quelltext nur dafür, dass der Editor ihn einsetzt.
+    const gesperrt = (editMode) =>
+      EditorState.create({ extensions: schreibschutzFuer({ editMode }) }).readOnly;
+    expect([gesperrt(false), gesperrt(true)]).toEqual([true, false]);
+    expect(lies('src/renderer/modules/editor/editor.js')).toContain('schreibschutzFuer(tab)');
 
     // 4T-001697: Die zweite Sperre wird am Modell gemessen statt am Quelltext.
     // Das Quelltext-Muster von 4T-001682 hat die Umstellung der Palette auf das

@@ -6,16 +6,12 @@
 // Temp-Verzeichnis, Soft-Timer per Fake-Timer feuern. Ein Fake-Index wäre
 // hier die schwächere Prüfung, weil gerade der Ordner-Bezug und die
 // Frontmatter-Auswertung am realen Aufbau hängen.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  backlinksFor,
-  releaseRoot,
-  rootForActiveFile,
-  verweisZiele,
-} from '../../src/main/backlinks.js';
+import { backlinksFor, rootForActiveFile, verweisZiele } from '../../src/main/backlinks.js';
+import { baueIndizesAb } from './index-abbau-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -43,11 +39,10 @@ async function indexFor(activeFile, ownerKey, areaRoot) {
   return result;
 }
 
-afterEach(() => {
-  vi.useFakeTimers();
-  for (const root of openRoots) releaseRoot(root);
-  vi.advanceTimersByTime(61_000);
-  vi.useRealTimers();
+afterEach(async () => {
+  // 4T-003347: alle Halter-Kennungen freigeben und das Schreiben des Abbaus
+  // abwarten, bevor der Wegwerf-Ordner weg ist (index-abbau-helfer.js).
+  await baueIndizesAb(openRoots);
   openRoots.clear();
   for (const dir of tmpDirs) {
     try {

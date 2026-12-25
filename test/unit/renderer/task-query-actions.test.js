@@ -271,6 +271,43 @@ describe('4T-001978: Abhaken aus der Abfrage — wohin der Handgriff geht', () =
   });
 });
 
+// 4T-003400 (Nachtrag Fehler-Release 2): Der Schritt `complete-task` eines
+// Workflows fand die Zeile im ungespeicherten Stand eines anderen Fensters
+// (dort eben angehängt). Das startende Fenster zeigt das Dokument unverändert
+// im aktiven Reiter; ohne Vorrang hielt der Lauf mit dem Konflikt-Hinweis an.
+describe('4T-003400: Abhaken eines Workflows, der Stand liegt in einem anderen Fenster', () => {
+  const ANGEHAENGT = `- [ ] Neu ${DUE} 2099-04-04`;
+
+  it('aktiver, unveränderter Reiter: der Auftrag geht zuerst an das andere Fenster', async () => {
+    const aufgaben = reiter(PFAD, PLATTE);
+    const view = fenster({ aufgaben, aktiv: true });
+    uebergabe = () => ({ delegiert: true });
+    const ziel = treffer(ANGEHAENGT, 5);
+    expect(await toggleTaskFromQuery(ziel, { fremderStandZuerst: true })).toBe(true);
+    expect(uebergaben).toEqual([{ hit: ziel, bearbeitung: { art: 'toggle' } }]);
+    expect(view.state.doc.toString()).toBe(PLATTE);
+    expect(hinweise).toEqual([]);
+    expect(platte).toEqual([]);
+  });
+
+  it('hält kein anderes Fenster den Stand, hakt der Editor hier ab wie bisher', async () => {
+    const aufgaben = reiter(PFAD, PLATTE);
+    const view = fenster({ aufgaben, aktiv: true });
+    expect(await toggleTaskFromQuery(treffer(), { fremderStandZuerst: true })).toBe(true);
+    expect(uebergaben).toHaveLength(1);
+    expect(view.state.doc.line(3).text).toBe(ALPHA_ERLEDIGT);
+  });
+
+  it('ein geänderter aktiver Reiter hier behält den Vorrang, ohne Übergabe', async () => {
+    const aufgaben = reiter(PFAD, PUFFER, PLATTE);
+    const view = fenster({ aufgaben, aktiv: true });
+    uebergabe = () => ({ delegiert: true });
+    expect(await toggleTaskFromQuery(treffer(), { fremderStandZuerst: true })).toBe(true);
+    expect(uebergaben).toEqual([]);
+    expect(view.state.doc.line(3).text).toBe(ALPHA_ERLEDIGT);
+  });
+});
+
 describe('4T-001978: gemeinsamer Schreibweg von Verschieben und Dialog-Übernahme', () => {
   it('ein anderes Fenster hält den ungespeicherten Stand: Auftrag mit der neuen Zeile (AK11, AK12)', async () => {
     fenster();

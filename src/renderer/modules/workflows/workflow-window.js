@@ -123,6 +123,9 @@ export function applyBufferEdit(path, edit, expected) {
   const stand = pufferStand(path);
   if (!stand) return { ok: false, code: 'bufferUnavailable' };
   const { open, view, text: alt } = stand;
+  // 4T-003450: Ein Text mit Lücke nimmt keine Änderung an; ohne diese Zeile
+  // meldete der Schritt trotzdem Erfolg.
+  if (open.tab.textUnvollstaendig) return { ok: false, code: 'bufferUnavailable' };
   // 4T-002690: Zwischen Lesen und Anwenden geändert: kein ungeprüfter Stand.
   if (typeof expected === 'string' && alt !== expected) {
     return { ok: false, code: 'bufferChanged' };
@@ -232,7 +235,12 @@ export async function runWindowAction(ergebnis) {
   if (handgriff.action === 'completeTask') {
     await folgeDerPlatte(pfad);
     const ziel = { path: pfad, line: handgriff.line, taskText: handgriff.taskText };
-    if (!(await toggleTaskFromQuery(ziel))) return fehlschlag('taskConflict');
+    // 4T-003400 (Nachtrag Fehler-Release 2): Die Zeile stammt aus dem Stand,
+    // den der Hauptprozess gelesen hat, ungespeichert vor der Platte; hält ihn
+    // ein anderes Fenster, hakt dieses ab.
+    if (!(await toggleTaskFromQuery(ziel, { fremderStandZuerst: true }))) {
+      return fehlschlag('taskConflict');
+    }
     return erfolg('edited', 'taskToggle');
   }
   if (handgriff.action === 'close') {

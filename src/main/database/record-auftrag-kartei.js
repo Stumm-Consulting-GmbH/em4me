@@ -44,14 +44,17 @@ const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const {
   parseTableDefinition,
   istKarteiForm,
+  istReservierterFeldName,
 } = require('../../shared/database/table-definition.js');
 const {
   KARTEIKARTEN_ARTEN,
   karteikartenArt,
   karteikartenWerte,
 } = require('../../shared/database/karteikarte.js');
+const { DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
 const { isInsideArea, sanitizeNewFileName } = require('../area/area-path.js');
 const { MD_EXTENSION_RE } = require('../documents/document-parts-io.js');
+const { isPartBasename } = require('../../shared/document-parts.js');
 const { LAGEN, ART_ANLEGEN, befund } = require('./record-auftrag-pruefung.js');
 // 4T-002389 (Schritt 4): die Übertragung der Belege vor dem Löschen (4T-002390).
 const { baueBelegUebertragung, zaehleBelegeDerTabelle } = require('./change-log.js');
@@ -61,6 +64,8 @@ function alsText(fehler) {
 }
 
 // Text und Dateikopf eines Dokuments; null, wenn es fehlt oder unlesbar ist.
+// `unlesbar` ist wahr, wenn ein Dateikopf da ist, sich aber nicht lesen lässt
+// (4T-003219).
 async function dokumentVon(fsp, pfad) {
   let roh;
   try {
@@ -68,7 +73,8 @@ async function dokumentVon(fsp, pfad) {
   } catch {
     return null;
   }
-  return { text: roh, frontmatter: extractFrontmatter(roh).data };
+  const kopf = extractFrontmatter(roh);
+  return { text: roh, frontmatter: kopf.data, unlesbar: kopf.data === null && !!kopf.parseError };
 }
 
 // Ein Datensatz in der Gestalt, die der Bestand für die Tabellen-Form führt:
@@ -84,9 +90,11 @@ function datensatzAus(kennung, frontmatter, definition) {
  * @param {object} fsp Dateizugriff (`readFile`).
  * @param {string} kopfPfad Pfad der Tabellen-Datei.
  * @param {object} definition Die Definition der Tabelle.
- * @returns {Promise<{ok: true, dateien: Array<object>}|{ok: false, grund: string}>}
+ * @returns {Promise<{ok: true, dateien: Array<object>, unlesbar: Array<string>}|{ok: false, grund: string}>}
  *   Je Karteikarte `{pfad, text, kopf: false, karteikarte: true, records, doppelt}`,
  *   nach Pfad geordnet. Leer, wenn eine zweite Kartei-Tabelle im Ordner liegt.
+ *   `unlesbar` nennt die Pfade der Dokumente, deren Dateikopf sich nicht lesen
+ *   lässt (4T-003219); sie fehlen in `dateien`.
  */
 async function leseKarteikarten(fsp, kopfPfad, definition) {
   const ordner = path.dirname(kopfPfad);
@@ -106,15 +114,20 @@ async function leseKarteikarten(fsp, kopfPfad, definition) {
     .map((e) => e.name)
     .sort();
   const dateien = [];
+  const unlesbar = [];
   for (const name of namen) {
     const pfad = path.join(ordner, name);
     if (pfad === kopfPfad) continue;
     const dokument = await dokumentVon(fsp, pfad);
+    // Eine Teil-Datei eines geteilten Dokuments wäre auch lesbar keine Karteikarte.
+    const teil = isPartBasename(path.basename(name, path.extname(name)));
+    if (dokument !== null && dokument.unlesbar && !teil) unlesbar.push(pfad);
     if (dokument === null || dokument.frontmatter === null) continue;
     const { frontmatter } = dokument;
     // Eine zweite Kartei-Tabelle im Ordner: Die Zugehörigkeit ist nicht
     // eindeutig, und keine der beiden führt die Dokumente als Karteikarten.
-    if (istKarteiForm(parseTableDefinition(frontmatter))) return { ok: true, dateien: [] };
+    if (istKarteiForm(parseTableDefinition(frontmatter)))
+      return { ok: true, dateien: [], unlesbar: [] };
     const art = karteikartenArt({ pfad, frontmatter, tabellenPfad: kopfPfad, istVorlage: null });
     if (art.art !== KARTEIKARTEN_ARTEN.karteikarte) continue;
     dateien.push({
@@ -126,7 +139,7 @@ async function leseKarteikarten(fsp, kopfPfad, definition) {
       doppelt: new Set(),
     });
   }
-  return { ok: true, dateien };
+  return { ok: true, dateien, unlesbar };
 }
 
 // Der einteilige Schlüssel einer Definition als Feld-Name, sonst null.
@@ -142,10 +155,14 @@ function aufnahmePfad(bereichsWurzel, angabe) {
   return absolut;
 }
 
-// Ein Wert der Anweisung für ein Feld, ohne Rücksicht auf die Schreibung.
-function hatWert(werte, feldName) {
+// Ergänzt die Schnittstelle dieses Feld selbst? Nicht, wenn die Anweisung es
+// nennt (ohne Rücksicht auf die Schreibung), und nie das Feld mit dem Namen der
+// Kennung (4T-002668): Dort stünde die Kennung der Vorlage oder der Name, und der
+// Auftrag scheiterte an einem Wert, den niemand eingegeben hat.
+function ergaenzbar(werte, feldName) {
+  if (istReservierterFeldName(feldName)) return false;
   const klein = feldName.toLowerCase();
-  return Object.keys(werte).some((name) => name.toLowerCase() === klein);
+  return !Object.keys(werte).some((name) => name.toLowerCase() === klein);
 }
 
 /**
@@ -182,7 +199,7 @@ async function ergaenzeKarteiWerte(anweisungen, definitionen, bereichsWurzel, fs
     if (angabe.nameAusKennung === true) continue;
     if (angabe.name !== undefined) {
       const feld = schluesselFeld(gelesen.definition);
-      if (feld !== null && !hatWert(anweisung.werte, feld)) anweisung.werte[feld] = angabe.name;
+      if (feld !== null && ergaenzbar(anweisung.werte, feld)) anweisung.werte[feld] = angabe.name;
       if (angabe.vorlage === undefined) continue;
       // 4T-002405 (F5 A): Die übrigen Felder kommen aus der Vorlage; der
       // Schlüssel steht oben bereits auf dem Namen und wird nicht überschrieben.
@@ -196,7 +213,7 @@ async function ergaenzeKarteiWerte(anweisungen, definitionen, bereichsWurzel, fs
         continue;
       }
       for (const wert of karteikartenWerte(vorlage.frontmatter, gelesen.definition)) {
-        if (!wert.fehlt && !hatWert(anweisung.werte, wert.name))
+        if (!wert.fehlt && ergaenzbar(anweisung.werte, wert.name))
           anweisung.werte[wert.name] = wert.text;
       }
       continue;
@@ -208,11 +225,21 @@ async function ergaenzeKarteiWerte(anweisungen, definitionen, bereichsWurzel, fs
       continue;
     }
     for (const wert of karteikartenWerte(dokument.frontmatter, gelesen.definition)) {
-      if (!wert.fehlt && !hatWert(anweisung.werte, wert.name))
+      if (!wert.fehlt && ergaenzbar(anweisung.werte, wert.name))
         anweisung.werte[wert.name] = wert.text;
     }
   }
   return lagen;
+}
+
+// 4T-002668: Trägt der Dateikopf den Namen der Kennung in anderer Schreibung
+// (`DB-Record`)? Das Schreiben ersetzte dann diese Angabe durch die neue Kennung,
+// gelesen wird aber allein `db-record`: Der Wert wäre verloren, und das Dokument
+// wäre trotz gemeldetem Erfolg kein Datensatz der Tabelle.
+function traegtNamensgleiche(frontmatter) {
+  return Object.keys(frontmatter || {}).some(
+    (name) => name !== DB_RECORD_KEY && istReservierterFeldName(name),
+  );
 }
 
 // 4T-002405 (Epic 3E-000266, F5 A): Die Vorlage einer Kopie, frisch gelesen.
@@ -233,6 +260,10 @@ async function karteikarteDerVorlage(angabe, tabelle, { bereichsWurzel, fsp, tab
   });
   if (art.art !== KARTEIKARTEN_ARTEN.karteikarte)
     return { lage: befund(LAGEN.karteiVorlageUnbrauchbar, { ...stelle, grund: art.art }) };
+  // Nachtrag vom 2026-12-23: Diese Vorlage ist lesbar und eine Karteikarte; der
+  // eigene Grund führt zu dem Text, der die doppelte Angabe nennt.
+  if (traegtNamensgleiche(dokument.frontmatter))
+    return { lage: befund(LAGEN.karteiVorlageUnbrauchbar, { ...stelle, grund: 'kennungDoppelt' }) };
   return dokument;
 }
 
@@ -289,7 +320,7 @@ async function aufzunehmendeDatei(schritt, bereichsWurzel, fsp) {
     tabellenPfad: bestand.pfad,
     istVorlage: null,
   });
-  if (art.art !== KARTEIKARTEN_ARTEN.ohneKennung)
+  if (art.art !== KARTEIKARTEN_ARTEN.ohneKennung || traegtNamensgleiche(dokument.frontmatter))
     return { lage: befund(LAGEN.karteiAufnahmeUnmoeglich, { ...stelle, grund: art.art }) };
   // Hat jemand den Dateikopf zwischen dem Lesen vor den Sperren und jetzt
   // geändert, wäre der Beleg ein anderer Stand als der der Datei.
@@ -334,7 +365,18 @@ async function loeseKarteiZiele(schritte, bereichsWurzel, fsp) {
     // bleibt allein der Schritt ohne Datei, das erzwungene Ändern oder Löschen
     // einer von Hand gelöschten Karteikarte.
     if (schritt.fehlt) {
-      lagen.push(befund(LAGEN.karteiTabelle, stelle));
+      // 4T-003219 (Auflage 2): Liegen im Ordner Dokumente mit unlesbarem
+      // Dateikopf, ist die gesuchte Karteikarte vermutlich eines davon; die Lage
+      // nennt sie, statt von einer fehlenden Datei zu sprechen.
+      const unlesbar = Array.isArray(bestand.unlesbar) ? bestand.unlesbar : [];
+      lagen.push(
+        unlesbar.length > 0
+          ? befund(LAGEN.karteikarteUnlesbar, {
+              ...stelle,
+              dokumente: unlesbar.map((p) => path.basename(p, path.extname(p))),
+            })
+          : befund(LAGEN.karteiTabelle, stelle),
+      );
       continue;
     }
     if (anweisung.art !== ART_ANLEGEN) continue;

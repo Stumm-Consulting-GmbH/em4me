@@ -60,7 +60,7 @@ import {
 import { activatePane } from '../tabs/tabs.js';
 import { saveTab, saveTabAs } from './save-export.js';
 // 4T-001789 (Epic 3E-000255): gemeinsame Meldung der Begleit-Fehlschläge.
-import { begleitFehlerMeldung } from './rename-companion.js';
+import { begleitFehlerMeldung, verwaisterTeilMeldung } from './rename-companion.js';
 // 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
 import { grundDesEingriffs } from './datenbank-abweisung.js';
 
@@ -369,6 +369,14 @@ async function commitEdit() {
     const begleit = begleitFehlerMeldung(result && result.code, result || {});
     if (begleit) {
       showTitleLineHint(s.el, begleit.text, true, begleit.dauerMs);
+      finishEdit(s, s.original);
+      return;
+    }
+    // 4T-003216, Nachtrag vom 2026-12-23: Belegt ein übrig gebliebener Teil eines
+    // früher geteilten Dokuments den Namen, nennt die Meldung diese Datei.
+    const teil = verwaisterTeilMeldung(result);
+    if (teil) {
+      showTitleLineHint(s.el, teil.text, true, teil.dauerMs);
       finishEdit(s, s.original);
       return;
     }

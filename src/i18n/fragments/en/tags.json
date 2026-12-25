@@ -23,7 +23,7 @@
   "tagRename.reason.geteilt": "Split document; not renamed here",
   "tags.title": "Tags",
   "tags.toggle": "Tags",
-  "tags.toggleTitle": "Toggle Tags panel (Ctrl+Shift+T)",
+  "tags.toggleTitle": "Toggle Tags panel",
   "tags.filterPlaceholder": "Filter…",
   "tags.empty": "No tags in the current search path",
   "tags.noMatch": "No matches for this filter",

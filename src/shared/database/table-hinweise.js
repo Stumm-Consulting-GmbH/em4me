@@ -44,6 +44,8 @@ const HINWEIS_META = {
   entry: { key: null, expected: 'object' },
   name: { key: 'name', expected: null },
   duplicate: { key: 'name', expected: null },
+  // 4T-002668: Der Name gehört der Kennung einer Karteikarte; das Feld bleibt lesbar.
+  nameReserved: { key: 'name', expected: null },
   type: { key: 'type', expected: null }, // expected: der zulässige Spalten-Typ-Satz
   label: { key: 'label', expected: 'text-or-locale-map' },
   required: { key: 'required', expected: 'boolean' },
@@ -406,6 +408,10 @@ function satzVorlage(code, hinweis, hatPosition, uebersetze) {
 function hinweisSatz(hinweis, uebersetze) {
   const h = hinweis || {};
   const code = String(h.code || '');
+  // 4T-003189: Fehlt einer geteilten Datei ein Teil, sagt die Übersicht dasselbe
+  // wie das geöffnete Dokument; ein eigener Satz je Katalog entfällt.
+  if (code === 'partsMissing')
+    return uebersetze('statusbar.partsMissing').replace('{teile}', () => h.name || '—');
   const hatPosition = typeof h.record === 'number';
   let text = satzVorlage(code, h, hatPosition, uebersetze);
   if (text === null) {

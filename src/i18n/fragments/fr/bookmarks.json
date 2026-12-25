@@ -1,7 +1,7 @@
 {
   "bookmarks.title": "Signets",
   "bookmarks.toggle": "Signets",
-  "bookmarks.toggleTitle": "Afficher/masquer le panneau des signets (Ctrl+Maj+L)",
+  "bookmarks.toggleTitle": "Afficher/masquer le panneau des signets",
   "bookmarks.empty": "Aucun signet. Ajoutez-en un avec Ctrl+D.",
   "bookmarks.add": "Ajouter le fichier actif",
   "bookmarks.add.toast": "Signet ajouté : {name}",

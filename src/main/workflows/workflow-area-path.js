@@ -14,28 +14,24 @@
 // Gemessen wird der tiefste VORHANDENE Vorfahre, weil das Ziel eines Schritts
 // (`create`, `mkdir`, `move`) oft noch nicht existiert.
 //
+// 4T-002654 (Epic 3E-000417), Lösungs-Punkt 6: Den echten Ort ermittelt die
+// Prüf-Funktion der Grenzprüfung (`realLocation` in `grants/path-check.js`)
+// statt eines eigenen Aufstiegs zum Eltern-Ordner. Der eigene Aufstieg hielt
+// eine Verknüpfung ohne Ziel für innerhalb, weil er zum Eltern-Ordner im
+// Bereich aufstieg; ein Schreib-Schritt folgte ihr dann nach außen und legte
+// dort das fehlende Ziel an. `realLocation` weist sie ab (`danglingLink`).
+// Rückgabe und Abweisungs-Codes bleiben, damit die Schritt-Module unverändert
+// bleiben: Auch die Verknüpfung ohne Ziel meldet `outsideArea`, der Grund
+// steht in `detail.fsCode`.
+//
 // Eigener Zustand: keiner.
 'use strict';
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { isInsideArea } = require('../area/area-path');
+const { realLocation } = require('../grants/path-check');
 const { checkAreaPath } = require('../../shared/workflows/workflow-paths.js');
-
-// Echter Ort des tiefsten vorhandenen Vorfahren von `abs` (sich selbst eingeschlossen).
-async function echterVorfahre(abs) {
-  let probe = abs;
-  for (;;) {
-    try {
-      return await fs.realpath(probe);
-    } catch (err) {
-      if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) throw err;
-      const hoeher = path.dirname(probe);
-      if (hoeher === probe) throw err;
-      probe = hoeher;
-    }
-  }
-}
 
 /**
  * Löst einen Schritt-Pfad gegen die Wurzel des Bereichs auf und prüft die Grenze.
@@ -62,13 +58,10 @@ async function resolveAreaPath(rootPath, relPath) {
   let echterOrt;
   try {
     echteWurzel = await fs.realpath(wurzel);
-    echterOrt = await echterVorfahre(abs);
+    echterOrt = await realLocation(abs, fs);
   } catch (err) {
-    return {
-      ok: false,
-      code: 'outsideArea',
-      detail: { path: text, fsCode: err && err.code ? err.code : null },
-    };
+    const fsCode = err && (err.checkCode || err.code) ? err.checkCode || err.code : null;
+    return { ok: false, code: 'outsideArea', detail: { path: text, fsCode } };
   }
   if (!isInsideArea(echteWurzel, echterOrt)) {
     return { ok: false, code: 'outsideArea', detail: { path: text } };

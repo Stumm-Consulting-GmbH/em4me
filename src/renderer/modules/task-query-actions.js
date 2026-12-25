@@ -67,6 +67,7 @@ import { showDateTimePicker } from './calendar/date-picker.js';
 import { scrollToLineAfterOpen } from './views/anchor-navigation.js';
 import { rohZeileDesTreffers } from './query/display-tasks.js'; // 4T-002863
 import { saveTab } from './views/save-export.js';
+import { weiseTextLueckeAb } from './tabs/tabs.js'; // 4T-003450
 import { renderTabbar } from './views/tabbar.js';
 import { scheduleAutoSave, showStatusbarHint } from './views/views.js';
 import { appendContextMenuItem, placeContextMenuAt } from './dialogs/context-menu-utils.js';
@@ -254,9 +255,25 @@ async function writeLineViaMain(hit, newText, insert) {
 // geänderter Reiter dieses Fensters, Platte. true auch, wenn ein anderes
 // Fenster den Auftrag übernommen hat. optionen.uebergeben: Der Auftrag kam
 // bereits aus dem Hauptprozess und wird nicht erneut uebergeben.
+// 4T-003400 (Nachtrag Fehler-Release 2): optionen.fremderStandZuerst (Schritt
+// `complete-task` eines Workflows): Der Hauptprozess hat die Zeile im
+// ungespeicherten Stand eines anderen Fensters gefunden, wenn eines ihn hält.
+// Ist der aktive Reiter hier unverändert, geht der Auftrag dann zuerst an
+// jenes Fenster; der Editor hier kennt eine dort angehängte Zeile nicht.
 export async function toggleTaskFromQuery(hit, optionen = {}) {
   const open = findOpenTab(hit.path);
+  if (
+    optionen.fremderStandZuerst &&
+    !optionen.uebergeben &&
+    open &&
+    isActiveTab(open) &&
+    !open.tab.dirty &&
+    (await uebergibAnPufferFenster(hit, { art: 'toggle' }))
+  ) {
+    return true;
+  }
   if (open && isActiveTab(open)) {
+    if (weiseTextLueckeAb(open.tab)) return false; // 4T-003450
     const view = paneEditors[open.paneIdx];
     if (!view) return false;
     const line = findDocLine(view, hit.line, hit.taskText);
@@ -316,6 +333,7 @@ export function postponedDateValue(value, mode, todayIso) {
 export async function writeTaskHitLine(hit, newText, optionen = {}) {
   const open = findOpenTab(hit.path);
   if (open && isActiveTab(open)) {
+    if (weiseTextLueckeAb(open.tab)) return false; // 4T-003450
     const view = paneEditors[open.paneIdx];
     if (!view) return false;
     const line = findDocLine(view, hit.line, hit.taskText);

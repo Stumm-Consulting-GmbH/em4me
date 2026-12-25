@@ -115,12 +115,16 @@ export async function scharfZustand(pfad) {
 /**
  * Der Grund einer Abweisung in der Sprache der Oberfläche.
  *
- * @param {{code?: string, findings?: object[]}} antwort
+ * @param {{code?: string, findings?: object[], detail?: object}} antwort `detail`
+ *   mit `path` und `teile` beim Code `partsMissing`.
  * @returns {string}
  */
 export function abweisungsGrund(antwort) {
   const befunde = Array.isArray(antwort.findings) ? antwort.findings : [];
   if (antwort.code === 'findings' && befunde.length > 0) return befundZeile(befunde[0]);
+  // 4T-003189: derselbe Satz wie beim Halt im Lauf, mit den fehlenden Teilen.
+  if (antwort.code === 'partsMissing')
+    return einsetzen(t('workflow.fehlschlag.partsMissing'), antwort.detail || {});
   const key = `workflow.scharf.fehler.${antwort.code}`;
   const text = t(key);
   return text === key ? t('workflow.scharf.fehler.unexpected') : text;

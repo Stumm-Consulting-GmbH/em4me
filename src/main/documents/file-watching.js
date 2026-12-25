@@ -5,7 +5,8 @@
 // Auszug aus main.js, 4T-000998 (Epic 3E-000196).
 //
 // Eigentuemer-Zustand dieses Moduls:
-//   watchers : Map<filePath, { watcher, owners: Set<webContents.id>, polling }>
+//   watchers : Map<filePath, { watcher, owners: Set<webContents.id>, polling,
+//              ausstehend: Set<webContents.id> }>
 //
 // Fremder Zustand (die Fenster-Registry) kommt als Getter, weil die
 // Fenster-Verwaltung ihrerseits unwatchAllForOwner braucht.
@@ -62,6 +63,34 @@ function stoppeNachlauf(entry) {
 }
 
 /**
+ * Sendet eine Meldung an genau ein Fenster und fängt dessen Fehler (4T-003190):
+ * Ein nicht erreichbares Fenster darf den übrigen die Meldung nicht nehmen.
+ *
+ * @param {Map} fensterListe Fenster-Registry, vom Aufrufer einmal vorab geholt.
+ * @param {number} id Kennung des Fensters.
+ * @param {string} kanal Name der Meldung.
+ * @param {string} filePath Pfad der Datei.
+ * @param {...any} rest Weitere Angaben der Meldung.
+ * @returns {'gesendet'|'entfallen'|'gescheitert'} «entfallen» heißt, das Fenster
+ *   gibt es nicht mehr; dafür ist nichts nachzuholen.
+ */
+function sendeAnFenster(fensterListe, id, kanal, filePath, ...rest) {
+  try {
+    const win = fensterListe.get(id);
+    if (!win || win.isDestroyed()) return 'entfallen';
+    win.webContents.send(kanal, filePath, ...rest);
+    return 'gesendet';
+  } catch (err) {
+    console.warn(
+      `Datei-Beobachtung: Meldung ${kanal} an Fenster ${id} gescheitert:`,
+      filePath,
+      err && err.message,
+    );
+    return 'gescheitert';
+  }
+}
+
+/**
  * Baut die Datei-Beobachtung.
  *
  * @param {object} deps Abhaengigkeiten aus main.js.
@@ -72,7 +101,8 @@ function createFileWatching(deps) {
   const { windows } = deps;
 
   // File-Watcher pro Datei mit Refcounting ueber Fenster-IDs.
-  //   filePath -> { watcher, owners: Set<webContents.id> }
+  //   filePath -> { watcher, owners: Set<webContents.id>, polling, kennung,
+  //                 pruefung, rohTimer, ausstehend: Set<webContents.id> }
   const watchers = new Map();
 
   function watchFile(filePath, ownerId) {
@@ -95,6 +125,9 @@ function createFileWatching(deps) {
         kennung: inhaltsKennung(filePath),
         pruefung: Promise.resolve(),
         rohTimer: null,
+        // 4T-003190: Fenster, an die die Meldung des zuletzt gesehenen Inhalts
+        // gescheitert ist; die nächste Prüfung holt sie nach.
+        ausstehend: new Set(),
       };
       watchers.set(filePath, entry);
       const eintrag = entry;
@@ -105,17 +138,22 @@ function createFileWatching(deps) {
       // Ein gescheitertes Glied wird am Kettenende gefangen und protokolliert;
       // ohne den Fang liefe die abgelehnte Kette in die Auffang-Ebene des
       // Haupt-Prozesses, die das Programm beendet (Zweitblick, Behebungen der
-      // Abnahme 001, Runde 1, Nr. 1). Als gesehen gilt ein Inhalt erst nach
-      // gelungener Meldung; scheitert sie, meldet die nächste Prüfung ihn
-      // erneut (Runde 2, Nr. 1).
+      // Abnahme 001, Runde 1, Nr. 1). Als gesehen gilt ein Inhalt, sobald die
+      // Meldung an alle Fenster versucht ist. Scheitert sie vorher, etwa am
+      // Zugriff auf die Fenster-Liste, meldet die nächste Prüfung ihn allen
+      // erneut (Runde 2, Nr. 1). Scheitert sie nur an einzelnen Fenstern, holt
+      // die nächste Prüfung sie bei gleichem Inhalt allein für diese nach; ein
+      // neuer Inhalt geht wieder an alle und löst das Ausstehende ab (4T-003190).
       const pruefe = () => {
         eintrag.pruefung = eintrag.pruefung
           .then(async () => {
             if (watchers.get(filePath) !== eintrag) return;
             const vorher = await eintrag.kennung;
             const jetzt = await inhaltsKennung(filePath);
-            if (jetzt === null || jetzt === vorher) return;
-            await melde();
+            if (jetzt === null) return;
+            const neuerInhalt = jetzt !== vorher;
+            if (!neuerInhalt && eintrag.ausstehend.size === 0) return;
+            eintrag.ausstehend = await melde(neuerInhalt ? eintrag.owners : eintrag.ausstehend);
             eintrag.kennung = jetzt;
           })
           .catch((err) => {
@@ -130,7 +168,10 @@ function createFileWatching(deps) {
         eintrag.rohTimer = setTimeout(pruefe, ROH_NACHLAUF_MS);
       });
 
-      const melde = async () => {
+      // Meldet den Inhalt an die Fenster `ziele` und liefert die Kennungen
+      // derer, bei denen das gescheitert ist.
+      const melde = async (ziele) => {
+        const gescheitert = new Set();
         // Eigene Schreibvorgaenge nicht als externer Change melden; eine
         // abweichende (echte externe) Aenderung im Self-Writing-Fenster
         // wird durchgelassen (M-15, 4T-000173).
@@ -143,21 +184,24 @@ function createFileWatching(deps) {
         // im Dialog. Vorher erfuhren sie nichts und zeigten weiter den alten
         // Stand. Ein eigener Stand ohne Fenster bleibt fuer alle unterdrueckt.
         const eigen = await eigenerStand(filePath);
-        if (eigen && eigen.fenster == null) return;
-        for (const id of eintrag.owners) {
+        if (eigen && eigen.fenster == null) return gescheitert;
+        const zusatz = eigen ? [{ grund: GRUND_ANDERES_FENSTER }] : [];
+        // 4T-003190: außerhalb des Fangs je Fenster. Ist schon die Liste nicht
+        // lesbar, ist noch kein Fenster benachrichtigt, und die ganze Meldung
+        // muss wiederholt werden.
+        const fensterListe = windows();
+        for (const id of ziele) {
           if (eigen && id === eigen.fenster) continue;
-          const win = windows().get(id);
-          if (!win || win.isDestroyed()) continue;
-          if (eigen)
-            win.webContents.send('file:changed', filePath, { grund: GRUND_ANDERES_FENSTER });
-          else win.webContents.send('file:changed', filePath);
+          if (
+            sendeAnFenster(fensterListe, id, 'file:changed', filePath, ...zusatz) === 'gescheitert'
+          )
+            gescheitert.add(id);
         }
+        return gescheitert;
       };
       watcher.on('unlink', () => {
-        for (const id of entry.owners) {
-          const win = windows().get(id);
-          if (win && !win.isDestroyed()) win.webContents.send('file:removed', filePath);
-        }
+        const fensterListe = windows();
+        for (const id of entry.owners) sendeAnFenster(fensterListe, id, 'file:removed', filePath);
       });
       // W-04 (4T-000309): Watcher-Fehler behandeln (z.B. wegfallendes Netz-
       // laufwerk). Ohne Handler wuerde chokidars EventEmitter ein unbehandeltes
@@ -200,13 +244,17 @@ function createFileWatching(deps) {
     if (ersterOwner === undefined) return;
     watchFile(filePath, ersterOwner);
     const neu = watchers.get(filePath);
-    if (neu) for (const id of owners) neu.owners.add(id);
+    if (!neu) return;
+    for (const id of owners) neu.owners.add(id);
+    // 4T-003190: Was vor der Umstellung nicht ankam, bleibt nachzuholen.
+    for (const id of entry.ausstehend) neu.ausstehend.add(id);
   }
 
   async function unwatchFile(filePath, ownerId) {
     const entry = watchers.get(filePath);
     if (!entry) return;
     entry.owners.delete(ownerId);
+    entry.ausstehend.delete(ownerId);
     if (entry.owners.size === 0) {
       stoppeNachlauf(entry);
       await entry.watcher.close();
@@ -222,6 +270,7 @@ function createFileWatching(deps) {
     for (const [p, entry] of watchers.entries()) {
       if (entry.owners.has(ownerId)) {
         entry.owners.delete(ownerId);
+        entry.ausstehend.delete(ownerId);
         if (entry.owners.size === 0) toClose.push(p);
       }
     }
@@ -307,12 +356,9 @@ function createFileWatching(deps) {
     const entry = pfad ? watchers.get(pfad) : null;
     if (!entry) return 0;
     let gemeldet = 0;
+    const fensterListe = windows();
     for (const id of entry.owners) {
-      const win = windows().get(id);
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('file:changed', pfad);
-        gemeldet += 1;
-      }
+      if (sendeAnFenster(fensterListe, id, 'file:changed', pfad) === 'gesendet') gemeldet += 1;
     }
     return gemeldet;
   }

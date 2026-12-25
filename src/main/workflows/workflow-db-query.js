@@ -5,7 +5,8 @@
 //
 // **Ausführen wie die Lese-Ansicht:** Die Abfrage-Datei muss im Index die
 // Marke `db-query` tragen; ihr einer Abfrage-Block wird gelesen wie für die
-// Prüfung (`abfrageDesTextes`, ungespeicherter Stand vor der Platte) und über
+// Prüfung (`abfrageDesTextes`, ungespeicherter Stand vor der Platte), ein
+// geteiltes Dokument dabei als Ganzes (`liesDokument`, 4T-003189), und über
 // `frontmatterQueryFor` ausgeführt, mit der Abfrage-Datei als Träger, damit
 // `this.<Angabe>` gilt wie in ihrer Lese-Ansicht. Aufgaben-Umgebung,
 // Vorlagen-Ordner und Sprache sind dieselben wie beim Kanal der Ansicht
@@ -37,7 +38,7 @@ const { markierteDateien } = require('../database/table-catalog.js');
 const { abfrageDesTextes } = require('../database/listen-auskunft.js');
 const { LAGEN } = require('../database/record-auftrag-pruefung.js');
 const { buildTaskEnv } = require('../index/task-env.js');
-const { readCurrentText } = require('./workflow-content-steps.js');
+const { liesDokument } = require('./workflow-platten-schreibweg.js');
 const { resolveAreaPath } = require('./workflow-area-path.js');
 const { DB_REJECTED } = require('./workflow-db-steps.js');
 const { createDbSchreibStand } = require('./workflow-db-schreibstand.js');
@@ -115,18 +116,21 @@ function createWorkflowDbQuery(deps) {
     const sender = ctx.event && ctx.event.sender ? ctx.event.sender.id : 'workflow';
     backlinks.ensureIndexForDemand(null, `${sender}:database`, ctx.root);
     if (!schreibStand.indexAufEigenenStand(ctx.root)) return fehlschlag('notReady');
-    const abfrageDatei = istAbfrageDatei(ctx.root, ort.abs);
+    // 4T-003189: Die Marke steht im Kopf des Dokuments, der Block vielleicht in
+    // einem hinteren Teil; fehlt ein Teil, hält der Schritt an.
+    const dokument = await liesDokument(backlinks, ctx.root, ort.abs, quelle, 'dbQueryFileMissing');
+    if (!dokument.ok) return dokument;
+    const abfrageDatei = istAbfrageDatei(ctx.root, dokument.kopf);
     if (abfrageDatei === null) return fehlschlag('notReady');
     if (!abfrageDatei) return fehlschlag('dbQueryFileMissing', { path: quelle });
-    const text = await readCurrentText(backlinks, ort.abs);
-    const abfrage = text.ok ? abfrageDesTextes(extractFrontmatter(text.text).body) : null;
+    const abfrage = abfrageDesTextes(extractFrontmatter(dokument.text).body);
     if (abfrage === null) return fehlschlag('dbQueryInvalid', { path: quelle });
     const templatesFolder =
       typeof deps.resolveQueryTemplatesFolder === 'function'
         ? await deps.resolveQueryTemplatesFolder(ctx.owner)
         : null;
     const antwort = backlinks.frontmatterQueryFor(
-      ort.abs,
+      dokument.kopf,
       abfrage,
       ctx.root,
       aufgabenUmgebung(),

@@ -20,4 +20,9 @@
 const WORKFLOWS_EXTENSION_ID = 'workflows';
 const WORKFLOW_FENCE_LANG = 'workflow';
 
-module.exports = { WORKFLOWS_EXTENSION_ID, WORKFLOW_FENCE_LANG };
+// 4T-003197: die Gründe, aus denen ein Workflow ein großes Dokument ungeteilt
+// schreibt und das dem Anwender sagt. Geschlossene Liste: Wirkung des Schritts,
+// Journal des Laufs, Begleitdatei und Anzeige nehmen nur diese Werte an.
+const UNGETEILT_GRUENDE = Object.freeze(['kein-schnittpunkt', 'fremde-datei']);
+
+module.exports = { WORKFLOWS_EXTENSION_ID, WORKFLOW_FENCE_LANG, UNGETEILT_GRUENDE };

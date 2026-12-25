@@ -14,7 +14,7 @@ Si el guardado automático se ejecuta en segundo plano, no se divide nada sin pr
 
 Un **workflow** sigue escribiendo sin dividir un documento corriente que alcanza por primera vez el tamaño de división, sin preguntar; se divide en el siguiente guardado manual con el anuncio habitual (página [Workflows](workflows.md), sección «Comandos de texto y archivos de la base de datos»).
 
-**Para las tablas de base de datos todo esto funciona de forma algo distinta.** Un archivo de tabla de la [base de datos](database.md) es almacenamiento técnico y no su texto: se divide ya a partir de unos 0,7 MB, el corte se sitúa entre dos registros en lugar de delante de un encabezado, y no se anuncia nada — ese archivo nunca fue un lugar en el que usted trabaje a mano. Todo lo demás de esta página se le aplica sin cambios, con una excepción: la búsqueda sobre el área recoge un archivo de tabla sin sus registros, esté en la parte que esté.
+**Para las tablas de base de datos todo esto funciona de forma algo distinta.** Un archivo de tabla de la [base de datos](database.md) es almacenamiento técnico y no su texto: se divide ya a partir de unos 0,7 MB, el corte se sitúa entre dos registros en lugar de delante de un encabezado, y no se anuncia nada — ese archivo nunca fue un lugar en el que usted trabaje a mano. Todo lo demás de esta página se le aplica sin cambios, con una excepción: la búsqueda sobre el área recoge un archivo de tabla sin sus registros, esté en la parte que esté. A esto se añade que un archivo que solo se llama como una parte bloquea los cambios en una tabla repartida hasta que se resuelva la situación (página [Base de datos](database.md), sección «Reparto de grandes conjuntos de datos»).
 
 ## Dónde se corta
 
@@ -44,7 +44,7 @@ Diario de viaje•part-00003.md
 
 El separador es la **viñeta** `•`. Es deliberadamente distinto al de las [subpáginas](subpages.md), que usan la barra de división `∕`: una parte no es una subpágina, y ambas deben distinguirse a simple vista.
 
-Si la carpeta ya contiene un archivo cuyo nombre coincide con una parte pero que no pertenece a este documento, la **primera división** nunca lo reemplaza. El documento permanece entonces sin dividir en su archivo, y la barra de estado le indica una vez el motivo. Un workflow también escribe el documento sin dividir en este caso, sin aviso. En cuanto cambie el nombre del otro archivo o lo mueva, el siguiente guardado divide como de costumbre.
+Si la carpeta ya contiene un archivo cuyo nombre coincide con una parte pero que no pertenece a este documento, la **primera división** nunca lo reemplaza. El documento permanece entonces sin dividir en su archivo, y la barra de estado le indica una vez el motivo. Un workflow también escribe el documento sin dividir en este caso, sin aviso. En cuanto cambie el nombre del otro archivo o lo mueva, el siguiente guardado divide como de costumbre. Si el documento ya está dividido y un archivo así ocupa el nombre de su parte siguiente, el guardado se rechaza. El mensaje nombra el archivo, no se escribe nada y el texto permanece en la pestaña.
 
 Cada archivo de parte es un archivo Markdown corriente y legible por sí mismo. En su cabecera hay una línea técnica que registra su pertenencia y su posición:
 
@@ -61,7 +61,9 @@ Poco, y esa es la intención:
 - **La pestaña y el editor** muestran un documento continuo.
 - **La lista de archivos del área** muestra solo el documento, no sus partes.
 - **La búsqueda** informa de un resultado de una parte posterior como resultado del documento; el salto lo abre en ese punto.
-- **El renombrado** se lleva todas las partes.
+- **Renombrar, mover y borrar** se llevan todas las partes, también al mover un archivo de capítulo en un libro y en un workflow. Si en el destino ya hay un archivo con el nombre del documento o de una de sus partes, se rechaza, y no se mueve ningún archivo. El mensaje nombra el archivo que ocupa el nombre. Puede ser una parte sobrante de un documento dividido que se borró antes; cambiar el nombre de ese archivo o moverlo, o borrarlo si ya no se necesita, lo resuelve. También un archivo situado junto al documento que solo se llama como una de sus partes detiene el cambio de nombre y el movimiento, aunque el documento no esté dividido: el mensaje lo nombra, y no se mueve ningún archivo. Si al borrar queda una parte, el mensaje la nombra.
+- **Las consultas** con `LIST` o `TABLE` y la extracción de datos de los bloques de script muestran el documento en una sola fila, con las etiquetas y los enlaces de todas las partes; el tamaño y el momento de modificación valen para el documento entero.
+- **Los retroenlaces** nombran un enlace de una parte posterior con el nombre del documento. Un clic en él o en el texto de una tarea en una consulta abre el documento en ese punto, sin una segunda pestaña.
 - **La cabecera del primer archivo** lleva la línea de pertenencia. Es el rastro visible de la división y aparece también en las propiedades.
 
 En el gestor de archivos de tu sistema sigues viendo las partes: son archivos reales en tu carpeta.
@@ -72,7 +74,17 @@ Si al abrir falta una parte, porque se ha borrado, movido o aún no se ha sincro
 
 Hay dos salidas. Vuelve a colocar el archivo que falta y el documento estará completo y editable la próxima vez que lo abras, sin que tengas que restablecer nada. O elimina el archivo complementario `.mdd` del documento si quieres continuar sin esa parte: en él está la lista de partes que hace visible el hueco.
 
+Si en la carpeta hay un archivo que se llama como una parte pero no lleva una línea de pertenencia adecuada, la aplicación lo omite y lo nombra al abrir. Si es el último archivo, el documento sigue siendo editable; si por ello falta una parte intermedia, se abre en solo lectura. Si el archivo no pertenece al documento, basta con cambiarle el nombre o moverlo; si pertenece, hay que restablecer en su cabecera la línea de pertenencia, que el mensaje indica literalmente.
+
 Si una parte se ha **modificado** fuera de la aplicación, al guardar se informa de un conflicto y no se sobrescribe nada.
+
+## Guardar como y copias independientes
+
+**«Guardar como…»** convierte un documento dividido en un archivo independiente: lleva el texto entero, pero ninguna línea de pertenencia, y con ello ya no pertenece al original. Lo que cambies y guardes después en él deja sin cambios todos los archivos del original. Si eliges como destino el archivo del propio documento, el comando actúa como «Guardar». Si el destino pertenece a otro documento dividido, la aplicación no lo sustituye; un mensaje lo indica, y el diálogo de guardado aparece de nuevo.
+
+Si ya faltaba una parte al abrir, «Guardar como…» no escribe nada y nombra la parte que falta. Si una parte desaparece solo después de que el documento se abriera por completo, el texto de la pestaña sigue entero: «Guardar como…» en otro lugar lo conserva entonces como documento independiente, aunque antes se haya rechazado el guardado.
+
+Igual de independientes y con el texto entero se crean la exportación como Markdown portable, un archivo nuevo a partir de una plantilla que a su vez está dividida y un documento dividido que se guarda como adjunto. Si falta una parte, no se crea ningún archivo.
 
 ## Reunir las partes
 

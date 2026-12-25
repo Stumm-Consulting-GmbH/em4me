@@ -42,6 +42,7 @@ const {
   ART_LOESCHEN,
 } = require('../../shared/database/record-write.js');
 const { kennungFuer, nummerAus } = require('../../shared/database/record-identity.js');
+const { istReservierterFeldName } = require('../../shared/database/table-definition.js');
 const { einheitlicheUmbrueche } = require('../../shared/database/record-block.js');
 
 // --- Der Katalog der Lagen (B5, AK12) --------------------------------------------------
@@ -69,6 +70,9 @@ const LAGEN = Object.freeze({
   // keine Zelle, in die sein Wert geschrieben werden könnte. Ein stilles
   // Weglassen wäre der eine Fehler, den ein Datenspeicher nicht machen darf.
   feldUnbekannt: 'auftragFeldUnbekannt',
+  // 4T-002668: Der Auftrag schreibt in ein Feld, dessen Name der Kennung der
+  // Karteikarte gehört. Die Lage nennt `feld`.
+  feldReserviert: 'auftragFeldReserviert',
   typVerletzt: 'auftragTypVerletzt',
   pflichtFehlt: 'auftragPflichtAngabeFehlt',
   datensatzUnbekannt: 'auftragDatensatzUnbekannt',
@@ -85,6 +89,11 @@ const LAGEN = Object.freeze({
   gesperrt: 'auftragSperreNichtErlangt',
   vorgangFehlt: 'auftragVorgangNichtGezogen',
   lesenFehlgeschlagen: 'auftragLesenFehlgeschlagen',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
+  // Eine Datei gehört nach ihrem Namen zur geteilten Tabelle, nach ihrem
+  // Dateikopf aber nicht; ausgeführt wird nichts. Die Lage nennt `tabelle`,
+  // `datei` (Name ohne Ordner) und `grund` (`AUSLASS_GRUENDE`).
+  teilPasstNicht: 'auftragTeilPasstNicht',
   schreibenFehlgeschlagen: 'auftragSchreibenFehlgeschlagen',
   belegFehlgeschlagen: 'auftragBelegFehlgeschlagen',
   // 4T-001822 (Epic 3E-000254, B1): Eine Anweisung zum Ändern oder Löschen nennt
@@ -148,8 +157,19 @@ const LAGEN = Object.freeze({
   // 4T-002405 (Epic 3E-000266, F5 A): Die Vorlage einer Kopie ist keine lesbare
   // Karteikarte dieser Tabelle (fehlt, unlesbar, außerhalb des Bereichs, in
   // einem anderen Ordner oder ohne Kennung). Die Lage nennt `tabelle`, `datei`
-  // und `grund`.
+  // und `grund`. Seit dem Nachtrag vom 2026-12-23 sagt der Grund
+  // `kennungDoppelt`, dass die Vorlage die Angabe der Kennung in zwei
+  // Schreibungen trägt; dazu gehört ein eigener Text.
   karteiVorlageUnbrauchbar: 'auftragKarteiVorlageUnbrauchbar',
+  // 4T-003219 (Auflage 3): Die Karteikarte ließe sich nach dem Auftrag nicht
+  // wieder lesen; geschrieben wird nichts. Die Lage nennt `tabelle`, `datei`
+  // und `name` (der Dateiname ohne Endung).
+  karteikarteNichtLesbar: 'auftragKarteikarteNichtLesbar',
+  // 4T-003219 (Auflage 2): Ein Ändern oder Löschen trifft eine Karteikarte, die
+  // fehlt, während im Ordner der Tabelle Dokumente mit unlesbarem Dateikopf
+  // liegen. Die Lage nennt `tabelle`, `id` und `dokumente` (Dateinamen ohne
+  // Endung); sonst gilt `karteiTabelle`.
+  karteikarteUnlesbar: 'auftragKarteikarteUnlesbar',
   // Ein Bruch, den keine der benannten Lagen beschreibt. Er bekommt einen
   // eigenen Code, statt als Sperr-Konflikt oder als Schreibfehler zu erscheinen:
   // Eine falsch benannte Lage führt die Fehlersuche in die falsche Richtung, und
@@ -167,6 +187,8 @@ const LAGE_TEXTE = Object.freeze({
   [LAGEN.tabelleAusserhalb]: 'Die Tabelle liegt außerhalb des Bereichs.',
   [LAGEN.tabelleUnbekannt]: 'Die Tabelle ist nicht lesbar oder trägt keine Definition.',
   [LAGEN.feldUnbekannt]: 'Die Definition der Tabelle kennt dieses Feld nicht.',
+  [LAGEN.feldReserviert]:
+    'Der Name dieses Feldes ist für die Kennung eines Datensatzes reserviert; in das Feld wird nicht geschrieben.',
   [LAGEN.typVerletzt]: 'Der Wert passt nicht zum Typ seines Feldes.',
   [LAGEN.pflichtFehlt]: 'Ein Feld mit Pflicht-Angabe bleibt ohne Wert.',
   [LAGEN.datensatzUnbekannt]: 'Die Tabelle trägt keinen Datensatz mit dieser Kennung.',
@@ -177,6 +199,8 @@ const LAGE_TEXTE = Object.freeze({
   [LAGEN.gesperrt]: 'Eine benötigte Sperre war nicht zu bekommen.',
   [LAGEN.vorgangFehlt]: 'Die Vorgangs-Kennung ließ sich nicht ziehen.',
   [LAGEN.lesenFehlgeschlagen]: 'Eine Datei der Tabelle ließ sich nicht lesen.',
+  [LAGEN.teilPasstNicht]:
+    'Eine Datei gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht.',
   [LAGEN.schreibenFehlgeschlagen]: 'Eine Datei der Tabelle ließ sich nicht bilden oder ersetzen.',
   [LAGEN.belegFehlgeschlagen]: 'Ein Änderungsbeleg ließ sich nicht anfügen.',
   [LAGEN.erwartungFehlt]: 'Die Anweisung nennt keinen zuletzt gelesenen Stand.',
@@ -198,7 +222,11 @@ const LAGE_TEXTE = Object.freeze({
   [LAGEN.karteiDateiVorhanden]: 'Im Ordner der Tabelle liegt bereits eine Datei dieses Namens.',
   [LAGEN.karteiAufnahmeUnmoeglich]: 'Das Dokument lässt sich nicht als Karteikarte aufnehmen.',
   [LAGEN.karteiVorlageUnbrauchbar]:
-    'Die Vorlage der Kopie ist keine lesbare Karteikarte der Tabelle.',
+    'Die Vorlage der Kopie ist keine brauchbare Karteikarte der Tabelle.',
+  [LAGEN.karteikarteNichtLesbar]:
+    'Die Karteikarte ließe sich nach dem Auftrag nicht wieder lesen; es wurde nichts geschrieben.',
+  [LAGEN.karteikarteUnlesbar]:
+    'Die Karteikarte fehlt, und im Ordner der Tabelle liegen Dokumente mit unlesbarem Dateikopf.',
   [LAGEN.unerwartet]: 'Der Auftrag ist an einer unerwarteten Stelle gescheitert.',
 });
 
@@ -519,6 +547,24 @@ function pruefeAnweisung(anweisung, felder, karte, lagen, kommentare = false) {
       lagen.push(befund(LAGEN.feldUnbekannt, { ...stelle, feld: name, angabe: 'werte' }));
       continue;
     }
+    // 4T-002668: Beim Anlegen ist jeder Wert in diesem Feld ein Schreiben, ein
+    // leerer fällt weg. Ob ein Ändern das Feld berührt, zeigt erst der
+    // vorgefundene Stand (`pruefeReserviertesFeld` im Plan).
+    if (istReservierterFeldName(name)) {
+      if (anweisung.art !== ART_ANLEGEN) continue;
+      if (text !== '')
+        lagen.push(
+          befund(LAGEN.feldReserviert, {
+            ...stelle,
+            feld: treffer.feld.name,
+            // Nachtrag vom 2026-12-23: Der Datensatz-Block kennt keine
+            // Karteikarte; der Text nennt dort den Grund ohne sie.
+            karteiForm: !kommentare,
+          }),
+        );
+      delete anweisung.werte[name];
+      continue;
+    }
     const typ = treffer.feld.type;
     const sichtbar = kommentare && typeof text === 'string' ? sichtbarerZellText(text) : text;
     const { error } = zellWert(typ, sichtbar);
@@ -554,7 +600,9 @@ function pruefeAnweisung(anweisung, felder, karte, lagen, kommentare = false) {
     return;
   const genannt = new Set(Object.keys(anweisung.werte).map((name) => name.toLowerCase()));
   for (const feld of felder) {
-    if (feld.required !== true) continue;
+    // 4T-002668: Das reservierte Feld kann niemand füllen; seine Pflicht-Angabe
+    // machte sonst jedes Anlegen unmöglich.
+    if (feld.required !== true || istReservierterFeldName(feld.name)) continue;
     if (!genannt.has(String(feld.name).toLowerCase()))
       lagen.push(befund(LAGEN.pflichtFehlt, { ...stelle, feld: feld.name }));
   }

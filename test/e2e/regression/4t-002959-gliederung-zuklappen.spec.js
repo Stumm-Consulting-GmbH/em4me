@@ -160,3 +160,104 @@ test.describe('4T-002959: Dreieck im Inhaltsverzeichnis klappt die Liste zu', ()
     }
   });
 });
+
+// 4T-003194 (Epic 3E-000493): Zwei Dokumente in derselben Spalte. Der Editor
+// tauscht beim Reiter-Wechsel den ganzen Text; die Faltung des ersten Dokuments
+// muss danach wieder da sein, im Text wie in der Liste, und am zweiten darf sie
+// nicht hängen. Dazu die Hervorhebung: Liegt die Schreibmarke (in «Gerendert»
+// der Bildausschnitt) im zugeklappten Kapitel, trägt dieses die Klasse. Die
+// Texte sind lang, damit «Gerendert» bis zum Abschnitt rollen kann.
+const absaetze = (wort) => Array.from({ length: 40 }, (_, i) => `${wort} ${i + 1}.\n`);
+const EINS = [
+  '# Titel\n',
+  '## Kapitel A\n',
+  ...absaetze('Text A'),
+  '### Abschnitt A1\n',
+  ...absaetze('Text A1'),
+  '## Kapitel B\n',
+  ...absaetze('Text B'),
+].join('\n');
+const ZWEI = ['# Zweites\n', '## Kapitel A\n', '### Abschnitt A1\n', 'Text zwei.\n'].join('\n');
+
+test.describe('4T-003194: Faltung und Hervorhebung über den Reiter-Wechsel', () => {
+  test('in allen vier Ansichten mit zwei Dokumenten', async () => {
+    test.setTimeout(120000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scg-md-3194-'));
+    const eins = path.join(dir, 'Eins.md');
+    const zwei = path.join(dir, 'Zwei.md');
+    fs.writeFileSync(eins, EINS, 'utf8');
+    fs.writeFileSync(zwei, ZWEI, 'utf8');
+    const { app, page, userData } = await launchApp({ args: [eins, zwei] });
+    const aktiv = page.locator(`${EINTRAG}.is-active`);
+    const platzhalter = page.locator(PLATZHALTER);
+    const zeige = async (name, kopf) => {
+      await page.locator(SEL.tabs0).filter({ hasText: name }).click();
+      await expect(page.locator(EINTRAG).first()).toContainText(kopf);
+    };
+    try {
+      await expect(page.locator(SEL.tabs0)).toHaveCount(2, { timeout: 20000 });
+      await page.locator('#btn-outline').click();
+      await expect(page.locator(EINTRAG).first()).toBeVisible({ timeout: 20000 });
+
+      for (const modus of ['source', 'split', 'live', 'rendered']) {
+        await test.step(modus, async () => {
+          const imText = modus !== 'rendered';
+          const flaeche = page.locator(imText ? SEL.editorContent0 : SEL.markdownBody0);
+          await zeige('Zwei', 'Zweites');
+          await ansicht(app, modus);
+          await expect(flaeche).toBeVisible();
+          await zeige('Eins', 'Titel');
+          await ansicht(app, modus);
+          await expect(flaeche).toBeVisible();
+          await expect.poll(() => sichtbar(page)).toBe(4);
+
+          // Stelle im Abschnitt A1, im Text zwei Zeilen unter der Überschrift.
+          // In «Gerendert» zählt der Bildausschnitt: Der Klick legt die
+          // Überschrift unter die Titelzeile, ein Stück weiter gerollt steht
+          // der Text des Abschnitts oben.
+          await eintrag(page, 'Abschnitt A1').locator('.outline-label').click();
+          if (imText) {
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowDown');
+          } else {
+            await expect(flaeche.locator('h3')).toBeInViewport();
+            await flaeche.hover();
+            await page.mouse.wheel(0, 300);
+          }
+          await expect(aktiv).toContainText('Abschnitt A1');
+
+          // Zuklappen: Das Kapitel trägt die Hervorhebung (AK1).
+          await dreieck(page, 'Kapitel A').click();
+          await expect.poll(() => sichtbar(page)).toBe(3);
+          await expect(aktiv).toHaveCount(1);
+          await expect(aktiv).toContainText('Kapitel A');
+          await expect(platzhalter).toHaveCount(imText ? 1 : 0);
+
+          // Das zweite Dokument bleibt offen, obwohl es dieselben
+          // Überschriften trägt (AK4).
+          await zeige('Zwei', 'Zweites');
+          await expect(flaeche).toContainText('Text zwei.');
+          await expect.poll(() => sichtbar(page)).toBe(3);
+          await expect(dreieck(page, 'Kapitel A')).toHaveText('⌄');
+          await expect(platzhalter).toHaveCount(0);
+
+          // Zurück: zu wie zuvor, in Liste und Text (AK3).
+          await zeige('Eins', 'Titel');
+          await expect.poll(() => sichtbar(page)).toBe(3);
+          await expect(dreieck(page, 'Kapitel A')).toHaveText('›');
+          await expect(platzhalter).toHaveCount(imText ? 1 : 0);
+          await expect(aktiv).toContainText('Kapitel A');
+
+          // Aufklappen: wieder die Überschrift selbst (AK2).
+          await dreieck(page, 'Kapitel A').click();
+          await expect.poll(() => sichtbar(page)).toBe(4);
+          await expect(platzhalter).toHaveCount(0);
+          await expect(aktiv).toContainText('Abschnitt A1');
+        });
+      }
+    } finally {
+      await closeApp(app, userData);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+});

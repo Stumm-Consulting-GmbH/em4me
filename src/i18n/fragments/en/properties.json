@@ -19,7 +19,7 @@
   "blockProps.indicatorLabel": "Show block metadata",
   "properties.title": "Properties",
   "properties.toggle": "Properties",
-  "properties.toggleTitle": "Toggle Properties panel (Ctrl+;)",
+  "properties.toggleTitle": "Toggle Properties panel",
   "properties.empty": "No properties in this document",
   "properties.parseError": "YAML parse error: {error}",
   "properties.addDisabledParseError": "Adding fields is disabled while the frontmatter has a YAML error. Please fix it in the editor first.",

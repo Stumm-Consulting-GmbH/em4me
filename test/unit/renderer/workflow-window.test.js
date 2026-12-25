@@ -189,6 +189,15 @@ describe('Bearbeitung des eigenen Puffers', () => {
     expect(ziel.dirty).toBe(true);
   });
 
+  // 4T-003195: Workflow-Befehle suchen über den Titel, wie er im Quelltext steht.
+  it('Überschrift mit Auszeichnung: ohne sie genannt unbekannt, nichts geschrieben', () => {
+    const text = '# Ziel\n## Ein _schräges_ Protokoll\nalt\n## Danach\n';
+    const edit = { ...EINFUEGEN, position: { kind: 'under', heading: 'Ein schräges Protokoll' } };
+    const { ziel } = fenster({ aktiv: false, content: text });
+    expect(applyBufferEdit(PFAD, edit)).toEqual({ ok: false, code: 'headingUnknown' });
+    expect(ziel.content).toBe(text);
+  });
+
   it('ein Fehlschlag der Bearbeitung ändert nichts und nennt den Code', () => {
     const { ziel } = fenster({ aktiv: false, content: PLATTE });
     expect(applyBufferEdit(PFAD, { op: 'replace', search: 'fehlt', replacement: 'x' })).toEqual({

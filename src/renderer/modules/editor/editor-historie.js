@@ -36,12 +36,20 @@ import { keymap } from '@codemirror/view';
 // anderen Änderung des Dokuments. Wiederholen bleibt unverändert.
 export const stempelSchritt = Annotation.define();
 
+// 4T-003452: Der Merker gehört zur Rückgängig-Liste und wandert mit ihr.
+const setzeStempel = StateEffect.define();
+
 const stempelZuoberst = StateField.define({
   create: () => false,
-  update: (wert, tr) => (tr.docChanged ? tr.annotation(stempelSchritt) === true : wert),
+  update: (wert, tr) => {
+    const gesetzt = tr.effects.find((e) => e.is(setzeStempel));
+    if (gesetzt) return gesetzt.value;
+    return tr.docChanged ? tr.annotation(stempelSchritt) === true : wert;
+  },
 });
 
-function stempelGesetzt(state) {
+/** Liegt zuoberst in der Rückgängig-Liste ein Zeitstempel? */
+export function stempelGesetzt(state) {
   return typeof state.field === 'function' && state.field(stempelZuoberst, false) === true;
 }
 
@@ -70,6 +78,19 @@ export function stempelEffekte(state) {
       Prec.highest(keymap.of([{ key: 'Mod-z', run: stempelZuruecknehmen }])),
     ]),
   ];
+}
+
+/**
+ * Effekte, die den Merker auf den Stand einer eingesetzten Liste bringen
+ * (rueckgaengig-je-reiter.js).
+ *
+ * @param {object} state Zustand vor dem Einsetzen.
+ * @param {boolean} gesetzt Liegt in der Liste zuoberst ein Zeitstempel?
+ * @returns {Array} Effekte für `dispatch`.
+ */
+export function stempelHerstellen(state, gesetzt) {
+  if (state.field(stempelZuoberst, false) !== undefined) return [setzeStempel.of(gesetzt)];
+  return gesetzt ? stempelEffekte(state) : [];
 }
 
 /**

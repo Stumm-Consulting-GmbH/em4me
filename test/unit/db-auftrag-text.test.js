@@ -96,6 +96,11 @@ const SCHNITTSTELLE = [
     'Die Tabelle «Kunden» kennt kein Feld «Farbe».',
   ],
   [
+    LAGEN.feldReserviert,
+    { position: 0, tabelle: TAB, id: ID, feld: 'db-record' },
+    'In das Feld «db-record» lässt sich nichts speichern, weil dieser Name für die Kennung der Karteikarte reserviert ist; bitte das Feld in der Tabelle umbenennen. Es wurde nichts gespeichert.',
+  ],
+  [
     LAGEN.typVerletzt,
     { position: 0, tabelle: TAB, id: ID, feld: 'Menge', typ: 'number', wert: 'viel' },
     'Der Wert im Feld «Menge» passt nicht zu dessen Art; bitte den Wert prüfen.',
@@ -232,6 +237,23 @@ const SCHNITTSTELLE = [
     { position: 0, tabelle: TAB, datei: 'Daten/Ada.md', grund: 'ohneKennung' },
     'Die Vorlage der Kopie ist keine lesbare Karteikarte der Tabelle «Kunden»; es wurde nichts angelegt.',
   ],
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  [
+    LAGEN.teilPasstNicht,
+    { position: 0, tabelle: TAB, datei: 'Kunden•part-00002.md', grund: 'ohneZuordnung' },
+    'Nicht ausgeführt: Die Datei «Kunden•part-00002.md» gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht. Bitte Name und Dateikopf dieser Datei in Übereinstimmung bringen. Es wurde nichts geändert.',
+  ],
+  // 4T-003219: Zurücklesen vor dem Schreiben und die unlesbare Karteikarte.
+  [
+    LAGEN.karteikarteNichtLesbar,
+    { tabelle: TAB, datei: 'C:/Bereich/Daten/Ada.md', name: 'Ada' },
+    'Die Karteikarte «Ada» der Tabelle «Kunden» ließe sich nach dieser Änderung nicht mehr lesen; es wurde nichts gespeichert.',
+  ],
+  [
+    LAGEN.karteikarteUnlesbar,
+    { position: 0, tabelle: TAB, id: 'r-00001', dokumente: ['Ada', 'Bob'] },
+    'Der Datensatz r-00001 der Tabelle «Kunden» ist nicht zu finden. Im Ordner der Tabelle liegen Dokumente, deren Dateikopf sich nicht lesen lässt: «Ada» und «Bob»; vermutlich ist er eines davon. Nach dem Berichtigen des Dateikopfs erscheint er wieder. Es wurde nichts gespeichert.',
+  ],
   [
     LAGEN.unerwartet,
     { grund: 'boom' },
@@ -343,6 +365,12 @@ const REGELWERK = [
     REGEL_LAGEN.steckbriefMehrdeutig,
     { grund: 'steckbriefMehrdeutig', steckbriefe: ['A.md', 'B.md', 'C.md'] },
     'Diese Datenbank hat mehrere Steckbriefe: «A.md», «B.md» und «C.md». Solange es mehr als einen gibt, sind ihre Berechtigungen nicht bestimmbar; die Änderung an der Tabelle «Kunden» wurde deshalb nicht gespeichert. Zur Auflösung die überzähligen Steckbriefe entfernen, bis genau einer bleibt.',
+  ],
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  [
+    REGEL_LAGEN.teilPasstNicht,
+    { feld: 'Ort', zieltabelle: 'Orte', datei: 'Orte•part-00002.md' },
+    'Nicht ausgeführt: Die Datei «Orte•part-00002.md» gehört nach ihrem Namen zur Tabelle «Orte», nach ihrem Dateikopf aber nicht; diese Tabelle muss für die Änderung geprüft werden. Bitte Name und Dateikopf dieser Datei in Übereinstimmung bringen. Es wurde nichts geändert.',
   ],
   [
     REGEL_LAGEN.katalogNichtBereit,

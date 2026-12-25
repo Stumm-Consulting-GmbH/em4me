@@ -169,7 +169,7 @@ Questa pagina riguarda sempre **un'**area, quella aperta. Una vista sintetica de
 
 ### Aree recenti
 
-«File → Area → Aree recenti» elenca le aree aperte di recente con il nome della cartella. Un clic apre l'area con le consuete regole. Le aree vengono ripristinate con la sessione; se all'avvio manca una cartella di area, l'applicazione corrispondente non viene ripristinata e viene mostrato un avviso.
+«File → Area → Aree recenti» elenca le aree aperte di recente con il nome della cartella. Un clic apre l'area con le consuete regole. Le aree vengono ripristinate con la sessione; se all'avvio manca una cartella di area, l'applicazione corrispondente non viene ripristinata e viene mostrato un avviso. Una finestra senza area che ne prende il posto si apre con la posizione, la dimensione e lo stato massimizzato della prima finestra di quell'applicazione; schede e area non la seguono.
 
 ### Pagina iniziale di un'area
 

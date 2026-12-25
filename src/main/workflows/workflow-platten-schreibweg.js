@@ -78,6 +78,7 @@ const {
   readStateForSave,
   writeDocumentParts,
   planeTeilung,
+  fremdeTeilDatei,
 } = require('../documents/document-parts-io');
 const {
   readPartLine,
@@ -277,6 +278,27 @@ async function kopfPfadVon(root, abs, anzeige) {
 }
 
 /**
+ * Der Stand eines Fensters, der einem Lauf vor der Platte gilt (4T-003185,
+ * Epic 3E-000492): allein der ungespeicherte. Ein unverändert geöffnetes
+ * Fenster meldet seinen Stand zwar auch, er kann aber hinter der Platte
+ * zurückliegen, solange das Fenster nicht neu geladen hat; ein Schritt setzte
+ * dann einen überholten Text ein oder fand eine Aufgabe nicht. Kennt der
+ * Aufrufer nur `bufferTextFor` (die Auskünfte der Datenbank), bleibt es bei
+ * jedem gemeldeten Stand.
+ *
+ * @param {object|null} backlinks Index mit `ungespeicherterTextFor` oder `bufferTextFor`.
+ * @param {string} pfad absoluter Pfad.
+ * @returns {string|null} der Text, oder null, wenn die Platte gilt.
+ */
+function fensterStandFuerLauf(backlinks, pfad) {
+  if (!backlinks) return null;
+  if (typeof backlinks.ungespeicherterTextFor === 'function') {
+    return backlinks.ungespeicherterTextFor(pfad);
+  }
+  return typeof backlinks.bufferTextFor === 'function' ? backlinks.bufferTextFor(pfad) : null;
+}
+
+/**
  * Ein Dokument so, wie die Anwendung es führt (Zweitblick, Runden 1 und 2): der
  * Pfad der Kopf-Datei und der Text des ganzen Dokuments, also der
  * ungespeicherte Stand eines Fensters, sonst bei einem geteilten Dokument der
@@ -284,7 +306,7 @@ async function kopfPfadVon(root, abs, anzeige) {
  * ihn der Editor zeigt) und bei einem ungeteilten die Datei roh, nur ohne
  * Byte-Order-Zeichen, wie vor 4T-002689. Fehlt ein Teil, hält der Schritt an.
  *
- * @param {object} backlinks Index mit `bufferTextFor`.
+ * @param {object} backlinks Index mit `ungespeicherterTextFor` oder `bufferTextFor`.
  * @param {string} root Wurzel des Bereichs.
  * @param {string} abs absoluter Pfad, auch eines Folgeteils.
  * @param {string} anzeige Pfad für den Satz eines Halts.
@@ -295,10 +317,7 @@ async function liesDokument(backlinks, root, abs, anzeige, fehlt) {
   const aufgeloest = await kopfPfadVon(root, abs, anzeige);
   if (!aufgeloest.ok) return aufgeloest;
   const kopf = aufgeloest.kopf;
-  const puffer =
-    backlinks && typeof backlinks.bufferTextFor === 'function'
-      ? backlinks.bufferTextFor(kopf)
-      : null;
+  const puffer = fensterStandFuerLauf(backlinks, kopf);
   if (typeof puffer === 'string') return { ok: true, kopf, text: ohneBom(puffer) };
   let roh;
   try {
@@ -326,7 +345,7 @@ async function liesDokument(backlinks, root, abs, anzeige, fehlt) {
  * (Zweitblick, Runde 1, Befund 2). Eine ungeteilte Quelle kommt wortgleich an
  * (Runde 2, Befund 1).
  *
- * @param {object} backlinks Index mit `bufferTextFor`.
+ * @param {object} backlinks Index mit `ungespeicherterTextFor` oder `bufferTextFor`.
  * @param {string} root Wurzel des Bereichs.
  * @param {string} abs absoluter Pfad der Quelle.
  * @param {string} anzeige Pfad für den Satz eines Halts.
@@ -380,6 +399,18 @@ function bausteinFehler(ausgang) {
   return Object.assign(new Error(String(ausgang.reason)), { baustein: ausgang });
 }
 
+// 4T-003197 (Story 4S-000846, AK12): der Grund, den der Anwender erfährt, wenn
+// ein großes Dokument ungeteilt geschrieben wurde. «Kein Schnittpunkt» gilt für
+// jedes Dokument. Eine fremde Datei zählt nur bei einer Tabellen-Datei: Ein
+// gewöhnliches Dokument teilt dieser Weg beim ersten Mal nie, die fremde Datei
+// verhindert dort nichts.
+function ungeteiltGrund(plan) {
+  if (plan.geteilt) return null;
+  if (plan.grund === 'kein-schnittpunkt') return plan.grund;
+  if (plan.grund === 'fremde-datei' && plan.teilung.istTabelle) return plan.grund;
+  return null;
+}
+
 /**
  * Teilung planen und die Dateien eines Dokuments schreiben, wie das Speichern
  * von Hand: Grenz-Prüfung jedes Ziel-Pfads, Sicherung des alten Gesamt-Stands
@@ -407,15 +438,17 @@ function bausteinFehler(ausgang) {
  * so; den Schalter `verglichen` gibt es nicht mehr.
  *
  * @param {{recordMddOnSave: Function, markSelfWriting?: Function}} wege
- * @returns {Promise<{text: string, kopfGeschrieben: boolean}>} geschriebener
- *   Gesamt-Stand und ob die Kopf-Datei darunter war.
+ * @returns {Promise<{text: string, kopfGeschrieben: boolean, grund?: string}>}
+ *   geschriebener Gesamt-Stand und ob die Kopf-Datei darunter war; `grund`
+ *   (4T-003197) nur, wenn das Dokument deshalb ungeteilt blieb, siehe
+ *   `ungeteiltGrund`.
  */
 async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, wege) {
   const { recordMddOnSave, markSelfWriting } = wege;
   const owner = ctx.owner;
   // 4T-003048 (Story 4S-000846, AK11): Träfe die erste Teilung eine vorhandene
   // Datei, die nicht zum Dokument gehört, plant `planeTeilung` ungeteilt, wie
-  // für `file:save`; ein Hinweis entfällt hier wie bei «kein Schnittpunkt».
+  // für `file:save`.
   const plan = await planeTeilung(zielPfad, neu, {
     base: stand.basisName,
     bestand: stand.geteilt ? stand.teile : [],
@@ -430,7 +463,10 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
       bereichsWurzel: ctx.bereichsWurzel,
     });
     if (!ergebnis.ok) throw bausteinFehler({ ...ergebnis, pfad: zielPfad });
-    return { text: neu, kopfGeschrieben: true };
+    const grund = ungeteiltGrund(plan);
+    return grund
+      ? { text: neu, kopfGeschrieben: true, grund }
+      : { text: neu, kopfGeschrieben: true };
   }
   // Sicherheits-Review, Runde 1: Jede Datei, die gleich geschrieben wird, liegt
   // im geprüften Ordner und besteht die Prüfung eines Schritt-Pfads. Die
@@ -445,6 +481,13 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
       (await imBereich(ctx.root, p));
     if (!zulaessig) throw Object.assign(new Error('outsideArea'), { grenze: true });
   }
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): Trägt
+  // eine fremde Datei den Namen eines neuen Teils, endet der Weg hier; auch
+  // diese Prüfung steht vor dem Sicherungs-Eintrag, damit nichts geschrieben ist.
+  const belegt = await fremdeTeilDatei(zielPfad, plan.teile, stand.teile || []);
+  if (belegt) {
+    throw Object.assign(new Error('fremde-datei'), { code: 'fremde-datei', pfad: belegt });
+  }
   // Berührt das Schreiben mehr als eine Datei, liegt der alte Gesamt-Stand
   // vorher in der Historie, auch bei abgeschalteter Historisierung — wie in
   // `file:save`: Zwei Dateien lassen sich nicht in einem Zug schreiben.
@@ -458,7 +501,7 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
     bereichsWurzel: ctx.bereichsWurzel,
   });
   if (!res.ok && res.reason) throw bausteinFehler(res);
-  if (!res.ok) throw Object.assign(new Error(res.error), { code: res.code });
+  if (!res.ok) throw Object.assign(new Error(res.error), { code: res.code, pfad: res.pfad });
   const kopf = pathCompareKey(zielPfad);
   return {
     text: assembleParts(plan.teile.map((t) => ({ index: t.index, content: t.text }))).text,
@@ -592,6 +635,7 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
       const urteil = await optionen.pruefe(zielPfad, stand.text, neu);
       if (!urteil.ok) return urteil;
     }
+    let grund;
     try {
       const recordHistory = (await resolveHistoryFor(ctx.owner, zielPfad, neu)).effective;
       const geschrieben = await schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, {
@@ -607,12 +651,21 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
       // Zweitblick Runde 1, Befund 1: Ein unverändert geöffnetes Fenster folgt
       // sofort, damit der nächste Schritt den geschriebenen Stand liest.
       folgePlattenStand(zielPfad, geschrieben.text);
+      grund = geschrieben.grund || null;
     } catch (err) {
       if (err && err.grenze) return fehlschlag('outsideArea', { path: ziel.rel || zielPfad });
       if (err && err.baustein) return ausgangAlsFehlschlag(err.baustein, ziel, zielPfad);
+      // Nachtrag vom 2026-12-23 (Antwort 122): Ein weiterer Teil bräuchte den
+      // Namen einer fremden Datei; der Satz nennt sie, geschrieben ist nichts.
+      if (err && err.code === 'fremde-datei' && err.pfad) {
+        return fehlschlag('partNameTaken', { teile: path.basename(err.pfad) });
+      }
       return fehlschlag('writeFailed', { fsCode: fehlerCode(err) });
     }
-    return { ok: true, effect: { kind: 'edited', paths: [zielPfad], via: 'disk' } };
+    const effect = { kind: 'edited', paths: [zielPfad], via: 'disk' };
+    // 4T-003197: Das Dokument blieb ungeteilt; die Anzeige nennt den Grund.
+    if (grund) effect.hinweis = grund;
+    return { ok: true, effect };
   }
 
   return { schreibeBearbeitung };
@@ -625,6 +678,7 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
 module.exports = {
   createPlattenSchreibweg,
   fehlendePlaetze,
+  fensterStandFuerLauf,
   gelesenerInhalt,
   kopfPfadVon,
   liesDokument,

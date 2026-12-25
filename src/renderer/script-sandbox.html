@@ -409,7 +409,9 @@
               var match = candidateMatcher(quelle);
               return blocks.filter(function (block) {
                 if (!block || !block.file) return false;
-                var page = findPage(block.file.absPath);
+                // 4T-003182: Ein Block im Teil eines geteilten Dokuments gehört
+                // zur Seite seiner Kopf-Datei (file.dokument), Teile haben keine.
+                var page = findPage(block.file.dokument || block.file.absPath);
                 return page ? match(page) : false;
               });
             };

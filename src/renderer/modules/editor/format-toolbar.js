@@ -29,9 +29,7 @@
 import { t } from '../../i18n.js';
 import { api, getDocText } from '../app/api.js';
 import { contextMenu, state } from '../app/app-state.js';
-import { COMMANDS, mergeBindings } from '../../../shared/commands/commands.js';
-// 4T-000993: Anzeige-String eines Bindings aus der Binding-Schicht.
-import { bindingToDisplayString } from '../../../shared/commands/command-bindings.js';
+import { COMMANDS } from '../../../shared/commands/commands.js';
 import { disabledCommandIdSet } from '../../../shared/extensions/extensions-core.js';
 import {
   FORMAT_TOOLBAR_EXTENSION_ID,
@@ -43,6 +41,8 @@ import {
 import { COMMAND_ICONS, DEFAULT_COMMAND_ICON } from '../../../shared/commands/command-icons.js';
 import { detectInlineFormats } from '../../../shared/markdown-format.js';
 import { executeCommandById, isCommandIdAvailable } from '../command-palette.js';
+// 4T-002809: Text und wirksames Kürzel, gemeinsam mit der Statusleiste.
+import { kommandoHinweis } from '../kommando-hinweis.js';
 import { getDisabledExtensionIds, isExtensionActive } from '../extensions/extension-lifecycle.js';
 import {
   appendContextMenuItem,
@@ -149,9 +149,7 @@ function paneEditorState(paneIdx) {
 // Kommando-Name plus effektives Kürzel (inklusive Nutzer-Umbelegungen,
 // Muster der Kommando-Palette).
 function commandTooltip(cmd) {
-  const binding = (mergeBindings(state.hotkeyOverrides)[cmd.id] || [])[0] || '';
-  const label = t(cmd.labelKey);
-  return binding ? `${label} (${bindingToDisplayString(binding)})` : label;
+  return kommandoHinweis(t(cmd.labelKey), cmd.id, state.hotkeyOverrides);
 }
 
 // --- Rendern ---------------------------------------------------------------------

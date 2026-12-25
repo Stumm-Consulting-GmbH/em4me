@@ -35,6 +35,7 @@
   "save.error.diskFull": "Auf dem Datenträger ist kein Platz mehr frei.",
   "save.error.folderMissing": "Der Ordner der Datei wurde nicht gefunden.",
   "save.error.outside": "Der Speicherort liegt außerhalb des Bereichs oder des Ordners der Datei.",
+  "save.error.foreignPart": "Das Dokument braucht eine weitere Datei mit dem Namen '{name}'. So heißt schon eine Datei, die nicht zum Dokument gehört. Benennen Sie sie im Dateimanager um oder verschieben Sie sie, und speichern Sie dann erneut. Es wurde nichts geschrieben, Ihr Text bleibt im Reiter.",
   "save.error.general": "Beim Schreiben ist ein unerwarteter Fehler aufgetreten.",
   "pdf.saveDialogTitle": "Als PDF exportieren",
   "pdf.defaultUntitled": "Unbenannt",

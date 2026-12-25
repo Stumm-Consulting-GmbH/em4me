@@ -82,11 +82,7 @@ const {
 const { normalizeAreaPrefix } = require('../../shared/area-link-syntax.js');
 // 4T-002783 (Epic 3E-000392): Einträge aus Folgeteilen geteilter Dokumente
 // werden auf das Dokument abgebildet, wie der Editor es öffnet.
-const { kopfDateiFuer, pfadSchluessel } = require('../index/part-files.js');
-const { logicalNameFor } = require('../index/link-graph.js');
-const { readAssembledDocument } = require('../documents/document-parts-io.js');
-const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
-const { isInsideArea } = require('./area-path.js');
+const { aufDokumenteAbbilden } = require('./teil-herkunft.js');
 const { isExtensionEnabled } = require('../../shared/extensions/extensions-core');
 // 4T-002923, Plan-Punkt 6: eigene Hilfsdateien des Schreibwegs zählen nicht mit.
 const { istEigeneHilfsdatei } = require('../documents/atomic-write');
@@ -286,133 +282,6 @@ async function beurteileVerknuepfte(verknuepfungen, wurzel, env, deps) {
   return ergebnis;
 }
 
-// 4T-002783 (Epic 3E-000392): Ein Eintrag aus einem Folgeteil eines geteilten
-// Dokuments trägt Pfad und Zeile der Teil-Datei, weil der Index jede Teil-Datei
-// für sich erfasst. Der Editor öffnet das Dokument dagegen zusammengesetzt unter
-// dem Pfad der Kopf-Datei: Mit dem Pfad der Teil-Datei entstünde beim Klick ein
-// zweiter Reiter desselben Dokuments, und die Zeile träfe im zusammengesetzten
-// Text den Teil der Kopf-Datei. Abgebildet wird deshalb auf das Dokument, wie
-// der Editor es zeigt, gelesen über denselben Lese-Weg wie beim Öffnen
-// (readAssembledDocument, ohne den Katalog nachzuziehen, damit die Erhebung
-// nichts schreibt). assembleParts hängt von jedem Folgeteil den Rumpf ohne
-// Kopf-Block und ohne Trennzeichen an; die Zeile im Dokument ist damit die Zahl
-// der Zeilenumbrüche vor der Grenze des Teils plus die Zeile im Teil abzüglich
-// der Zeilen seines Kopf-Blocks. Gelesen wird nur für Dokumente mit einem
-// Eintrag in einem Folgeteil. Ist das Lesen nicht möglich, steht der Eintrag
-// ohne Zeile unter der Kopf-Datei, wenn es sie gibt, sonst unter der Teil-Datei;
-// der Klick öffnet dann das Dokument, statt an eine falsche Stelle zu springen.
-//
-// Zweite Linie zur Grundnamen-Prüfung in readAssembledDocument
-// (Sicherheits-Review zu 4T-002783, Befund 1): Liegt der Pfad des Dokuments oder
-// eines seiner Teile außerhalb des Bereichs, geht keiner dieser Pfade in die
-// Antwort; der Eintrag bleibt unter der Teil-Datei ohne Zeile.
-function zeilenumbrueche(text, bis) {
-  let n = 0;
-  for (let i = text.indexOf('\n'); i >= 0 && i < bis; i = text.indexOf('\n', i + 1)) n += 1;
-  return n;
-}
-
-async function istDatei(p) {
-  try {
-    return (await fs.promises.stat(p)).isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function leseGeteiltesDokument(teilPfad) {
-  const roh = await fs.promises.readFile(teilPfad, 'utf8');
-  // BOM und Zeilenenden wie der Lese-Weg beim Öffnen (src/main/ipc/files.js).
-  const ohneBom = roh.charCodeAt(0) === 0xfeff ? roh.slice(1) : roh;
-  const inhalt = ohneBom.replace(/\r\n/g, '\n');
-  return readAssembledDocument(teilPfad, inhalt, { ohneKatalog: true });
-}
-
-// Je Folgeteil des Dokuments: Zeilen vor seinem Rumpf und Zeilen seines Kopf-Blocks.
-function teilVersaetze(doc) {
-  const versaetze = new Map();
-  const teile = Array.isArray(doc.teile) ? doc.teile : [];
-  for (let i = 1; i < teile.length; i++) {
-    const grenze = Array.isArray(doc.grenzen) ? doc.grenzen[i - 1] : undefined;
-    if (!Number.isInteger(grenze)) continue;
-    const inhalt = String(teile[i].content || '');
-    const kopfBlock = inhalt.length - extractFrontmatter(inhalt).body.length;
-    versaetze.set(pfadSchluessel(teile[i].pfad), {
-      pfad: doc.path,
-      vor: zeilenumbrueche(String(doc.text || ''), grenze),
-      kopfBlock: zeilenumbrueche(inhalt, kopfBlock),
-    });
-  }
-  return versaetze;
-}
-
-const EIGENES_DOKUMENT = 'eigen'; // Name eines Folgeteils, die Datei ist aber ungeteilt
-
-// Liegen der Pfad des Dokuments und alle Pfade seiner Teile im Bereich?
-function imBereich(doc, wurzel) {
-  const teile = Array.isArray(doc.teile) ? doc.teile : [];
-  return [doc.path, ...teile.map((t) => t && t.pfad)].every((p) => isInsideArea(wurzel, p));
-}
-
-async function aufDokumenteAbbilden(eintraege, wurzel, deps) {
-  if (!eintraege.some((e) => kopfDateiFuer(e.pfad))) return eintraege;
-  const lesen =
-    typeof deps.leseGeteiltesDokument === 'function'
-      ? deps.leseGeteiltesDokument
-      : leseGeteiltesDokument;
-  const abbildung = new Map();
-  const nimmAuf = async (teilPfad, schluessel) => {
-    try {
-      const doc = await lesen(teilPfad);
-      if (!doc || !doc.ok) throw new Error((doc && doc.error) || 'nicht lesbar');
-      if (!doc.geteilt) return abbildung.set(schluessel, EIGENES_DOKUMENT);
-      if (!imBereich(doc, wurzel)) {
-        console.warn('Bereichs-Statistik: geteiltes Dokument reicht über den Bereich:', teilPfad);
-        return abbildung.set(schluessel, { pfad: teilPfad, ohneZeile: true });
-      }
-      for (const [k, v] of teilVersaetze(doc)) abbildung.set(k, v);
-    } catch (err) {
-      console.warn(
-        'Bereichs-Statistik: geteiltes Dokument nicht lesbar:',
-        teilPfad,
-        err && err.message,
-      );
-    }
-    // Ein Teil, der im Dokument nicht vorkommt (doppelte Position), oder ein
-    // Lesefehler: ohne Zeile unter der Kopf-Datei, wenn es sie gibt. Der aus dem
-    // Namen abgeleitete Kopf-Pfad muss nicht bestehen, etwa nach einem
-    // Umbenennen außerhalb der Anwendung; dann bleibt die Teil-Datei.
-    if (!abbildung.has(schluessel)) {
-      const kopf = kopfDateiFuer(teilPfad);
-      const pfad = (await istDatei(kopf)) ? kopf : teilPfad;
-      abbildung.set(schluessel, { pfad, ohneZeile: true });
-    }
-  };
-  const ergebnis = [];
-  for (const e of eintraege) {
-    if (!kopfDateiFuer(e.pfad)) {
-      ergebnis.push(e);
-      continue;
-    }
-    const schluessel = pfadSchluessel(e.pfad);
-    if (!abbildung.has(schluessel)) await nimmAuf(e.pfad, schluessel);
-    const a = abbildung.get(schluessel);
-    if (a === EIGENES_DOKUMENT) ergebnis.push(e);
-    else if (a.ohneZeile) {
-      const name = a.pfad === e.pfad ? e.name : logicalNameFor(a.pfad);
-      ergebnis.push({ ...e, pfad: a.pfad, name, zeile: null });
-    } else {
-      // Zweitblick zu 3E-000392, Hinweis A2: Ein Verweis im Kopf-Block des
-      // Folgeteils steht im zusammengesetzten Text nicht; er bleibt beim
-      // Dokument, aber ohne Zeile, statt auf die erste Zeile des Teils zu zeigen.
-      const imTeil = Number.isInteger(e.zeile) ? e.zeile - a.kopfBlock : null;
-      const zeile = imTeil !== null && imTeil >= 1 ? a.vor + imTeil : null;
-      ergebnis.push({ ...e, pfad: a.pfad, name: logicalNameFor(a.pfad), zeile });
-    }
-  }
-  return ergebnis;
-}
-
 // Zweitblick zu 3E-000392, Hinweis A1: Abbildung der abgeschalteten
 // Erweiterungen auf die Schalter der Erhebung, an einer Stelle und prüfbar;
 // der Kanal der Bereichs-Statistik reicht das Ergebnis unverändert weiter.
@@ -464,7 +333,7 @@ async function collectAreaStats(areaRoot, env, deps = {}) {
   const toteVerweise = await aufDokumenteAbbilden(
     [...roh.eintraege, ...verknuepft.eintraege],
     index.wurzel,
-    deps,
+    { leseGeteiltesDokument: deps.leseGeteiltesDokument, nutzer: 'Bereichs-Statistik' },
   );
   const scan = await scanArea(index.wurzel);
 

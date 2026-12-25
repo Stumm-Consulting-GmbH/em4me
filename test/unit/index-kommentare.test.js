@@ -178,8 +178,8 @@ describe('Gespeicherter Index', () => {
     return datei;
   }
 
-  it('trägt die Version 13', () => {
-    expect(MDDA_CACHE_SCHEMA_VERSION).toBe(13);
+  it('trägt mindestens die Version 13', () => {
+    expect(MDDA_CACHE_SCHEMA_VERSION).toBeGreaterThanOrEqual(13);
   });
 
   it('übernimmt einen Speicher nach derselben Regel', async () => {

@@ -71,6 +71,8 @@ function alsSchemaAntwort(ergebnis, wurzel) {
       feld: typeof e.feld === 'string' ? e.feld : null,
       hinweise: Array.isArray(e.hinweise) ? e.hinweise.map(String) : [],
       dateien: relativ(e.dateien),
+      // Der Datei-Name ohne Ordner für den Satz zu `schemaTeilPasstNicht`.
+      datei: typeof e.datei === 'string' ? path.basename(e.datei) : null,
       konflikt: k
         ? {
             benutzer: k.benutzer || null,
@@ -355,7 +357,10 @@ function alsAblageFormAntwort(ergebnis, wurzel) {
   return {
     ok: false,
     code: fehler.code,
+    // Der Feld-Name für den Satz der Abweisung (`ablageFormFeldReserviert`).
+    feld: fehler.feld,
     dateien: fehler.dateien,
+    datei: fehler.datei,
     konflikt: fehler.konflikt,
     // Bei veralteter Vorschau die neuen Zahlen und ihre Signatur.
     vorschau: istObjekt(e.vorschau)

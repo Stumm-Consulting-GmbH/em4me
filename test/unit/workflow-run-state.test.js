@@ -347,6 +347,26 @@ describe('normalizeRun', () => {
     expect(normalizeRun({ status: 'ok', journal }).journal).toEqual(journal);
   });
 
+  // 4T-003197 (AK5): Der Grund eines ungeteilt gebliebenen Dokuments bleibt
+  // erhalten; ein Wert außerhalb der geschlossenen Liste entfällt, die Zeile bleibt.
+  it('nimmt den Grund eines ungeteilten Dokuments nur aus der geschlossenen Liste an', () => {
+    const zeile = { line: 3, command: 'append', path: '/b/Gross.md' };
+    const journal = [
+      { ...zeile, hinweis: 'kein-schnittpunkt' },
+      { ...zeile, hinweis: 'fremde-datei' },
+      { ...zeile, hinweis: 'unter-schwelle' },
+      { ...zeile, hinweis: '/b/geheim.md' },
+      { ...zeile, hinweis: 7 },
+    ];
+    expect(normalizeRun({ status: 'ok', journal }).journal).toEqual([
+      journal[0],
+      journal[1],
+      zeile,
+      zeile,
+      zeile,
+    ]);
+  });
+
   it.each([
     ['ohne Vorgangs-Kennung', { table: 'Library', record: 'r-00003' }],
     ['Vorgangs-Kennung kein Zähler', { table: 'Library', record: 'r-00003', transaction: '17' }],

@@ -20,6 +20,9 @@ const { isInsideArea } = require('../area/area-path');
 // 4T-001789 (Epic 3E-000255): Die Fehlschlag-Kennungen des Mitziehens erreichen
 // den Anwender auch auf diesem Bedienweg.
 const { BEGLEIT_CODES } = require('../documents/companion-files');
+const { zielPruefungAlsArt } = require('./protected-dialog-target.js');
+// 4T-003216: Das Verschieben einer Kapitel-Datei nimmt die Folgeteile mit.
+const { createRenameCascade } = require('../documents/rename-cascade');
 
 /**
  * Registriert die Buch-Kanaele.
@@ -67,6 +70,21 @@ function registerBooksIpc(handle, deps) {
     areaOfWindow,
     eingriffsSchutz,
   } = deps;
+  // 4T-003216: dieselbe Kaskade wie das Umbenennen (`ipc/rename.js`); ein
+  // Aufrufer, der sie schon gebaut hat, gibt sie als `cascade` herein.
+  const kaskade =
+    deps.cascade ||
+    createRenameCascade({
+      subpages: deps.subpages,
+      isMarkdownPath: deps.isMarkdownPath,
+      renameSingleFile,
+      // Die Meldung an das eigene Buch schickt der Kanal unten selbst
+      // (sendBookState); die Meldung an weitere betroffene Bücher ist Zugabe.
+      sendBookStateForDirs: deps.sendBookStateForDirs || (async () => {}),
+      renamesFromPairs,
+      applyLinkUpdatesForRename,
+      broadcast,
+    });
 
   // --- 4T-000843 (Epic 3E-000147): Buecher ----------------------------------------
   // Ein Namensraum `books` in der Preload-API; alle Handler beziehen sich auf
@@ -189,10 +207,14 @@ function registerBooksIpc(handle, deps) {
   // Zuletzt-Liste und führt dabei den Kapitel-Baum-Eintrag nach;
   // applyLinkUpdatesForRename schreibt anschließend die eingehenden Links um
   // (4T-000345). Ein zweiter Rewrite-Weg entsteht dadurch nicht.
+  // 4T-003216: Seither läuft sie über die Kaskade selbst (`rename-cascade.js`),
+  // damit die Folgeteile eines geteilten Kapitels mitziehen; bis dahin bewegte
+  // der Kanal allein die Kopf-Datei.
   //
   // Ergebnis { ok: true, relPath, path, linkUpdate } bzw.
   // { ok: false, error } mit den Kennungen aus books.planChapterFileMove plus
-  // 'no-book', 'canceled' und 'failed'; übersetzt wird erst im Renderer.
+  // 'no-book', 'canceled', 'failed' und den Abweisungen der Ziel-Prüfung
+  // 'protectedFolder' und 'targetUnchecked'; übersetzt wird erst im Renderer.
   async function moveBookChapterFile(event, relPath, targetDir) {
     const owner = senderWindow(event);
     const appId = appIdOfWindow(owner);
@@ -200,21 +222,58 @@ function registerBooksIpc(handle, deps) {
     if (!bookDir) return { ok: false, error: 'no-book' };
     const plan = await books.planChapterFileMove(bookDir, relPath, targetDir);
     if (!plan.ok) return { ok: false, error: plan.error };
+    // Zusatzpunkt zu 4T-002654 (Befund vom 2026-11-22, Entscheidung der
+    // Steuerung vom 2026-12-05): Liegt das Buch selbst in einem geschützten
+    // Ordner oder enthält es einen, könnte das Verschieben dort anlegen oder
+    // entfernen. Geprüft werden deshalb vor dem Bewegen die Quelle (sie
+    // verschwindet, Umfang Schreiben) und das Ziel (Umfang Anlegen); die
+    // Abweisung kommt als Fehler-Art zurück wie bei den übrigen Buch-Kanälen.
+    // 4T-003216: Die Folgeteile eines geteilten Kapitels ziehen mit. Die Paare
+    // bildet die Kaskade des Umbenennens, hier ohne die Unterseiten: Sie bleiben
+    // beim Verschieben eines Kapitels an ihrem Ort, wie es das Handbuch
+    // beschreibt (von der Steuerung entschieden am 2026-12-16).
+    const pairs = await kaskade.cascadePairs(plan.sourcePath, plan.targetPath, {
+      subpages: false,
+    });
+    const pruefeQuelle = zielPruefungAlsArt(checkTarget, 'books:moveChapterFile', 'write');
+    const pruefeZiel = zielPruefungAlsArt(checkTarget, 'books:moveChapterFile', 'create');
+    if (pruefeQuelle && pruefeZiel) {
+      for (const pair of pairs) {
+        const abweisung = (await pruefeQuelle(pair.from)) || (await pruefeZiel(pair.to));
+        if (abweisung) return { ok: false, error: abweisung };
+      }
+    }
     // 4T-002889: Vor der Bewegung das Recht «Definition ändern», wenn die
     // Kapitel-Datei eine Tabelle oder einen Steckbrief trägt. Eine Abweisung
-    // lässt die Datei an ihrem Ort.
+    // lässt die Datei an ihrem Ort. 4T-003216: geprüft wird jede Datei der
+    // Kaskade, wie beim Umbenennen von Hand.
     if (eingriffsSchutz) {
       const area = typeof areaOfWindow === 'function' ? areaOfWindow(owner) : null;
-      const urteil = await eingriffsSchutz.pruefeDatei({
-        pfad: plan.sourcePath,
+      const urteil = await eingriffsSchutz.pruefeDateien({
+        pfade: pairs.map((p) => p.from),
         bereichsWurzel: area ? area.rootPath : null,
       });
       if (urteil.abgewiesen) return eingriffsAbweisung(urteil, (k) => tForWindow(owner, k));
     }
-    const moved = await renameSingleFile(plan.sourcePath, plan.targetPath);
+    // Die Kaskade prüft alle Ziele vor der ersten Bewegung (auch auf verwaiste
+    // Teile gleichen Namens im Ziel-Ordner), bewegt je Datei über
+    // renameSingleFile, zieht die Zuordnungs-Zeilen nach und führt die
+    // eingehenden Links samt Rundmeldung nach.
+    const moved = await kaskade.runCascade(owner, pairs, { anchorNew: plan.targetPath });
     if (!moved.ok) {
-      // 4T-003024: Ziel nach der Prüfung des Plans entstanden, nichts bewegt.
-      if (moved.code === 'exists') return { ok: false, error: 'exists' };
+      // 4T-003024: Ziel belegt oder nach der Prüfung des Plans entstanden,
+      // nichts bewegt. 4T-003216, Nachtrag vom 2026-12-23: Belegt ein übrig
+      // gebliebener Teil eines früher geteilten Dokuments den Namen, geht die
+      // Datei mit, damit die Meldung sie nennt.
+      if (moved.code === 'exists') {
+        if (!moved.orphanPart) return { ok: false, error: 'exists' };
+        return { ok: false, error: 'exists', orphanPart: true, conflictPath: moved.conflictPath };
+      }
+      // Nachtrag vom 2026-12-23 (Antwort 122): Eine Datei mit dem Namen eines
+      // Teils bliebe zurück; nichts bewegt, das Buch-Panel nennt sie.
+      if (moved.code === 'partForeign') {
+        return { ok: false, error: moved.code, ausgelassen: moved.ausgelassen };
+      }
       // 4T-001789 (Epic 3E-000255): Der Code des Mitziehens wird als `error`
       // durchgereicht, damit das Buch-Panel denselben Text zeigt wie der
       // Umbenennen-Dialog; alles Uebrige bleibt beim allgemeinen 'failed'.
@@ -227,31 +286,12 @@ function registerBooksIpc(handle, deps) {
           ...(moved.from ? { from: moved.from, to: moved.to } : {}),
         };
       }
+      // Ein Teilfehler mitten in der Kaskade: Der Baum-Eintrag der bereits
+      // bewegten Dateien ist nachgezogen, der Zustand geht deshalb hinaus.
+      if (moved.renamedCount > 0) await sendBookState(appId);
       return { ok: false, error: 'failed', detail: moved.error };
     }
-    // Eingehende Links nachführen (Best-Effort wie beim Umbenennen: ein
-    // Fehler hier lässt die vollzogene Bewegung nicht scheitern).
-    const pairs = [{ from: plan.sourcePath, to: plan.targetPath }];
-    let linkUpdate = null;
-    try {
-      // 4T-003143 (Epic 3E-000488): Die Auskunft des Nachzugs (Datei ohne
-      // Markdown-Endung) geht wie beim Umbenennen in die Rundmeldung an die
-      // Fenster und gehört nicht in die Antwort an den Aufrufer.
-      const { auskunft, ...ergebnis } = await applyLinkUpdatesForRename(
-        owner,
-        pairs,
-        plan.targetPath,
-      );
-      linkUpdate = ergebnis;
-      broadcast('linkUpdate:applied', {
-        renames: renamesFromPairs(pairs),
-        updated: linkUpdate.updated,
-        failed: linkUpdate.failed,
-        ...auskunft,
-      });
-    } catch (err) {
-      console.error('[link-update] fehlgeschlagen:', err && err.message ? err.message : err);
-    }
+    const linkUpdate = moved.linkUpdate;
     // Der Baum-Nachzug hängt an renameSingleFile; eine nicht eingehängte
     // Datei bleibt nicht eingehängt und meldet dort keinen Buch-Ordner. Der
     // Zustand geht trotzdem raus, weil sich ihr Pfad im Abschnitt „nicht

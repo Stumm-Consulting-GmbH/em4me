@@ -1,6 +1,6 @@
 # Mathématiques et diagrammes
 
-KaTeX compose les formules, Mermaid rend les diagrammes, les blocs de code reçoivent la coloration syntaxique — en vue Lecture, en vue scindée et en mode Direct.
+KaTeX compose les formules, Mermaid rend les diagrammes, les blocs de code reçoivent la coloration syntaxique — en vue Lecture, en vue partagée et en mode Direct.
 
 Les graphiques tirés des valeurs d’une table de données ont leur propre page : [Graphiques de tables](charts.md).
 

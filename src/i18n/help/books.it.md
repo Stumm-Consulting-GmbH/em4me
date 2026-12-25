@@ -104,12 +104,12 @@ Alle estremità non c'è alcun ritorno ciclico. Invece di saltare in silenzio al
 
 ## Spostare i file dei capitoli
 
-Poiché la collocazione della cartella è libera, la sua modifica ha un comando proprio: **Sposta il file del capitolo…** nel menu contestuale di una voce. Chiede una cartella di destinazione all'interno della cartella del libro e vi sposta il file. Due cose si aggiornano di conseguenza:
+Poiché la collocazione della cartella è libera, la sua modifica ha un comando proprio: **Sposta il file del capitolo…** nel menu contestuale di una voce. Chiede una cartella di destinazione all'interno della cartella del libro e vi sposta il file, nel caso di un [documento diviso](document-parts.md) con tutte le parti; le sottopagine restano al loro posto. Due cose si aggiornano di conseguenza:
 
 - i **riferimenti** al file da altri documenti,
 - l'**albero dei capitoli**, la cui voce mantiene lo stesso posto e gli stessi sottocapitoli.
 
-Una destinazione fuori dalla cartella del libro viene rifiutata, così come una destinazione in cui esiste già un file con quel nome. Il file del libro stesso non si può spostare. Rinominare un file di capitolo funziona come per qualunque altro file e aggiorna l'albero dei capitoli allo stesso modo.
+Una destinazione fuori dalla cartella del libro viene rifiutata, così come una destinazione in cui esiste già un file con quel nome o un file con il nome di una delle sue parti. Il messaggio nomina il file che occupa il nome. Può essere una parte rimasta di un documento diviso eliminato in precedenza; rinominare o spostare questo file, oppure eliminarlo se non serve più, risolve il problema. Il file del libro stesso non si può spostare. Rinominare un file di capitolo funziona come per qualunque altro file e aggiorna l'albero dei capitoli allo stesso modo.
 
 ## Riparare i capitoli mancanti
 

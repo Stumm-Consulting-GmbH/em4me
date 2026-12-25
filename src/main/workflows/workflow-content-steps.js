@@ -69,6 +69,7 @@ const { isInsideArea } = require('../area/area-path.js');
 const { resolveAreaPath } = require('./workflow-area-path.js');
 const {
   createPlattenSchreibweg,
+  fensterStandFuerLauf,
   kopfPfadVon,
   liesDokument,
   liesQuelle,
@@ -99,17 +100,15 @@ function fsCode(err) {
 
 /**
  * Liest den aktuellen Stand einer Datei: den ungespeicherten Stand eines
- * Fensters, sonst die Platte; ohne Byte-Order-Zeichen.
+ * Fensters, sonst die Platte (seit 4T-003185 auch dann, wenn ein Fenster die
+ * Datei unverändert geöffnet hält); ohne Byte-Order-Zeichen.
  *
- * @param {object} backlinks Index mit `bufferTextFor`.
+ * @param {object} backlinks Index mit `ungespeicherterTextFor`.
  * @param {string} abs absoluter Pfad.
  * @returns {Promise<{ok: true, text: string}|{ok: false, fsCode: string|null}>}
  */
 async function readCurrentText(backlinks, abs) {
-  const puffer =
-    backlinks && typeof backlinks.bufferTextFor === 'function'
-      ? backlinks.bufferTextFor(abs)
-      : null;
+  const puffer = fensterStandFuerLauf(backlinks, abs);
   if (typeof puffer === 'string') return { ok: true, text: puffer.replace(BOM_RE, '') };
   try {
     return { ok: true, text: (await fs.readFile(abs, 'utf8')).replace(BOM_RE, '') };

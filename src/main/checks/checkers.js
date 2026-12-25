@@ -35,6 +35,7 @@ const {
 const { createWorkflowRunState } = require('../workflows/workflow-run-state.js');
 const { istLaufSchreibvorgang } = require('../documents/self-write');
 const { readRunState, readWorkflowText } = require('../ipc/workflow-runs.js');
+const { innersteBereichsWurzel } = require('../area/area-path');
 const { WORKFLOWS_EXTENSION_ID } = require('../../shared/workflows/workflow-konstanten.js');
 
 /**
@@ -263,7 +264,7 @@ function createWorkflowSchedule(deps) {
   const workflowScheduleChecker = createWorkflowScheduleChecker({
     areas: () => offeneBereiche(appRegistry),
     workflowFiles: (root) => backlinks.workflowFilesFor(null, root),
-    readText: (absPath) => readWorkflowText(absPath, backlinks),
+    readText: workflowTextLeser(appRegistry, backlinks),
     readRunState,
     // Ohne Fenster (Aufrufer ist der Hauptprozess) gehen Defekt-Meldungen
     // allein ins Protokoll; notifyMddDefect nimmt dafür null an.
@@ -289,6 +290,15 @@ function offeneBereiche(appRegistry) {
     if (area && area.rootPath) roots.add(area.rootPath);
   }
   return [...roots].map((root) => ({ root }));
+}
+
+// 4T-003189: Der Text einer Workflow-Datei für beide Prüfer. Sie nennen nur den
+// Pfad; die Teile eines geteilten Dokuments brauchen dazu ihre Bereichs-Wurzel.
+function workflowTextLeser(appRegistry, backlinks) {
+  return (absPath) => {
+    const wurzeln = offeneBereiche(appRegistry).map((b) => b.root);
+    return readWorkflowText(absPath, backlinks, innersteBereichsWurzel(wurzeln, absPath));
+  };
 }
 
 // 4T-002460 (Epic 3E-000367): Ereignis-Prüfer der Workflows mit eigenem
@@ -324,7 +334,7 @@ function createWorkflowEvents(deps) {
   const workflowEventChecker = createWorkflowEventChecker({
     areas: () => offeneBereiche(appRegistry),
     workflowFiles: (root) => backlinks.workflowFilesFor(null, root),
-    readText: (absPath) => readWorkflowText(absPath, backlinks),
+    readText: workflowTextLeser(appRegistry, backlinks),
     readRunState,
     enabled: workflowsAn,
     deliver: (payload) => workflowEventDelivery.deliver(payload),

@@ -483,6 +483,23 @@ test.describe('EV-08: Kalender-Picker füllt den Formular-Zeitpunkt', () => {
       await closeApp(app, userData, { force: true });
     }
   });
+
+  // 4T-003296: Der Fall darüber übernimmt den heutigen Tag und sieht nicht, was
+  // gespeichert wird. Ein anderer Tag muss im Quelltext ankommen.
+  test('Ein eingetragener anderer Tag wird mit dem Ereignis gespeichert', async () => {
+    const { app, page, userData } = await launchApp({ args: [FIXTURE] });
+    try {
+      await waitForTab(page);
+      const { fence, editor } = await openSplit(page);
+      const form = fence.locator('.pev-add-form');
+      await form.locator('input.pev-form-date').fill('2031-05-10');
+      await form.locator('.pev-form-text').fill('Eingetragener Tag');
+      await form.locator('.pev-add-btn').click();
+      await expect(editor).toContainText(/\| 2031-05-10 \|\s+\| Eingetragener Tag\s+\|/);
+    } finally {
+      await closeApp(app, userData, { force: true });
+    }
+  });
 });
 
 // Regressionstest zum PO-Befund C1 vom 2026-07-15 (4T-000513-Nachbesserung):

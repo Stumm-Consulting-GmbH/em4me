@@ -23,8 +23,9 @@
 // Definition (`'table'` oder `'cards'`, seit 4T-002692); jeder andere Wert gilt
 // als Tabellen-Form, wie in der Definition selbst (`istKarteiForm`). `cards`
 // trägt nur eine Kartei-Tabelle: die Datei-Namen ihrer Karteikarten im Ordner
-// der Tabelle, wie der Index sie führt. `state` einer Abfrage-Datei ist `'ok'` oder `'invalid'`; `records`
-// sagt, ob sie Datensätze als Tabelle liefert (`TABLE RECORDS`), `grouped`, ob
+// der Tabelle, wie der Index sie führt. `state` einer Abfrage-Datei ist `'ok'`,
+// `'invalid'` oder seit 4T-003189 `'partsMissing'` mit den Nummern der fehlenden
+// Teile in `parts`; `records` sagt, ob sie Datensätze als Tabelle liefert (`TABLE RECORDS`), `grouped`, ob
 // sie gruppiert, `table` die eine Tabelle, die sie positiv nennt, oder null.
 //
 // **Datei der Datenbank** (4T-002692, Te der Konzept-Runde 4T-002673): Die
@@ -122,6 +123,8 @@ function createDbLookup(auskunft) {
     const schluessel = pathCompareKey(relativerPfad(pfad));
     const abfrage = abfragen.find((q) => pathCompareKey(relativerPfad(q.path)) === schluessel);
     if (!abfrage) return { state: 'missing' };
+    if (abfrage.state === 'partsMissing')
+      return { state: 'partsMissing', parts: String(abfrage.parts || '') };
     return {
       state: abfrage.state === 'ok' ? 'ok' : 'invalid',
       records: abfrage.records === true,

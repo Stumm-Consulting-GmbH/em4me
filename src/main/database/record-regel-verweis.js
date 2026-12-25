@@ -39,7 +39,7 @@
 
 const { zellTexte } = require('../../shared/database/record-write.js');
 const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/record-verweis.js');
-const { ART_ANLEGEN, ART_AENDERN } = require('./record-auftrag-pruefung.js');
+const { ART_ANLEGEN, ART_AENDERN, LAGEN } = require('./record-auftrag-pruefung.js');
 const { kennungVorhanden } = require('./record-auftrag-bestand.js');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
 const {
@@ -179,6 +179,13 @@ async function pruefe({ bereichsWurzel, schritte, bestaende, tabellenSicht, fsp 
       }
       const kopf = findeKopfDatei(sicht.sicht, angabe);
       const ziel = kopf === null ? null : await bestandFuer(lauf, kopf);
+      if (ziel !== null && !ziel.ok && ziel.lage.code === LAGEN.teilPasstNicht) {
+        const { datei } = ziel.lage;
+        befunde.push(
+          regelBefund(REGEL_LAGEN.teilPasstNicht, { ...stelle, zieltabelle: angabe, datei }),
+        );
+        continue;
+      }
       if (ziel === null || !ziel.ok) {
         const grund = ziel === null ? {} : { grund: ziel.grund };
         befunde.push(

@@ -23,8 +23,7 @@ const { merkeLaufStand } = require('../documents/self-write');
 const { tabellenName } = require('../database/table-catalog.js');
 const { LAGEN } = require('../database/record-auftrag-pruefung.js');
 const { DB_REJECTED } = require('./workflow-db-steps.js');
-const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
-const { DB_RECORD_KEY } = require('../../shared/database/behaelter.js');
+const { traegtDatensatzKennung } = require('../database/neue-definition.js');
 
 /**
  * Baut die Anbindung der Datei-Befehle an die Weiche einer Karteikarte.
@@ -167,7 +166,7 @@ function createWorkflowKarteiWeiche(deps) {
    */
   async function tabelleBeimHineinlegen(text, zielAbs) {
     if (!weichen || typeof weichen.karteiTabelleIn !== 'function') return null;
-    if (!traegtKennung(text)) return null;
+    if (!traegtDatensatzKennung(text)) return null;
     return weichen.karteiTabelleIn(path.dirname(path.resolve(zielAbs)));
   }
 
@@ -181,17 +180,6 @@ async function liegtDa(pfad) {
   } catch {
     return false;
   }
-}
-
-// BOM ohne unsichtbares Zeichen im Quelltext, Sinn wie in `kartei-weichen.js`.
-const BOM_RE = new RegExp('^' + String.fromCharCode(0xfeff));
-
-// Trägt der Dateikopf eines Texts die Kennung `db-record`? Dieselbe Lesart wie
-// die Erkennung der Weiche (BOM weg, Dateikopf ohne Lesefehler).
-function traegtKennung(text) {
-  if (typeof text !== 'string' || text === '') return false;
-  const kopf = extractFrontmatter(text.replace(BOM_RE, ''));
-  return !kopf.parseError && !!kopf.data && kopf.data[DB_RECORD_KEY] !== undefined;
 }
 
 module.exports = { createWorkflowKarteiWeiche };

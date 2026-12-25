@@ -4,7 +4,7 @@ Douze assistants pour le travail quotidien sur le texte : linter, correcteur ort
 
 ## Linter Markdown
 
-Le linter marque discrètement dix défauts typiques dans l'éditeur (vues Source, Scindée et Direct) ; survoler une marque affiche l'explication. Les exemples sont en blocs de code pour que cette page reste elle-même sans marque.
+Le linter marque discrètement dix défauts typiques dans l'éditeur (vues Source, Partagé et Direct) ; survoler une marque affiche l'explication. Les exemples sont en blocs de code pour que cette page reste elle-même sans marque.
 
 | Règle | Infraction | Correction |
 |---|---|---|
@@ -86,7 +86,7 @@ La portée suit l’onglet dans lequel la recherche est ouverte ; les portées s
 
 La portée en vigueur s’affiche à gauche dans la barre de recherche. Dans la vue carte mentale, la recherche parcourt la carte elle-même, y compris dans une zone ouverte ; voir [Vue carte mentale](mindmap.md).
 
-Au-delà du fichier isolé, les occurrences apparaissent dans le panneau **Résultats de recherche**, groupées par fichier, page ou section, avec un décompte par groupe. Un clic ouvre la cible et met en évidence l’endroit, qui se trouve alors à peu près au milieu, comme lors d’un saut ; `F3` franchit la limite du groupe. Dans la liste, les touches fléchées déplacent la sélection, et `Entrée` saute à l’occurrence sélectionnée. La sélection est conservée lorsque la liste se reconstruit pour une recherche inchangée ; seule une nouvelle recherche repart de la première occurrence.
+Au-delà du fichier isolé, les occurrences apparaissent dans le panneau **Résultats de recherche**, groupées par fichier, page ou section, avec un décompte par groupe. Un clic ouvre la cible et met en évidence l’endroit, qui se trouve alors à peu près au milieu, comme lors d’un saut ; `F3` franchit la limite du groupe. Si, dans la vue **Rendu**, l’endroit ne fait pas partie du texte visible, par exemple dans la cible d’un lien ou dans le frontmatter replié, le clic montre l’endroit le plus proche et ne met rien en évidence. Dans la liste, les touches fléchées déplacent la sélection, et `Entrée` saute à l’occurrence sélectionnée. La sélection est conservée lorsque la liste se reconstruit pour une recherche inchangée ; seule une nouvelle recherche repart de la première occurrence.
 
 ### Dans une zone
 
@@ -259,7 +259,7 @@ L'horloge relève de l'extension activable « Horloge » (Paramètres → Extens
 
 ## Ligne de titre
 
-Au-dessus du document, le nom de fichier sans extension apparaît comme une ligne de titre compacte, façon en-tête — sans numéro de ligne, fixe au défilement et dans les quatre vues (dans la vue scindée une seule fois, au-dessus de la colonne du texte source). Les sous-pages affichent leur nom logique complet en notation avec barres obliques, la partie parente apparaissant atténuée ; les documents sans nom affichent l'espace réservé « Sans titre ». Les pages du manuel et système n'ont pas de ligne de titre.
+Au-dessus du document, le nom de fichier sans extension apparaît comme une ligne de titre compacte, façon en-tête — sans numéro de ligne, fixe au défilement et dans les quatre vues (dans la vue partagée une seule fois, au-dessus de la colonne du texte source). Les sous-pages affichent leur nom logique complet en notation avec barres obliques, la partie parente apparaissant atténuée ; les documents sans nom affichent l'espace réservé « Sans titre ». Les pages du manuel et système n'ont pas de ligne de titre.
 
 ### Renommer directement
 

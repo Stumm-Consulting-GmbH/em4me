@@ -62,6 +62,24 @@ describe('Installer-Identität (4T-001005)', () => {
     expect(deinstall).toContain(`DeleteRegValue ${schluessel} "FriendlyAppName"`);
     expect(deinstall).toContain(`DeleteRegKey /ifempty ${schluessel}`);
     expect(deinstall).not.toMatch(/DeleteRegKey SHELL_CONTEXT "Software\\Classes\\Applications/);
+    // 4T-003188: «/ifempty» schützt nur die Unterschlüssel. Die Reihenfolge
+    // ist eigener Wert entfernen, Fehler-Kennzeichen zurücksetzen, übrige Werte
+    // abfragen, Schlüssel entfernen, und das Entfernen des Schlüssels hängt am
+    // Ergebnis der Abfrage. Zwischen dem Zurücksetzen und der Abfrage steht
+    // nichts, damit kein früherer Fehlschlag die Bedingung auslöst.
+    const wertWeg = deinstall.indexOf(`DeleteRegValue ${schluessel} "FriendlyAppName"`);
+    const zurueck = deinstall.indexOf('ClearErrors', wertWeg);
+    const abfrage = deinstall.indexOf(`EnumRegValue $0 ${schluessel} 0`);
+    const bedingung = deinstall.indexOf('${If} ${Errors}', abfrage);
+    const schluesselWeg = deinstall.indexOf(`DeleteRegKey /ifempty ${schluessel}`);
+    const ende = deinstall.indexOf('${EndIf}', schluesselWeg);
+    expect(wertWeg).toBeGreaterThan(-1);
+    expect(zurueck).toBeGreaterThan(wertWeg);
+    expect(abfrage).toBeGreaterThan(zurueck);
+    expect(deinstall.slice(zurueck + 'ClearErrors'.length, abfrage).trim()).toBe('');
+    expect(bedingung).toBeGreaterThan(abfrage);
+    expect(schluesselWeg).toBeGreaterThan(bedingung);
+    expect(ende).toBeGreaterThan(schluesselWeg);
     // Kein Eingriff in den Zwischenspeicher von Windows.
     expect(nsh).not.toMatch(/^[^;\n]*MuiCache/m);
   });

@@ -23,7 +23,7 @@
   "tagRename.reason.geteilt": "Geteiltes Dokument; hier wird nicht umbenannt",
   "tags.title": "Tags",
   "tags.toggle": "Tags",
-  "tags.toggleTitle": "Tag-Panel ein-/ausblenden (Strg+Umschalt+T)",
+  "tags.toggleTitle": "Tag-Panel ein-/ausblenden",
   "tags.filterPlaceholder": "Filter…",
   "tags.empty": "Keine Tags im aktuellen Suchpfad",
   "tags.noMatch": "Keine Treffer für diesen Filter",

@@ -10,12 +10,15 @@
 //
 // **Verfahren** (Entscheidung zu Frage 11 und Plan zur Umsetzung im Vorgang).
 // Je Platz eine Sperr-Datei im Ordner des Dokuments, Name nach
-// `sperrPfadFuer` in atomic-write.js. Sie wird mit exklusivem Griff
-// (Share-Mode 0) und Löschen beim Schließen geöffnet. Wer sie geöffnet findet,
-// bekommt `EBUSY` und versucht es in wachsenden Abständen erneut, bis die
-// Wartezeit erreicht ist; dann gilt «belegt». Endet der Halter, auch durch
-// Absturz, schließt das Betriebssystem den Griff und löscht die Datei; eine
-// Frist oder Übernahme gibt es deshalb nicht.
+// `sperrPfadFuer` in atomic-write.js. Sie wird nur neu angelegt (`O_EXCL`),
+// mit exklusivem Griff (Share-Mode 0) und Löschen beim Schließen. Wer sie
+// vorfindet, bekommt `EEXIST` und versucht ihren Namen zu entfernen; hält sie
+// ein anderer, scheitert das mit `EBUSY`, und er versucht es in wachsenden
+// Abständen erneut, bis die Wartezeit erreicht ist; dann gilt «belegt». Endet
+// der Halter, auch durch Absturz, schließt das Betriebssystem den Griff und
+// löscht die Datei; eine Frist oder Übernahme gibt es deshalb nicht. Eine
+// Sperr-Datei ohne Halter ist liegen geblieben: Ihr Name lässt sich entfernen,
+// und die Sperre wird sofort genommen (4T-003184, Messung S8).
 //
 // **Fassung je Plattform** (AK6, Entscheidung des Auftraggebers zu Punkt 120
 // vom 2026-11-26, Option A). Den exklusiven Griff wertet die Laufzeit nur unter
@@ -31,22 +34,20 @@
 // Speichern ohnehin an der Schattenkopie mit seinem eigenen Fehler.
 //
 // **Keine fremde Datei an der Stelle** (Runde 3 des Sicherheits-Reviews,
-// Hinweis 2). Das Öffnen folgt einer Verknüpfung, und das Löschen beim
-// Schließen träfe dann deren Ziel; am 2026-11-29 unter Node 22.18 an einer
-// Datei-Verknüpfung bestätigt. Steht an der Stelle der Sperr-Datei etwas
-// anderes als eine gewöhnliche Datei, wird sie deshalb nicht geöffnet, und der
-// Weg schreibt wie bei «nicht anlegbar» ohne Sperre mit dem Vergleich weiter.
-// Zwischen Prüfung und Öffnen bleibt ein Augenblick von wenigen Millisekunden.
-// Wer ihn trifft, braucht Schreibrecht im Ordner des Dokuments und das Recht,
-// Verknüpfungen anzulegen; das Ziel kann aber außerhalb dieses Ordners liegen
-// und würde mit den Rechten des Anwenders gelöscht. Ganz schließen ließe es
-// nur ein Öffnen, das keiner Verknüpfung folgt. Ein Griff ohne Löschen beim
-// Schließen, dessen Name danach eigens entfernt wird, verhindert allein das
-// Löschen: Das Entfernen träfe bei einer Verknüpfung nur sie selbst, das
-// Öffnen folgte ihr aber weiter und legte bei fehlendem Ziel dort eine leere
-// Datei an; nach einem Absturz bliebe die Sperr-Datei zudem im Ordner liegen.
-// Das Rest-Fenster steht in der Architektur, Absatz «Kurze Schreib-Sperre
-// unter Windows».
+// Hinweis 2, und 4T-003184). Ohne `O_EXCL` folgte das Öffnen einer
+// Verknüpfung, und das Löschen beim Schließen träfe deren Ziel; am 2026-11-29
+// unter Node 22.18 an einer Datei-Verknüpfung bestätigt. Steht an der Stelle
+// der Sperr-Datei etwas anderes als eine gewöhnliche Datei, wird sie nicht
+// geöffnet, und der Weg schreibt wie bei «nicht anlegbar» ohne Sperre mit dem
+// Vergleich weiter. Eine Verknüpfung, die zwischen dieser Prüfung und dem
+// Öffnen entsteht und auf eine vorhandene Datei zeigt, lässt das Öffnen mit
+// `O_EXCL` an `EEXIST` scheitern, und ihr Ziel bleibt unverändert (Messung S3
+// im Vorgang). Zeigt sie auf eine fehlende Datei, folgt das Öffnen ihr weiter
+// und legt am Ziel-Ort für die Dauer der Sperre eine leere Datei an, die das
+// Schließen wieder entfernt; verloren geht dabei nichts (Messung S4 und W2).
+// Gelöscht wird beim Schließen also nur, was das Öffnen selbst angelegt hat.
+// Nach `EEXIST` wird die Stelle erneut geprüft, bevor ein Name entfernt wird; das Entfernen folgt
+// keiner Verknüpfung und trifft bei einer festen Verknüpfung nur den Namen.
 //
 // Ohne Electron, damit die Unit-Prüfungen ohne Anwendung laufen.
 'use strict';
@@ -71,7 +72,14 @@ const O_EXLOCK = 0x10000000;
 // Wächter-Test aus Plan-Punkt 8 fest.
 const O_TEMPORARY = 0x40;
 
-const GRIFF_FLAGS = fs.constants.O_RDWR | fs.constants.O_CREAT | O_EXLOCK | O_TEMPORARY;
+// `O_EXCL` (4T-003184): Das Öffnen legt die Sperr-Datei nur neu an und scheitert
+// mit `EEXIST`, wo schon eine Datei steht, auch hinter einer Verknüpfung auf
+// eine vorhandene Datei; beim Schließen wird nichts gelöscht, was es nicht
+// selbst angelegt hat. Einer Verknüpfung auf eine fehlende Datei folgt es
+// weiter (Messung S3 bis S5 im Vorgang, Prüfung in
+// test/unit/schreib-sperre-verknuepfung.test.js).
+const GRIFF_FLAGS =
+  fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL | O_EXLOCK | O_TEMPORARY;
 
 // Plan-Punkt 4: wachsende Abstände, danach je eine Sekunde.
 const WARTE_ABSTAENDE_MS = Object.freeze([25, 50, 100, 200, 400, 800]);
@@ -83,6 +91,12 @@ const WARTE_ABSTAND_DANACH_MS = 1000;
 // Versuch: Der Fall tritt gerade dann ein, wenn ein Halter nach längerem Warten
 // auf `EBUSY` freigibt (Zweitblick zu 4T-002923, Befund 1).
 const ZUGRIFFS_KULANZ_MS = 200;
+
+// Wie oft eine Sperr-Datei ohne Warten dazwischen entfernt und sofort erneut
+// geöffnet wird; nach jedem Warten beginnt die Zählung neu, und ein Entfernen,
+// das die Datei schon fort findet (`ENOENT`), zählt mit. Steht danach wieder
+// eine dort, schreibt der Weg ohne Sperre mit Vergleich.
+const SOFORT_VERSUCHE = 3;
 
 // Ordner (Vergleichs-Schlüssel), für die schon gewarnt wurde: je Programmlauf
 // einmal, sonst wiederholte sich die Warnung bei jedem Speichern.
@@ -111,6 +125,15 @@ function stehtFremdesDort(pfad) {
   });
 }
 
+// Zur Aufrufzeit über das Modul-Objekt wie `oeffne`. Liefert den Fehler des
+// Entfernens oder `null`. Das Entfernen eines Namens folgt keiner
+// Verknüpfung: Steht dort inzwischen eine, trifft es nur sie selbst.
+function entferne(pfad) {
+  return new Promise((erfuellt) => {
+    fs.unlink(pfad, (err) => erfuellt(err || null));
+  });
+}
+
 function warneOhneSperre(sperrPfad, err) {
   const ordner = path.dirname(sperrPfad);
   const merk = pathCompareKey(ordner);
@@ -134,17 +157,45 @@ function istBelegt(err, seitZugriffsFehlerMs) {
 
 // Liefert `{ fd }` mit dem Griff, `{ fd: null }` für «ohne Sperre» oder
 // `{ belegt: true }` nach Ablauf der Wartezeit.
+//
+// `EEXIST` (4T-003184): An der Stelle steht schon etwas. Ist es keine
+// gewöhnliche Datei, geht der Weg ohne Sperre weiter wie bei der Prüfung vor dem
+// Öffnen. Eine gewöhnliche Datei wird entfernt: Hält sie eine zweite Instanz,
+// scheitert das mit `EBUSY` (Messung S7), und das zählt wie bisher als
+// «belegt»; hält sie niemand, ist sie nach einem Absturz liegen geblieben
+// (Messung S8), und die Sperre wird sofort genommen (4S-001262 AK8).
 async function nimmEine(sperrPfad, wartezeitMs, flags) {
   const beginn = performance.now();
   let ersterZugriffsFehler = null;
-  for (let versuch = 0; ; versuch += 1) {
+  let entfernt = 0;
+  let warteSchritt = 0;
+  for (;;) {
     if (await stehtFremdesDort(sperrPfad)) {
       warneOhneSperre(sperrPfad, { code: 'keine-gewoehnliche-datei' });
       return { fd: null };
     }
     try {
       return { fd: await oeffne(sperrPfad, flags) };
-    } catch (err) {
+    } catch (oeffnenFehler) {
+      let err = oeffnenFehler;
+      if (err && err.code === 'EEXIST') {
+        if (await stehtFremdesDort(sperrPfad)) {
+          warneOhneSperre(sperrPfad, { code: 'keine-gewoehnliche-datei' });
+          return { fd: null };
+        }
+        // Höchstens SOFORT_VERSUCHE Entfernungen ohne Warten dazwischen; ein
+        // `ENOENT` (der Halter gab gerade frei) zählt mit, damit die Schleife
+        // auch unter dichtem Wettbewerb endet. Nach jedem Warten beginnt die
+        // Zählung neu.
+        if (entfernt >= SOFORT_VERSUCHE) {
+          warneOhneSperre(sperrPfad, { code: 'sperr-datei-kehrt-wieder' });
+          return { fd: null };
+        }
+        entfernt += 1;
+        const entfernFehler = await entferne(sperrPfad);
+        if (!entfernFehler || entfernFehler.code === 'ENOENT') continue;
+        err = entfernFehler;
+      }
       const jetzt = performance.now();
       const vergangen = jetzt - beginn;
       if (!istZugriffsFehler(err)) ersterZugriffsFehler = null;
@@ -157,7 +208,11 @@ async function nimmEine(sperrPfad, wartezeitMs, flags) {
       const rest = wartezeitMs - vergangen;
       if (rest <= 0) return { belegt: true };
       const abstand =
-        versuch < WARTE_ABSTAENDE_MS.length ? WARTE_ABSTAENDE_MS[versuch] : WARTE_ABSTAND_DANACH_MS;
+        warteSchritt < WARTE_ABSTAENDE_MS.length
+          ? WARTE_ABSTAENDE_MS[warteSchritt]
+          : WARTE_ABSTAND_DANACH_MS;
+      warteSchritt += 1;
+      entfernt = 0;
       await schlafe(Math.min(abstand, rest));
     }
   }

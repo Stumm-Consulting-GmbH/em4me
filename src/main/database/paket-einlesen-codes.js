@@ -46,7 +46,12 @@ const EINLESE_CODES = Object.freeze({
 
 /**
  * Die Befund-Arten der Konsistenz-Prüfung, die das ganze Paket abweisen (E3):
- * jeder Befund an einem Datensatz. Alle übrigen, zu Masken, Abfragen, Listen,
+ * jeder Befund an einem Datensatz und, seit dem Nachtrag vom 2026-12-23 (von der
+ * Steuerung entschieden, Antworten 111 und 122), die beiden Befunde einer Tabelle,
+ * nach denen ihre Datensätze nicht oder unvollständig ankämen: Werte im
+ * reservierten Feld nähme die Schreib-Schnittstelle erst nach dem ersten Schritt
+ * nicht an, und die Datensätze einer ausgelassenen Teil-Datei fehlten still oder
+ * gingen ungeprüft hinein. Alle übrigen, zu Masken, Abfragen, Listen,
  * Rollen, Karteikarten-Ordnern und unlesbaren Definitionen, stehen als Hinweis
  * in der Vorschau, wie im Bereich selbst.
  */
@@ -63,6 +68,8 @@ const ABWEISENDE_BEFUNDE = Object.freeze([
   KONSISTENZ_BEFUNDE.verweisSchluesselMehrteilig,
   KONSISTENZ_BEFUNDE.pruefregelVerletzt,
   KONSISTENZ_BEFUNDE.datensatzregelVerletzt,
+  KONSISTENZ_BEFUNDE.feldReserviert,
+  KONSISTENZ_BEFUNDE.teilAusgelassen,
 ]);
 
 /**

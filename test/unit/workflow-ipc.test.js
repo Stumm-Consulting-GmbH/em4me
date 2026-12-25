@@ -772,3 +772,48 @@ describe('workflow:dbRead (4T-002547)', () => {
     });
   });
 });
+
+// 4T-003400 (Nachtrag Fehler-Release 2): Was derselbe Lauf im ungespeicherten
+// Stand eines anderen Fensters geändert hat, reist als `lauf.otherBufferPaths`
+// mit; der Kanal nimmt nur absolute Pfade im Bereich an.
+describe('4T-003400: workflow:step mit den fremd geänderten Pfaden des Laufs', () => {
+  const ANDERES = 7;
+  const fremd = () => (root) => ({
+    windows: new Map([
+      [ANDERES, { isDestroyed: () => false, webContents: { id: ANDERES, send() {} } }],
+    ]),
+    backlinks: {
+      bufferTextFor: () => null,
+      bufferOwnerFor: (p) => (p === path.join(root, 'Notiz.md') ? ANDERES : null),
+    },
+    workflowBufferRequests: {
+      read: async () => ({ ok: true, text: 'Platte\n- Neu\n' }),
+      request: async () => ({ ok: true, changed: true }),
+      answer: () => {},
+    },
+  });
+
+  it('ein Pfad im Bereich: copy nimmt den Stand des anderen Fensters', async () => {
+    const w = welt({ extra: fremd() });
+    fs.writeFileSync(path.join(w.root, 'Notiz.md'), 'Platte\n');
+    const res = await w.rufe('workflow:step', {
+      workflowPath: w.workflowPath,
+      step: schritt('copy', ['Notiz.md', 'Kopie.md']),
+      lauf: { otherBufferPaths: [path.join(w.root, 'Notiz.md')] },
+    });
+    expect(res).toMatchObject({ ok: true, effect: { kind: 'copied', via: 'otherBuffer' } });
+    expect(fs.readFileSync(path.join(w.root, 'Kopie.md'), 'utf8')).toBe('Platte\n- Neu\n');
+  });
+
+  it('relative, fremde oder ungültige Angaben fallen weg: copy liest die Platte', async () => {
+    const w = welt({ extra: fremd() });
+    fs.writeFileSync(path.join(w.root, 'Notiz.md'), 'Platte\n');
+    const res = await w.rufe('workflow:step', {
+      workflowPath: w.workflowPath,
+      step: schritt('copy', ['Notiz.md', 'Kopie.md']),
+      lauf: { otherBufferPaths: ['Notiz.md', path.join(os.tmpdir(), 'Notiz.md'), 42] },
+    });
+    expect(res).toMatchObject({ ok: true, effect: { kind: 'copied', via: 'disk' } });
+    expect(fs.readFileSync(path.join(w.root, 'Kopie.md'), 'utf8')).toBe('Platte\n');
+  });
+});

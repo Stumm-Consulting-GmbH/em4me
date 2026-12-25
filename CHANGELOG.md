@@ -14,6 +14,529 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.166.2.9093] - 2026-12-25 — «Speichern unter…» eines geteilten Dokuments ergibt eine eigenständige Kopie, ungespeicherte Eingaben gelten in jedem Fenster, Kommentar und Anmerkung als zwei Befehle, dazu achtunddreißig weitere Fehlerbehebungen
+
+Zug
+3E-000491,
+der zweite Fehler-Zug von Ende Dezember 2026, mit den Mitgliedern
+3E-000492
+und
+3E-000493.
+Das Bündel 3E-000493 bringt vierzehn Behebungen an gemeldeten und deutlich spürbaren
+Fehlern der Anwendung, von der Trennung zweier Befehle mit demselben Namen bis
+zur Benennung der geteilten Ansicht im Französischen, und zieht das Handbuch
+nach (Abschluss-Anteil in
+4T-003202).
+Das Bündel 3E-000492 bringt siebenundzwanzig Behebungen zum Erhalt der Daten, zu den
+Rechten in der Datenbank und zur Sicherheit, von geteilten Dokumenten, die
+beim Kopieren, Verschieben und Löschen vollständig bleiben, bis zu
+ungespeicherten Eingaben, die in jedem Fenster gelten, und zieht das Handbuch
+nach (Abschluss-Anteil in 4T-003201).
+
+**Was der Zug als Ganzes zeigt:** Der Befehl «Kommentar» setzt einen privaten
+Kommentar, die sichtbare Form heißt «Anmerkung (Critic Markup)». Ein Klick auf
+einen Treffer der Suche im Bereich führt an genau diese Stelle. Verweis,
+Inhaltsverzeichnis und Einbettung finden jede Überschrift unter derselben
+Kennung wie die Ansicht «Gerendert», auch weit hinten in einem langen Dokument.
+Gefaltete Kapitel bleiben je Dokument gefaltet. In der Ansicht «Live» öffnet ein
+Klick eine Perspective-Tabelle an der angeklickten Zelle, Unterstreichungen
+erscheinen wie in «Gerendert», und lange Code-Zeilen einer eingebetteten Notiz
+brechen um. Ein neues Ereignis trägt das eingetragene
+Datum. Hinweistexte nennen das wirksame Tastenkürzel. Ein Workflow sagt,
+warum ein sehr großes Dokument ungeteilt bleibt.
+«Speichern unter…» legt von einem geteilten Dokument eine eigenständige Datei
+mit dem ganzen Text an. Abfragen, «Backlinks» und Workflows behandeln ein
+geteiltes Dokument als eines. Workflows und Journal-Eigenschaften
+berücksichtigen ungespeicherte Eingaben, auch wenn zwei Fenster dieselbe Datei
+zeigen. Eine neue Tabellen-Definition verlangt beim Kopieren, Ablegen und
+Anlegen aus einer Vorlage die Erlaubnis «Definition ändern», und ein Workflow
+ändert nach einem Tabellen-Umbau nie einen anderen Datensatz als den
+genannten. Vierzehn Einträge ändern sichtbares Verhalten und sind als
+**Verhaltensänderung** gekennzeichnet. Neue Funktionen bringt der Zug nicht.
+
+### Behoben
+
+- **Klick auf einen Treffer der Bereichssuche führt an die angeklickte Stelle**
+  (`4T-003193`). Vorher landete der Klick in der Ansicht «Gerendert» bei einem
+  anderen Treffer, wenn der Suchbegriff auch im Ziel eines Verweises, im Pfad
+  eines Bildes, im ausgeblendeten Dateikopf oder in einer Fußnote stand; ein
+  Klick während des laufenden Suchlaufs traf ebenso eine andere Stelle. Ursache:
+  Die Anwendung behandelte einen Treffer als laufende Nummer, und die
+  gerenderte Seite zeigt weniger Vorkommen als der Quelltext oder zeigt sie in
+  anderer Reihenfolge. Jetzt zählt die Stelle im Text. Ist sie in «Gerendert»
+  nicht sichtbar, zeigt der Klick die nächstliegende Stelle und hebt nichts
+  hervor; bei einem Treffer im ausgeblendeten Dateikopf ist das der Anfang des
+  Dokuments. Die Suche im Handbuch folgt derselben Regel.
+- **Ein neues Ereignis behält das eingetragene Datum** (`4T-003296`). Wer in der
+  Formular-Zeile unter einer Ereignis-Tabelle einen Zeitpunkt eintrug, bekam ein
+  Ereignis mit dem heutigen Datum, auch nach der Wahl im Kalender; ein ungültiger
+  Zeitpunkt wurde ebenso ohne Hinweis zum heutigen Tag. Ursache: Das Programm las
+  den Rahmen um das Eingabefeld statt des Felds, weil beide dieselbe Klasse
+  tragen. Jetzt gilt der eingetragene Zeitpunkt, und ein ungültiger wird mit
+  einem Hinweis in der Statusleiste abgewiesen. Ein leeres Feld steht weiter für
+  den heutigen Tag. Bereits falsch gespeicherte Ereignisse bleiben, wie sie sind.
+- **Überschriften unter derselben Kennung wie in «Gerendert»** (`4T-003195`). Ein
+  Verweis auf eine Überschrift weit hinten in einem langen Dokument blieb in
+  «Quellcode», «Live» und «Geteilt» am Anfang stehen. Ein Klick im
+  Inhaltsverzeichnis rollte «Gerendert» nicht zu Überschriften mit Verweis, mit
+  Unterstrich-Auszeichnung wie `_kursiv_` oder mit eigener Kennung `{#id}`, und
+  `![[Datei#Überschrift]]` blieb bei solchen leer, ebenso bei der zweiten von
+  zwei gleichnamigen und bei Überschriften mit einer Zeile aus `===` oder `---`
+  darunter. Ursache: Vier Wege bildeten die Kennung,
+  drei davon nach eigener Regel oder aus einem noch unfertig gelesenen Dokument.
+  Jetzt finden alle vier Wege ihr Ziel über die Kennung der gerenderten Ansicht,
+  und die bisherige Schreibweise findet ihr Ziel weiter. Bei einer Einbettung
+  geht wie in 1.166.1 die Überschrift mit dem genannten Titel vor, und ein
+  Abschnitt unter einer Überschrift mit Raute endet an derselben Stelle wie dort
+  (`4T-003404`). Workflow-Befehle suchen ihren Abschnitt unverändert.
+- **Gefaltete Kapitel bleiben je Dokument gefaltet** (`4T-003194`). Beim Wechsel
+  in ein anderes Dokument und zurück waren die Kapitel im Text wieder offen, im
+  Inhaltsverzeichnis aber zu, oder die Faltung blieb bei gleichem Text am
+  falschen Dokument stehen. Lag die aktive Überschrift in einem zugeklappten
+  Kapitel, war im Inhaltsverzeichnis nichts hervorgehoben. Ursache: Eine Spalte
+  tauscht beim Wechsel den ganzen Text, und die Hervorhebung lag auf dem
+  ausgeblendeten Eintrag. Jetzt merkt sich die Anwendung die Faltung je Dokument
+  und hebt das nächste sichtbare übergeordnete Kapitel hervor.
+  Wer in einem zugeklappten Kapitel tippte, dessen Text landete unsichtbar und
+  in umgekehrter Reihenfolge am Ende des Kapitels, auch ohne Reiter-Wechsel und
+  schon in 1.166.1. Jetzt klappt das Kapitel bei der ersten Eingabe auf, und der
+  Text steht an der Schreibmarke (`4T-003414`).
+  Das gilt auch unmittelbar nach dem Klick auf die Klapp-Marke am linken Rand.
+  **Verhaltensänderung:** Zugeklappte Kapitel bleiben bis zum Beenden der
+  Anwendung zugeklappt, auch wenn das Dokument zwischendurch geschlossen wird;
+  vorher galt das nur, solange es geöffnet war. Über das Beenden hinaus wird
+  nichts gespeichert.
+- **Text nach dem Reiter-Wechsel sofort sichtbar** (`4T-003337`). Nach dem
+  Wechsel zu einem anderen Reiter und zurück zeigte der Editor in «Quellcode»,
+  «Geteilt» und «Live» an einer weiter unten liegenden Stelle leere Flächen, bis
+  der Anwender rollte, wenn das andere Dokument in «Gerendert» stand. Der Fehler
+  steckt schon in 1.166.1 und fiel in der Abnahme des Bündels auf. Ursache: Der
+  Editor erfährt seine Sichtbarkeit zeitversetzt und übergeht bis dahin den
+  Bildlauf, den die Rückkehr setzt. Jetzt vermisst die Anwendung den Editor nach
+  der Rückkehr ausdrücklich.
+- **Klick in eine Perspective-Tabelle öffnet sie an der Zelle** (`4T-001952`).
+  Vorher blieb der Block in der Ansicht «Live» beim Klick geschlossen, und der
+  Quelltext war nur über die Pfeiltasten zu erreichen. Ursache: Die gezeichnete
+  Tabelle hielt jeden Klick vom Editor fern. **Verhaltensänderung:** Ein Klick in
+  eine Zelle öffnet den Block als Quelltext, die Schreibmarke steht am Anfang
+  des Zell-Inhalts, auch in einer sortierten Tabelle; ein Klick neben die Zellen
+  führt an den Anfang des Blocks. Das geschieht auch bei ausgeschaltetem
+  Bearbeiten, das Dokument bleibt dabei unverändert. Spaltenköpfe zum Sortieren,
+  Schaltflächen, Verweise und Bilder behalten ihre Wirkung. Andere Tabellen und
+  die Ansicht «Gerendert» sind nicht berührt.
+- **Unterstreichung in «Live» wie in «Gerendert»** (`4T-002394`). «Live» zeigte
+  `++…++` nur dann unterstrichen, wenn der Text mit einem Buchstaben oder einer
+  Ziffer begann, kein Pluszeichen enthielt und in einer Zeile stand. Ursache:
+  «Live» erkannte die Schreibweise mit einem eigenen, engeren Muster. Jetzt gilt
+  die Regel der gerenderten Ansicht, etwa für `++**fett**++`, `++«Zitat»++`,
+  `++(Text)++`, `++[Verweis](ziel.md)++`, `++a+b++` und über einen Zeilenwechsel
+  im selben Absatz. Umgekehrt bleibt `++Text.++weiter` jetzt auch in «Live»
+  ununterstrichen. Abweichungen bleiben bei überkreuzter Auszeichnung und im
+  Titel einer Hinweis-Box hinter einem Listen-Zeichen.
+- **Lange Code-Zeile einer eingebetteten Notiz bricht um** (`4T-003198`). Bei
+  eingeschaltetem «Zeilenumbruch» lief die Zeile eines Code-Blocks in einer
+  eingebetteten Notiz in «Live» über den Rand und machte den ganzen Editor
+  waagerecht verschiebbar. Ursache: Die Umbruch-Regel für Code-Blöcke ließ
+  Einbettungen aus. Jetzt bricht die Zeile um, ohne «Zeilenumbruch» lässt sie
+  sich rollen; das Umschalten wirkt ohne Wechsel der Ansicht.
+- **Fokus bleibt in der Trefferliste** (`4T-002224`). Baute sich die Trefferliste
+  beim Ersetzen im Bereich neu auf, verlor ein Ankreuzfeld den Tastatur-Fokus,
+  und wer mit der Tastatur arbeitete, musste die Stelle neu suchen. Ursache: Nach
+  dem Neuaufbau kehrte der Fokus nur auf Trefferzeilen zurück, nicht auf
+  Ankreuzfelder. Jetzt steht der Fokus danach auf demselben
+  Ankreuzfeld oder, wenn die Fundstelle wegfällt, auf der gewählten
+  Trefferzeile.
+- **Hinweistexte erklären und nennen das wirksame Tastenkürzel** (`4T-002809`).
+  Unter «Einstellungen», Bereich «Tastenkürzel», stand als Hinweis zu einem
+  Befehl dessen interne Kennung, und sechs Panel-Schalter sowie «Bearbeiten» in
+  der Statusleiste nannten nach einer Umbelegung weiter das alte Kürzel.
+  Ursache: Die Kennung diente als Hinweistext, und das Kürzel stand fest im Text.
+  Jetzt steht dort eine kurze Erklärung des Befehls, wo es eine gibt, sonst kein
+  Hinweis, und die Statusleiste nennt das geltende Kürzel oder keines, auch nach
+  einem Wechsel der Sprache.
+- **Eigenes Tastenkürzel eines ausgeschalteten Befehls bleibt ohne Wirkung**
+  (`4T-003403`). Lag ein selbst vergebenes Kürzel auf einem Befehl, dessen
+  Erweiterung ausgeschaltet war, führte der Editor seine eigene Funktion auf
+  dieser Taste aus; Strg+Umschalt+K löschte ohne Meldung die ganze Zeile.
+  Ursache: Der ausgeschaltete Befehl fiel aus der Belegung, und die Taste ging an
+  den Editor weiter. Jetzt bewirkt sie nichts. Voreingestellte Kürzel
+  ausgeschalteter Befehle gehen wie bisher an den Editor, und eine Taste, die auch
+  ein eingeschalteter Befehl trägt, behält dessen Wirkung.
+- **Workflow nennt den Grund, wenn ein großes Dokument ungeteilt bleibt**
+  (`4T-003197`). Ergänzte ein Workflow
+  ein sehr großes Dokument, das sich nicht teilen ließ, blieb es ungeteilt, und
+  niemand erfuhr davon. Ursache: Der Schreibweg der Workflows verwarf den Grund,
+  den das Speichern von Hand nennt. Jetzt nennt die Statusleiste einmal je
+  Dokument und Lauf das Dokument und den Grund: Es hat keine Überschrift der
+  obersten zwei Ebenen, oder ein Teil hätte eine andere Datei im Ordner ersetzt.
+  Derselbe Grund steht auf der Seite «Workflow-Läufe» im Journal des letzten
+  Laufs und bleibt nach einem Neustart lesbar. Der Lauf gilt weiter als
+  erfolgreich, und der Inhalt wird vollständig geschrieben.
+- **Geteilte Ansicht im Französischen einheitlich benannt, Dateinamen mit
+  Akzent** (`4T-003199`). Die geteilte Ansicht hieß im Französischen je nach
+  Stelle «Divisé», «Scindée» oder «Partagé», und die Ansicht «Live» in Hilfe und
+  Handbuch nicht überall «Direct». Jetzt heißen sie in Menü, Einstellungen,
+  Hilfe und Handbuch einheitlich «Partagé» und «Direct». Die vorgeschlagenen
+  Dateinamen beim Ausgeben der Einstellungen tragen im Französischen und
+  Spanischen ihre Akzente («Paramètres», «Configuración»), im Französischen auch
+  die der Sprachdateien.
+- **«Speichern unter…» eines geteilten Dokuments ergibt eine eigenständige
+  Kopie** (`4T-003181`). Vorher landeten Änderungen an der Kopie im Original.
+  Ursache: Der Text nahm die Zeile mit, die auf die Kopf-Datei des Originals
+  zeigt. **Verhaltensänderung:** Am neuen Ort entsteht eine eigenständige Datei
+  mit dem ganzen Text, das Original bleibt unberührt. Ist das Ziel das Dokument
+  selbst, wirkt der Befehl wie «Speichern». Gehört die Zieldatei zu einem
+  anderen geteilten Dokument, wird sie nicht ersetzt; eine Meldung nennt den
+  Grund, und der Dialog öffnet erneut. Fehlte ein Teil schon beim Öffnen, wird
+  nichts geschrieben und der Teil genannt; verschwindet er erst danach, sichert
+  «Speichern unter…» an einem anderen Ort den ganzen Text. Dieselbe Regel gilt
+  für die Ausgabe als portables Markdown, für eine neue Datei aus einer
+  geteilten Vorlage und für die Ablage als Anlage. Teilte «Speichern» ein großes
+  Dokument zum ersten Mal, ging zudem eine Eingabe verloren, die während des
+  Schreibens entstand. Dasselbe geschah bei «Speichern unter…», wenn das Programm
+  dabei Zeitstempel oder abweichende Ansicht-Einstellungen in den Dateikopf
+  eintrug. Jetzt bleibt die Eingabe, und der Reiter gilt weiter als
+  ungespeichert; «Speichern unter…» eines geteilten Dokuments verhält sich
+  ebenso. «Speichern» mit Zeitstempel-Automatik und das automatische Speichern
+  waren nicht betroffen.
+- **Gespeicherter Text landet nie im Nachbar-Reiter** (`4T-003420`). Schloss man
+  während des Speicherns einen Reiter davor oder den gespeicherten Reiter selbst
+  oder zog ihn in die zweite Spalte, konnte sein Text in den Reiter geraten, der
+  auf die Stelle nachrückte, und mit dessen nächstem Speichern in die falsche
+  Datei. Ursache: Das Programm merkte sich vor dem Warten die Stelle des Reiters
+  und schrieb danach in den Reiter an dieser Stelle. Betroffen waren die
+  Zeitstempel-Automatik beim Speichern von Hand und beim automatischen Speichern
+  sowie jedes Speichern, bei dem das Programm den Text selbst ergänzt, etwa bei
+  der ersten Teilung. Jetzt bestimmt es den Reiter selbst; ist er geschlossen,
+  wird in keinen anderen geschrieben. «Speichern unter…» auf das eigene Dokument
+  speichert nach einer Rückfrage nur, wenn der Reiter noch offen ist.
+- **Das Schließen eines Reiters nimmt keinen Nachbar-Reiter mit** (`4T-003420`).
+  Das Schließen merkte sich die Position des Reiters, wartete auf Rückfrage,
+  Speichern und das Ende der Datei-Beobachtung und entfernte danach, was an dieser
+  Position stand. Schloss sich in dieser Zeit ein anderer Reiter, verschwand der
+  nachgerückte Nachbar ohne Rückfrage samt ungespeicherten Eingaben. Dasselbe galt
+  beim Verschieben in ein neues oder ein offenes Fenster; dort ging auch verloren,
+  was während des Verschiebens noch getippt wurde. Jetzt bestimmt das Programm die
+  Position nach dem Warten über den Reiter selbst neu, auch beim Speichern nach der
+  Rückfrage und beim Schließen des Fensters. Wird während des Verschiebens
+  weitergetippt, fragt es vor dem Schließen des Reiters. Eine noch offene Eingabe
+  in einer Tabellen-Zelle oder in der Eigenschaften-Leiste wird vor dem Verschieben
+  übernommen. Wird ein Reiter während «Speichern unter…» geschlossen, bleibt ein
+  anderer Reiter der Ziel-Datei mit ungespeicherten Eingaben stehen.
+- **Strg+Z bleibt im eigenen Dokument** (`4T-003452`). Nach dem Wechsel in einen
+  anderen Reiter setzte Strg+Z dort den Text des vorher gezeigten Dokuments ein,
+  auch ohne eigene Eingabe; das nächste Speichern, auch das automatische, schrieb
+  ihn in die Datei und ersetzte deren Inhalt. Dasselbe geschah ohne Wechsel, wenn eine
+  außerhalb geänderte Datei neu geladen worden war; ein zweites Strg+Z leerte sie.
+  Ursache: Alle Reiter einer Spalte teilen sich einen Editor, und der Austausch des
+  Texts beim Wechsel und beim Neuladen zählte als gewöhnlicher Schritt.
+  Jetzt hat jeder Reiter seine eigene Liste, die auch nach der Rückkehr in den
+  Reiter gilt; nach dem Neuladen einer außerhalb geänderten Datei beginnt sie neu.
+  Außerdem ändern Strg+U und Alt+U, die sonst die letzte Auswahl zurücknehmen oder
+  wiederherstellen, ein nur lesbares Dokument nicht mehr.
+- **Unvollständig geladenes geteiltes Dokument nimmt keine Eingabe an**
+  (`4T-003450`). **Verhaltensänderung:** Fehlte beim Öffnen ein Teil, war das
+  Dokument als nur lesbar gemeldet, Strg+E schaltete das Bearbeiten aber trotzdem
+  ein, und das Eingegebene ließ sich nicht speichern. Jetzt weist Strg+E ab und
+  nennt den fehlenden Teil, und der Text bleibt auch gegen Abhaken, Eigenschaften,
+  Abfragen, Historie und Workflow-Schritte gesperrt. Verschwindet ein Teil erst nach
+  dem vollständigen Öffnen, bleibt das Dokument bearbeitbar.
+- **Geteilte Dokumente bleiben beim Verschieben und Löschen beisammen**
+  (`4T-003216`). Beim Verschieben als Buch-Kapitel, beim Löschen im Bereich und
+  beim Workflow-Befehl `delete` gehen jetzt alle Teile mit. Eine Datei, die nur
+  wie ein Teil heißt, wird weder mitgenommen noch überschrieben: Zum Dokument
+  gehört ein Teil nur, wenn seine Zuordnungs-Zeile die Position seines Namens
+  nennt. **Verhaltensänderung:** Liegt am Ziel ein verwaister Teil, wird das
+  Verschieben abgewiesen, und die erste Teilung unterbleibt mit einem Hinweis, wenn Dateien mit den Namen
+  der Teile schon vorhanden sind. Die Meldung zum verwaisten Teil nennt die
+  störende Datei. Liegt neben dem Dokument eine Datei, die nur wie ein Teil
+  heißt, halten der Dialog «Umbenennen», die Titel-Zeile, das Verschieben eines
+  Kapitels im Buch-Panel und die Workflow-Befehle zum Umbenennen und Verschieben
+  an, nennen die Datei und bewegen nichts, auch neben einem ungeteilten
+  Dokument; in 1.166.1 zog sie still mit um. Ist der Name des nächsten Teils
+  belegt, wird das Speichern abgewiesen, die Meldung nennt die Datei, und der
+  Text bleibt im Reiter. Beim Öffnen nennt das Programm eine ausgelassene Datei:
+  Ist es die letzte, bleibt das Dokument bearbeitbar, fehlt dadurch ein Teil in
+  der Mitte, ist es nur lesbar. Auswege sind das Umbenennen oder Verschieben der
+  Datei und, wenn sie dazugehört, das Wiederherstellen ihrer Zuordnungs-Zeile.
+- **Geteilte Tabelle schreibt nicht in eine fremde Datei** (`4T-003216`). Hieß
+  eine Datei nur wie ein Teil einer geteilten Tabelle, galt sie als Teil, und
+  das Programm konnte in sie schreiben. Ursache: Der Bestand einer Tabelle
+  sammelte ihre Teile allein nach dem Namen. **Verhaltensänderung:** Ändern und
+  Ausgeben werden in dieser Lage abgewiesen, die Meldung nennt die Datei;
+  ansehen lässt sich die Tabelle weiter. Ein Paket, in dem eine Teil-Datei einer
+  Tabelle ausgelassen würde, wird schon in der Vorschau abgewiesen, und die
+  Konsistenz-Prüfung nennt ausgelassene Teil-Dateien. Genannt wird jeweils die
+  erste unpassende Datei. Neben einer ungeteilten Tabelle bleibt das Ändern
+  möglich; dort nennt allein die Konsistenz-Prüfung die Datei, und ein Paket mit
+  ihr wird abgewiesen.
+- **Ungespeicherte Eingaben gelten auch bei zwei Fenstern** (`4T-003185`).
+  Zeigten zwei Fenster dieselbe Datei, konnte ein Workflow die ungespeicherten
+  Eingaben des einen Fensters übergehen. Jetzt geht sein Text in das Fenster mit
+  den Eingaben. **Verhaltensänderung:** Der Dialog «Datei inzwischen geändert»
+  erscheint nur noch, wenn sich die Datei wirklich geändert hat, und für
+  denselben Stand nicht zweimal. Er kann auch erscheinen, wenn das Tippen
+  beginnt, während ein Workflow in das Dokument schreibt; «Eigene Version
+  behalten» verwirft dann dessen zuletzt geschriebenen Schritt, die
+  überschriebene Fassung liegt in der Dokument-Historie. «Vom Datenträger neu
+  laden» verwirft die Eingaben samt den danach ergänzten Schritten; dieser Stand
+  liegt nicht in der Historie. Tasten, die bei offenem Dialog gedrückt werden,
+  gehen an den Dialog. Lässt sich die Datei nicht lesen, wird der Reiter ohne
+  Rückfrage gekennzeichnet. «Neu laden» fragt wie in 1.166.1 erneut, wenn
+  während des Lesens eine Eingabe hinzukommt. Verschiebt ein Workflow mit `move`
+  eine Datei, die in einem anderen Fenster ungespeichert offen ist, folgt dieses
+  Fenster der Datei und behält seinen ungespeicherten Stand samt dem angehängten
+  Text; auf der Platte steht dieser erst nach dem Speichern dort (`4T-003400`).
+  Ist dieselbe Datei in zwei Fenstern unter einem Pfad mit verschiedener Groß-
+  und Kleinschreibung offen und hat eines ungespeicherte Eingaben, kann ein
+  Workflow mit «Das Fenster mit dem ungespeicherten Stand antwortet nicht»
+  anhalten; in 1.166.1 konnte er an diesen Eingaben vorbei auf die Platte
+  schreiben. Nach dem Speichern in dem Fenster mit den Eingaben schreibt er
+  wieder. Andere Schreibweisen desselben Pfads, etwa ein Windows-Kurzname,
+  erkennt ein Workflow nicht als dieselbe Datei. Geht der Text eines Workflows
+  in den ungespeicherten Stand eines anderen Fensters, nimmt ein folgendes
+  `copy` desselben Laufs diesen Stand, sofern er die Datei dazwischen nicht
+  verschiebt (`4T-003400`); in 1.166.1 kopierte es die Datei auf der Platte, und
+  der Text fehlte, wenn das Dokument nur in dem anderen Fenster offen war. Das
+  Protokoll des Laufs nennt bei `copy` und `move` das andere Fenster. Eine
+  Karteikarte in dieser Lage kopiert der Workflow nicht in den Ordner ihrer
+  Tabelle, sondern hält mit einer Meldung an. Hat der Lauf die Datei nicht
+  selbst geändert, kopiert `copy` wie in 1.166.1 die gespeicherte Fassung.
+- **Die überschriebene Fassung bekommt einen eigenen Eintrag in der Historie**
+  (`4T-003447`). Nach «Eigene Version behalten» meldete das Programm, die
+  überschriebene Fassung liege in der Historie. Bei eingeschalteter
+  Historisierung fehlte sie dort, wenn EM4me die Datei weniger als zwei Minuten
+  zuvor selbst geschrieben hatte, etwa durch einen Workflow oder aus einem
+  zweiten Fenster. Ursache: Das Überschreiben wurde mit der vorigen Aufzeichnung
+  zu einer Fassung zusammengefasst. Ebenso fehlte bei «Alle ersetzen» im Bereich
+  und beim Umbenennen eines Tags der Vor-Stand einer Datei, die kurz zuvor
+  gespeichert worden war, obwohl das Handbuch ihn zusagt. Jetzt beginnt in
+  beiden Fällen eine neue Fassung; gewöhnliche Speicherungen werden weiter
+  zusammengefasst.
+- **Eingetragene Werte bleiben nach «Speichern unter…» im Reiter**
+  (`4T-003448`). Trug der Befehl Zeitstempel oder Einstellungen der Ansicht ein
+  und kam unmittelbar nach dem Schreiben eine Eingabe hinzu, übernahm der Reiter
+  den Text des Editors ohne diese Werte, und das nächste Speichern konnte sie
+  aus der Datei entfernen. Jetzt bleiben die Werte im Reiter und in der Datei
+  erhalten.
+- **Journal-Eigenschaften lassen ungespeicherte Einträge in Ruhe**
+  (`4T-002899`). **Verhaltensänderung:** Hält ein Fenster einen Journal-Eintrag
+  mit ungespeicherten Änderungen, ergänzt das Programm dort keine Eigenschaften
+  mehr und nennt die Zahl der übergangenen Einträge. Eine Eingabe in den letzten
+  rund 0,3 Sekunden vor dem Schreiben kann noch unbemerkt bleiben.
+  Beginnt sie in einem schon geöffneten Eintrag zwischen dem Ergänzen und dem
+  Neuladen, kann der Dialog «Datei inzwischen geändert» erscheinen; nach «Eigene
+  Version behalten» und Speichern fehlen die Eigenschaften, bis der Eintrag
+  wieder über das Journal geöffnet wird.
+- **Neue Tabellen-Definition nur mit der Erlaubnis «Definition ändern»**
+  (`4T-002949`). **Verhaltensänderung:** Das Kopieren im Bereich, das Ablegen im
+  Editor, «Neue Datei aus Vorlage…» und ein Journal-Eintrag aus einer Vorlage
+  verlangen die Erlaubnis, wenn die neue Datei eine Tabellen-Definition oder
+  einen Steckbrief trägt. Fehlt sie, entsteht keine Datei, und die Meldung nennt
+  Rolle und Tabelle. Liegen Bereiche ineinander, gilt der innerste. Eine Datei
+  mit einer Datensatz-Kennung wird nicht in den Ordner einer Kartei-Tabelle
+  abgelegt. Der Schutz richtet sich gegen Fehlbedienung und ist keine
+  Sicherheits-Zusicherung. Ist der Ordner oder Bereich noch nicht eingelesen,
+  stößt das Programm das Einlesen an und wartet kurz, statt die Datei sofort
+  abzuweisen (`4T-003401`).
+  Noch offen: Wer eine geänderte Tabellen-Definition in einem anderen offenen
+  Bereich als dem des Fensters speichert, bekommt keinen Änderungsbeleg dazu,
+  und das Programm meldet das; die Datei selbst trägt die Änderung.
+- **Geteilte Dokumente in «Backlinks», Verweisen und Workflows** (`4T-003189`).
+  «Backlinks», Verweise auf Unterseiten und die Herkunft einer Aufgabe führen
+  ein geteiltes Dokument jetzt als eines. Workflow- und Abfrage-Dateien, die auf
+  mehrere Dateien verteilt sind, werden als ganzes Dokument gelesen.
+- **Feld-Name `db-record` ist reserviert** (`4T-002668`). Ein Tabellen-Feld
+  dieses Namens kam der Kennung der Karteikarten in die Quere.
+  **Verhaltensänderung:** Der Name ist reserviert, und das Schreiben in ein
+  solches Feld wird abgewiesen. Ein Paket mit Werten in einem solchen Feld wird
+  als Ganzes abgewiesen, schon in der Vorschau und bevor etwas geschrieben ist.
+  Der Wechsel der Ablage-Form einer Tabelle mit einem solchen Feld wird in
+  Vorschau und Ausführung abgewiesen, mit dem Hinweis, das Feld umzubenennen.
+  Die Konsistenz-Prüfung meldet Werte in einem solchen Feld mit dem Dateinamen.
+- **Unlesbare Karteikarten werden genannt** (`4T-003219`). Eine Karteikarte, die
+  sich nicht lesen lässt, fehlte in der Tabelle ohne Hinweis. Jetzt nennt die
+  Konsistenz-Prüfung Datei und Grund. Vor jedem Schreiben liest das Programm die
+  neue Fassung zurück; wäre sie nicht lesbar, wird nichts gespeichert.
+- **Workflow trifft nach einem Tabellen-Umbau den genannten Datensatz**
+  (`4T-003236`). Nannte ein Schritt einen Datensatz mit seinem angezeigten
+  Namen, konnte er unmittelbar nach einem Umbau der Tabelle einen anderen
+  Datensatz treffen. **Verhaltensänderung:** In diesem Fall hält der Schritt mit
+  einer Meldung an und ändert nichts. Trägt die Anzeige-Spalte einer
+  Kartei-Tabelle eine Liste, auch mit leerem Eintrag oder Leerraum am Rand,
+  bilden Index und Lese-Weg den Namen gleich, und der Schritt läuft.
+- **Tabellen mit Rückstrichen treffen die gezeigte Zelle** (`4T-003218`). Steht
+  ein Rückstrich vor einem Spalten-Strich, treffen die Tabellen-Werkzeuge und
+  der Klick in «Live» jetzt die gezeigte Zelle. Eine Eingabe mit einem
+  Rückstrich am Ende verschmilzt nicht mehr mit der Nachbarzelle. Ausgenommen
+  bleibt eine gerade Zahl von Rückstrichen vor einem Spalten-Strich der
+  Kopfzeile.
+- **Breite Tabellen und Code-Blöcke verschieben den Editor nicht mehr**
+  (`4T-002574`). In «Live» machte ein überbreiter Block den ganzen Editor
+  waagerecht verschiebbar. Jetzt rollt der Block in seinem eigenen Rahmen, und
+  mit «Zeilenumbruch» bricht der Text in den Zellen um. In schmalen Spalten kann
+  der Umbruch mitten in ein Wort fallen.
+- **Workflow an einem Bild nimmt dem gleichnamigen Dokument nichts weg**
+  (`4T-003230`). Nannte ein Workflow in `rename`, `move` oder `delete` ein Bild
+  mit dem Namen eines Dokuments, gingen dessen Unterseiten, Folgeteile und
+  Begleitdateien mit. Jetzt bleiben sie beim Dokument.
+- **Verweise auf ein Dokument bleiben beim Umbenennen eines gleichnamigen
+  Bildes** (`4T-003231`). Wurde ein Bild oder eine PDF-Datei umbenannt oder
+  verschoben, zeigten danach auch Verweise auf das gleichnamige Dokument auf den
+  neuen Namen. Jetzt bleiben sie stehen. Der Vorgang dauert in großen Bereichen
+  länger, gemessen bei 2000 Dokumenten 10,3 statt 4,8 Sekunden.
+  **Verhaltensänderung:** Steht der Index beim Umbenennen nicht bereit, etwa weil
+  er auch nach drei Sekunden noch aufgebaut wird, können Verweise ohne
+  Dateiendung auf das Bild oder eine andere Datei, die kein Dokument ist, stehen
+  bleiben; 1.166.1 passte sie an. Die Zahl der Dokumente und das erste davon
+  nennen beim Umbenennen von Hand der Bericht, bei `rename` im Workflow die
+  Statusleiste und das Journal des Laufs (`4T-003402`).
+- **Schnelle Änderungen an Sidebar-Varianten bleiben erhalten** (`4T-003186`).
+  Folgten zwei Änderungen an den Sidebar-Varianten eines Bereichs schnell
+  aufeinander, ging die erste verloren. Ursache: Die zweite baute auf der alten
+  Liste auf. Jetzt bleiben alle erhalten.
+- **Ersatz-Fenster behält Lage und Größe** (`4T-003187`). Nach der Meldung
+  «Bereich nicht gefunden» übernimmt das Ersatz-Fenster jetzt Lage, Größe und
+  Maximierung des ersten nicht hergestellten Fensters. Der fehlende Bereich
+  steht danach wie bisher nicht mehr in der gespeicherten Sitzung.
+- **Änderungen von außen erreichen jedes Fenster genau einmal** (`4T-003190`).
+  Scheiterte die Nachricht an ein Fenster, brach die Verteilung an die übrigen
+  ab. Jetzt erfährt jedes erreichbare Fenster genau einmal von einer geänderten
+  Datei.
+- **Deinstallation und Aktualisierung lassen fremde Registry-Werte stehen**
+  (`4T-003188`). Unter Windows gingen dabei auch Werte verloren, die der
+  Anwender oder ein anderes Programm im Eintrag der Programmdatei abgelegt
+  hatte. Jetzt bleiben sie erhalten.
+- **Schutz-Prüfungen verbessert** (`4T-003183`, `4T-003184`).
+
+### Geändert
+
+- **Kommentar und Anmerkung sind zwei Befehle** (`4T-003196`).
+  **Verhaltensänderung:** Der Befehl «Kommentar» im Kontextmenü des Editors,
+  Untermenü «Format», setzt jetzt einen privaten Kommentar zwischen zwei
+  `%%`-Markern, der in keiner Ansicht und keiner Ausgabe erscheint. Vorher fügte
+  er die sichtbare Anmerkung `{>>…<<}` ein. Diese Form setzt jetzt der Befehl
+  «Anmerkung (Critic Markup)»; er steht nur bei eingeschalteter Erweiterung
+  «Critic Markup» zur Verfügung, also ab dem Arbeitsmodus «Voll». Ein selbst
+  vergebenes Tastenkürzel trifft weiter die Anmerkung und bleibt ohne die
+  Erweiterung ohne Wirkung. Der Befehl «Kommentar» steht in jedem Arbeitsmodus
+  bereit und hat kein voreingestelltes Kürzel. Ein erneuter Aufruf löst beide
+  Formen wieder auf. «Formatierung entfernen» löst einen privaten Kommentar nur
+  auf, wenn genau dieser Kommentar oder sein ganzer Inhalt ausgewählt ist,
+  Leerraum am Rand nicht gerechnet; besteht er aus einem einzigen Wort, genügt
+  die Schreibmarke darin. Ist anderer Text mit ausgewählt, bleiben alle privaten
+  Kommentare samt Markern stehen, auch ein einzelner; die übrigen Formate fallen
+  wie bisher (`4T-003399`). In Code, im Dateikopf und innerhalb eines bestehenden
+  Kommentars fügt «Kommentar» nichts ein.
+- **Abfragen führen ein geteiltes Dokument in einer Zeile** (`4T-003182`).
+  **Verhaltensänderung:** Abfragen mit `LIST` und `TABLE`, Ereignis- und
+  Datensatz-Abfragen sowie `pq.pages` in Skript-Blöcken zeigen ein geteiltes
+  Dokument einmal, mit den Schlagworten und Verweisen aller Teile, statt einmal
+  je Teil. Bestehende Abfragen zeigen dadurch weniger Zeilen. `TASK` ist
+  unverändert.
+
+### Hinweise zur Migration
+
+- Karteikarten mit einem Feld-Namen, der ein Anführungszeichen oder einen
+  Rückstrich enthält, sollten nach dem Update nicht mehr mit einer älteren
+  Version geändert werden; diese legt das Feld sonst ein zweites Mal an
+  (`4T-003219`, Bündel `3E-000492`; Wortlaut nach dessen Messung älterer
+  Versionen).
+- Wer ein geteiltes Dokument regelmäßig mit «Speichern unter…» auf dieselbe
+  Sicherungs-Kopie speichert, wird abgewiesen, wenn die Kopie selbst geteilt ist
+  oder noch aus 1.166.1 stammt und das Original nicht im selben Ordner liegt.
+  Der Ausweg ist ein anderer Name oder ein anderer Ordner (`4T-003181`).
+- Wer mit 1.166.1 in einer Kopie eines geteilten Dokuments im selben Ordner
+  weitergeschrieben hat, findet diesen Text im Original. Die Kopie öffnet jetzt
+  ihren eigenen, älteren Text (`4T-003181`).
+- Nach der Aktualisierung wird der Index jedes Bereichs einmal neu aufgebaut.
+  Ein scharf geschalteter Workflow, dessen Dokument geteilt ist, kann danach
+  einmalig als «Definition geändert» gelten und ist dann neu scharf zu schalten
+  (`4T-003189`).
+- Bei der ersten Aktualisierung unter Windows läuft noch der Deinstaller der
+  bisherigen Version; fremde Registry-Werte im Eintrag der Programmdatei können
+  dabei ein letztes Mal verloren gehen (`4T-003188`).
+
+### Dokumentation
+
+- **Handbuch zum Bündel**, in allen fünf Sprachfassungen. «Vernetzung» und
+  «Erweiterungen» sagen, dass das Einbetten zur Erweiterung «Wiki-Embeds» gehört
+  und ab dem Arbeitsmodus «Fortgeschritten» eingeschaltet ist; zwei Seiten der
+  Demo-Area nennen das ebenso (`4T-003191`). «Skript-Blöcke» beschreibt die
+  Rückfrage beim Übernehmen mit «Anwenden» oder «OK» statt beim Umschalten
+  (`4T-003192`). «Werkzeuge» nennt den Klick auf eine in «Gerendert» nicht
+  sichtbare Fundstelle (`4T-003193`), «Sidebar» die Dauer zugeklappter Kapitel
+  (`4T-003194`), «Perspective Table» und «Ansichten und Darstellung» den Klick in
+  der Ansicht «Live» (`4T-001952`), «Inline-Konstrukte» und «Editor-Kontextmenü»
+  die beiden Befehle (`4T-003196`) und «Workflows» den Hinweis auf ein
+  ungeteiltes Dokument (`4T-003197`).
+  Keine neue Seite; die Struktur von Menüs, Einstellungen und Handbuch-Überblick
+  bleibt unverändert, das Untermenü «Format» trägt einen Eintrag mehr.
+- Das französische Handbuch nennt die Ansichten auf achtzehn Seiten einheitlich
+  (`4T-003199`).
+- **Handbuch zum Bündel 3E-000492** (`4T-003200`), in allen fünf
+  Sprachfassungen. Die Seite zu geteilten Dokumenten hat den neuen Abschnitt
+  «Speichern unter und eigenständige Kopien» und nennt wie die Seite zu Büchern
+  den Ausweg, wenn ein übrig gebliebener Teil den Namen belegt. Nachgezogen sind außerdem die
+  Seiten zu Büchern, Workflows, Skript-Blöcken, Datenbank und Journalen,
+  «Dokument-Historie» und «Applikationen, Fenster und Bereiche» sowie fünf
+  Einträge des Funktions-Katalogs. Keine neue Seite.
+
+### i18n
+
+- Zwei neue Schlüssel in allen fünf Sprachen, gezählt am Unterschied der
+  Fragmente des Epic-Zweigs gegen `50ba643ac`: `command.format.privateComment`
+  und `help.shortcut.formatPrivateComment` (`4T-003196`). Dazu vier weitere für
+  die Hinweise auf ein ungeteiltes Dokument (`4T-003197`).
+- Geänderte Werte in allen fünf Sprachen: `command.format.comment` und
+  `help.shortcut.formatComment` heißen nach der Anmerkung (`4T-003196`); sieben
+  Hinweistexte der Statusleiste tragen kein festes Tastenkürzel mehr
+  (`4T-002809`).
+- Berichtigte Werte (`4T-003199`): vierzehn im Französischen, einer im Spanischen.
+- 42 neue Schlüssel in allen fünf Sprachen zu 3E-000492, gezählt am Unterschied
+  der Fragmente zwischen `v1.166.1` und dem gemeinsamen Stand `66084556e`. Sechzehn
+  davon: vier zum reservierten Feld-Namen (`4T-002668`), drei zu unlesbaren
+  Karteikarten (`4T-003219`), fünf unter `database.neu` (`4T-002949`), zwei unter
+  `journal.nachtragen.ungespeichert` (`4T-002899`),
+  `statusbar.saveAsForeignSplit` (`4T-003181`) und
+  `workflow.fehlschlag.dbRecordStale` (`4T-003236`). 26 stammen aus den Nachträgen
+  vom 2026-12-23: dreizehn unter `database` (Teil-Dateien und reserviertes Feld),
+  fünf unter `workflow`, vier unter `statusbar`, drei zu Verweisen und Umbenennen
+  und `save.error.foreignPart`.
+- Geänderte Werte zu 3E-000492: sechs Texte der Hilfe in allen fünf Sprachen
+  (`4T-003200`), dazu die Meldungen `areaPanel.deleteCompanionLeft` in allen
+  fünf und `statusbar.partsMissing` in vier Sprachen (ohne Englisch).
+
+### Intern
+
+- **Neue Bausteine.** `src/renderer/modules/live/live-perspective-klick.js`
+  ordnet einen Klick in die gezeichnete Perspective-Tabelle der Quellzeile zu
+  (`4T-001952`); `src/renderer/modules/editor/faltungen-merken.js` merkt die
+  Faltungen je Dokument (`4T-003194`);
+  `src/renderer/modules/kommando-hinweis.js` setzt Hinweistexte aus Text und
+  wirksamer Belegung zusammen (`4T-002809`). Die Kennungen der Überschriften
+  kommen für Sprung, Inhaltsverzeichnis und Einbettung aus
+  einer Regel in `src/shared/markdown/plugins/toc.js` (`4T-003195`).
+- **«Live» und «Gerendert» verglichen** (`4T-002395`): 241 Schreibweisen
+  gegenübergestellt, 218 gleich; die Abweichungen stehen als Befunde für spätere
+  Züge. Am Programm ändert sich dadurch nichts.
+- Die Zuordnung der Folge-Dateien einer geteilten Tabelle (`4T-002399`) ist schon
+  mit 1.166.0 ausgeliefert und in diesem Zug unverändert.
+- **Neue Bausteine zu 3E-000492.** `eigenstaendiger-text.js`,
+  `speichern-unter-ziel.js`, `teil-zustand.js` und `reiter-pfadwechsel.js`
+  tragen «Speichern unter…» geteilter Dokumente (`4T-003181`);
+  `teil-zugehoerigkeit.js` entscheidet, welche Datei zu einem geteilten Dokument
+  gehört (`4T-003216`); `dokument-kontext.js` fasst die Teile für Abfragen
+  zusammen (`4T-003182`); `teil-herkunft.js` und `abfrage-text.js` liefern
+  Fundstelle und Abfrage-Text des ganzen Dokuments (`4T-003189`);
+  `neue-definition.js` prüft die Erlaubnis für neue Definitionen (`4T-002949`).
+  Den Namen einer Karteikarte bilden Index und Lese-Weg über eine gemeinsame
+  Funktion, mit dem neuen Modul `src/shared/markdown/frontmatter-werte.js`
+  (`4T-003236`).
+- **Werkzeuge für Prüfung, Bau und Archiv starten Konsolen-Programme mit
+  verborgenem Fenster** (`4T-003416`); einzelne direkte Starts sind davon noch
+  nicht erfasst. Am Programm ändert sich dadurch nichts.
+
 ## [1.166.1.8541] - 2026-12-20 — Dokument retten, wenn der Bereichs-Ordner fehlt, Anker nur beim Bearbeiten änderbar, Inhaltsverzeichnis ohne private Kommentare, dazu zehn weitere Fehlerbehebungen
 
 Zug

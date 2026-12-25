@@ -511,6 +511,30 @@ describe('Zeitsteuerung: Scharf, nächster Lauf, Herkunft, Verfall und Journal (
     ]);
   });
 
+  // 4T-003400 (Nachtrag Fehler-Release 2): Eine Wirkung im ungespeicherten
+  // Stand eines anderen Fensters sagt das im Journal.
+  it('das Journal nennt eine Wirkung im ungespeicherten Stand eines anderen Fensters', async () => {
+    antwort = liste([
+      {
+        ...PLAN,
+        lastRun: {
+          ...PLAN.lastRun,
+          journal: [
+            { line: 3, command: 'append', path: 'Notiz.md', otherWindow: true },
+            { line: 4, command: 'create', path: 'Neu.md' },
+          ],
+        },
+      },
+    ]);
+    await oeffne();
+    zeileVon(PLAN.absPath).querySelector('.wf-runs-journal-toggle').click();
+    const journal = zeileVon(PLAN.absPath).nextElementSibling;
+    expect([...journal.querySelectorAll('li')].map((e) => e.textContent)).toEqual([
+      'Zeile 3: append – Notiz.md (steht ungespeichert in einem anderen Fenster)',
+      'Zeile 4: create – Neu.md',
+    ]);
+  });
+
   it('ohne Journal kein Knopf, ein leeres Journal sagt «Keine Datei berührt» (AK6 der Story)', async () => {
     antwort = liste([
       { ...PLAN, lastRun: { at: '2026-10-28T06:00:00Z', status: 'ok' } },

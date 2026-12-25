@@ -391,9 +391,16 @@ describe('Konsistenz-Prüfung: unbekannte Feld-Namen in Abfragen (4T-002533)', (
         'karteiOrdnerMehrdeutig',
         'karteiProfilTypAbweichend',
         'abfrageFeldUnbekannt',
+        // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antworten 111,
+        // 117 und 122): Werte im reservierten Feld und ausgelassene Teil-Dateien.
+        'feldReserviert',
+        'teilAusgelassen',
         // 4T-002638 (Schritt 8): Gegenstück zu `karteiMitDatensaetzen`, die
         // zurückgebliebene Karteikarte im Ordner einer Tabelle in Tabellen-Form.
         'karteikarteZurueckgeblieben',
+        // 4T-003219: ein Dokument im Ordner einer Kartei-Tabelle mit unlesbarem
+        // Dateikopf.
+        'karteikarteUnlesbar',
       ].sort(),
     );
     expect(KONSISTENZ_BEFUNDE.abfrageFeldUnbekannt).toBe('konsistenzAbfrageFeldUnbekannt');

@@ -77,6 +77,26 @@
 // Ordner erkennt die Weiche (`karteiTabelleIn`). `db-query … into` ohne
 // `under` läuft über `create` und ist damit erfasst.
 //
+// **Ungespeicherter Stand im anderen Fenster** (4T-003400 (Nachtrag Fehler-Release 2),
+// Entscheidung der Steuerung wie empfohlen): Seit 4T-003185 geht ein
+// Inhalts-Schritt wie `append` in den ungespeicherten Stand eines anderen
+// Fensters (Wirkung `via: 'otherBuffer'`), die Platte bleibt unberührt. Das
+// Fenster des Laufs schickt mit jedem Schritt die Pfade mit, die derselbe Lauf
+// so geändert hat (`ctx.otherBufferPaths`, geprüft in `ipc/workflows.js`).
+// Liegt die Quelle von `copy` darunter und hält ein anderes Fenster noch ihren
+// ungespeicherten Stand, liest der Schritt diesen Stand dort
+// (`bufferRequests.read`) und schreibt ihn als Kopie; antwortet das Fenster
+// nicht, scheitert er mit `bufferUnavailable` statt still die Platte zu
+// kopieren. Eine Karteikarte, die über die Kartei-Weiche kopiert würde, hält
+// in dieser Lage mit `copyOtherBufferCard` an, weil die Weiche allein die
+// Platte kopiert. In allen anderen Fällen bleibt `copy` bei der Platte.
+// `move` bewegt die Datei auch dann auf der Platte und speichert den fremden
+// Stand nicht: Das andere Fenster folgt der Datei über die Meldung
+// `file:renamed` mit seinem ungespeicherten Stand samt angehängter Zeile, und
+// ein Speichern dort ohne Zutun des Anwenders nähme auch seine übrigen
+// ungespeicherten Änderungen mit. Die Wirkung beider Schritte trägt dann
+// `via: 'otherBuffer'`, und das Protokoll des Laufs nennt das andere Fenster.
+//
 // Eigener Zustand: keiner.
 'use strict';
 
@@ -86,6 +106,7 @@ const { kopiereBegleitdatei } = require('../ipc/area-copy');
 const { readPartLine } = require('../../shared/document-parts');
 const { checkFileName } = require('../../shared/workflows/workflow-paths.js');
 const { isInsideArea, isSamePath } = require('../area/area-path');
+const { pufferBesitzer } = require('../ipc/puffer-fenster.js');
 const { BEGLEIT_CODES } = require('../documents/companion-files');
 const { merkeLaufBewegung, merkeLaufStand } = require('../documents/self-write');
 const { ordnerAnlegenGemerkt, leereAngelegteEntfernen } = require('../documents/rename-cascade');
@@ -118,6 +139,11 @@ async function statOderNull(abs) {
 // Ergebnis der Kaskade in die Codes der Workflows.
 function kaskadenFehlschlag(res) {
   if (res.code === 'exists') return fehlschlag('targetExists', { path: res.conflictPath });
+  // Nachtrag vom 2026-12-23 (Antwort 122): vor der ersten Bewegung angehalten.
+  if (res.code === 'partForeign') {
+    const teile = res.ausgelassen.map((a) => path.basename(a.pfad)).join(', ');
+    return fehlschlag('partForeign', { teile });
+  }
   const code = BEGLEIT_CODES.includes(res.code) ? res.code : 'partial';
   return fehlschlag(code, {
     renamedCount: res.renamedCount,
@@ -159,6 +185,9 @@ async function ordnerInhalt(wurzel) {
  * @param {Function} deps.applyLinkUpdatesForRename Eingehende Verweise anpassen.
  * @param {Function} deps.renamesFromPairs Paare in die Form des Rewrite-Kerns.
  * @param {(channel: string, ...args: any[]) => void} deps.broadcast Meldung an alle Fenster.
+ * @param {Map} [deps.windows] 4T-003400: Fenster nach Kennung (Besitzer eines ungespeicherten Stands).
+ * @param {object} [deps.bufferRequests] 4T-003400: Lese-Auftrag an ein anderes Fenster
+ *   (`workflow-buffer-requests.js`); ohne ihn scheitert `copy` mit fremdem Stand.
  * @param {object} [deps.karteiWeichen] 4T-002691: Weiche einer Karteikarte
  *   (`database/kartei-weichen.js`); ohne sie ist nichts eine Karteikarte.
  * @param {Function} [deps.definitionsSchutz] 4T-003054: Schutz der Definition
@@ -172,7 +201,31 @@ function createWorkflowFileSteps(deps) {
   // 4T-002889: Schutz der Definition (`database/eingriffs-schutz.js`); ohne
   // ihn prüft der Schritt nichts, wie ohne Erweiterung «Datenbank».
   const { eingriffsSchutz, definitionsSchutz } = deps;
+  // 4T-003400 (Nachtrag Fehler-Release 2): Fenster, Index und Lese-Auftrag an
+  // ein anderes Fenster; ohne sie bleibt jeder Schritt bei der Platte.
+  const { windows, bufferRequests } = deps;
   const kartei = createWorkflowKarteiWeiche(deps);
+
+  // 4T-003400 (Nachtrag Fehler-Release 2): Hat derselbe Lauf den Pfad im
+  // ungespeicherten Stand eines anderen Fensters geändert, und hält dieses
+  // Fenster ihn noch? Dann das Fenster, sonst null.
+  function laufFremdFenster(ctx, abs) {
+    const liste = Array.isArray(ctx.otherBufferPaths) ? ctx.otherBufferPaths : [];
+    if (!liste.some((p) => isSamePath(p, abs))) return null;
+    const backlinks = ctx.backlinks || deps.backlinks;
+    const besitzer = pufferBesitzer({ windows, backlinks }, ctx.event, abs);
+    return besitzer.art === 'anderes' ? besitzer.fenster : null;
+  }
+
+  // 4T-003400 (Nachtrag Fehler-Release 2): Hat derselbe Lauf einen der Pfade
+  // (eine Datei oder etwas unterhalb eines Ordners) im anderen Fenster
+  // geändert, das ihn noch ungespeichert hält?
+  function laufFremdUnter(ctx, abs) {
+    const liste = Array.isArray(ctx.otherBufferPaths) ? ctx.otherBufferPaths : [];
+    return liste.some(
+      (p) => (isSamePath(p, abs) || isInsideArea(abs, p)) && laufFremdFenster(ctx, p) !== null,
+    );
+  }
 
   // 4T-002691: Liegt der Pfad im Ordner der Tabelle einer Karteikarte?
   function imOrdnerDerTabelle(karte, abs) {
@@ -490,10 +543,15 @@ function createWorkflowFileSteps(deps) {
     // darunter räumen Ordner-Bewegung und Kaskade selbst.
     const angelegt = [];
     await ordnerAnlegenGemerkt(ordner.abs, angelegt);
+    // 4T-003400 (Nachtrag Fehler-Release 2): vor der Bewegung festgestellt,
+    // denn danach führt der Index den Stand noch unter dem alten Pfad, bis das
+    // andere Fenster ihn unter dem neuen meldet.
+    const fremd = laufFremdUnter(ctx, quelle.abs);
     const res = stat.isDirectory()
       ? await ordnerBewegen(ctx, quelle.abs, ziel, 'moved')
       : await dateiBewegen(ctx, quelle.abs, ziel, 'moved');
     if (!res.ok) await leereAngelegteEntfernen(angelegt);
+    if (res.ok && fremd) return { ...res, effect: { ...res.effect, via: 'otherBuffer' } };
     return res;
   }
 
@@ -509,14 +567,34 @@ function createWorkflowFileSteps(deps) {
     // eine Markdown-Datei ist; eine `.txt` mit Kennung würde sonst als `.md`
     // ungeprüft zur Karteikarte.
     const mdQuelle = isMarkdownPath(quelle.abs);
+    // 4T-003400 (Nachtrag Fehler-Release 2): Der ungespeicherte Stand, den
+    // derselbe Lauf im anderen Fenster geändert hat, geht der Platte vor.
+    const fremdFenster = laufFremdFenster(ctx, quelle.abs);
+    let fremdText = null;
+    if (fremdFenster) {
+      const gelesen = bufferRequests
+        ? await bufferRequests.read(fremdFenster, quelle.abs)
+        : { ok: false };
+      if (!gelesen.ok || typeof gelesen.text !== 'string') {
+        return fehlschlag(gelesen.code || 'bufferUnavailable', { path: step.args[0] });
+      }
+      fremdText = gelesen.text;
+    }
     const text =
-      mdQuelle || isMarkdownPath(ziel.abs) ? await fs.readFile(quelle.abs, 'utf8') : null;
+      fremdText !== null
+        ? fremdText
+        : mdQuelle || isMarkdownPath(ziel.abs)
+          ? await fs.readFile(quelle.abs, 'utf8')
+          : null;
     if (mdQuelle && readPartLine(text)) {
       return fehlschlag('splitDocument', { path: step.args[0] });
     }
     // 4T-002691: Eine Karteikarte in den Ordner ihrer Tabelle geht über die Weiche.
     const karte = await kartei.karteikarteVon(quelle.abs);
     if (karte && isMarkdownPath(ziel.abs) && imOrdnerDerTabelle(karte, ziel.abs)) {
+      // 4T-003400 (Nachtrag Fehler-Release 2): Die Weiche kopiert allein die
+      // Platte; mit fremdem Stand hält der Schritt an, statt ihn zu verlieren.
+      if (fremdText !== null) return fehlschlag('copyOtherBufferCard', { path: step.args[0] });
       const kopiert = await kartei.kopiere(karte, ctx.root, ziel.abs, step.args[1]);
       if (kopiert.belegt) return fehlschlag('targetExists', { path: step.args[1] });
       if (!kopiert.ok) return kopiert;
@@ -542,8 +620,15 @@ function createWorkflowFileSteps(deps) {
     if (recht) return recht;
     try {
       await fs.mkdir(path.dirname(ziel.abs), { recursive: true });
-      merkeLaufStand(ziel.abs, await fs.readFile(quelle.abs));
-      await fs.copyFile(quelle.abs, ziel.abs, fs.constants.COPYFILE_EXCL);
+      if (fremdText !== null) {
+        // 4T-003400 (Nachtrag Fehler-Release 2): der Stand des anderen Fensters.
+        const inhalt = Buffer.from(fremdText, 'utf8');
+        merkeLaufStand(ziel.abs, inhalt);
+        await fs.writeFile(ziel.abs, inhalt, { flag: 'wx' });
+      } else {
+        merkeLaufStand(ziel.abs, await fs.readFile(quelle.abs));
+        await fs.copyFile(quelle.abs, ziel.abs, fs.constants.COPYFILE_EXCL);
+      }
     } catch (err) {
       if (err && err.code === 'EEXIST') return fehlschlag('targetExists', { path: step.args[1] });
       return fehlschlag('writeFailed', { path: step.args[1], fsCode: fsCode(err) });
@@ -554,7 +639,8 @@ function createWorkflowFileSteps(deps) {
       await fs.rm(ziel.abs, { force: true });
       return fehlschlag('writeFailed', { path: step.args[1], companion: true });
     }
-    return { ok: true, effect: { kind: 'copied', paths: [ziel.abs], via: 'disk' } };
+    const via = fremdText !== null ? 'otherBuffer' : 'disk';
+    return { ok: true, effect: { kind: 'copied', paths: [ziel.abs], via } };
   }
 
   async function fensterHandgriff(ctx, step) {

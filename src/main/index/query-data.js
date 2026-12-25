@@ -21,12 +21,8 @@ const { entryWithOverlay, overlaysUnder } = require('./overlay.js');
 // Abfrage (Konzept-Entscheidung E6.7).
 const { createTemplateExclusion } = require('./query-templates.js');
 const { isInsideArea } = require('../area/area-path.js');
-const {
-  buildLinkGraph,
-  createTargetResolver,
-  buildQueryContext,
-  logicalNameFor,
-} = require('./link-graph.js');
+const { buildLinkGraph, createTargetResolver, logicalNameFor } = require('./link-graph.js');
+const { dokumentKontexte } = require('./dokument-kontext.js');
 
 // 4T-000515 (Epic 3E-000092): Ereignis-Aggregation. Grundmenge sind alle
 // Index-Dateien, deren Zuordnungs-Feld (assignField der Profil-
@@ -101,13 +97,17 @@ function eventsForQuery(filePath, queryText, areaRoot, opts) {
   });
   // 4T-000935: Puffer-Overlay freigeschaltet (Verbraucher der gerenderten Ansicht).
   const sicht = entryWithOverlay(entry, overlaysUnder(root));
+  // 4T-003182 (Epic 3E-000492): Ein geteiltes Dokument ist ein Ereignis mit den
+  // vereinigten Werten aller Teile; ein Folgeteil ist kein eigener Kandidat.
+  const dokumente = dokumentKontexte(sicht, root, linkGraph, now, resolveLinkTarget);
   for (const [absPath, props] of sicht.propertiesPerFile) {
+    if (dokumente.istZugeordneterTeil(absPath)) continue;
     // 4T-002126: Eine Vorlage ist kein Kandidat, vor dem Zuordnungs-Feld geprüft.
     if (templates !== null && templates.excludes(absPath)) continue;
     const assigned = assignedProfileNames(props, opts && opts.assignField);
     if (!assigned.some((n) => n.toLowerCase() === profileName)) continue;
     if (ast) {
-      const ctx = buildQueryContext(sicht, root, absPath, linkGraph, now, resolveLinkTarget);
+      const ctx = dokumente.kontext(absPath);
       if (!matchesQuery(ast, ctx)) continue;
     }
     const stats = entry.fileStats.get(absPath) || {};
@@ -167,17 +167,24 @@ function scriptDataFor(filePath, areaRoot, templatesFolder) {
   // Ansicht). Die Sicht wird nach dem Link-Graph-Aufbau gebildet, damit der
   // Cache am Original-Eintrag landet und nicht an der Sicht.
   const sicht = entryWithOverlay(entry, overlaysUnder(root));
+  // 4T-003182 (Epic 3E-000492): Ein geteiltes Dokument ist eine Seite mit den
+  // vereinigten Werten aller Teile; ein Block behält Pfad und Anker seines Teils.
+  const dokumente = dokumentKontexte(sicht, root, linkGraph, now, null);
   for (const absPath of sicht.files.keys()) {
-    const ctx = buildQueryContext(sicht, root, absPath, linkGraph, now, null);
-    pages.push({ props: ctx.props, file: ctx.file });
+    const ctx = dokumente.kontext(absPath);
+    if (!dokumente.istZugeordneterTeil(absPath)) pages.push({ props: ctx.props, file: ctx.file });
     const blockEntries = entry.blockDataPerFile.get(absPath);
     if (!blockEntries || blockEntries.length === 0) continue;
     const anchorsMeta = sicht.anchorsPerFile.get(absPath);
     if (!anchorsMeta || anchorsMeta.blockIds.size === 0) continue;
+    // Ein Block im Teil sucht seine Seite über die Kopf-Datei (pq.blocks).
+    const kopf = dokumente.kopfDatei(absPath);
     for (const block of blockEntries) {
       if (!anchorsMeta.blockIds.has(block.anchor)) continue;
+      const file = { path: ctx.file.path, absPath: ctx.file.absPath, name: ctx.file.name };
+      if (kopf) file.dokument = kopf;
       blocks.push({
-        file: { path: ctx.file.path, absPath: ctx.file.absPath, name: ctx.file.name },
+        file,
         anchor: block.anchor,
         values: block.values,
         updatedMs: block.updatedMs,

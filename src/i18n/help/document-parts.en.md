@@ -14,7 +14,7 @@ If automatic saving runs in the background, nothing is split unasked. The tab si
 
 A **workflow** keeps writing an ordinary document that reaches the size for splitting for the first time unsplit, without a question; it is split at the next manual save with the usual announcement (page [Workflows](workflows.md), section "Text commands and files of the database").
 
-**For database tables all of this works slightly differently.** A table file of the [database](database.md) is technical storage and not your text: it is split from roughly 0.7 MB on, the cut lies between two records instead of before a heading, and nothing is announced — the file was never something you work in by hand. Everything else on this page applies to it unchanged, with one exception: a search across the area takes in a table file without its records, no matter which part they sit in.
+**For database tables all of this works slightly differently.** A table file of the [database](database.md) is technical storage and not your text: it is split from roughly 0.7 MB on, the cut lies between two records instead of before a heading, and nothing is announced — the file was never something you work in by hand. Everything else on this page applies to it unchanged, with one exception: a search across the area takes in a table file without its records, no matter which part they sit in. In addition, a file that is merely named like a part blocks changes to a split table until this is resolved (page [Database](database.md), section "Splitting large data sets").
 
 ## Where the cut is made
 
@@ -44,7 +44,7 @@ Travel report•part-00003.md
 
 The separator is the **bullet** `•`. It is deliberately different from the one used by [subpages](subpages.md), which use the division slash `∕`: a part is not a subpage, and the two should be distinguishable at a glance.
 
-If the folder already holds a file whose name matches a part but which does not belong to this document, the **first split** never replaces it. The document then stays undivided in its file, and the status bar tells you once why. A workflow likewise writes the document undivided in this case, without a notice. Once you rename or move the other file, the next save splits as usual.
+If the folder already holds a file whose name matches a part but which does not belong to this document, the **first split** never replaces it. The document then stays undivided in its file, and the status bar tells you once why. A workflow likewise writes the document undivided in this case, without a notice. Once you rename or move the other file, the next save splits as usual. If the document is already split and such a file occupies the name of its next part, saving is rejected. The message names the file, nothing is written, and your text stays in the tab.
 
 Every part file is an ordinary Markdown file and readable on its own. Its head carries a technical line recording where it belongs and which position it holds:
 
@@ -61,7 +61,9 @@ Little, and that is the intention:
 - **Tab and editor** show one continuous document.
 - **The area file list** shows only the document, not its parts.
 - **Search** reports a hit from a later part as a hit of the document; the jump opens it at that spot.
-- **Renaming** takes all parts along.
+- **Renaming, moving and deleting** take all parts along, also when moving a chapter file in a book and in a workflow. If the target already holds a file with the name of the document or of one of its parts, the action is rejected, and no file moves. The message names the file that occupies the name. This can be a leftover part of a split document deleted earlier; renaming or moving that file, or deleting it if it is no longer needed, resolves this. A file next to the document that is merely named like one of its parts also stops renaming and moving, even if the document is not split: the message names it, and no file moves. If a part is left behind when deleting, the message names it.
+- **Queries** with `LIST` or `TABLE` and the data snapshot of the script blocks list the document in one row, with the tags and links of all parts; size and modification time apply to the whole document.
+- **The Backlinks** name a link from a later part under the name of the document. A click on it, or on the text of a task in a query, opens the document at that spot, without a second tab.
 - **The head of the first file** carries the assignment line. It is the visible trace of the split and also appears in the properties.
 
 In your operating system's file manager you still see the parts — they are real files in your folder.
@@ -72,7 +74,17 @@ If a part is missing when opening, because it was deleted, moved or not yet sync
 
 There are two ways out. Put the missing file back, and the document is complete and writable again the next time you open it, without you having to reset anything. Or delete the document's `.mdd` companion file if you want to continue without the part — it holds the list of parts that makes the gap visible in the first place.
 
+If the folder holds a file that is named like a part but carries no matching assignment line, the application leaves it out and names it when opening. If it is the last file, the document stays editable; if a part in the middle is missing as a result, it opens read only. If the file does not belong to the document, rename or move it; if it does, restore the assignment line in its head; the message gives the exact line.
+
 If a part was **changed** outside the application, saving reports a conflict and overwrites nothing.
+
+## Save As and standalone copies
+
+**Save As…** turns a split document into a standalone file: it carries the whole text, but no assignment line, and so no longer belongs to the original. Whatever you then change and save in it leaves all files of the original unchanged. If you choose the document's own file as the target, the command acts like **Save**. If the target belongs to another split document, the application does not replace it; a message says so, and the save dialog appears again.
+
+If a part was already missing when opening, **Save As…** writes nothing and names the missing part. If a part only disappears after the document was opened completely, the text in the tab is still whole: **Save As…** to another location then secures it as a standalone document, even if saving was rejected before.
+
+Likewise standalone and with the whole text come the export as portable Markdown, a new file from a template that is itself split, and a split document that is stored as an attachment. If a part is missing in these cases, no file is created.
 
 ## Rejoining the parts
 

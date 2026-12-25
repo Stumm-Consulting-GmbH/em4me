@@ -19,15 +19,38 @@ const { normalizeJournalsConfig } = require('../../shared/journal-core');
 const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 // 4T-001406 (Epic 3E-000244): die Nachpflege-Regel liegt in einem eigenen Modul.
 const { ergaenzeJournalProperties } = require('../../shared/journal-nachpflege');
-const selbstSchreib = require('../documents/self-write');
+const { pathCompareKey } = require('../../shared/platform.js');
 const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('../documents/schreib-reihe');
+const selbstSchreib = require('../documents/self-write');
+// 4T-002949 (Story 4S-001088): Ein Journal-Eintrag aus einer Vorlage mit
+// Tabellen-Definition ergibt eine neue Definition.
+const { pruefeNeueDefinition } = require('../database/neue-definition');
 // 4T-002737 (Epic 3E-000396): Übertrag offener Aufgaben und die gemeinsame
 // Auflistung der Eintrags-Dateien; der ungespeicherte Stand je Pfad kommt aus
 // der Puffer-Schicht des Index (fensterübergreifend).
-const { fuehreUebertragAus, listeMarkdownDateien } = require('./area-journals-uebertrag');
-const { bufferTexteAllerFenster } = require('../index/overlay');
+const {
+  fuehreUebertragAus,
+  listeMarkdownDateien,
+  pufferWeichtAb,
+  ungespeichertListe,
+} = require('./area-journals-uebertrag');
+const { bufferTexteAllerFenster, hatUngespeichertenStand } = require('../index/overlay');
 
-const markSelfWriting = selbstSchreib.merke;
+// 4T-002899: Hält irgendein Fenster diesen Eintrag mit ungespeicherten
+// Änderungen? Drei Auskünfte, jede genügt:
+//   - die Liste des aufrufenden Fensters (`genannt`, Vergleichs-Schlüssel der
+//     Pfade); es kennt seinen Stand sofort, der Hauptprozess erst rund
+//     0,3 Sekunden nach der Eingabe;
+//   - das Merkmal «ungespeichert», das ein Fenster mit seinem Stand meldet. Es
+//     ist das Merkmal, nach dem das Fenster bei einer Änderung der Datei fragt
+//     statt nachzuladen, auch wenn sein Text dem der Platte gleicht;
+//   - ein Stand, dessen Text vom Platten-Stand abweicht, die Regel des Übertrags
+//     offener Aufgaben (`pufferWeichtAb`).
+function haeltUngespeichert(abs, platte, genannt) {
+  if (genannt && genannt.has(pathCompareKey(abs))) return true;
+  if (hatUngespeichertenStand(abs)) return true;
+  return pufferWeichtAb(bufferTexteAllerFenster(abs), platte);
+}
 
 // 4T-002879 (Wege W10 und W11): Lesen, Ergänzen und Schreiben eines Eintrags
 // laufen im Platz der Datei über `mitErneutemVersuch`. Weicht der Stand vor dem
@@ -36,6 +59,28 @@ const markSelfWriting = selbstSchreib.merke;
 // aus dem Planen zurück, damit nichts geschrieben wird. Ein Lesefehler wirft wie
 // bisher. Die Bereichs-Wurzel geht an den Schutz der Definition, wie beim
 // Speichern im selben Fenster.
+//
+// 4T-002899: Fehlt dem Eintrag etwas und hält ihn ein Fenster mit
+// ungespeicherten Änderungen, wird nichts geschrieben
+// (`{ ok: false, ungespeichert: true }`). Sonst schriebe der Weg unter dem
+// Stand des Fensters weg, und dessen nächstes Speichern fragte «Datei inzwischen
+// geändert», obwohl der Anwender sie nirgends sonst geändert hat; jede Antwort
+// verlöre etwas (Messung vom 2026-12-19). Geprüft wird im Platz der Datei und am
+// eben gelesenen Stand, bei jedem Versuch neu. Ein vollständiger Eintrag gilt
+// vorher als unverändert, gleich ob er offen ist.
+//
+// Der Merker eines eigenen Schreibvorgangs trägt höchstens die Kennung des
+// aufrufenden Fensters (`opts.fensterKennung`), nie keine: Ein Merker ohne
+// Fenster unterdrückte die Meldung der Datei-Beobachtung für alle Fenster, und
+// ein Fenster, das den Eintrag unverändert offen hält, zeigte weiter den alten
+// Stand. Mit der Kennung erhalten alle ANDEREN Fenster die Meldung und laden
+// still nach. Das aufrufende Fenster lädt beim Öffnen selbst nach, bevor es den
+// Eintrag zeigt; so trifft keine verspätete Meldung eine Eingabe, die der
+// Anwender im eben gezeigten Reiter beginnt, und es erscheint kein
+// Konflikt-Dialog (Zweitblick Runde 1, Befund 1). Ohne Kennung, beim
+// gesammelten Nachtragen, wird ohne Merker geschrieben, wie beim Übertrag offener
+// Aufgaben, und jedes beobachtende Fenster lädt still nach. Ist der Eintrag
+// nirgends offen, beobachtet ihn niemand, und es gibt nichts zu melden.
 function ergaenzeInDerReihe(abs, properties, opts) {
   return inDerReihe(abs, () =>
     mitErneutemVersuch({
@@ -43,13 +88,19 @@ function ergaenzeInDerReihe(abs, properties, opts) {
       planen: (vorher) => {
         const ergebnis = ergaenzeJournalProperties(vorher, properties);
         if (!ergebnis.geaendert) return { ok: false, unveraendert: true };
+        if (haeltUngespeichert(abs, vorher, opts.ungespeichert)) {
+          return { ok: false, ungespeichert: true };
+        }
         return { text: ergebnis.text, roh: vorher };
       },
       schreiben: (plan) =>
         ersetzeVerglichen(abs, plan.text, {
           erwartet: plan.roh,
-          markSelfWriting: opts.markSelfWriting,
           bereichsWurzel: opts.bereichsWurzel,
+          markSelfWriting:
+            opts.fensterKennung == null
+              ? undefined
+              : (pfad, inhalt) => selbstSchreib.merke(pfad, inhalt, opts.fensterKennung),
         }),
     }),
   );
@@ -67,6 +118,16 @@ function urteilFuerAnzeige(urteil) {
   };
 }
 
+// 4T-002949: ob unter dem Pfad schon etwas liegt (auch eine Verknüpfung).
+async function vorhanden(abs) {
+  try {
+    await fs.lstat(abs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Registriert die Journal-Kanaele. Die Abhaengigkeiten kommen unveraendert aus
  * der Registrierung der bereichsgebundenen Funktionen.
@@ -82,6 +143,12 @@ function urteilFuerAnzeige(urteil) {
  * @param {() => object|null} [deps.getStore] Einstellungs-Speicher (4T-002737).
  * @param {Function} [deps.resolveHistoryFor] Aufloesung der Historisierungs-Schaltung.
  * @param {Function} [deps.recordMddOnSave] Historien-Paket beim Speichern schreiben.
+ * @param {Function} [deps.definitionsSchutz] Schutz der Definition (4T-002949);
+ *   fehlt er, wird eine neue Definition nicht geprüft.
+ * @param {(win: object, key: string) => string} [deps.tForWindow] Übersetzung im
+ *   Fenster-Kontext.
+ * @param {{ensureIndexForDemand: Function}} [deps.backlinks] Index-Modul; stößt
+ *   das Einlesen für die Prüfung einer neuen Definition an (4T-003401).
  */
 function registerJournalIpc(handle, deps) {
   const {
@@ -94,7 +161,19 @@ function registerJournalIpc(handle, deps) {
     getStore,
     resolveHistoryFor,
     recordMddOnSave,
+    definitionsSchutz,
+    tForWindow = (_w, key) => key,
+    backlinks,
   } = deps;
+  // 4T-003401 (Nachtrag Fehler-Release 2): Der Anstoß des Einlesens für die
+  // Prüfung einer neuen Definition, wie bei «Neue Datei aus Vorlage…»
+  // (`templates.js`): im Namen des Fensters (Halter `<Fenster>:demand`, beim
+  // Schließen des Fensters freigegeben) und am Bereich, an dem der Schutz
+  // fragt. Ohne Index-Modul oder ohne Absender wird nicht angestoßen.
+  const indexAnstoss = (event, pfad, bereichsWurzel) =>
+    backlinks && typeof backlinks.ensureIndexForDemand === 'function' && event && event.sender
+      ? () => backlinks.ensureIndexForDemand(pfad, `${event.sender.id}:demand`, bereichsWurzel)
+      : undefined;
 
   // --- 4T-000431 (Epic 3E-000081): Journal-Konfiguration (journals-Sektion) -------
 
@@ -168,8 +247,13 @@ function registerJournalIpc(handle, deps) {
   // und der Renderer oeffnet nur. Dieser Pfad ist bewusst getrennt von
   // area:createFile und triggert keine Ordner-Regel (die Journal-Vorlage
   // hat Vorrang, Task-Vorgabe Vorrang-Regel).
+  //
+  // 4T-002949 (Story 4S-001088): Trägt der Inhalt eine Tabellen-Definition
+  // oder einen Steckbrief, verlangt die Anlage «Definition ändern». Eine schon
+  // vorhandene Datei wird nur geöffnet und deshalb nicht geprüft.
   handle('journals:createEntry', async (event, params) => {
-    const area = areaOfWindow(senderWindow(event));
+    const fenster = senderWindow(event);
+    const area = areaOfWindow(fenster);
     if (!area) return { ok: false, error: 'no area' };
     const relPath = params && params.relPath;
     const content = typeof (params && params.content) === 'string' ? params.content : '';
@@ -177,6 +261,20 @@ function registerJournalIpc(handle, deps) {
     const abs = path.resolve(area.rootPath, relPath);
     if (!isInsideArea(area.rootPath, abs)) return { ok: false, error: 'outside-area' };
     try {
+      if (!(await vorhanden(abs))) {
+        const recht = await pruefeNeueDefinition({
+          schutz: definitionsSchutz,
+          pfad: abs,
+          text: content,
+          bereichsWurzel: area.rootPath,
+          t: (k) => tForWindow(fenster, k),
+          // 4T-003401 (Nachtrag Fehler-Release 2): Ist der Bereich noch nicht
+          // oder gerade eingelesen, stößt die Prüfung das Einlesen an und
+          // wartet begrenzt; bleibt die Auskunft aus, bleibt es bei der Abweisung.
+          indexAnstossen: indexAnstoss(event, abs, area.rootPath),
+        });
+        if (recht) return recht;
+      }
       await fs.mkdir(path.dirname(abs), { recursive: true });
       await fs.writeFile(abs, content, { encoding: 'utf8', flag: 'wx' });
       return { ok: true, path: abs, existed: false };
@@ -211,15 +309,23 @@ function registerJournalIpc(handle, deps) {
         properties[key] = wert;
       }
     }
+    // 4T-002899: die ungespeichert geänderten Reiter des aufrufenden Fensters.
+    // Eine fehlerhafte Liste darf den Kanal nicht weniger vorsichtig machen.
+    const genannt = ungespeichertListe(params && params.ungespeichert);
+    if (genannt === null) return { ok: false, error: 'invalid input' };
     if (Object.keys(properties).length === 0) return { ok: true, geaendert: false };
     const abs = path.resolve(area.rootPath, relPath);
     if (!isInsideArea(area.rootPath, abs)) return { ok: false, error: 'outside-area' };
     try {
       const ausgang = await ergaenzeInDerReihe(abs, properties, {
-        markSelfWriting,
+        ungespeichert: genannt,
         bereichsWurzel: area.rootPath,
+        // Kennung wie beim Speichern (`files.js`, `fensterKennung`).
+        fensterKennung: event && event.sender ? event.sender.id : null,
       });
       if (ausgang.unveraendert) return { ok: true, geaendert: false };
+      // 4T-002899: kein Fehler, der Eintrag bleibt nur, wie er ist.
+      if (ausgang.ungespeichert) return { ok: true, geaendert: false, ungespeichert: true };
       // Der Eintrag wird beim Öffnen still ergänzt (Architekturentscheidung
       // AE2 von 3E-000244); der Grund steht im Ergebnis, bei einer Abweisung
       // des Definitions-Schutzes samt Urteil (4T-002906).
@@ -300,6 +406,9 @@ function registerJournalIpc(handle, deps) {
     const area = areaOfWindow(senderWindow(event));
     if (!area) return { ok: false, error: 'no area' };
     const eintraege = Array.isArray(params && params.eintraege) ? params.eintraege : [];
+    // 4T-002899: wie beim einzelnen Ergänzen.
+    const genannt = ungespeichertListe(params && params.ungespeichert);
+    if (genannt === null) return { ok: false, error: 'invalid input' };
     let geaendert = 0;
     let unveraendert = 0;
     let fehler = 0;
@@ -308,6 +417,10 @@ function registerJournalIpc(handle, deps) {
     const abgewiesen = [];
     const zusammenstoesse = [];
     const belegt = [];
+    // 4T-002899: Einträge, die ein Fenster mit ungespeicherten Änderungen hält.
+    // Sie zählen weder als geändert noch als Fehler; die Anzeige nennt sie in
+    // einem eigenen Satz.
+    const ungespeichert = [];
     for (const eintrag of eintraege.slice(0, 20000)) {
       const relPath = eintrag && eintrag.relPath;
       const roh = eintrag && eintrag.properties;
@@ -328,10 +441,11 @@ function registerJournalIpc(handle, deps) {
       }
       try {
         const ausgang = await ergaenzeInDerReihe(abs, properties, {
-          markSelfWriting,
+          ungespeichert: genannt,
           bereichsWurzel: area.rootPath,
         });
         if (ausgang.unveraendert) unveraendert++;
+        else if (ausgang.ungespeichert) ungespeichert.push(relPath);
         else if (ausgang.ok !== false) geaendert++;
         else {
           fehler++;
@@ -344,7 +458,16 @@ function registerJournalIpc(handle, deps) {
         fehler++;
       }
     }
-    return { ok: true, geaendert, unveraendert, fehler, abgewiesen, zusammenstoesse, belegt };
+    return {
+      ok: true,
+      geaendert,
+      unveraendert,
+      fehler,
+      abgewiesen,
+      zusammenstoesse,
+      belegt,
+      ungespeichert,
+    };
   });
 
   // 4T-000434 (Epic 3E-000081): Existenz-Batch fuer die Kalender-Punkte — ein

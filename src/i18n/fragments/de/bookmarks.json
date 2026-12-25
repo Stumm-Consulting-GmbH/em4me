@@ -1,7 +1,7 @@
 {
   "bookmarks.title": "Lesezeichen",
   "bookmarks.toggle": "Lesezeichen",
-  "bookmarks.toggleTitle": "Lesezeichen-Panel ein-/ausblenden (Strg+Umschalt+L)",
+  "bookmarks.toggleTitle": "Lesezeichen-Panel ein-/ausblenden",
   "bookmarks.empty": "Keine Lesezeichen. Lege eines mit Strg+D an.",
   "bookmarks.add": "Aktive Datei merken",
   "bookmarks.add.toast": "Lesezeichen hinzugefügt: {name}",

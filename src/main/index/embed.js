@@ -25,7 +25,15 @@ const {
   extractBlockAnchors,
 } = require('../../shared/block-anchors.js');
 // 4T-002347 (Epic 3E-000184): die Abschnitts-Regel aus ihrer gemeinsamen Heimat.
-const { findHeadingSection } = require('../../shared/markdown/heading-sections.js');
+const {
+  findHeadingSection,
+  findeAbschnittNachAnzeige,
+} = require('../../shared/markdown/heading-sections.js');
+// 4T-003195: die Anker, wie die gerenderte Ansicht sie setzt (Kern in toc.js).
+const { anzeigeUeberschriftenQuelle } = require('../../shared/markdown/plugins/toc.js');
+const { regelStand, zerleger } = require('./index-kommentare.js');
+
+const anzeigeUeberschriften = anzeigeUeberschriftenQuelle({ zerleger, stand: regelStand });
 
 // 4T-000064 (Epic 3E-000012): markdown-it fuer die AST-basierte Block-Range-
 // Erkennung bei `![[Datei#^id]]`-Embeds. Lazy-Init beim ersten Aufruf, damit
@@ -268,7 +276,24 @@ function extractEmbedSnippet(roh, anchor) {
   // gemeinsamen Heimat `heading-sections.js`, verhaltensgleich ausgezogen; die
   // Workflow-Quelle `from-section` findet damit denselben Abschnitt. Code-Blöcke
   // überspringt die Heimat nach der Zaun-Regel (4T-001912, Epic 3E-000360).
-  const bereich = findHeadingSection(lines, githubLikeSlug(anchor));
+  // 4T-003195: Es gilt die Überschrift, die die gerenderte Ansicht unter dem
+  // Anker anspringt. Die bisherige Kennung aus dem rohen Titel bleibt Rückfall,
+  // damit keine bestehende Einbettung leer wird (auch ohne Antwort des Kerns,
+  // etwa bei doppelter eigener Kennung).
+  // 4T-003404 (Nachtrag Fehler-Release 2): Der Treffer der bisherigen
+  // Titel-Suche geht vor, wenn seine Zeile eine sichtbare Überschrift der Ansicht
+  // ist. Sonst zeigte `![[Notiz#Woche 1]]` bei «Woche», «Woche», «Woche 1» still
+  // die zweite «Woche» (Anker `woche-1`), ebenso `![[Notiz#Neu]]` bei
+  // `## Alt {#neu}` vor `## Neu` den Abschnitt «Alt». Liegt der Treffer in einem
+  // privaten Kommentar oder im Kopf-Block, gilt der Anker der Ansicht.
+  const liste = anzeigeUeberschriften(content);
+  const nachTitel = findHeadingSection(lines, githubLikeSlug(anchor));
+  const titelSichtbar =
+    nachTitel && Array.isArray(liste) && liste.some((e) => e.zeile === nachTitel.start);
+  const bereich =
+    (titelSichtbar ? nachTitel : null) ||
+    findeAbschnittNachAnzeige(liste, lines, anchor) ||
+    nachTitel;
   if (!bereich) return null;
   return lines.slice(bereich.start, bereich.end).join('\n');
 }

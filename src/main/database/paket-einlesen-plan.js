@@ -57,7 +57,7 @@ const {
   definitionMitSchritten,
 } = require('../../shared/paket/einlese-texte.js');
 const { pruefeGrenzen, zugangZumInhalt } = require('./paket-pruefung.js');
-const { pruefeKonsistenz } = require('./konsistenz-pruefung.js');
+const { KONSISTENZ_BEFUNDE, pruefeKonsistenz } = require('./konsistenz-pruefung.js');
 const { vorlagenPruefer } = require('./konsistenz-pruefung-kartei.js');
 const { relativerPfad } = require('./tabellen-dateien.js');
 const { MERK_DATEI_NAME, ergaenzeDateien } = require('./paket-einlesen-herkunft.js');
@@ -341,7 +341,10 @@ function befundRelativ(wurzel, b) {
 
 // 4T-002929 (E2): `nurFuer` beschränkt Abweisung und Hinweise auf die Befunde
 // der genannten Tabellen (relative Pfade); die übrigen Dateien des Inhalts
-// stehen dann allein als Ziele von Verweisen in der Prüfung.
+// stehen dann allein als Ziele von Verweisen in der Prüfung. Nachtrag vom
+// 2026-12-23 (von der Steuerung entschieden, Antwort 111): Werte im reservierten
+// Feld weisen das Paket an JEDER seiner Tabellen ab, auch an einer, die der
+// Bereich schon hat; sonst gälte die Fassung als eingespielt.
 async function pruefeInhalt({ wurzel, eintraege, vorlagenOrdner, belegeReisenMit, nurFuer }) {
   const dateien = eintraege.map((e) =>
     typeof e.text === 'string' && e.art === ART_MARKDOWN
@@ -354,7 +357,13 @@ async function pruefeInhalt({ wurzel, eintraege, vorlagenOrdner, belegeReisenMit
   const ergebnis = await pruefeKonsistenz({ fsp, wurzel, sicht, vorlagenOrdner });
   const befunde = ergebnis.befunde
     .map((b) => befundRelativ(wurzel, b))
-    .filter((b) => !nurFuer || nurFuer.has(b.pfad) || nurFuer.has(b.datei));
+    .filter(
+      (b) =>
+        !nurFuer ||
+        b.code === KONSISTENZ_BEFUNDE.feldReserviert ||
+        nurFuer.has(b.pfad) ||
+        nurFuer.has(b.datei),
+    );
   const abweisend = befunde.filter((b) => ABWEISENDE_BEFUNDE.includes(b.code));
   if (abweisend.length > 0)
     return abweisung(EINLESE_CODES.datenRegelwidrig, { befunde: abweisend });

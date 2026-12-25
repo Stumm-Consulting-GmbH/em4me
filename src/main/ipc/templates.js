@@ -20,6 +20,9 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { isInsideArea, sanitizeNewFileName } = require('../area/area-path');
+// 4T-002949 (Story 4S-001088): Eine Vorlage mit Tabellen-Definition ergibt
+// eine neue Definition.
+const { pruefeNeueDefinition } = require('../database/neue-definition');
 const {
   EIGENE_QUELLE,
   findTemplateSource,
@@ -38,6 +41,8 @@ const regelKennung = inhaltsKennung((regel) => {
 });
 // 4T-001456 (Epic 3E-000190): Qualifizierung der Vorlage einer Ordner-Regel.
 const { splitAreaLink } = require('../../shared/area-link-syntax');
+// 4T-003181: eine geteilte Vorlage ganz und ohne Zuordnungs-Zeile lesen.
+const { leseEigenstaendig } = require('../documents/eigenstaendiger-text');
 
 // 4T-002649: Grenzen der globalen Konfiguration. Pfad-Länge wie die Kanäle des
 // Workflow-Ordners; die Zahl der Regeln liegt weit über jedem Hand-Bestand.
@@ -97,6 +102,8 @@ function checkGlobalTemplatesConfig(config) {
  * @param {number} deps.MAX_EMBED_BYTES Groessen-Limit fuer gelesenen Markdown-Text.
  * @param {Function} deps.readAreaTemplatesConfig Vorlagen-Sektion der Bereichsdatei lesen.
  * @param {Function} deps.resolveTemplatesForWindow Vorlagen-Ordner eines Fensters aufloesen.
+ * @param {{ensureIndexForDemand: Function}} [deps.backlinks] Index-Modul; stößt
+ *   das Einlesen für die Prüfung einer neuen Definition an (4T-003401).
  */
 function registerTemplatesIpc(handle, deps) {
   const {
@@ -111,10 +118,20 @@ function registerTemplatesIpc(handle, deps) {
     MAX_EMBED_BYTES,
     readAreaTemplatesConfig,
     resolveTemplatesForWindow,
+    definitionsSchutz,
+    backlinks,
   } = deps;
   // 4T-000999: registerIpc laeuft nach loadStore, der Speicher steht also fest.
   // Der Bezeichner bleibt `store`, damit die Handler-Rumpfe unveraendert sind.
   const store = getStore();
+  // 4T-003401 (Nachtrag Fehler-Release 2): Der Anstoß des Einlesens für die
+  // Prüfung einer neuen Definition, im Namen des Fensters wie die übrigen
+  // Bedarfs-Wege (Halter `<Fenster>:demand`, beim Schließen des Fensters
+  // freigegeben). Ohne Index-Modul oder ohne Absender wird nicht angestoßen.
+  const indexAnstoss = (event, pfad, bereichsWurzel) =>
+    backlinks && typeof backlinks.ensureIndexForDemand === 'function' && event && event.sender
+      ? () => backlinks.ensureIndexForDemand(pfad, `${event.sender.id}:demand`, bereichsWurzel)
+      : undefined;
 
   // --- 4T-000424 (Epic 3E-000080): Vorlagen-Quellen und Datenpfad -----------------
 
@@ -192,6 +209,22 @@ function registerTemplatesIpc(handle, deps) {
     try {
       const stat = await fs.stat(abs);
       if (stat.size > MAX_EMBED_BYTES) return { ok: false, error: 'too-large' };
+      // 4T-003181 (Epic 3E-000492): Ist die Vorlage ein geteiltes Dokument,
+      // gilt ihr ganzer Text aus allen Teilen, und die Zuordnungs-Zeile bleibt
+      // zurück. Mit der Zeile wäre die neue Datei ein Zeiger auf die Vorlage
+      // gewesen: Sie hätte beim Öffnen die Vorlage gezeigt und sie beim
+      // Speichern überschrieben. Fehlt ein Teil, entsteht keine neue Datei.
+      const ganz = await leseEigenstaendig(abs);
+      if (!ganz.ok) return { ok: false, error: ganz.code || ganz.error };
+      if (ganz.geteilt) {
+        // Die Grenze gilt in Bytes, wie oben `stat.size` der ungeteilten Datei;
+        // die Länge in Zeichen läge bei Umlauten und anderen Mehrbyte-Zeichen
+        // darunter.
+        if (Buffer.byteLength(ganz.text, 'utf8') > MAX_EMBED_BYTES) {
+          return { ok: false, error: 'too-large' };
+        }
+        return { ok: true, path: abs, content: ganz.text };
+      }
       const raw = await fs.readFile(abs, 'utf8');
       return { ok: true, path: abs, content: raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') };
     } catch (err) {
@@ -321,8 +354,14 @@ function registerTemplatesIpc(handle, deps) {
   // Bereich gilt die harte Bereichs-Grenze. Namens-Validierung ueber
   // sanitizeNewFileName (die Unterseiten-Form U+2215 passiert sie);
   // bestehende Dateien werden nicht ueberschrieben ('wx').
+  //
+  // 4T-002949 (Story 4S-001088): Trägt der gefüllte Inhalt eine
+  // Tabellen-Definition oder einen Steckbrief, verlangt die Anlage «Definition
+  // ändern» wie ihr erstes Speichern. Ohne Bereich urteilt der Schutz am Ordner
+  // der neuen Datei.
   handle('templates:createFile', async (event, params) => {
-    const area = areaOfWindow(senderWindow(event));
+    const fenster = senderWindow(event);
+    const area = areaOfWindow(fenster);
     const dirPath = params && params.dirPath;
     const fileName = sanitizeNewFileName(params && params.name);
     const content = typeof (params && params.content) === 'string' ? params.content : '';
@@ -332,6 +371,19 @@ function registerTemplatesIpc(handle, deps) {
     const target = path.join(dirPath, fileName);
     if (area && !isInsideArea(area.rootPath, target)) return { ok: false, error: 'outside-area' };
     try {
+      const bereichsWurzel = area ? area.rootPath : null;
+      const recht = await pruefeNeueDefinition({
+        schutz: definitionsSchutz,
+        pfad: target,
+        text: content,
+        bereichsWurzel,
+        t: (k) => tForWindow(fenster, k),
+        // 4T-003401 (Nachtrag Fehler-Release 2): Fehlt der Index, stößt die
+        // Prüfung das Einlesen an derselben Wurzel an, an der der Schutz fragt
+        // (Bereich, sonst Ordner der neuen Datei), und wartet begrenzt.
+        indexAnstossen: indexAnstoss(event, target, bereichsWurzel),
+      });
+      if (recht) return recht;
       await fs.writeFile(target, content, { encoding: 'utf8', flag: 'wx' });
       return { ok: true, path: target };
     } catch (err) {

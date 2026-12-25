@@ -23,6 +23,7 @@
 import { t } from '../../i18n.js';
 import { api } from './api.js';
 import { MAX_PANES, createEmptyPane, createTab, state } from './app-state.js';
+import { teileMeldung, uebernimmLeseZustand } from './teil-zustand.js';
 // 4T-000459 (Epic 3E-000085): Gruppen-Anteil der Sitzungs-Wiederherstellung
 // (frische IDs, defensive Normalisierung; Alt-Snapshots ohne groups laden
 // unveraendert).
@@ -61,8 +62,9 @@ export async function restorePanes(saved) {
         if (!data || !data.ok) throw new Error((data && data.error) || 'read failed');
         const settings = tabSettings[j] || {};
         if (legacyViewMode && !settings.viewMode) settings.viewMode = legacyViewMode;
-        Object.assign(settings, { readOnly: !!data.nurLesen, fehlendeTeile: data.fehlend });
-        const tab = createTab(data.path, data.content, settings);
+        // 4T-003181: Nur-Lese-Zustand samt dem Merkmal, dass der Text eine
+        // Lücke hat, aus der Lese-Antwort (teil-zustand.js).
+        const tab = uebernimmLeseZustand(createTab(data.path, data.content, settings), data);
         tab.stelleOffen = stelle;
         state.panes[i].tabs.push(tab);
       } catch {
@@ -131,11 +133,26 @@ export async function restorePanes(saved) {
 
   // W-14 (4T-000308): sichtbares Feedback, wenn Tabs nicht gelesen werden
   // konnten (statt stillem Verwerfen). Sie bleiben als missing-Tabs erhalten.
+  const meldungen = [];
   if (missingCount > 0) {
+    meldungen.push(t('session.restoreMissing').replace('{count}', String(missingCount)));
+  }
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): Auch
+  // ein wiederhergestellter Reiter ist ein geöffnetes Dokument; ausgelassene
+  // Dateien nennt der Start mit dem Namen des Dokuments davor. Beides steht in
+  // einem Hinweis, weil die Statusleiste nur einen Platz hat.
+  const nameVon = (p) => api.basename(p);
+  for (const tab of state.panes.flatMap((pane) => pane.tabs)) {
+    if (!tab.ausgelasseneTeile) continue;
+    const stand = { fehlend: tab.fehlendeTeile, ausgelassen: tab.ausgelasseneTeile };
+    meldungen.push(`${nameVon(tab.path)}: ${teileMeldung(stand, t, nameVon)}`);
+  }
+  if (meldungen.length > 0) {
+    const nurFehlende = missingCount > 0 && meldungen.length === 1;
     showStatusbarHint('session.restoreMissing', {
       error: true,
-      duration: 4000,
-      text: t('session.restoreMissing').replace('{count}', String(missingCount)),
+      duration: nurFehlende ? 4000 : 15000,
+      text: meldungen.join(' '),
     });
   }
 }

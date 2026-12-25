@@ -594,7 +594,7 @@ const DIALOG_STELLEN = {
   'src/main/ipc/books.js': [
     [
       'books:moveChapterFile',
-      'verschiebt im Buch; der Fall «Buch in einem geschützten Ordner oder ihn enthaltend» ist Stufe 2 (Review-Befund S3)',
+      'verschiebt im Buch; Quelle und Ziel prüft moveBookChapterFile nach dem Dialog (Zusatzpunkt zu 4T-002654)',
     ],
     ['books:reassignChapterDialog', LESEN],
   ],
@@ -744,6 +744,16 @@ describe('Wächter: Datei-Dialoge gegen die geprüften Wege (4T-002827)', () => 
     const ordner = lies('src/main/ipc/workflow-folder.js');
     expect(holtAusDeps(ordner, 'checkTarget')).toBe(true);
     expect(ordner).toMatch(/await checkTarget\(\s*'workflow:create'/);
+  });
+
+  // Zusatzpunkt zu 4T-002654: Das Verschieben einer Kapitel-Datei steht nicht
+  // in DIALOG_WEGE, weil sein Ziel erst die Fachlogik bildet; es prüft Quelle
+  // und Ziel mit der Fehler-Art wie die übrigen Buch-Kanäle (Prüffälle in
+  // test/unit/books-kapitel-schutz.test.js). Hier wird die Stelle gehalten.
+  it('das Verschieben einer Kapitel-Datei prüft Quelle und Ziel', () => {
+    const text = lies('src/main/ipc/books.js');
+    expect(text).toContain("zielPruefungAlsArt(checkTarget, 'books:moveChapterFile', 'write')");
+    expect(text).toContain("zielPruefungAlsArt(checkTarget, 'books:moveChapterFile', 'create')");
   });
 
   it('die Probe der Destrukturierung übersieht keinen Kommentar (Review-Befund Z3)', () => {

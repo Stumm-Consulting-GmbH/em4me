@@ -68,3 +68,51 @@ describe('Handbuch-Seiten-Registry (4T-000215)', () => {
     expect(verwaist, `Dateien ohne Registry-Eintrag: ${verwaist.join(', ')}`).toEqual([]);
   });
 });
+
+// 4T-003191 (Epic 3E-000493): Im Arbeitsmodus «Einsteiger» sind Wiki-Embeds aus.
+// Ohne den Hinweis im Handbuch hielte der Leser das für einen Fehler. Die Namen
+// kommen aus den Sprachdateien, damit eine Umbenennung hier auffällt.
+describe('Handbuch nennt den Arbeitsmodus der Wiki-Embeds (4T-003191)', () => {
+  const lies = (id, lang) => fs.readFileSync(path.join(HELP_DIR, `${id}.${lang}.md`), 'utf8');
+
+  it.each(LANGS)('%s: Kapitel der Einbettungen nennt Erweiterung und Arbeitsmodus', (lang) => {
+    const modus = dicts[lang]['settings.extensions.mode.name.advanced'];
+    const name = dicts[lang]['help.featureName.wikiEmbeds'];
+
+    const kapitel = lies('linking', lang)
+      .split(/^## /m)
+      .find((teil) => teil.includes('![[') && teil.includes('.pdf]]'));
+    const hinweis = (kapitel || '').split('\n').find((zeile) => zeile.includes('](extensions.md)'));
+    expect(hinweis, 'Hinweis mit Verweis auf die Seite «Erweiterungen»').toBeTruthy();
+    expect(hinweis).toContain(`**${modus}**`);
+    expect(hinweis).toContain(name);
+  });
+
+  it.each(LANGS)('%s: Seite «Erweiterungen» führt das Einbetten beim Arbeitsmodus auf', (lang) => {
+    const modus = dicts[lang]['settings.extensions.mode.name.advanced'];
+    const aufzaehlung = lies('extensions', lang)
+      .split('\n')
+      .find((zeile) => zeile.startsWith(`- **${modus}**`));
+    expect(aufzaehlung, 'Aufzählung zum Arbeitsmodus').toBeTruthy();
+    expect(aufzaehlung).toContain('![[');
+  });
+});
+
+// 4T-003192 (Epic 3E-000493): Die Rückfrage kommt erst beim Übernehmen, nicht
+// beim Setzen des Häkchens. Der Satz vor dem Dialog-Titel muss deshalb beide
+// Knöpfe der Einstellungs-Seite nennen.
+describe('Handbuch nennt den Zeitpunkt der Skript-Rückfrage (4T-003192)', () => {
+  it.each(LANGS)('%s: «Anwenden» und «OK» vor der Rückfrage, «Abbrechen» danach', (lang) => {
+    const text = (key) => dicts[lang][key];
+    const titel = text('settings.runScriptBlocks.confirmTitle');
+    const absatz = fs
+      .readFileSync(path.join(HELP_DIR, `scripts.${lang}.md`), 'utf8')
+      .split('\n')
+      .find((zeile) => zeile.includes(titel));
+    expect(absatz, 'Absatz mit dem Titel der Rückfrage').toBeTruthy();
+    const [davor, danach] = absatz.split(titel);
+    expect(davor).toContain(text('settings.apply'));
+    expect(davor).toContain(text('settings.ok'));
+    expect(danach).toContain(text('settings.runScriptBlocks.confirmCancel'));
+  });
+});

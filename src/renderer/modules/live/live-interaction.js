@@ -13,13 +13,14 @@ import { EditorView, hoverTooltip } from '@codemirror/view';
 
 import { state } from '../app/app-state.js';
 import { paneEditors } from '../editor/editor.js';
-import { activatePane, openInPane } from '../tabs/tabs.js';
+import { activatePane, openInPane, weiseTextLueckeAb } from '../tabs/tabs.js';
 // 4T-002040 (Epic 3E-000258): Datensatz-Treffer und -Verweise öffnen die Maske.
 import { openRecordHit, recordHitOf } from '../query/record-hit-click.js';
 // 4T-000409 (Epic 3E-000077): scrollToAnchorAfterOpen/normalizedAnchorId fuer den
 // Anker-Sprung der Block-Treffer der Perspective-Abfrage.
 import {
   findHeadingLineForSlug,
+  holeSprungNach,
   normalizedAnchorId,
   scrollEditorToLine,
   scrollToAnchorAfterOpen,
@@ -203,17 +204,27 @@ export function bindTocKlicks(container) {
     if (paneIdx < 0) return;
     event.preventDefault();
     const index = parseInt(link.dataset.tocIndex || '', 10);
+    const anker = (link.getAttribute('href') || '').slice(1);
     const liste = tocUeberschriften(view.state);
     const zeile =
-      index >= 0 && index < liste.length
-        ? liste[index].zeile
-        : findHeadingLineForSlug(view, (link.getAttribute('href') || '').slice(1));
-    if (!zeile) return;
+      index >= 0 && index < liste.length ? liste[index].zeile : findHeadingLineForSlug(view, anker);
     // 4T-002642: Vor dem Sprung die Stelle eintragen, danach der Besuch mit der
     // Ziel-Zeile; derselbe Sprung zu einer Überschrift wie über den Anker der
     // Lese-Ansicht. Eingehängt hier am Aufrufer, nicht in scrollEditorToLine.
-    merkeSprung(paneIdx, zeile);
-    scrollEditorToLine(paneIdx, zeile);
+    const springe = (ziel) => {
+      merkeSprung(paneIdx, ziel);
+      scrollEditorToLine(paneIdx, ziel);
+    };
+    if (zeile) {
+      springe(zeile);
+      return;
+    }
+    // 4T-003195: Der Baum war an der Zeitgrenze des Sprungs noch unfertig; die
+    // Zeile wird nach dem Zerlegen des Rests gesucht.
+    holeSprungNach(paneIdx, () => {
+      const spaet = findHeadingLineForSlug(view, anker);
+      if (spaet) springe(spaet);
+    });
   });
 }
 
@@ -304,6 +315,7 @@ export const livePreviewClickHandler = EditorView.domEventHandlers({
       const guardTab =
         guardPane && guardPane.activeIndex >= 0 ? guardPane.tabs[guardPane.activeIndex] : null;
       if (guardTab && guardTab.manualPage) return false;
+      if (weiseTextLueckeAb(guardTab)) return false; // 4T-003450
       const fromStr = taskEl.getAttribute('data-live-task-from');
       const from = parseInt(fromStr, 10);
       if (Number.isNaN(from) || from < 0 || from > view.state.doc.length) return false;

@@ -26,7 +26,9 @@ import {
   activateTab,
   bestaetigeAufgabeDesInhalts,
   findTabAcrossPanes,
+  weiseTextLueckeAb,
 } from './tabs.js';
+import { uebernimmLeseZustand } from '../app/teil-zustand.js'; // 4T-003450
 import { applyAllLayouts } from '../views/pane-render.js';
 import { persistState, showStatusbarHint } from '../views/views.js';
 import { leseOffeneStelle, loeseReiterVonDatei } from '../views/lese-position.js';
@@ -108,6 +110,10 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
   tab.originalContent = daten.content;
   tab.dirty = false;
   tab.missing = false;
+  // 4T-003450: Der Lese-Zustand gehört zur Datei, nicht zum Reiter. Ohne diese
+  // Zeile bliebe die neue Datei gesperrt, wenn der alten ein Teil fehlte, und
+  // umgekehrt eine neue mit Lücke bearbeitbar.
+  uebernimmLeseZustand(tab, daten);
   tab.untitledIndex = null;
   tab.scrollSrc = 0;
   tab.scrollRen = 0;
@@ -130,6 +136,7 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
     activateTab(stelle.paneIdx, stelle.tabIdx);
   });
   merkeErsetzenNachher();
+  weiseTextLueckeAb(tab);
   return true;
 }
 

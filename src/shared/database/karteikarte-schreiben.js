@@ -42,6 +42,9 @@ const KARTEIKARTE_SCHREIBEN_CODES = Object.freeze({
   operationUnbekannt: 'karteikarteOperationUnbekannt',
   // 4T-002535: Der Dateikopf trägt den neuen Namen schon als andere Angabe.
   nameVorhanden: 'karteikarteNameVorhanden',
+  // 4T-003219 (Auflage 3): Der gebildete Text liest sich nicht wieder als
+  // Dateikopf; geschrieben wird er nicht.
+  ergebnisUnlesbar: 'karteikarteErgebnisUnlesbar',
 });
 
 // Eine Zeile in Spalte 0 mit Schlüssel und Doppelpunkt; der Schlüssel darf in
@@ -225,6 +228,15 @@ function neuerSchluessel(name) {
     : schluesselSchreibweise(s);
 }
 
+// Trifft der Name eines Felds diese Angabe? Verglichen wird ohne Rücksicht auf die
+// Schreibung, wie beim Lesen. Nachtrag vom 2026-12-23 (von der Steuerung
+// entschieden, Antwort 116) zu 4T-002668: Die Zeile mit genau dem Schlüssel
+// `db-record` trägt die Kennung und ist nie die Angabe eines Felds, auch nicht
+// für ein Feld `DB-Record`; ohne sie verlöre die Karteikarte ihre Kennung.
+function istAngabeDesFelds(angabe, klein) {
+  return angabe.name !== DB_RECORD_KEY && angabe.name.toLowerCase() === klein;
+}
+
 /**
  * 4T-002535 (Epic 3E-000267, F6 A): Benennt eine Angabe des Dateikopfs um.
  *
@@ -234,7 +246,8 @@ function neuerSchluessel(name) {
  * übrige Angaben und Freitext bleiben zeichengleich. Trägt der Dateikopf die
  * Angabe nicht, bleibt der Text unberührt (`geaendert: false`). Trägt er den
  * neuen Namen schon als andere Angabe, wird abgewiesen: Beim Lesen verdeckte
- * sonst die eine Angabe die andere.
+ * sonst die eine Angabe die andere. Die Zeile der Kennung (genau `db-record`)
+ * wird nie umbenannt (`istAngabeDesFelds`).
  *
  * @param {string} text Der Text der Karteikarte.
  * @param {string} alterName Der bisherige Feld-Name.
@@ -253,7 +266,7 @@ function benenneDateikopfAngabeUm(text, alterName, neuerName) {
   const angaben = angabenDer(zeilen.map((z) => (z.endsWith('\r') ? z.slice(0, -1) : z)));
   const alt = String(alterName).toLowerCase();
   const neu = String(neuerName).toLowerCase();
-  const treffer = angaben.filter((a) => a.name.toLowerCase() === alt).pop();
+  const treffer = angaben.filter((a) => istAngabeDesFelds(a, alt)).pop();
   if (!treffer) return { ok: true, text: quelle, geaendert: false };
   if (alt !== neu && angaben.some((a) => a.name.toLowerCase() === neu))
     return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.nameVorhanden };
@@ -275,7 +288,8 @@ function benenneDateikopfAngabeUm(text, alterName, neuerName) {
  * sonst beim Lesen die übrige an die Stelle der entfernten träte; ein wörtlich
  * doppelter Schlüssel macht den Dateikopf unlesbar und wird abgewiesen. Übrige Angaben, Freitext und
  * Zeilenenden bleiben zeichengleich. Trägt der Dateikopf die Angabe nicht, bleibt
- * der Text unberührt (`geaendert: false`).
+ * der Text unberührt (`geaendert: false`). Die Zeile der Kennung (genau
+ * `db-record`) wird nie entfernt (`istAngabeDesFelds`).
  *
  * @param {string} text Der Text der Karteikarte.
  * @param {string} name Der Feld-Name.
@@ -292,7 +306,7 @@ function entferneDateikopfAngabe(text, name) {
   const zeilen = kopf.yamlText === '' ? [] : kopf.yamlText.split('\n');
   const angaben = angabenDer(zeilen.map((z) => (z.endsWith('\r') ? z.slice(0, -1) : z)));
   const klein = String(name).toLowerCase();
-  const treffer = angaben.filter((a) => a.name.toLowerCase() === klein);
+  const treffer = angaben.filter((a) => istAngabeDesFelds(a, klein));
   if (treffer.length === 0) return { ok: true, text: quelle, geaendert: false };
   for (const t of treffer.reverse()) zeilen.splice(t.von, t.bis - t.von);
   // Die letzte Zeile des Dateikopfs trägt kein Zeilenende; es gehört zum Zaun.
@@ -378,7 +392,29 @@ function schreibeKarteikarte(datei, felder, operationen) {
       return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.operationUnbekannt };
     }
   }
+  // 4T-003219 (Auflage 3): Zurücklesen vor dem Schreiben. Ein Text, dessen
+  // Dateikopf sich nicht wieder lesen lässt oder die Kennung nicht so trägt,
+  // wie sie geschrieben wurde, nähme die Karteikarte aus der Tabelle; der
+  // Auftrag meldet dann keinen Erfolg, sondern diesen Code. Die Werte der
+  // Felder sichert schon die Schreibweise je Wert (`wertSchreibweise`).
+  if (text !== datei.text && !liestSichZurueck(text, datei.text, operationen))
+    return { ok: false, code: KARTEIKARTE_SCHREIBEN_CODES.ergebnisUnlesbar };
   return { ok: true, text };
+}
+
+// Trägt der neue Text einen lesbaren Dateikopf mit der erwarteten Kennung?
+// Erwartet ist die Kennung der letzten Anlage, sonst die des alten Textes.
+function liestSichZurueck(text, alterText, operationen) {
+  const kopf = extractFrontmatter(text).data;
+  if (kopf === null) return false;
+  const anlagen = operationen.filter((o) => o.art === ART_ANLEGEN);
+  let erwartet = anlagen.length > 0 ? anlagen[anlagen.length - 1].id : undefined;
+  if (erwartet === undefined && typeof alterText === 'string') {
+    const alt = extractFrontmatter(alterText).data;
+    erwartet = alt === null ? undefined : alt[DB_RECORD_KEY];
+  }
+  if (erwartet === undefined || erwartet === null) return true;
+  return String(kopf[DB_RECORD_KEY]) === String(erwartet);
 }
 
 module.exports = {

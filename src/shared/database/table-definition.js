@@ -77,7 +77,7 @@ const {
 // Moduls nichts ändert.
 // 4T-001791 (E10.11): Von dort kommt auch das Wort, mit dem die Definition eine
 // Wachstums-Grenze der Änderungsbelege abschaltet.
-const { DB_TABLE_KEY, DB_FORM_KEY, UNBEGRENZT } = require('./behaelter.js');
+const { DB_TABLE_KEY, DB_FORM_KEY, DB_RECORD_KEY, UNBEGRENZT } = require('./behaelter.js');
 
 // Schlüssel der Feld-Definitionen INNERHALB des Behälters. Der Behälter ist
 // bewusst eine Zuordnung und keine bloße Liste: Auf seiner oberen Ebene stehen
@@ -239,6 +239,19 @@ function erwartungFuer(profilFeld) {
 
 // --- Der Parser --------------------------------------------------------------------
 
+/**
+ * 4T-002668: Ist der Feld-Name der Schlüssel, unter dem eine Karteikarte ihre
+ * Kennung führt? Verglichen wird ohne Rücksicht auf die Schreibung, wie bei den
+ * doppelten Feld-Namen, und in beiden Ablage-Formen, damit eine Tabelle ihre
+ * Form wechseln kann.
+ *
+ * @param {string} name Feld-Name.
+ * @returns {boolean}
+ */
+function istReservierterFeldName(name) {
+  return String(name).toLowerCase() === DB_RECORD_KEY;
+}
+
 // Eine Liste von Definitions-Einträgen mit Fehler-Isolation je Eintrag.
 // 4T-002312: `feldBedingungen` sammelt die rohe Angabe `editable` je gültigem
 // Feld samt Stelle; gelesen wird sie erst gegen die vollständige Feld-Liste
@@ -254,6 +267,9 @@ function parseDefinitionsListe(rohListe, hinweise, feldBedingungen = []) {
     const name = alsText(eintrag.name);
     if (name === null) return melde('name');
     if (gesehen.has(name.toLowerCase())) return melde('duplicate', name);
+    // 4T-002668: nur ein Hinweis; eine bestehende Tabelle mit dem Feld bleibt
+    // lesbar, und das Schreiben in das Feld weist die Schreib-Schnittstelle ab.
+    if (istReservierterFeldName(name)) melde('nameReserved', name);
 
     // Der Typ ist die einzige Angabe, deren Fehlschlag den ganzen Eintrag
     // entfallen lässt: Eine Spalte ohne deutbaren Typ ist keine Spalte. Das
@@ -388,6 +404,7 @@ function istTabellenDokument(data) {
 //   entry                Definitions-Eintrag ist kein Objekt
 //   name                 Feldname fehlt oder ist leer
 //   duplicate            Feldname doppelt (case-insensitiv)
+//   nameReserved         Feldname gehört der Kennung der Karteikarte (bleibt, Hinweis)
 //   type                 Typ im Feld-Format unbekannt (Eintrag entfällt)
 //   typeComputed         berechnetes Feld, an einer Spalte ausgeschlossen (Eintrag entfällt)
 //   typeStructured       strukturierter Wert, an einer Spalte ausgeschlossen (Eintrag entfällt)
@@ -753,6 +770,7 @@ module.exports = {
   dbFieldProfile,
   istTabellenDokument,
   istKarteiForm,
+  istReservierterFeldName,
   parseTableDefinition,
   parseFormDefinition,
 };

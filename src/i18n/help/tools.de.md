@@ -86,7 +86,7 @@ Der Suchbereich folgt der Ansicht, in der die Suche geöffnet wird; die Bereiche
 
 Welcher Bereich gilt, steht links in der Suchleiste. In der Mindmap-Ansicht durchsucht die Suche die Karte selbst, auch in einem geöffneten Bereich; siehe [Mindmap-Ansicht](mindmap.md).
 
-Außerhalb der einzelnen Datei erscheinen die Treffer im Sidebar-Panel **Suchergebnisse**, gruppiert nach Datei, Seite beziehungsweise Einstellungs-Bereich und mit der Trefferzahl je Gruppe. Ein Klick öffnet das Ziel und hebt die Fundstelle hervor, die danach wie beim Springen ungefähr in der Mitte steht; `F3` läuft über die Gruppen-Grenze hinweg weiter. In der Liste bewegen die Pfeiltasten die Auswahl, und `Enter` springt zum gewählten Treffer. Die Auswahl bleibt erhalten, wenn sich die Liste bei unveränderter Suche neu aufbaut; erst eine neue Suche beginnt wieder beim ersten Treffer.
+Außerhalb der einzelnen Datei erscheinen die Treffer im Sidebar-Panel **Suchergebnisse**, gruppiert nach Datei, Seite beziehungsweise Einstellungs-Bereich und mit der Trefferzahl je Gruppe. Ein Klick öffnet das Ziel und hebt die Fundstelle hervor, die danach wie beim Springen ungefähr in der Mitte steht; `F3` läuft über die Gruppen-Grenze hinweg weiter. Steht die Fundstelle in der Ansicht **Gerendert** nicht im sichtbaren Text, etwa im Ziel eines Verweises oder im zugeklappten Frontmatter, zeigt der Klick die nächstliegende Stelle und hebt nichts hervor. In der Liste bewegen die Pfeiltasten die Auswahl, und `Enter` springt zum gewählten Treffer. Die Auswahl bleibt erhalten, wenn sich die Liste bei unveränderter Suche neu aufbaut; erst eine neue Suche beginnt wieder beim ersten Treffer.
 
 ### Im Bereich
 

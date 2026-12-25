@@ -1310,6 +1310,23 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     festen Pause vor dem Löschen (Regel 2). Welche Prüfdateien einen solchen
     Schreibvorgang auslösen, ist am 2026-11-26 gemessen: zwölf, alle nutzen
     die Hilfe.
+    **Gehaltene Indizes gibt die Prüfdatei vollständig frei** (seit dem
+    2026-12-23, `4T-003347`). `releaseRoot` ohne Kennung baut einen Index
+    nur ab, wenn ihn keine Halter-Kennung mehr hält, und ohne Halter erst
+    nach 60 Sekunden. Wer einen Index mit Kennung aufbaut oder seinen Abbau
+    dem Zeitgeber überlässt, räumt deshalb mit `await baueIndizesAb(wurzeln)`
+    aus derselben Hilfe ab: Sie gibt jede Kennung frei, lässt den Zeitgeber
+    unter gestellter Uhr ablaufen und wartet das Schreiben ab. Die letzte
+    Kennung wird deshalb nie vorher im Fall unter echter Uhr freigegeben:
+    Einen schon laufenden Abbau-Zeitgeber lässt die gestellte Uhr nicht mehr
+    ablaufen. Der Wächter
+    `test/index-am-datei-ende.js` in der Vorbereitungs-Datei der Unit-Suite
+    lässt eine Prüfdatei scheitern, die am Ende einen Index auf einen
+    gelöschten Ordner stehen lässt, und nennt Wurzel und Halter; ohne
+    geladenes Index-Modul tut er nichts. Ausgenommen sind bis zur
+    Integration ihrer eigenen Korrektur drei Prüfdateien eines anderen
+    Vorgangs (Liste `AUSNAHMEN` im Wächter). Anlass: Am 2026-12-23 hinterließen
+    24 Prüfdateien zusammen 189 solcher Einträge.
 37. **Kein Zeitgeber überlebt das Ende seiner Prüfdatei** (seit dem
     2026-11-26, `4T-002883`). Module des Programms entprellen mit Zeitgebern
     auf Modul-Ebene. Ist einer am Ende einer Prüfdatei noch offen und feuert
@@ -1677,6 +1694,30 @@ Drei Eigenschaften, die beim Ändern zu erhalten sind:
 
   Damit überlebt das Urteil jede Kürzung, die das Ende erhält: `… > lauf.log
   2>&1`, danach die letzte Zeile lesen, ist der vollständige Weg.
+
+- **«Uhr-Absturz» ist kein Befund der Prüfung** (seit dem 2026-12-21). Unter
+  Windows bricht Node gelegentlich mit der libuv-Zusicherung `Assertion failed:
+  new_time >= loop->time` ab (Rückgabewert 3221226505). Das
+  Werkzeug hat dann nichts geprüft. `scripts/clock-crash.js` erkennt den Fall
+  nur an einer Zeile der Fehler-Ausgabe, die mit dieser Meldung beginnt, und
+  nur bei Rückgabewert ungleich 0. Ein roter Gate-Lauf mit dieser Zeile heißt
+  `Gate "<name>" rot (Uhr-Absturz)`; er bleibt rot und wird nicht wiederholt,
+  denn ein Prüflauf ist zu lang und zu nah am Befund, um ihn still zu
+  wiederholen. Er wird neu gestartet und nicht als Flake eingetragen. Die
+  Schritte, die beim zweiten Mal dasselbe Ergebnis haben (Erzeugung und
+  Prüfung der Überblicke in der Merge-Queue, die Mess-Läufe des
+  Zuordnungs-Wächters), laufen nach einem Uhr-Absturz genau einmal neu;
+  Schritte mit Wirkung nach außen (Push, Schreiben am Ablage-Ort) melden ihn
+  nur. In den Git-Hooks erkennt ihn seit dem 2026-12-22 der Shell-Baustein
+  `.githooks/uhr-absturz.sh`: Der pre-commit-Hook wiederholt eine sperrende
+  Prüfung nach einem Uhr-Absturz genau einmal. Stirbt sie auch beim zweiten
+  Mal so, weist er mit «Uhr-Absturz von <Werkzeug> auch bei der Wiederholung»
+  ab; das ist kein Befund, und ein neuer Commit-Versuch genügt. Die
+  Hinweis-Schritte des pre-commit-Hooks und die Werkzeuge der Hooks, die am
+  Ablage-Ort schreiben, melden ihn nur. Jeder Fall steht mit
+  Zeitpunkt in UTC, Rechner, Werkzeug und Ausgang in
+  `em4me-uhr-abstuerze.log` im gemeinsamen Git-Ordner des Clones, danach die
+  Kern-Messung des Rechners aus `scripts/kern-uhren.ps1`.
 
 - **Belege roter Gate-Läufe** (4T-000934, seit 4T-001087 auch für den Einzel-Lauf).
   Bricht ein Gate ab, gleich ob in der Merge-Queue oder über den
@@ -3004,7 +3045,7 @@ Das Werkzeug fährt **die Gates `e2e` und `ausschnitt`**; ein anderes Gate, mehr
 
 **Zwei Wiederherstellungspunkte und Abschalten nach dem Lauf** (seit dem 2026-11-25, Entscheidung des Product Owners vom 2026-10-27, Empfehlung pauschal übernommen). Der Punkt «sauber» aus dem Aufsetzen kennt kein `node_modules`; ein Lauf von dort fährt in der Maschine `npm ci`, im Betrieb bis zu einer halben Stunde. Nach einem solchen Lauf mit erfolgreichem `npm ci` setzt das Werkzeug den zweiten Punkt «pakete»: dieselbe Maschine mit `node_modules`, ohne Auftrag, Protokoll, Marke, Kopie des Stands und Programmdatei des Laufs. Die Prüfsumme der `package-lock.json`, mit der er entstand, steht im Steckbrief der Maschine. Vor jedem Lauf vergleicht das Werkzeug sie mit der `package-lock.json` des Arbeitsbaums: Ist sie gleich, setzt es auf «pakete» zurück, und `npm ci` entfällt. Ist sie verschieden, fehlt der Punkt «pakete» oder scheitert das Zurücksetzen dorthin, setzt es auf «sauber» zurück. Das Protokoll nennt den gewählten Punkt samt Grund, «npm ci in der Maschine entfaellt», das neue Setzen von «pakete» und einen Befund, wenn es unterbleibt. Ein Aufsetzen oder Erneuern der Maschine schreibt den Steckbrief neu und verwirft damit den Punkt «pakete»; der nächste Lauf geht von «sauber» aus. Nach jedem Lauf, auch nach einem Abbruch, schaltet das Werkzeug die Maschine ab, damit sie keinen Arbeitsspeicher des Rechners belegt; die Zeile «Maschine nach dem Lauf abgeschaltet» sagt, ob es gelang. Ein gescheitertes Abschalten ist ein Befund und ändert den Rückgabewert nicht. Fehlt eine Vorbedingung, bleibt die Maschine unberührt und wird auch nicht abgeschaltet. `--sperr-zustand <belegt|frei|unbekannt>` erzwingt den Sperr-Zustand für einen Nachweis; ohne den Schalter liest das Werkzeug die Release-Sperre am Rechner und reicht sie als `EM4ME_RELEASE_SPERRE` in die Maschine, die den Ablage-Ort nicht erreicht, wie beim Container (Abschnitt «Linux-Prüfumgebung im Container», Absatz «Sperr-Zustand im Container»).
 
-**Voraussetzungen** sind PowerShell 7, Hyper-V-Verwaltungsrechte und die Maschine samt Wiederherstellungspunkt und Steckbrief, aufgesetzt mit `pwsh -File scripts/windows-vm-aufsetzen.ps1`. Zugang und Steckbrief liegen am Rechner unter `%LOCALAPPDATA%\em4me-pruefstand\`, seit dem 2026-11-22 je Name der Maschine: Die Maschine `em4me-pruefstand-win` behält `zugang.xml` und `maschine.json`, damit ein Clone mit älterem Werkzeug-Stand sie weiter findet; jede Maschine mit anderem Namen (Aufsetzen mit `-Name <name>`) bekommt `zugang-<name>.xml` und `maschine-<name>.json` im selben Ordner, den Namen klein geschrieben. Nennt der Steckbrief am Ort einer Maschine eine andere, bricht das Aufsetzen ab, bevor es etwas anlegt, und die Erneuerung entfernt dann die alte Maschine nicht. Fehlt eine der Voraussetzungen, endet das Werkzeug vor dem ersten Schritt an der Maschine mit Rückgabewert 2, nennt je Lücke den Handgriff und startet am Rechner nichts; die Frist der Evaluierungsfassung ist keine Vorbedingung: Bleiben höchstens fünf Tage oder ist sie abgelaufen, setzt das Werkzeug die Maschine vor dem Lauf selbst neu auf (`scripts/pruefstand-windows/erneuern.ps1`, rund 20 Minuten, ohne Warnung und ohne Rückfrage, Anordnung des Product Owners vom 2026-10-25) und fährt danach den Lauf; **einen Rückfall auf einen Lauf am Bildschirm des Rechners gibt es nicht.** Wie die Release-Strecke darauf antwortet, regelt sie selbst (Release-Strecke, Kapitel 2, Schritt 6): Sie hält an und meldet.
+**Voraussetzungen** sind PowerShell 7, Hyper-V-Verwaltungsrechte und die Maschine samt Wiederherstellungspunkt und Steckbrief, aufgesetzt mit `pwsh -File scripts/windows-vm-aufsetzen.ps1`. Die Einrichtung schaltet seit dem 2026-12-22 in der Maschine den Entwicklermodus von Windows ein, damit die Lauf-Aufgabe ohne erhöhte Rechte Verknüpfungen anlegen kann. Die Lauf-Aufgabe bleibt eingeschränkt, und am Rechner ändert sich nichts. **Seit dem 2026-12-23 trägt der Steckbrief den Stand der Einrichtung** (Feld `einrichtungStand`, Zähler `$script:EinrichtungStand` in `scripts/pruefstand-windows/gemeinsam.ps1`, Stand 2 mit dem Entwicklermodus): Trägt eine Maschine einen kleineren Stand als der Clone, der den Lauf fährt, erneuert das Werkzeug sie vor dem Lauf wie bei der Frist, im Ablauf-Lauf wie in `abnahme-maschine.js beginnen`. Ein Zähler statt einer Prüfsumme, weil sich die Clones eines Rechners eine Maschine teilen: Ein Clone mit älterem Stand erneuert nicht zurück, er meldet nur, dass er nachziehen sollte. Eine Maschine ohne das Feld, also jede vor diesem Tag aufgesetzte, bleibt unberührt, und jeder Lauf nennt den Handgriff `pwsh -File scripts/pruefstand-windows/erneuern.ps1`; ihre Erneuerung legt die Steuerung des Rechners auf eine Zeit, damit sich nicht alle Maschinen beim ersten Lauf nach der Einführung zugleich erneuern. Wer `einrichten-in-maschine.ps1` oder `autounattend.xml` ändert, erhöht den Stand in `gemeinsam.ps1` und in `vorbedingungen.js` (`EINRICHTUNG_STAND`) und trägt die neue Fassung im Wächter `test/unit/pruefstand-maschinen-dateien.test.js` nach, der sonst rot wird; eine Änderung an der Maschine aus `scripts/windows-vm-aufsetzen.ps1` erhöht ihn ebenso, von Hand. Zugang und Steckbrief liegen am Rechner unter `%LOCALAPPDATA%\em4me-pruefstand\`, seit dem 2026-11-22 je Name der Maschine: Die Maschine `em4me-pruefstand-win` behält `zugang.xml` und `maschine.json`, damit ein Clone mit älterem Werkzeug-Stand sie weiter findet; jede Maschine mit anderem Namen (Aufsetzen mit `-Name <name>`) bekommt `zugang-<name>.xml` und `maschine-<name>.json` im selben Ordner, den Namen klein geschrieben. Nennt der Steckbrief am Ort einer Maschine eine andere, bricht das Aufsetzen ab, bevor es etwas anlegt, und die Erneuerung entfernt dann die alte Maschine nicht. Fehlt eine der Voraussetzungen, endet das Werkzeug vor dem ersten Schritt an der Maschine mit Rückgabewert 2, nennt je Lücke den Handgriff und startet am Rechner nichts; die Frist der Evaluierungsfassung ist keine Vorbedingung: Bleiben höchstens fünf Tage oder ist sie abgelaufen, setzt das Werkzeug die Maschine vor dem Lauf selbst neu auf (`scripts/pruefstand-windows/erneuern.ps1`, rund 20 Minuten, ohne Warnung und ohne Rückfrage, Anordnung des Product Owners vom 2026-10-25) und fährt danach den Lauf; **einen Rückfall auf einen Lauf am Bildschirm des Rechners gibt es nicht.** Wie die Release-Strecke darauf antwortet, regelt sie selbst (Release-Strecke, Kapitel 2, Schritt 6): Sie hält an und meldet.
 
 **Die Maschine des Ablauf-Laufs gibt es einmal je Rechner, ein Lauf zur Zeit.** Eine weitere Maschine mit eigenem Namen, etwa für die Abnahme, hat eigenen Zugang, eigenen Steckbrief und eigene Marke. Die Abnahme-Maschine heißt `em4me-abnahme-win`; liegt ihr Steckbrief auf dem Rechner, nimmt `scripts/abnahme-maschine.js` sie ohne Angabe von selbst, sonst die Maschine des Ablauf-Laufs (Schalter `--maschine` und Umgebungs-Variable `EM4ME_ABNAHME_MASCHINE` gehen vor). Die Slot-Clones eines Rechners teilen sie. Belegt wird sie über die Marke `%ProgramData%\em4me-pruefstand\belegt.json` mit Arbeitsbereich, Zweig, Beginn und Prozess-Kennung; ein zweiter Aufruf während eines Laufs endet mit der Belegt-Meldung, die den belegenden Bereich nennt, und Rückgabewert 2. Eine Marke, deren Prozess nicht mehr lebt, gilt als verwaist. Der Linux-Lauf im Container ist davon nicht berührt, beide laufen gleichzeitig.
 
@@ -3048,7 +3089,13 @@ Regel und Bestände stehen in `scripts/e2e-laufstand-beginn.js`.
   die Playwright-Konfiguration, ein Helfer unter `test/e2e`, ein Testdokument
   unter `test/fixtures`, `addon_examples`, `build` oder ein über die Import-Kette
   erreichtes Skript geändert hat. Das gilt auch, wenn die Änderung zurückgenommen
-  ist: Eine Rot-Probe am Programm während des Laufs entwertet ihn.
+  ist: Eine Rot-Probe am Programm während des Laufs entwertet ihn. Ausgenommen
+  sind seit dem 2026-12-22 (`4T-003339`) die beiden Paket-Dateien nach einem
+  sauberen Beginn, solange sie nicht gesichert wurden: Eine bloß neu geschriebene
+  Paket-Datei gilt dann nur als geändert, wenn ihr Inhalt von der Fassung beim
+  Beginn abweicht, weil die Linux-Prüfumgebung `package-lock.json` beim
+  Einrichten inhaltsgleich neu schreibt. Eine gesicherte Änderung samt Rücknahme
+  entwertet den Lauf weiterhin.
 - **Nur die eine Prüfdatei** gilt als nicht gelaufen, wenn sich allein sie
   geändert hat. Bindet sie dabei ein Skript neu ein oder aus, das keine andere
   Prüfdatei erreicht, ändert sich das Prüf-Umfeld, und der ganze Lauf gilt nicht.
@@ -3065,11 +3112,12 @@ Regel und Bestände stehen in `scripts/e2e-laufstand-beginn.js`.
 - **Nimmt ein Prüfstand seinen Bericht nicht selbst auf**, etwa nach einem Abbruch,
   bekommt der Bericht keinen Stand mehr: Er stammt aus einem fremden Ordner, und
   sein Beginn an der Uhr des Rechners ist unbekannt. Der Lauf wird wiederholt.
-- **Nicht erkannt** werden drei Fälle: eine Datei, die Git ignoriert; eine
+- **Nicht erkannt** werden vier Fälle: eine Datei, die Git ignoriert; eine
   unversionierte Datei, die nach dem Beginn entsteht und vor der Aufnahme wieder
   verschwindet; eine versionierte Datei, die in dieser Zeit umbenannt und
-  zurückbenannt wird. Während eines Nachweis-Laufs bleibt der Arbeitsbaum deshalb
-  unberührt.
+  zurückbenannt wird; nach einem sauberen Beginn eine Paket-Datei, die ungesichert
+  geändert und vor der Aufnahme auf den alten Inhalt zurückgesetzt wird. Während
+  eines Nachweis-Laufs bleibt der Arbeitsbaum deshalb unberührt.
 
 Von Hand wird die Lauf-Spur nie geändert.
 
@@ -3347,7 +3395,7 @@ Eine Prüfung, die auf einer Plattform **gegenstandslos** ist, wird ausdrücklic
 | gemapptes Netzlaufwerk (2 Fälle) | Laufwerksbuchstaben gibt es dort nicht; die Anwendung führt dieselbe bewusste Lücke |
 | Schreibweisen-Zweitsuche (1 Fall) | prüft die case-insensitive Suche |
 | echter Browser-Lauf (2 Fälle) | braucht einen installierten Browser, den das Abbild nicht mitbringt |
-| kurze Schreib-Sperre mit exklusivem Griff (Unit-Gruppe in `test/unit/schreib-sperre.test.js` und Ablauf-Fall `SPERRE-GRIFF-01`, seit 2026-11-27) | der exklusive Griff ist eine Eigenschaft von Windows; unter Linux schreibt die Anwendung ohne Sperre, allein mit dem Vergleich, und das prüft der Fall «AK6» dort |
+| kurze Schreib-Sperre mit exklusivem Griff (Unit-Gruppen in `test/unit/schreib-sperre.test.js` und `test/unit/schreib-sperre-verknuepfung.test.js` und Ablauf-Fall `SPERRE-GRIFF-01`, seit 2026-11-27) | der exklusive Griff ist eine Eigenschaft von Windows; unter Linux schreibt die Anwendung ohne Sperre, allein mit dem Vergleich, und das prüft der Fall «AK6» dort |
 
 Dazu zwei Zusicherungen, die **auf Windows begrenzt** statt ausgenommen sind, weil sie dort eine Aussage haben und anderswo keine: der Ausbruch über den Rückwärts-Schrägstrich und der Außen-Pfad in Windows-Schreibweise. Beide haben eine Schwester-Zeile, die in Wirts-Schreibweise überall prüft. Seit dem 2026-10-21 kommt eine dritte hinzu (Vorgang 4T-002337): Der Ablauf-Fall `WS-10` sichert allein unter Windows zu, dass der lange Arbeitsbereichs-Name bei 1280 Bildpunkten Fensterbreite einzeilig in seine Zelle passt, weil die nötige Breite an der Schrift des Systems hängt; seine Schwester-Zeile, einzeilig genau dann, wenn die Zelle dafür breit genug ist, sonst umbrochen und nie gekürzt, prüft überall.
 

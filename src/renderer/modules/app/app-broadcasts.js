@@ -43,10 +43,11 @@ import {
   reportMenuStateNow,
 } from '../tabs/tabs.js';
 import { invalidatePaneRenderCache, renderAllPanes } from '../views/pane-render.js';
-import { saveTab } from '../views/save-export.js';
+import { findeReiterOrt, saveTab } from '../views/save-export.js';
 import { collectUnsavedDrafts } from '../views/untitled-tabs.js';
 import { setAreaCalendarConfig } from '../calendar/calendar-config.js';
 import { applyCommandPlacementUi } from '../command-placement.js';
+import { aktualisiereStatusleistenHinweise } from '../kommando-hinweis.js';
 import { applyFormatToolbarUi } from '../editor/format-toolbar.js';
 import { refreshOpenManualTabs } from '../manual.js';
 import { refreshSettingsPageForAreaChange } from '../settings/settings-page.js';
@@ -281,15 +282,21 @@ export function registerAppBroadcasts(deps) {
           // bereits als Entwurf gesichert — kein Dialog.
           const isUserDraft = !tb.path && !tb.manualPage && !tb.systemPage;
           if (keepDrafts && isUserDraft) continue;
-          dirty.push({ paneIdx: p, tabIdx: i, tab: tb });
+          dirty.push(tb);
         }
       }
-      for (const d of dirty) {
+      // 4T-003420: Die Liste merkt sich die Reiter, nicht ihre Stellen. Fällt
+      // während einer Rückfrage oder eines Speicherns ein Reiter davor weg,
+      // speicherte die gemerkte Stelle sonst den Nachbarn, und das Fenster
+      // schlösse mit ungespeichertem Text.
+      for (const tab of dirty) {
+        const vorher = findeReiterOrt(tab);
+        if (!vorher) continue;
         ohneVerlauf(() => {
-          activatePane(d.paneIdx);
-          activateTab(d.paneIdx, d.tabIdx);
+          activatePane(vorher.paneIdx);
+          activateTab(vorher.paneIdx, vorher.tabIdx);
         });
-        const detail = d.tab.path || tabDisplayName(d.tab);
+        const detail = tab.path || tabDisplayName(tab);
         const result = await api.confirmCloseDirty({ detail });
         if (result === 'cancel') {
           // M-01 (4T-000173): Abbruch dem Main melden, sonst bleibt
@@ -299,8 +306,8 @@ export function registerAppBroadcasts(deps) {
           return;
         }
         if (result === 'save') {
-          const ok = await saveTab(d.paneIdx, d.tabIdx);
-          if (!ok) {
+          const ort = findeReiterOrt(tab);
+          if (ort && !(await saveTab(ort.paneIdx, ort.tabIdx))) {
             // Speichern abgebrochen/gescheitert: ebenfalls Abbruch melden.
             api.cancelWindowClose();
             return;
@@ -451,6 +458,8 @@ export function registerAppBroadcasts(deps) {
       state.hotkeyOverrides =
         overrides && typeof overrides === 'object' && !Array.isArray(overrides) ? overrides : {};
       rebuildHotkeyDispatchMap();
+      // 4T-002809: Die Hinweise der Statusleiste nennen sofort das neue Kürzel.
+      aktualisiereStatusleistenHinweise(state.hotkeyOverrides);
       for (const view of paneEditors) {
         if (!view) continue;
         view.dispatch({
@@ -462,6 +471,12 @@ export function registerAppBroadcasts(deps) {
       if (await refreshOpenManualTabs()) renderAllPanes();
     });
   }
+
+  // 4T-002809: Ein Sprachwechsel schreibt über applyTranslations die reinen
+  // Texte zurück; das Kürzel kommt danach wieder hinzu.
+  document.addEventListener('i18n-language-changed', () =>
+    aktualisiereStatusleistenHinweise(state.hotkeyOverrides),
+  );
 
   // 4T-000292/4T-000293: Nach jedem Erweiterungs-Umschalten offene Tabs neu
   // rendern (die Preload-Pipeline wurde vom Lebenszyklus bereits neu

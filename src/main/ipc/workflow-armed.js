@@ -23,7 +23,7 @@
 //
 // **Scharf schalten** fährt zuerst das Prüfen vor Laufen (G6) am Text, den auch
 // der Zeitplan-Prüfer sieht (ungespeicherter Stand vor der Platte,
-// `readWorkflowText`), und weist ab, wenn `armable` fehlt — auch beim Befund
+// `readWorkflowSource`), und weist ab, wenn `armable` fehlt — auch beim Befund
 // «nur von Hand» (`manualOnly`, 4T-002419); die Befunde gehen mit Zeile und
 // Code an das Fenster zurück. Danach schreibt es Prüfsumme (`definitionsPruefsumme`)
 // und ersten Termin ab der Wanduhr-Minute der Scharf-Schaltung in einer
@@ -66,7 +66,7 @@ const {
   armedStatus,
   createWorkflowRunState,
 } = require('../workflows/workflow-run-state.js');
-const { readRunState, readWorkflowText } = require('./workflow-runs.js');
+const { readRunState, readWorkflowSource } = require('./workflow-runs.js');
 
 const MAX_PFAD = 4096;
 /** Die Auslöser, bei denen der Schalter «Scharf» erscheint (2e, 3c). */
@@ -89,7 +89,7 @@ function befundAus(f) {
  * @param {object} deps Abhängigkeiten aus main.js.
  * @param {(event: object) => object|null} deps.senderWindow Fenster des Absenders.
  * @param {(win: object) => object|null} deps.areaOfWindow Bereichs-Bindung eines Fensters.
- * @param {object} deps.backlinks Bereichs-Index (`bufferTextFor`).
+ * @param {object} deps.backlinks Bereichs-Index (`ungespeicherterTextFor`).
  * @param {() => object|null} [deps.getStore] Einstellungs-Speicher (Schalter der Erweiterungen).
  * @param {() => number} [deps.now] Uhr in Millisekunden (Prüffälle).
  */
@@ -114,13 +114,14 @@ function registerWorkflowArmedIpc(handle, deps) {
     }
     const abs = path.resolve(pfad);
     if (!isInsideArea(area.rootPath, abs)) return { ok: false, code: 'outsideArea' };
-    return { ok: true, owner, abs };
+    return { ok: true, owner, abs, root: area.rootPath };
   }
 
   // Text und Prüfung der Datei, dazu der gelesene Lauf-Stand.
-  async function lies(abs) {
-    const text = await readWorkflowText(abs, backlinks);
-    if (text === null) return { ok: false, code: 'unreadable' };
+  async function lies({ abs, root }) {
+    const quelle = await readWorkflowSource(abs, backlinks, root);
+    if (!quelle.ok) return quelle;
+    const { text } = quelle;
     const analyse = analyzeWorkflow(text, {
       fileName: path.basename(abs),
       templatesEnabled: isExtensionEnabled('templates', ausListe()),
@@ -151,7 +152,7 @@ function registerWorkflowArmedIpc(handle, deps) {
     if (!isExtensionEnabled(WORKFLOWS_EXTENSION_ID, ausListe())) {
       return { ok: false, code: 'extensionOff' };
     }
-    const datei = await lies(ort.abs);
+    const datei = await lies(ort);
     if (!datei.ok) return datei;
     const { analyse, text } = datei;
     const { trigger } = analyse.meta;
@@ -191,7 +192,7 @@ function registerWorkflowArmedIpc(handle, deps) {
     const ort = lage(event, nutzlast);
     if (!ort.ok) return ort;
     try {
-      const datei = await lies(ort.abs);
+      const datei = await lies(ort);
       if (!datei.ok) {
         return datei.code === 'notWorkflow' ? { ok: true, isWorkflow: false } : datei;
       }

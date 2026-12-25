@@ -141,8 +141,17 @@ function grundText(befund) {
   return befundText(befund, { sprache: intlLocale() });
 }
 
-// Ein Befund der Prüfung als Zeile: Ort, Datensatz und Grund.
+// Ein Befund der Prüfung als Zeile: Ort, Datensatz und Grund. Nachtrag vom
+// 2026-12-23 (von der Steuerung entschieden, Antwort 111): Werte im reservierten
+// Feld haben hier einen eigenen, vollen Satz. Er nennt die Tabelle selbst und
+// wendet sich an den Empfänger, der die Tabelle des Pakets nicht ändern kann;
+// der Satz der Konsistenz-Prüfung riete ihm genau das.
 function befundZeile(befund) {
+  if (befund && befund.code === 'konsistenzFeldReserviert') {
+    const { tabelle, feld } = befund;
+    if (istText(tabelle) && istText(feld))
+      return fuelle(t(`${P}fieldReservedLine`), { tabelle, feld });
+  }
   const grund = grundText(befund);
   const ort = befund && (befund.datei || befund.pfad || befund.tabelle);
   if (!istText(ort)) return grund;
@@ -151,16 +160,23 @@ function befundZeile(befund) {
 }
 
 // Eine Lage der Schreib-Schnittstelle als Zeile: ihr Satz, wo es ihn gibt,
-// davor die Datei oder Tabelle.
+// davor die Datei oder Tabelle und, wo die Lage ihn nennt, der Datensatz
+// (Nachtrag vom 2026-12-23, Antwort 111): Ohne ihn standen Lagen gleichen
+// Grunds als gleichlautende Zeilen untereinander.
 function lageZeile(lage) {
   if (!lage || typeof lage !== 'object') return null;
   const satz = istText(lage.code)
     ? vollerSatz(`database.auftrag.${lage.code}`, {
         ...(istText(lage.tabelle) ? { tabelle: lage.tabelle } : {}),
         ...(istText(lage.id) ? { id: lage.id } : {}),
+        // 4T-002668: Sätze wie der zum reservierten Feld nennen das Feld; ohne
+        // den Namen bliebe der Platzhalter offen und der Grund fiele weg.
+        ...(istText(lage.feld) ? { feld: lage.feld } : {}),
       })
     : null;
   const ort = istText(lage.datei) ? lage.datei : istText(lage.tabelle) ? lage.tabelle : null;
+  if (satz && ort && istText(lage.id))
+    return fuelle(t(`${P}findingRecordLine`), { ort, datensatz: lage.id, grund: satz });
   if (satz && ort) return fuelle(t(`${P}findingLine`), { ort, grund: satz });
   return satz || ort;
 }

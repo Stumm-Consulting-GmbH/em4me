@@ -107,8 +107,8 @@ contextBridge.exposeInMainWorld('api', {
   // 4T-001805 (Epic 3E-000292): dateiArt waehlt Filter-Eintrag und
   // Vorschlags-Endung aus der Tafel des Hauptprozesses; ohne Angabe bleibt es
   // bei Markdown.
-  saveFileAs: (suggested, content, dateiArt) =>
-    ipcRenderer.invoke('file:saveAs', suggested, content, dateiArt),
+  saveFileAs: (suggested, content, dateiArt, opts) =>
+    ipcRenderer.invoke('file:saveAs', suggested, content, dateiArt, opts),
   pushRecent: (p) => ipcRenderer.invoke('recent:push', p),
   // 4T-002641 (Epic 3E-000397): zuletzt gesehene Stelle je Dokument.
   lesePositionLesen: (p) => ipcRenderer.invoke('lesePosition:lesen', p),
@@ -841,12 +841,14 @@ contextBridge.exposeInMainWorld('api', {
   journalsCreateEntry: (relPath, content) =>
     ipcRenderer.invoke('journals:createEntry', { relPath, content }),
   // 4T-001406 (Epic 3E-000244): fehlende Journal-Eigenschaften ergaenzen.
-  journalsErgaenzeProperties: (relPath, properties) =>
-    ipcRenderer.invoke('journals:ergaenzeProperties', { relPath, properties }),
+  // 4T-002899: `ungespeichert` nennt die ungespeichert geänderten Reiter des
+  // Fensters (absolute Pfade), hier und beim gesammelten Nachtragen.
+  journalsErgaenzeProperties: (relPath, properties, ungespeichert) =>
+    ipcRenderer.invoke('journals:ergaenzeProperties', { relPath, properties, ungespeichert }),
   // 4T-001407 (Epic 3E-000244): Massen-Nachpflege eines ganzen Journals.
   journalsScanEintraege: (ordner) => ipcRenderer.invoke('journals:scanEintraege', { ordner }),
-  journalsErgaenzePropertiesBatch: (eintraege) =>
-    ipcRenderer.invoke('journals:ergaenzePropertiesBatch', { eintraege }),
+  journalsErgaenzePropertiesBatch: (eintraege, ungespeichert) =>
+    ipcRenderer.invoke('journals:ergaenzePropertiesBatch', { eintraege, ungespeichert }),
   journalsConfirmNachtragen: (opts) => ipcRenderer.invoke('journals:confirmNachtragen', opts),
   // 4T-002737 (Epic 3E-000396): Übertrag offener Aufgaben in den Eintrag der Ziel-Periode.
   journalsUebertrageAufgaben: (journalId, periodStartMs, ungespeichert) =>

@@ -8,6 +8,7 @@
 import { isolateHistory } from '@codemirror/commands';
 // 4T-002121: Kennzeichen des Stempels für das Rückgängig der Anwendung.
 import { stempelEffekte, stempelSchritt } from '../editor/editor-historie.js';
+import { stempelImHintergrund } from '../editor/rueckgaengig-je-reiter.js'; // 4T-003452
 // 4T-001594 (Epic 3E-000129): currentDictionary reicht den Katalog einer
 // eigenen Sprache an den dritten Leser weiter (siehe unten am Aufruf).
 import { currentDictionary, getLanguage, t } from '../../i18n.js';
@@ -47,19 +48,23 @@ import { zeigeDefinitionsBelegHinweis, zeigeKarteiBefunde } from './speicher-hin
 // (Muster live-widgets.js), damit die Content-Transformation ohne Preload-
 // Bruecke unit-testbar bleibt.
 import { extractFrontmatter } from '../../../shared/markdown/frontmatter.js';
+// Nachtrag vom 2026-12-23 zu 4T-003181: Zuordnungs-Zeile eines geteilten Dokuments.
+import { withPartLineOf } from '../../../shared/document-parts.js';
 // 4T-000604 (Epic 3E-000113): reiner Kern der Zeitstempel-Automatik.
 import { applyTimestampFields } from '../../../shared/markdown/frontmatter-timestamps.js';
 import { clearIndexOverlayFor, paneEditors, updateWindowTitle } from '../editor/editor.js';
 // 4T-000585 (Epic 3E-000108): Titelzeile — nach Speichern unter den angezeigten
 // Dateinamen nachziehen (Laufzeit-Zyklus ueber title-line.js ist unkritisch).
 import { updateTitleLineForPane } from './title-line.js';
-import { closeTab, meldeFehlendeTeile } from '../tabs/tabs.js';
+import { closeTab, weiseTextLueckeAb } from '../tabs/tabs.js';
 // 4T-000332 (Epic 3E-000060): Statusbar-Zustand der Dokument-Historie (Laufzeit-
 // Zyklus save-export <-> history-status, Muster 4T-000179).
 import { updateHistoryStatus } from './history-status.js';
 
 import { invalidatePaneRenderCache, reloadFile, renderPaneContent } from './pane-render.js';
 import { renderTabbar } from './tabbar.js';
+import { schliesseDubletten, stelleBeobachtungUm } from './reiter-pfadwechsel.js';
+import { gibReiterFrei, teileHinweis } from '../app/teil-zustand.js';
 import {
   BEREICH_FEHLT,
   ausnahmeAlsAntwort,
@@ -67,6 +72,7 @@ import {
   findeReiterOrt,
   frageBereichFehlt,
   meldeSpeicherFehlschlag,
+  speichereGegenStand,
   uebernimmAusserhalb,
   verdrahteSpeicherFehler,
 } from './speicher-fehler.js';
@@ -111,14 +117,22 @@ function timestampConfigFromState() {
 // wird nur der Frontmatter-Kopf ersetzt (bis endOffset), damit Cursor und
 // Scrollposition im Text erhalten bleiben; der Rest des Dokuments ist ohnehin
 // unverändert.
-function stampFrontmatterInPaneView(paneIdx, tabIdx, nextContent) {
+// 4T-003420 (Nachtrag Fehler-Release 2): Die Stelle des Reiters wird hier aus
+// dem Reiter selbst bestimmt, nie aus einer Stelle, die sich ein Aufrufer vor
+// einem Warten gemerkt hat. Wurde inzwischen ein Reiter davor geschlossen oder
+// der Reiter in die andere Spalte gezogen, rückte sonst ein Nachbar auf die
+// gemerkte Stelle und bekäme den Text. Ist der Reiter geschlossen, geschieht
+// nichts.
+function stampFrontmatterInPaneView(tab, nextContent) {
+  const ort = findeReiterOrt(tab);
+  if (!ort) return;
+  const { paneIdx, tabIdx } = ort;
   const pane = state.panes[paneIdx];
-  const tab = pane && pane.tabs[tabIdx];
-  if (!tab) return;
   const view = paneEditors[paneIdx];
   if (pane.activeIndex !== tabIdx || !view) {
     // Nicht sichtbarer Tab: nur den Puffer aktualisieren; der Doc-Aufbau beim
     // Aktivieren (syncEditorForPane) nutzt tab.content.
+    stempelImHintergrund(tab, nextContent); // 4T-003452
     tab.content = nextContent;
     return;
   }
@@ -143,10 +157,60 @@ function stampFrontmatterInPaneView(paneIdx, tabIdx, nextContent) {
   tab.content = getDocText(view.state.doc);
 }
 
+// Nachtrag vom 2026-12-23 zu 4T-003181: Übernimmt den geschriebenen Stand eines
+// Speicherns in den Reiter. `gesendet` ist der Text, der hinausging. Trägt der
+// Reiter ihn noch, wird übernommen wie bisher. Hat der Anwender inzwischen
+// weitergeschrieben und unterscheidet sich der geschriebene Stand vom
+// gesendeten nur in der Zuordnungs-Zeile eines geteilten Dokuments (entfernt
+// beim «Speichern unter» an ein freies Ziel, hinzugekommen bei der ersten
+// Teilung), folgt allein diese Zeile; die Eingabe bleibt, und der Reiter gilt
+// danach als ungespeichert, weil er vom geschriebenen Stand abweicht. Jede
+// andere Abweichung (Schritte an einer Tabellen-Definition) wird wie bisher
+// ganz übernommen. Lässt sich der Kopf des neueren Texts nicht umschreiben,
+// bleibt er, wie er ist.
+// Nachtrag 5 vom 2026-12-23: `nachbau` bildet den gesendeten auf den
+// geschriebenen Stand ab; Vorgabe ist die Zuordnungs-Zeile, «Speichern unter…»
+// gibt für Zeitstempel und Ansicht-Schalter seine eigene Abbildung mit.
+// 4T-003420: ohne Stelle; der Reiter bestimmt sie (stampFrontmatterInPaneView).
+function uebernimmGeschriebenenStand(tab, gesendet, geschrieben, nachbau) {
+  const bilde = nachbau || ((text) => withPartLineOf(text, geschrieben));
+  let ziel = geschrieben;
+  if (tab.content !== gesendet && bilde(gesendet) === geschrieben) ziel = bilde(tab.content);
+  if (ziel !== null && ziel !== tab.content) stampFrontmatterInPaneView(tab, ziel);
+}
+
+// Die Werte, die «Speichern unter…» vor dem Schreiben in den Text übernimmt:
+// 4T-000572 (Epic 3E-000105) die von der Voreinstellung abweichenden
+// Editor-Ansicht-Schalter eines Reiters ohne Pfad (bei defektem
+// Frontmatter-YAML entfällt das still) und 4T-000604 (Epic 3E-000113) die
+// Zeitstempel-Felder. Der Zielpfad steht erst nach dem Dialog fest, es gibt also
+// keine birthtime; created fällt auf den Speicherzeitpunkt zurück, was für die
+// neu entstehende Datei der richtige Wert ist. Werte und Zeitpunkt werden einmal
+// festgehalten, damit die Abbildung auf jeden Text gleich wirkt.
+function vorgabenFuerSpeichernUnter(tab) {
+  const overrides = {};
+  if (!tab.path) {
+    const defaults = getEditorViewDefaults();
+    for (const [field, fmKey] of Object.entries(EDITOR_VIEW_FM_KEYS)) {
+      if (!!tab[field] !== defaults[field]) overrides[fmKey] = !!tab[field];
+    }
+  }
+  const schalter = Object.keys(overrides).length > 0;
+  const timestampConfig = timestampConfigFromState();
+  const zeiten = { nowMs: Date.now(), birthtimeMs: 0 };
+  return (text) => {
+    const mitSchaltern = (schalter && buildEditorViewFrontmatterUpdate(text, overrides)) || text;
+    if (!timestampConfig) return mitSchaltern;
+    return applyTimestampFields(mitSchaltern, timestampConfig, zeiten) || mitSchaltern;
+  };
+}
+
 // Setzt created/updated vor dem Schreiben. Ohne aktive Automatik, ohne
 // Datei-Pfad oder wenn nichts zu ändern ist, passiert nichts — das Dokument
 // bleibt dann byte-identisch.
-export async function stampTabTimestamps(paneIdx, tabIdx, tab) {
+// 4T-003420: Nach dem Warten auf die Datei-Zeiten bestimmt der Reiter seine
+// Stelle selbst; die Aufrufer geben deshalb nur den Reiter mit.
+export async function stampTabTimestamps(tab) {
   const config = timestampConfigFromState();
   if (!config || !tab || !tab.path) return;
   let birthtimeMs = 0;
@@ -158,7 +222,7 @@ export async function stampTabTimestamps(paneIdx, tabIdx, tab) {
   }
   const next = applyTimestampFields(tab.content, config, { nowMs: Date.now(), birthtimeMs });
   if (next == null || next === tab.content) return;
-  stampFrontmatterInPaneView(paneIdx, tabIdx, next);
+  stampFrontmatterInPaneView(tab, next);
 }
 
 // --- 4T-001923 (Story 4S-000786): Speichervorgänge je Dokument reihen --------
@@ -245,7 +309,7 @@ export async function saveTab(paneIdx, tabIdx) {
     // Hinweise: ein fehlender Teil (4T-001292) verlangt eine Handlung am
     // Dateisystem, die abgelehnte Teilung (4T-001291) nicht.
     if (Array.isArray(tab.fehlendeTeile) && tab.fehlendeTeile.length > 0) {
-      meldeFehlendeTeile(tab.fehlendeTeile);
+      meldeFehlendeTeile(tab.fehlendeTeile, tab.ausgelasseneTeile);
     } else {
       showStatusbarHint('statusbar.splitReadOnly', { duration: 8000 });
     }
@@ -279,7 +343,7 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // 4T-000604 (Epic 3E-000113): Zeitstempel-Felder vor dem Schreiben setzen; der
     // gestempelte Text ist damit sowohl der gespeicherte als auch der im Tab
     // gehaltene Stand (originalContent unten zieht ihn als sauber nach).
-    await stampTabTimestamps(paneIdx, tabIdx, tab);
+    await stampTabTimestamps(tab);
     // W-02 (4T-000309): {ok,error}-Vertrag statt frueherer IPC-Exception;
     // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag`.
     // 4T-000945 (Story 4S-000786): Der zuletzt gelesene bzw. geschriebene Stand
@@ -290,7 +354,7 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // ist die Erwartung der Stand, gegen den er entschieden hat: Dann wird
     // ohne zweite Frage geschrieben und dabei gesichert. Hat sich die Datei
     // seitdem ERNEUT geaendert, greift die Pruefung und fragt wieder.
-    const vorentschieden = tab.foreignOverride != null;
+    // 4T-003185: Erwartung und Verfall des Merkers in `speichereGegenStand`.
     // 4T-001923: Der geschriebene Stand ist der Text, der hier übergeben wird,
     // nicht der Puffer nach der Antwort. Was währenddessen getippt wird, steht
     // nicht in der Datei und darf nicht als gespeichert gelten (AK9).
@@ -301,10 +365,7 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // `originalContent`; weicht es nach dem Schreib-Aufruf hiervon ab, hat der
     // Anwender während der Runde neu geladen, etwa bei offener Teilungs-Frage.
     const standBeimStart = tab.originalContent;
-    let res = await api.saveFile(tab.path, geschrieben, {
-      expected: vorentschieden ? tab.foreignOverride : tab.originalContent,
-      force: vorentschieden,
-    });
+    let res = await speichereGegenStand(tab, geschrieben);
     // 4T-002876 (Epic 3E-000451, Plan-Punkt 7): «Eigene Version behalten» gilt
     // nur gegen den Stand, der beim Erscheinen des Dialogs vorlag
     // (`res.vorgefunden`). Ist danach etwas dazugekommen, meldet der
@@ -351,7 +412,8 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     if (res && res.reason === 'partsMissing') {
       tab.readOnly = true;
       tab.fehlendeTeile = res.fehlend || null;
-      meldeFehlendeTeile(res.fehlend);
+      tab.ausgelasseneTeile = res.ausgelassen || null;
+      meldeFehlendeTeile(res.fehlend, res.ausgelassen);
       return false;
     }
     // 4T-003204: Der Ordner des Bereichs fehlt; der Dialog dazu kommt in
@@ -373,8 +435,9 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // Speichern einen Konflikt gegen den eigenen Schreibvorgang. Der Weg ist
     // derselbe wie bei der Zeitstempel-Automatik, samt eigener Undo-Einheit.
     // 4T-001923: Dann gilt res.content als geschriebener Stand.
+    // Nachtrag vom 2026-12-23: Eine Eingabe während des Schreibens bleibt.
     if (typeof res.content === 'string') {
-      if (res.content !== tab.content) stampFrontmatterInPaneView(paneIdx, tabIdx, res.content);
+      uebernimmGeschriebenenStand(tab, geschrieben, res.content);
       geschrieben = res.content;
     }
     // Das Dokument ist über der Schwelle, hat aber keine Überschrift der
@@ -390,7 +453,12 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // ganz in der geöffneten Datei. Derselbe Weg wie der Hinweis darüber.
     if (res.hinweis === 'fremde-datei' && !tab.splitHinweisGezeigt) {
       tab.splitHinweisGezeigt = true;
-      showStatusbarHint('statusbar.splitForeignFile', { duration: 8000 });
+      // Nachtrag vom 2026-12-23 (Antwort 122): mit Dateiname und Ausweg.
+      const name = res.hinweisDatei ? api.basename(res.hinweisDatei) : '';
+      const text = name
+        ? t('statusbar.splitForeignFileNamed').replace('{name}', () => name)
+        : t('statusbar.splitForeignFile');
+      showStatusbarHint(null, { text, duration: 12000 });
     }
     // Der Hinweis auf die Sicherung gilt fuer beide Wege zur Entscheidung:
     // den Dialog eben und den im Nachlade-Dialog vorentschiedenen Fall. Er
@@ -443,6 +511,17 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
   }
 }
 
+// 4T-001292 (Epic 3E-000224): Hinweis auf einen fehlenden Teil eines geteilten
+// Dokuments. Er steht bewusst lange, weil er eine Handlung verlangt und weil
+// das Dokument bis dahin nur lesbar ist; er nennt beide Wege heraus, denn den
+// zweiten (Begleitdatei entfernen) errät niemand von selbst.
+// Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): Liegt an
+// der Stelle eine Datei, die nicht dazugehört, nennt der Hinweis sie. Er steht
+// länger, weil er einen Dateinamen und eine einzutragende Zeile trägt.
+export function meldeFehlendeTeile(fehlend, ausgelassen) {
+  showStatusbarHint(null, teileHinweis({ fehlend, ausgelassen }, t, api.basename));
+}
+
 // Speichern unter: OS-Dialog im Main, schreibt, aktualisiert Tab und
 // File-Watcher. opts.suggestedName (4T-000586, Epic 3E-000108): nackter
 // Dateiname als Dialog-Vorbelegung für pfadlose Tabs — der Main-Handler
@@ -457,6 +536,13 @@ export async function saveTabAs(paneIdx, tabIdx, opts) {
   // 4T-000213: Handbuch-Tabs sind read-only — kein Speichern unter.
   // 4T-000277: System-Seiten (Einstellungen) ebenso.
   if (tab.manualPage || tab.systemPage) return false;
+  // 4T-003181 (Epic 3E-000492): Wurde das geteilte Dokument schon mit einer
+  // Lücke GELADEN, entstünde eine Datei, die wie das ganze Dokument aussieht
+  // und es nicht ist; der Hinweis nennt den fehlenden Teil. Ein Reiter, der
+  // nur wegen eines abgewiesenen Speicherns oder einer abgelehnten Teilung
+  // auf «nur lesen» steht, hält den ganzen Text: Für ihn bleibt «Speichern
+  // unter» der Rettungsweg (app/teil-zustand.js).
+  if (weiseTextLueckeAb(tab)) return false;
   // 4T-001923: Hat das Dokument einen Pfad, wartet «Speichern unter» hinter
   // einem laufenden Speichern desselben Dokuments; sonst änderte es Pfad und
   // Erwartung des Reiters, während jenes noch schreibt.
@@ -471,49 +557,34 @@ export async function saveTabAs(paneIdx, tabIdx, opts) {
 // Der eigentliche Vorgang von saveTabAs, bei einem Dokument mit Pfad in der
 // Reihe dieses Pfads.
 async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
-  const pane = state.panes[paneIdx];
-  // 4T-000572 (Epic 3E-000105): Uebernahme fluechtiger Editor-Ansicht-Toggles beim
-  // ersten Speichern eines Unbenannt-Tabs — Werte, die von der globalen
-  // Voreinstellung abweichen, wandern ins Frontmatter der neuen Datei. Bei
-  // defektem Frontmatter-YAML im Entwurf entfaellt die Uebernahme still.
-  let contentToSave = tab.content;
   // 4T-003204: Text des Reiters beim Start, für den Fall eines Ziels außerhalb.
   const inhaltBeimStart = tab.content;
-  let contentTakenOver = false;
-  if (!tab.path) {
-    const defaults = getEditorViewDefaults();
-    const overrides = {};
-    for (const [field, fmKey] of Object.entries(EDITOR_VIEW_FM_KEYS)) {
-      if (!!tab[field] !== defaults[field]) overrides[fmKey] = !!tab[field];
-    }
-    if (Object.keys(overrides).length > 0) {
-      const updated = buildEditorViewFrontmatterUpdate(contentToSave, overrides);
-      if (updated != null && updated !== contentToSave) {
-        contentToSave = updated;
-        contentTakenOver = true;
-      }
-    }
-  }
-  // 4T-000604 (Epic 3E-000113): Zeitstempel-Felder auch beim Speichern unter. Der
-  // Zielpfad steht erst nach dem Dialog fest, es gibt hier also keine
-  // birthtime; created fällt auf den Speicherzeitpunkt zurück, was für die neu
-  // entstehende Datei der richtige Wert ist.
-  const timestampConfig = timestampConfigFromState();
-  if (timestampConfig) {
-    const stamped = applyTimestampFields(contentToSave, timestampConfig, {
-      nowMs: Date.now(),
-      birthtimeMs: 0,
-    });
-    if (stamped != null && stamped !== contentToSave) {
-      contentToSave = stamped;
-      contentTakenOver = true;
-    }
-  }
+  // 4T-000572, 4T-000604; Nachtrag 5 vom 2026-12-23 zu 4T-003181: Die vor dem
+  // Schreiben übernommenen Werte (Ansicht-Schalter eines Reiters ohne Pfad,
+  // Zeitstempel) als Abbildung, die nach dem Schreiben auf einen inzwischen
+  // neueren Text erneut wirkt (vorgabenFuerSpeichernUnter).
+  const mitVorgaben = vorgabenFuerSpeichernUnter(tab);
+  let contentToSave = mitVorgaben(tab.content);
+  const contentTakenOver = contentToSave !== tab.content;
   try {
+    // 4T-003181: Der zuletzt gelesene Stand geht mit. Gebraucht wird er nur,
+    // wenn das Ziel eine Datei desselben geteilten Dokuments ist; dann läuft
+    // der Vorgang im Haupt-Prozess als Speichern, samt Konflikt-Abgleich.
     const result = await api.saveFileAs(
       tab.path || (opts && opts.suggestedName) || null,
       contentToSave,
+      undefined,
+      { expected: tab.originalContent },
     );
+    // 4T-003181: Hält das Speichern auf das eigene Dokument an (Konflikt,
+    // fehlender Teil, Teilungs-Frage), übernimmt der gewöhnliche Speicher-Weg
+    // mit seinen Dialogen; geschrieben ist an dieser Stelle nichts.
+    // 4T-003420: nach dem Dialog mit der Stelle, die der Reiter jetzt hat;
+    // ist er inzwischen geschlossen, gibt es nichts mehr zu speichern.
+    if (result && result.eigenesZiel && result.reason) {
+      const ort = findeReiterOrt(tab);
+      return ort ? schreibeReiter(ort.paneIdx, ort.tabIdx, tab) : false;
+    }
     // W-03 (4T-000309): {ok, canceled, error}-Vertrag. Abbruch: still false.
     // 4T-002875: Schreibfehler ueber `meldeSpeicherFehlschlag` mit dem
     // gewählten Ziel, das der Kanal als `pfad` mitgibt.
@@ -526,13 +597,29 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     if (result.ausserhalbBereich) return uebernimmAusserhalb(paneIdx, tab, inhaltBeimStart);
     const oldPath = tab.path;
     tab.path = result.path;
-    if (contentTakenOver) tab.content = contentToSave;
-    // 4T-002539 (E-D, E-E): Der geschriebene Stand weicht ab (Schema-Schritte oder
-    // ausgeführte Schema-Änderung); der Puffer zieht nach wie beim Speichern.
-    if (typeof result.content === 'string' && result.content !== contentToSave) {
-      stampFrontmatterInPaneView(paneIdx, tabIdx, result.content);
-      contentToSave = result.content;
+    // Nachtrag 5 vom 2026-12-23: Hat der Anwender während des Schreibens
+    // weitergetippt, folgen nur die übernommenen Werte in den neueren Text.
+    // 4T-003448: Die Ansicht folgt sofort, auch ohne Eingabe. Trüge sie bis zum
+    // Neuaufbau unten den alten Text, nähme eine Eingabe während der Umstellung
+    // der Beobachtung die Werte wieder aus dem Reiter.
+    if (contentTakenOver) {
+      uebernimmGeschriebenenStand(tab, inhaltBeimStart, contentToSave, mitVorgaben);
     }
+    // 4T-003181: Der geschriebene Stand weicht vom Puffer ab, wenn der
+    // Haupt-Prozess die Zuordnungs-Zeile eines geteilten Dokuments entfernt
+    // hat (die Kopie ist eine eigenständige Datei) oder das eigene Dokument
+    // neu zerlegt hat; 4T-002539 (E-D, E-E): ebenso nach Schema-Schritten oder
+    // einer ausgeführten Schema-Änderung. Der Puffer zieht nach, wie beim Speichern.
+    // Nachtrag vom 2026-12-23: Eine Eingabe während des Schreibens bleibt im
+    // Reiter, nur die Zuordnungs-Zeile folgt (uebernimmGeschriebenenStand).
+    const neu = result.content;
+    if (typeof neu === 'string') {
+      uebernimmGeschriebenenStand(tab, contentToSave, neu);
+      contentToSave = neu;
+    }
+    // Der ganze Text steht jetzt in dieser Datei; ein Nur-Lese-Zustand aus
+    // einem abgewiesenen Speichern oder einer abgelehnten Teilung endet.
+    gibReiterFrei(tab);
     // 4T-001923: Erwartung auf den geschriebenen Stand; eine Eingabe während
     // des Schreibens bleibt als ungespeichert markiert.
     tab.originalContent = contentToSave;
@@ -545,25 +632,18 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
       umgebung: speicherHinweisUmgebung(),
     });
     zeigeDefinitionsBelegHinweis(result, showStatusbarHint);
-    if (oldPath && oldPath !== result.path) {
-      // M-14 (4T-000170): Nur entwatchen, wenn kein anderer Tab denselben
-      // alten Pfad noch offen hat (Check analog closeTab). Der eigene Tab
-      // traegt bereits den neuen Pfad und matcht nicht mehr.
-      const stillElsewhere = state.panes.some((p) => p.tabs.some((tb) => tb.path === oldPath));
-      if (!stillElsewhere) api.unwatchFile(oldPath);
-    }
-    // Watcher fuer neuen Pfad registrieren (kleiner Round-Trip ueber file:read;
-    // der zurueckgegebene Inhalt ist exakt das, was wir gerade geschrieben
-    // haben, wir verwerfen ihn).
-    try {
-      await api.readFile(result.path);
-    } catch {
-      /* nur Watcher-Registrierung, Lesefehler hier irrelevant */
-    }
-    renderTabbar(paneIdx);
+    // 4T-003420: Ein inzwischen geschlossener Reiter beobachtet nichts mehr.
+    if (findeReiterOrt(tab)) await stelleBeobachtungUm(oldPath, result.path, state);
+    // 4T-003420 (Zweitblick Runde 1): Die Anzeige folgt der Stelle, die der
+    // Reiter nach dem Warten hat. Mit der gemerkten Stelle bliebe nach dem
+    // Schließen eines Reiters davor der Editor auf dem alten Stand, und seine
+    // nächste Eingabe nähme die übernommenen Werte wieder aus dem Reiter.
+    const jetzt = findeReiterOrt(tab);
+    const jetztAktiv = !!jetzt && jetzt.tabIdx === state.panes[jetzt.paneIdx].activeIndex;
+    if (jetzt) renderTabbar(jetzt.paneIdx);
     // 4T-000585 (Epic 3E-000108): Titelzeile zeigt den neuen Dateinamen (der
     // Tab kann vorher pfadlos gewesen sein — Unbenannt-Platzhalter).
-    if (tabIdx === pane.activeIndex) updateTitleLineForPane(paneIdx);
+    if (jetztAktiv) updateTitleLineForPane(jetzt.paneIdx);
     // 4T-002151 (Epic 3E-000340): Hat das Dokument einen neuen Pfad (erstes
     // Speichern, Speichern unter in einen anderen Ordner) oder neuen Inhalt
     // (uebernommene Frontmatter-Werte), wird die Ansicht neu aufgebaut; sonst
@@ -574,28 +654,14 @@ async function speichereReiterUnter(paneIdx, tabIdx, tab, opts) {
     // frueheren syncEditorForPane-Aufruf fuer die uebernommenen
     // Editor-Ansicht-Flags (4T-000572); dabei zieht es auch den Pfad der
     // Live-Bloecke nach. Ein nicht aktives Dokument rendert beim Aktivieren.
-    if (tabIdx === pane.activeIndex && (oldPath !== result.path || contentTakenOver)) {
-      renderPaneContent(paneIdx);
+    if (jetztAktiv && (oldPath !== result.path || contentTakenOver)) {
+      renderPaneContent(jetzt.paneIdx);
     }
-    if (paneIdx === state.activePaneIndex && tabIdx === pane.activeIndex) {
+    if (jetztAktiv && jetzt.paneIdx === state.activePaneIndex) {
       updateWindowTitle();
     }
     persistState();
-    // R4-11 (4T-000170): Save-As auf einen bereits offenen Pfad wuerde sonst
-    // Duplikat-Tabs hinterlassen (reloadFile/markFileMissing erreichen nur
-    // den ersten). Der soeben gespeicherte Tab uebernimmt; andere Tabs mit
-    // demselben Pfad werden geschlossen. skipDirtyCheck ist hier bewusst:
-    // deren Buffer-Basis ist durch das Ueberschreiben der Datei ueberholt,
-    // und die massgebliche Nutzer-Aktion ist der gerade bestaetigte Save-As.
-    let dup = null;
-    do {
-      dup = null;
-      for (let p = 0; p < state.panes.length && !dup; p++) {
-        const ti = state.panes[p].tabs.findIndex((tb) => tb !== tab && tb.path === result.path);
-        if (ti >= 0) dup = { paneIdx: p, tabIdx: ti };
-      }
-      if (dup) await closeTab(dup.paneIdx, dup.tabIdx, { skipDirtyCheck: true });
-    } while (dup);
+    await schliesseDubletten(tab, { zustand: state, closeTab });
     return true;
   } catch (err) {
     await meldeSpeicherFehlschlag(tab.path || '', ausnahmeAlsAntwort(err));
@@ -647,9 +713,12 @@ async function replaceMermaidFencesForExport(text) {
 }
 export async function exportCurrentTabAsPortable() {
   const pane = state.panes[state.activePaneIndex];
-  if (!pane || pane.activeIndex < 0) return false;
-  const tab = pane.tabs[pane.activeIndex];
+  const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
   if (!tab) return false;
+  // 4T-003181 (Epic 3E-000492): Die Ausgabe ist eine neue Datei wie bei
+  // «Speichern unter»; mit einer Lücke im geladenen Text sähe sie aus wie das
+  // ganze Dokument. Abgewiesen wird deshalb wie in `saveTabAs`.
+  if (weiseTextLueckeAb(tab)) return false;
   try {
     // 4T-000512 (Epic 3E-000092): aktive UI-Sprache fuer die statische
     // Ereignis-Tabelle im Export.

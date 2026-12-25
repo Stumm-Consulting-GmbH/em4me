@@ -64,6 +64,9 @@ const {
   // dieselbe Regel wie im Umschreibe-Kern und in den ausgehenden Verweisen.
   dashboardVerweisFunde,
 } = require('../../shared/markdown/link-scan.js');
+// 4T-003236: die abfragbaren Werte des Dateikopfs aus der gemeinsamen Quelle,
+// aus der auch der Name einer Karteikarte entsteht (`karteikartenName`).
+const { extractProperties } = require('../../shared/markdown/frontmatter-werte.js');
 // 4T-001912 (Epic 3E-000360): die Zaun-Regel aus ihrer einen Heimat statt des
 // geteilten Ausdrucks `FENCE_RE`, der allein das Zeichen verglich.
 const { schliesstZaun, zaunOeffnung } = require('../../shared/markdown/fence-level.js');
@@ -107,6 +110,8 @@ const { erfasseDatensaetze } = require('./datensatz-erfassung.js');
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
 // 4T-002863 (Epic 3E-000449): Rumpf ohne private Kommentare, Regel eingeschleust.
 const { zeilenOhneKommentare } = require('./index-kommentare.js');
+// 4T-003189: Kopf-Datei eines Folgeteils, als Bezug relativer Ziele.
+const { kopfDateiFuer } = require('./part-files.js');
 const { teilKontextAsync, teilKontextSync } = require('./teil-kommentare.js');
 // 4T-002013 (Epic 3E-000332): Lage der Text-Zellen einer Datentabelle, die eine
 // Quelle für Index, Umbenennungs-Nachzug, Schlagwort-Umbenennung und die
@@ -160,6 +165,14 @@ const MD_LINK_RE = createMdLinkRegex();
 const MD_EIGEN_ANKER_RE =
   /(?<!!)\[[^\]\n]*\]\(\s*(?:<#([^<>\n]+)>|#([^)\s<>]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 
+// 4T-003189: Der Name, gegen den ein relatives Unterseiten-Ziel aufgelöst wird.
+// Ein Folgeteil eines geteilten Dokuments nennt dafür die Kopf-Datei, unter
+// deren Pfad der Editor das Dokument zusammengesetzt führt; mit dem Namen der
+// Teil-Datei zeigte `[[/Name]]` auf eine Unterseite, die es nie gibt.
+function dokumentBasename(filePath) {
+  return path.basename(kopfDateiFuer(filePath) || filePath).replace(MD_EXT_RE, '');
+}
+
 // 4T-001749 (Epic 3E-000289): Ziel und Anker einer Verweis-Karte, nach
 // **denselben Regeln wie der Wiki-Link-Scan** weiter unten. Die Gleichheit ist
 // kein Zufall, sondern die Zusage: Ein Karten-Verweis soll dasselbe Ziel
@@ -191,8 +204,7 @@ function kartenZiel(filePath, wert) {
   }
   if (!ziel) return null;
   if (isRelativeTarget(ziel)) {
-    const ownBase = path.basename(filePath).replace(MD_EXT_RE, '');
-    const expanded = expandRelativeTarget(ownBase, ziel);
+    const expanded = expandRelativeTarget(dokumentBasename(filePath), ziel);
     if (!expanded) return null;
     ziel = expanded;
   }
@@ -435,8 +447,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
     // gegen den eigenen Basename expandieren — der Index traegt dann die
     // aufgeloeste U+2215-Form, damit Backlinks auf Unterseiten entstehen.
     if (isRelativeTarget(ziel)) {
-      const ownBase = path.basename(filePath).replace(MD_EXT_RE, '');
-      const expanded = expandRelativeTarget(ownBase, ziel);
+      const expanded = expandRelativeTarget(dokumentBasename(filePath), ziel);
       if (!expanded) return; // '..' auf Top-Level — kein aufloesbares Ziel
       ziel = expanded;
     }
@@ -805,48 +816,6 @@ function normalizeAliases(raw) {
     return out;
   }
   return [];
-}
-
-// 4T-000354 (Epic 3E-000065): Frontmatter-Properties für die Abfrage extrahieren.
-// Ergebnis ist ein Objekt mit klein-normalisierten Schlüsseln auf Skalar-Strings
-// bzw. String-Listen. Nicht-Skalare (verschachtelte Objekte) sowie leere und
-// null-Werte sind in v1 nicht abfragbar und werden weggelassen.
-function extractProperties(fm) {
-  const out = {};
-  for (const key of Object.keys(fm)) {
-    const val = normalizePropertyValue(fm[key]);
-    if (val === null) continue;
-    out[key.toLowerCase()] = val;
-  }
-  return out;
-}
-
-// Normalisiert einen einzelnen Frontmatter-Wert: Skalar -> getrimmter String,
-// Liste -> Array getrimmter Strings (leere Elemente raus); Objekte, null und
-// leere Werte -> null (nicht abfragbar).
-function normalizePropertyValue(raw) {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw === 'string') {
-    const v = raw.trim();
-    return v ? v : null;
-  }
-  if (typeof raw === 'number' || typeof raw === 'boolean') {
-    return String(raw);
-  }
-  if (Array.isArray(raw)) {
-    const out = [];
-    for (const item of raw) {
-      if (typeof item === 'string') {
-        const v = item.trim();
-        if (v) out.push(v);
-      } else if (typeof item === 'number' || typeof item === 'boolean') {
-        out.push(String(item));
-      }
-      // Verschachtelte Objekte in Listen: übersprungen (v1 nicht abfragbar).
-    }
-    return out.length ? out : null;
-  }
-  return null;
 }
 
 function shortSnippet(line) {

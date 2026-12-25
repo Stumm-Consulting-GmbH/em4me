@@ -317,6 +317,23 @@ function createStartup(deps) {
     const allDrafts = await readAllDrafts();
     const targetApps = []; // [{ area: areaObj|null, windows: [...] }]
     const missingAreas = [];
+    // 4T-003187 (Story 4S-000020 AK10): Wird ein gespeichertes Fenster nicht
+    // hergestellt, weil sein Bereichs-Ordner fehlt, öffnet das Fenster an seiner
+    // Stelle in dessen Lage, Größe und Maximiert-Zustand. Gemerkt wird streng
+    // das erste Fenster der ersten übersprungenen Applikation, wie im
+    // Schwesterfall der ausgeschalteten Wiederherstellung weiter unten: Trägt
+    // es keine Lage, bleibt es bei der Vorgabe, auch wenn ein späteres Fenster
+    // eine hätte (von der Steuerung entschieden am 2026-12-23). Reiter und
+    // Bereich gehen nicht mit. `undefined` heißt «nichts übersprungen».
+    let skippedWindow;
+    const rememberSkippedWindow = (windowList) => {
+      if (skippedWindow === undefined) skippedWindow = windowList?.[0] || null;
+    };
+    const replacementWindow = () => ({
+      bounds: skippedWindow?.bounds || null,
+      maximized: !!skippedWindow?.maximized,
+      panes: [],
+    });
     if (savedApps.length > 0 && restore) {
       // 4T-000322: Bereichs-Apps nur wiederherstellen, wenn der Bereichs-Ordner
       // noch existiert; fehlende Bereiche werden gesammelt gemeldet.
@@ -328,6 +345,7 @@ function createStartup(deps) {
             if (!stat.isDirectory()) throw new Error('kein Ordner');
           } catch {
             missingAreas.push(area.rootPath);
+            rememberSkippedWindow(appEntry.windows);
             continue;
           }
         }
@@ -366,6 +384,7 @@ function createStartup(deps) {
             if (!stat.isDirectory()) throw new Error('kein Ordner');
           } catch {
             missingAreas.push(area.rootPath);
+            rememberSkippedWindow(w.app.windows);
             continue;
           }
         }
@@ -383,10 +402,12 @@ function createStartup(deps) {
         });
       }
     }
-    // Kaltstart oder alle Bereichs-Apps uebersprungen: ein leeres bereichsloses
-    // Fenster als Ziel (nimmt auch die Entwuerfe auf).
+    // Kaltstart oder alle Bereichs-Apps übersprungen: ein leeres bereichsloses
+    // Fenster als Ziel (nimmt auch die Entwürfe auf). 4T-003187: Nach einem
+    // übersprungenen Bereich steht es in der Lage des nicht hergestellten
+    // Fensters, beim Kaltstart in der Vorgabe.
     if (targetApps.length === 0) {
-      targetApps.push({ area: null, windows: [{ bounds: null, maximized: false, panes: [] }] });
+      targetApps.push({ area: null, windows: [replacementWindow()] });
     }
 
     // Entwuerfe zuordnen: byApp[i] trifft App i exakt (Arbeitsbereichs-
@@ -404,7 +425,9 @@ function createStartup(deps) {
     if (leftover.length > 0) {
       let idx = appTargets.findIndex((t) => !t.rootPath && !t.workspaceId);
       if (idx < 0) {
-        targetApps.push({ area: null, windows: [{ bounds: null, maximized: false, panes: [] }] });
+        // 4T-003187: Auch dieses Fenster tritt an die Stelle eines nicht
+        // hergestellten, wenn ein Bereichs-Ordner fehlt; sonst gilt die Vorgabe.
+        targetApps.push({ area: null, windows: [replacementWindow()] });
         byApp.push([]);
         idx = targetApps.length - 1;
       }

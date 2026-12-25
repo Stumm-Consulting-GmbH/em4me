@@ -33,9 +33,10 @@ const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const {
   parseTableDefinition,
   istKarteiForm,
+  istReservierterFeldName,
 } = require('../../shared/database/table-definition.js');
 const { DB_TABLE_KEY } = require('../../shared/database/behaelter.js');
-const { leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { abweisungZu, leseTabellenBestand } = require('./record-auftrag-bestand.js');
 const { definitionsEintraege, ANGABE_PRAEFIX } = require('./definitions-beleg.js');
 const { RICHTUNGEN, zaehleAblageFormWechsel } = require('./storage-form-count.js');
 
@@ -50,9 +51,12 @@ const WECHSEL_CODES = Object.freeze({
   erweiterungAus: 'schemaErweiterungAus',
   form: 'schemaAuftragUngueltig',
   tabelleUnbekannt: 'schemaTabelleUnbekannt',
+  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
+  teilPasstNicht: 'schemaTeilPasstNicht',
   veraltet: 'ablageFormVorschauVeraltet',
   nichtSchreibbar: 'ablageFormNichtSchreibbar',
   belege: 'ablageFormBelegeNichtLesbar',
+  feldReserviert: 'ablageFormFeldReserviert',
   unerwartet: 'schemaUnerwartet',
 });
 
@@ -60,6 +64,17 @@ const BOM = new RegExp('^' + String.fromCharCode(0xfeff));
 
 function ohneWagen(zeile) {
   return zeile.endsWith('\r') ? zeile.slice(0, -1) : zeile;
+}
+
+// Nachtrag vom 2026-12-23 (Regel aus Antwort 111 Punkt 3 «kein Erfolg ohne
+// eingetragene Datensätze»): Der Wechsel bewegt keine Datensätze, sie folgen über das Ausgeben
+// und Einlesen als CSV. Beides weist eine Tabelle ab, deren Feld wie die
+// Kennungs-Spalte heißt (`csvKennungsSpalteBelegt`). Ein Wechsel ließe ihre
+// Datensätze deshalb in der alten Form zurück; er wird unter derselben Bedingung
+// abgewiesen, bevor etwas geschrieben ist.
+function weiseReserviertesFeldAb(bestand) {
+  const feld = bestand.fields.find((f) => istReservierterFeldName(f.name));
+  return feld ? { ok: false, code: WECHSEL_CODES.feldReserviert, feld: feld.name } : null;
 }
 
 function alsText(fehler) {
@@ -162,14 +177,17 @@ function erzeugeAblageFormWechsel(deps) {
    * @param {string} bereichsWurzel Wurzel des Bereichs.
    * @param {string} tabelle Pfad der Tabellen-Datei.
    * @returns {Promise<object>} `{ok: true, tabelle, richtung, datensaetze, verluste,
-   *   belegeKarteikarten, belege, signatur}` oder eine Abweisung `{ok: false, code}`.
+   *   belegeKarteikarten, belege, signatur}` oder eine Abweisung `{ok: false, code}`,
+   *   beim reservierten Feld-Namen mit `feld`.
    */
   async function vorschau(bereichsWurzel, tabelle) {
     try {
       const ziel = await auftrag.vorpruefung(bereichsWurzel, tabelle);
       if (!ziel.ok) return ziel;
       const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
-      if (!bestand.ok) return { ok: false, code: WECHSEL_CODES.tabelleUnbekannt };
+      if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, WECHSEL_CODES);
+      const reserviert = weiseReserviertesFeldAb(bestand);
+      if (reserviert) return reserviert;
       const kopf = bestand.dateien.find((datei) => datei.kopf);
       const gezaehlt = await zaehle(
         bestand,
@@ -203,6 +221,9 @@ function erzeugeAblageFormWechsel(deps) {
       return await auftrag.fuehreSchritteAus(bereichsWurzel, {
         tabelle: a.tabelle,
         plane: async (bestand, hilfen) => {
+          // Auch hier, damit ein Aufruf ohne Vorschau nicht durchkommt.
+          const reserviert = weiseReserviertesFeldAb(bestand);
+          if (reserviert) return reserviert;
           const gezaehlt = await zaehle(bestand, sichtDes(hilfen && hilfen.sicht));
           if (!gezaehlt.ok) return gezaehlt;
           if (gezaehlt.signatur !== a.signatur)

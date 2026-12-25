@@ -27,6 +27,9 @@
 // Einzel-Import von save-export.js nachbildet, lädt in der Import-Folge dieser
 // Datei echt und ohne Fehler (beim Anlegen geprüft).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import './api-stub.js';
 
 // Spalten-Markup, so weit Aktivieren und Schließen es anfassen (Vorbild
@@ -97,6 +100,8 @@ const { closeTab } = await import('../../../src/renderer/modules/tabs/tabs.js');
 const { registerAppBroadcasts } =
   await import('../../../src/renderer/modules/app/app-broadcasts.js');
 const { t } = await import('../../../src/renderer/i18n.js');
+// 4T-003400: der Empfänger der Meldung `file:renamed` (app-menu-bindings.js).
+const { handleFileRenamed } = await import('../../../src/renderer/modules/views/file-actions.js');
 
 registerAppBroadcasts({
   initDone: () => true,
@@ -292,5 +297,128 @@ describe('Gegenprobe: gelungenes Speichern (4T-002875, AK6)', () => {
     expect(aufrufe.confirmCloseDirty).toHaveLength(0);
     expect(aufrufe.confirmClose).toBe(1);
     expect(aufrufe.cancelWindowClose).toBe(0);
+  });
+});
+
+// 4T-003400 (Nachtrag Fehler-Release 2, Antwort 154 der Steuerung, Punkte 2
+// und 3): Ein Workflow hat mit `append` eine Zeile in den ungespeicherten
+// Stand dieses Fensters geschrieben und die Datei danach mit `move`
+// verschoben. Der Hauptprozess speichert den fremden Stand nicht; dieses
+// Fenster folgt der Datei über die Meldung `file:renamed` mit seinem
+// ungespeicherten Stand. Dass der echte Schritt `move` die Datei auf der
+// Platte bewegt und genau diese Meldung mit altem und neuem Pfad schickt,
+// belegt test/unit/workflow-anhaengen-kopieren.test.js. Hier geprüft wird die
+// andere Hälfte: der Empfänger der Meldung (`handleFileRenamed`, angebunden in
+// app-menu-bindings.js über `api.onFileRenamed`) und danach das Speichern von
+// Hand und das Schließen des Fensters mit «Speichern». Die Datei liegt echt
+// in einem Temp-Ordner, und die Nachbildung von `api.saveFile` schreibt an
+// genau den Pfad, den der Reiter schickt, wie der Hauptprozess
+// (`src/main/ipc/files.js`, `speichere`, schreibt an `path.resolve(filePath)`).
+// Schriebe der Reiter an den alten Ort, entstünde dort eine zweite Datei.
+// Steht in dieser Prüfdatei, weil sie Speichern und Schließ-Haken schon ohne
+// Oberfläche verdrahtet (wie der Block zu 4T-003140 oben).
+describe('Nach «move» durch einen Workflow folgt der ungespeicherte Reiter der Datei (4T-003400)', () => {
+  const PLATTE = '# Notiz\n\n- Eins\n';
+  const UNGESPEICHERT = '# Notiz\n\n- Eins\n- Zwei\n- Neu\n';
+  let wurzel;
+  let alt;
+  let neu;
+  let vorher;
+
+  beforeEach(() => {
+    wurzel = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-move-anderes-fenster-'));
+    alt = path.join(wurzel, 'Notiz.md');
+    neu = path.join(wurzel, 'Archiv', 'Notiz.md');
+    fs.writeFileSync(alt, PLATTE, 'utf8');
+    vorher = window.api.saveFile;
+    window.api.saveFile = async (pfad, inhalt, optionen) => {
+      aufrufe.saveFile.push({ pfad, inhalt, optionen });
+      fs.writeFileSync(path.resolve(pfad), inhalt, 'utf8');
+      return { ok: true, path: pfad };
+    };
+  });
+
+  afterEach(() => {
+    window.api.saveFile = vorher;
+    try {
+      fs.rmSync(wurzel, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // Windows-Handle noch gesperrt: Temp-Rest ist unkritisch.
+    }
+  });
+
+  // Der Reiter hält den ungespeicherten Stand samt angehängter Zeile; danach
+  // bewegt der Schritt die Datei auf der Platte und meldet es.
+  async function verschobenNachAnhaengen() {
+    const tab = createTab(alt, PLATTE, { viewMode: 'rendered' });
+    tab.name = 'Notiz.md';
+    tab.content = UNGESPEICHERT;
+    tab.dirty = true;
+    state.panes.length = 1;
+    state.panes[0].tabs = [tab];
+    state.panes[0].activeIndex = 0;
+    state.activePaneIndex = 0;
+    fs.mkdirSync(path.dirname(neu));
+    fs.renameSync(alt, neu);
+    await handleFileRenamed(alt, neu);
+    return tab;
+  }
+
+  it('Speichern im Fenster schreibt nur an den neuen Ort, am alten entsteht keine Datei', async () => {
+    const tab = await verschobenNachAnhaengen();
+    // Der Reiter folgt der Datei und behält seinen ungespeicherten Stand.
+    expect(tab.path).toBe(neu);
+    expect(tab.dirty).toBe(true);
+    expect(tab.content).toBe(UNGESPEICHERT);
+    expect(fs.readFileSync(neu, 'utf8')).toBe(PLATTE);
+
+    expect(await saveTab(0, 0)).toBe(true);
+
+    expect(aufrufe.saveFile).toEqual([
+      { pfad: neu, inhalt: UNGESPEICHERT, optionen: { expected: PLATTE, force: false } },
+    ]);
+    expect(fs.readFileSync(neu, 'utf8')).toBe(UNGESPEICHERT);
+    expect(fs.existsSync(alt)).toBe(false);
+    expect(fs.readdirSync(wurzel).sort()).toEqual(['Archiv']);
+    expect(tab.dirty).toBe(false);
+  });
+
+  it('Schließen des Fensters fragt nach den Änderungen, und «Speichern» schreibt an den neuen Ort', async () => {
+    const tab = await verschobenNachAnhaengen();
+    rueckfrageAntwort = 'save';
+
+    await schliessAnfrage();
+
+    expect(aufrufe.confirmCloseDirty).toEqual([{ detail: neu }]);
+    expect(aufrufe.saveFile.map((a) => a.pfad)).toEqual([neu]);
+    expect(fs.readFileSync(neu, 'utf8')).toBe(UNGESPEICHERT);
+    expect(fs.existsSync(alt)).toBe(false);
+    expect(fs.readdirSync(wurzel).sort()).toEqual(['Archiv']);
+    expect(aufrufe.confirmClose).toBe(1);
+    expect(aufrufe.cancelWindowClose).toBe(0);
+    expect(tab.dirty).toBe(false);
+  });
+});
+
+// 4T-003401 (Antwort 209 der Steuerung vom 2026-12-23, Punkt 2): Weist der
+// Schutz der Definition das Speichern ab, etwa in einem Unterordner eines
+// anderen offenen Bereichs ohne «Definition ändern», antwortet der Kanal mit
+// dem Satz der Abweisung (`bausteinAntwort` in `ipc/files-speichern.js`). Der
+// Reiter bleibt geändert, nichts geht verloren, und der Fehler-Dialog nennt
+// den Grund.
+describe('Speichern von Hand, vom Schutz der Definition abgewiesen (4T-003401)', () => {
+  it('saveTab liefert false, der Reiter bleibt geändert, der Dialog nennt den Grund', async () => {
+    const satz = 'Die Definition der Tabelle «Archiv» darf Ihre Rolle nicht ändern.';
+    speicherAntwort = { ok: false, code: 'defineNichtErlaubt', error: satz, satz };
+    const tab = oeffneGeaendert();
+
+    expect(await saveTab(0, 0)).toBe(false);
+
+    expect(aufrufe.saveFile).toHaveLength(1);
+    expect(tab.dirty).toBe(true);
+    expect(tab.content).toBe(GEAENDERT);
+    expect(tab.originalContent).toBe(GESPEICHERT);
+    expect(aufrufe.showSaveError).toHaveLength(1);
+    expect(aufrufe.showSaveError[0].satz).toBe(satz);
   });
 });

@@ -1,14 +1,15 @@
 // Erkennungs-Muster und Dokument-Scans des Live-Modus (Regex-Konstanten,
 // WeakMap-gecachte Zeilen-Scans, Kontext- und Fussnoten-Suchen).
 // 4T-000982 (Epic 3E-000196): aus live-widgets.js herausgelöst; reine Analyse ohne
-// Decoration- oder Widget-Bezug, deshalb nur von api und den geteilten
-// Callout-Typen abhängig.
+// Decoration- oder Widget-Bezug, deshalb nur von api, den geteilten
+// Callout-Typen und dem gemeinsamen Leser der Verweis-Definitionen abhängig.
 'use strict';
 
 import { syntaxTree } from '@codemirror/language';
 
 import { calloutTypeKey, containerKind } from '../../../shared/callouts.js';
 import { getDocText } from '../app/api.js';
+import { verweisDefinitionenAusBaum } from '../editor/ueberschriften.js';
 // 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors für die
 // Fußnoten-Suche.
 import { computeCommentRanges } from './live-marker-fields.js';
@@ -99,18 +100,14 @@ export function computeAbbrScan(doc) {
 // dem Render-Pfad ueberlassen.
 export const LIVE_IMG_SIZE_RE = /!\[([^[\]\n]*)\]\(([^()\n]*?)\s+=(?:\d+x\d*|\d*x\d+)\)/g;
 
-// 4T-000201: Sub-/Sup-/Ins-Erkennung, gegen das jeweilige Plugin-Verhalten
-// kalibriert (Fixture-Paare Render vs. Live):
+// 4T-000201: Sub-/Sup-Erkennung, gegen das jeweilige Plugin-Verhalten
+// kalibriert (Fixture-Paare Render vs. Live); die Unterstreichung liest seit
+// 4T-002394 `computeInsSpans` weiter unten:
 // - Sub: Single-Tilde, KEIN Whitespace im Inhalt (markdown-it-sub-
 //   Regel); Lookarounds schliessen `~~`-Strikethrough und Escapes aus.
 // - Sup: Doppel-Caret (eigenes Plugin); kein Whitespace direkt innen.
-// - Ins: Doppel-Plus; oeffnender Marker nur vor Buchstabe/Ziffer — das
-//   spiegelt die Flanking-Regel, die `C++-Code … C++-Stil` im Render
-//   NICHT matchen laesst (empirisch verifiziert); `+` im Inhalt bleibt
-//   konservativ ausgeschlossen.
 export const LIVE_SUB_RE = /(?<![~\\])~([^~\s]+)~(?!~)/g;
 export const LIVE_SUP_RE = /(?<![\^\\])\^\^(?=[^\s^])([^^\n]*?)(?<![\s\\])\^\^(?!\^)/g;
-export const LIVE_INS_RE = /(?<![+\\])\+\+(?=[\p{L}\p{N}])([^+\n]*?)(?<![\s+\\])\+\+(?!\+)/gu;
 
 // 4T-000203: Spoiler `||Text||` (kalibriert an der scanDelims-Mechanik:
 // kein Whitespace direkt innen) und Critic Markup (fuenf Formen; das
@@ -120,8 +117,234 @@ export const LIVE_INS_RE = /(?<![+\\])\+\+(?=[\p{L}\p{N}])([^+\n]*?)(?<![\s+\\])
 // wird (im Render-Pfad konsumiert die frueher registrierte Critic-Rule
 // die Spanne ebenfalls zuerst).
 export const LIVE_SPOILER_RE = /(?<![\\|])\|\|(?=[^\s|])([^|\n]*?)(?<![\s\\])\|\|(?!\|)/g;
-export const LIVE_CRITIC_RE = /\{(\+\+|--|~~|==|>>)([^\n{}]*?)(\+\+|--|~~|==|<<)\}/g;
-export const LIVE_CRITIC_CLOSE_FOR = { '++': '++', '--': '--', '~~': '~~', '==': '==', '>>': '<<' };
+const LIVE_CRITIC_RE = /\{(\+\+|--|~~|==|>>)([^\n{}]*?)(\+\+|--|~~|==|<<)\}/g;
+const LIVE_CRITIC_CLOSE_FOR = { '++': '++', '--': '--', '~~': '~~', '==': '==', '>>': '<<' };
+
+// 4T-002394: gültige Critic-Treffer eines Textes. Der Critic-Pass und die
+// Unterstreichung lesen dieselbe Auswahl, damit beide dieselbe Spanne sehen.
+export function criticTreffer(text) {
+  return [...text.matchAll(LIVE_CRITIC_RE)].filter(
+    (m) => LIVE_CRITIC_CLOSE_FOR[m[1]] === m[3] && (m[1] !== '~~' || m[2].indexOf('~>') >= 0),
+  );
+}
+
+// 4T-002394 (Epic 3E-000493): Unterstreichung `++Text++` nach der Regel der
+// gerenderten Ansicht (markdown-it-ins auf `scanDelims` und `balance_pairs`
+// von markdown-it). Ein Suchmuster genügt dafür nicht: Ob eine Plus-Folge
+// öffnet oder schließt, hängt an den Zeichen auf beiden Seiten, und eine Folge
+// kann beides sein (`++eins++++zwei++`).
+const INS_LAUF_RE = /\+{2,}/g;
+const INS_LEERRAUM_RE = /[\t-\r\p{Zs}]/u;
+const INS_SATZZEICHEN_RE = /[\p{P}\p{S}]/u;
+const INS_LEERZEILE_RE = /\n[ \t]*\n/;
+
+// Textrand zählt als Leerraum, wie bei `scanDelims`.
+function insZeichenArt(zeichen) {
+  if (!zeichen || INS_LEERRAUM_RE.test(zeichen)) return 'leer';
+  return INS_SATZZEICHEN_RE.test(zeichen) ? 'satz' : 'wort';
+}
+
+// Spannen `{ from, to }` samt der Plus-Paare, relativ zum Text eines Absatzes.
+// `gruppeAn(pos)` nennt das umschließende Konstrukt und wird mit steigenden
+// Stellen gefragt: Ein Paar gilt nur innerhalb desselben, sonst überkreuzte es
+// etwa Fettdruck oder einen Verweis. Offene Anfänge liegen deshalb je Konstrukt
+// auf einem eigenen Stapel; was in einem inneren offen blieb, ist mit dessen
+// Ende erledigt und wird nie wieder angesehen.
+export function findInsSpans(text, gruppeAn = () => 0) {
+  const spannen = [];
+  const offen = new Map();
+  let letztesEnde = 0;
+  for (const m of text.matchAll(INS_LAUF_RE)) {
+    const laenge = m[0].length;
+    const vor = insZeichenArt(text[m.index - 1]);
+    const nach = insZeichenArt(text[m.index + laenge]);
+    const oeffnet = nach !== 'leer' && (nach !== 'satz' || vor !== 'wort');
+    const schliesst = vor !== 'leer' && (vor !== 'satz' || nach !== 'wort');
+    // Ein HTML-Block des Syntax-Baums kann mehrere Absätze tragen.
+    if (INS_LEERZEILE_RE.test(text.slice(letztesEnde, m.index))) offen.clear();
+    letztesEnde = m.index + laenge;
+    const gruppe = gruppeAn(m.index);
+    if (!offen.has(gruppe)) offen.set(gruppe, []);
+    const stapel = offen.get(gruppe);
+    // Paare derselben Folge verbinden sich nie untereinander, deshalb kommen
+    // die neuen Öffner erst am Ende der Folge zu den offenen.
+    const neu = [];
+    let pos = m.index;
+    let ueberzaehlig = laenge % 2 === 1;
+    for (let rest = laenge >> 1; rest > 0; rest--) {
+      if (schliesst && stapel.length > 0) {
+        spannen.push({ from: stapel.pop(), to: pos + 2 });
+      } else {
+        // Das überzählige Zeichen bleibt außerhalb der Unterstreichung: hinter
+        // den schließenden, vor den öffnenden Paaren.
+        if (ueberzaehlig) pos++;
+        ueberzaehlig = false;
+        if (oeffnet) neu.push(pos);
+      }
+      pos += 2;
+    }
+    stapel.push(...neu);
+  }
+  return spannen;
+}
+
+// Blöcke des Syntax-Baums, deren Text die gerenderte Ansicht als einen
+// Absatz liest. HTML gehört dazu, weil die Anzeige es als Text ausgibt.
+const INS_BLOCK_RE =
+  /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableCell|LinkReference|HTMLBlock|CommentBlock)$/;
+// Inhalt dieser Knoten ist kein Auszeichnungs-Text.
+const INS_VERDECKT = new Set(['InlineCode', 'Image', 'Autolink', 'URL', 'LinkTitle', 'Escape']);
+// Adressen im Fließtext verschlucken ihre Pluszeichen auch in der Anzeige.
+const INS_ADRESSE_RE = /\b(?:https?|ftp):\/\/[^\s<>()[\]{}|"']+/gi;
+
+// Nummer des innersten Konstrukts an einer Stelle, -1 außerhalb. `gruppen` sind
+// nach ihrem Anfang geordnet und überkreuzen sich nicht; gefragt wird mit
+// steigenden Stellen. Der Zeiger läuft einmal durch die Liste, eine Suche je
+// Stelle ließe den Aufwand eines langen Absatzes quadratisch wachsen.
+export function insGruppenZeiger(gruppen) {
+  const umschliessend = [];
+  let naechste = 0;
+  const schliesseBis = (pos) => {
+    while (umschliessend.length > 0 && gruppen[umschliessend.at(-1)].bis <= pos)
+      umschliessend.pop();
+  };
+  return (pos) => {
+    while (naechste < gruppen.length && gruppen[naechste].von <= pos) {
+      schliesseBis(gruppen[naechste].von);
+      umschliessend.push(naechste++);
+    }
+    schliesseBis(pos);
+    return umschliessend.at(-1) ?? -1;
+  };
+}
+
+// Vergleichbare Form eines Kurznamens: Groß- und Kleinschreibung und die Menge
+// des Leerraums zählen nicht (normalizeReference der Anzeige).
+const kurzname = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
+
+// Kurznamen aller Verweis-Definitionen `[name]: ziel`, je Syntax-Baum einmal
+// gelesen. Fußnoten stehen im Baum ebenso, sind aber keine Verweise.
+const kurznamenCache = new WeakMap();
+
+function definierteKurznamen(state) {
+  const baum = syntaxTree(state);
+  let namen = kurznamenCache.get(baum);
+  if (!namen) {
+    namen = new Set();
+    for (const quelle of verweisDefinitionenAusBaum(state)) {
+      const m = quelle.match(/^\[((?:\\.|[^\\\]])+)\]:/);
+      if (m && m[1][0] !== '^') namen.add(kurzname(m[1]));
+    }
+    kurznamenCache.set(baum, namen);
+  }
+  return namen;
+}
+
+// Ist der Link-Knoten in der Anzeige ein Verweis? Der Parser des Editors meldet
+// jede eckige Klammer als Link; ohne Adresse zählt erst die Definition.
+function istVerweis(state, link) {
+  if (link.getChild('URL')) return true;
+  const label = link.getChild('LinkLabel');
+  const imLabel = label ? state.doc.sliceString(label.from + 1, label.to - 1) : '';
+  const name = imLabel || state.doc.sliceString(link.from + 1, (label ? label.from : link.to) - 1);
+  return definierteKurznamen(state).has(kurzname(name));
+}
+
+// Beginn des Textes, den die Anzeige als Absatz setzt. Die Kopfzeile einer
+// Hinweis-Box gehört im Baum zum Absatz, in der Anzeige ist sie der Titel und
+// reiner Text. `hinweisKoepfe` sind die Zeilen aus computeCalloutScan; die
+// Anzeige nimmt davon nur, was der erste Absatz seines Zitats ist.
+function insTextBeginn(state, knoten, hinweisKoepfe) {
+  if (knoten.name !== 'Paragraph' || hinweisKoepfe.size === 0) return knoten.from;
+  const zeile = state.doc.lineAt(knoten.from);
+  if (!hinweisKoepfe.has(zeile.number)) return knoten.from;
+  const davor = knoten.node.prevSibling;
+  if (!davor || davor.name !== 'QuoteMark' || davor.prevSibling) return knoten.from;
+  return Math.min(zeile.to + 1, knoten.to);
+}
+
+// Unterstreichungen aller Absätze, die den Bereich berühren, als
+// Dokument-Stellen `{ from, innenVon, innenBis, to }`. Gelesen wird je Absatz
+// und nicht je Sichtbereich, damit eine Spanne über einen Zeilenwechsel auch
+// dann stimmt, wenn der Sichtbereich mitten in ihr beginnt.
+// - `verdeckteSpannen(text)`: Bereiche anderer Konstrukte, deren
+//   Pluszeichen nicht zählen, relativ zum Text.
+// - `kommentare`: private Kommentare als Dokument-Stellen. Die Anzeige entfernt
+//   sie vor dem Lesen, ihre Nachbarn stehen dort also nebeneinander.
+// - `hinweisKoepfe`: Zeilen-Nummern der Kopfzeilen von Hinweis-Boxen.
+export function computeInsSpans(
+  state,
+  from,
+  to,
+  { verdeckteSpannen = () => [], kommentare = [], hinweisKoepfe = new Set() } = {},
+) {
+  const treffer = [];
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter(knoten) {
+      if (!INS_BLOCK_RE.test(knoten.name)) return undefined;
+      const ab = insTextBeginn(state, knoten, hinweisKoepfe);
+      const text = state.doc.sliceString(ab, knoten.to);
+      if (!text.includes('++')) return false;
+      // Die Definition einer Fußnote liest der Parser als Verweis-Definition;
+      // nur sie erscheint in der Anzeige.
+      const definition = knoten.name === 'LinkReference';
+      if (definition && !text.startsWith('[^')) return false;
+
+      const zeichen = text.split('');
+      const ersetze = (von, bis, alt, neu) => {
+        for (let i = Math.max(von, 0); i < bis; i++) if (zeichen[i] === alt) zeichen[i] = neu;
+      };
+      const gruppen = [];
+      if (!definition) {
+        knoten.node.cursor().iterate((kind) => {
+          const von = kind.from - ab;
+          const bis = kind.to - ab;
+          if (INS_VERDECKT.has(kind.name)) ersetze(von, bis, '+', '*');
+          else if (kind.name === 'QuoteMark') ersetze(von, bis, '>', ' ');
+          else if (kind.name === 'Emphasis' || kind.name === 'StrongEmphasis')
+            gruppen.push({ von, bis });
+          else if (kind.name === 'Link' && istVerweis(state, kind.node)) {
+            gruppen.push({ von, bis });
+            const label = kind.node.getChild('LinkLabel');
+            if (label) ersetze(label.from - ab, label.to - ab, '+', '*');
+          }
+        });
+      }
+      for (const [von, bis] of verdeckteSpannen(text)) ersetze(von, bis, '+', '*');
+      for (const m of text.matchAll(INS_ADRESSE_RE))
+        ersetze(m.index, m.index + m[0].length, '+', '*');
+
+      // Zeilenwechsel eines Kommentars bleiben stehen, wie in der Anzeige.
+      let entfernt = false;
+      for (const k of kommentare) {
+        const bis = Math.min(k.to - ab, text.length);
+        for (let i = Math.max(k.from - ab, 0); i < bis; i++) {
+          if (zeichen[i] === '\n') continue;
+          zeichen[i] = '';
+          entfernt = true;
+        }
+      }
+      // Stelle im Text ohne Kommentare zu Stelle im Absatz.
+      const stellen = entfernt ? [...zeichen.keys()].filter((i) => zeichen[i] !== '') : null;
+      const stelle = (i) => (stellen ? stellen[i] : i);
+
+      // Der Baum liefert äußere Knoten vor inneren.
+      const zeiger = insGruppenZeiger(gruppen);
+      for (const s of findInsSpans(zeichen.join(''), (pos) => zeiger(stelle(pos)))) {
+        treffer.push({
+          from: ab + stelle(s.from),
+          innenVon: ab + stelle(s.from + 1) + 1,
+          innenBis: ab + stelle(s.to - 2),
+          to: ab + stelle(s.to - 1) + 1,
+        });
+      }
+      return false;
+    },
+  });
+  return treffer;
+}
 
 // 4T-000202: Bracketed Spans `[Text]{...}`. Marker (`[` und `]{...}`)
 // werden versteckt, der Inhalt bleibt ohne Klassen-Anwendung sichtbar

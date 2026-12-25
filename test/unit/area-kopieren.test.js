@@ -25,6 +25,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import {
+  aufraeumen as dbAufraeumen,
+  bereich as dbBereich,
+  definitionsSchutzFuer,
+  tDe,
+} from './eingriffs-schutz-helfer.js';
 
 const require = createRequire(import.meta.url);
 const { registerAreaCopyIpc, kopiereMitFreierNummer } = require('../../src/main/ipc/area-copy.js');
@@ -496,5 +502,71 @@ describe('area:copyFile — Grenzen und Abweisungen (4T-001731, E4 und E7)', () 
 
     expect(ergebnis).toEqual({ ok: false, error: 'split-document' });
     expect(fs.existsSync(path.join(wurzel, 'Gross-1.md'))).toBe(false);
+  });
+});
+
+// --- 4T-002949: Eine Kopie mit Tabellen-Definition verlangt «Definition ändern» ---
+//
+// Die Kopie einer Tabellen-Datei oder eines Steckbriefs ist eine NEUE
+// Definition und verlangt deshalb dasselbe Recht wie das erste Speichern einer
+// Definition im Editor (Story 4S-001088, AK7). Gemessen am echten Kanal mit dem
+// echten Schutz der Definition über einer Sicht von der Platte; Bereich und
+// Rollen aus `eingriffs-schutz-helfer.js` (max: Vorgabe-Rolle assistant,
+// «Definition ändern» nur an Loans; anna: alles; vera: «Definition ändern» an
+// allen Tabellen).
+function kopierKanal(b, optionen = {}) {
+  const handler = new Map();
+  registerAreaCopyIpc((kanal, fn) => handler.set(kanal, fn), {
+    senderWindow: () => ({}),
+    areaOfWindow: () => ({ rootPath: b.wurzel, name: path.basename(b.wurzel) }),
+    isMarkdownPath: (p) => /\.(md|markdown|mdown|mkd)$/i.test(p),
+    tForWindow: (_w, key) => tDe(key),
+    definitionsSchutz: definitionsSchutzFuer(b, optionen),
+  });
+  return handler.get('area:copyFile');
+}
+
+describe('Kopieren einer Definition verlangt «Definition ändern» (4T-002949)', () => {
+  afterEach(dbAufraeumen);
+
+  it('D1: die Kopie einer Tabellen-Datei ohne das Recht wird abgewiesen; keine Datei entsteht', async () => {
+    const b = dbBereich();
+    const r = await kopierKanal(b)({}, b.library);
+    expect(r).toMatchObject({ ok: false, error: 'databaseDefine' });
+    expect(r.meldung).toContain('assistant');
+    expect(r.meldung).toContain('Library-1');
+    expect(b.da('DB/Library-1.md')).toBe(false);
+  });
+
+  it('D2: die Kopie des Steckbriefs ohne das Recht an allen Tabellen wird abgewiesen', async () => {
+    const b = dbBereich();
+    const r = await kopierKanal(b)({}, b.steckbrief);
+    expect(r).toMatchObject({ ok: false, error: 'databaseDefine' });
+    expect(r.meldung).toContain('assistant');
+    expect(b.da('DB/Library Database-1.md')).toBe(false);
+  });
+
+  it('D3: mit dem Recht entsteht die Kopie, für die Rolle mit allem und für den Verwalter', async () => {
+    for (const benutzer of ['anna', 'vera']) {
+      const b = dbBereich();
+      const r = await kopierKanal(b, { benutzer })({}, b.library);
+      expect(r.ok, benutzer).toBe(true);
+      expect(b.da('DB/Library-1.md'), benutzer).toBe(true);
+    }
+  });
+
+  it('D4: ohne Steckbrief und bei ausgeschalteter Erweiterung bleibt das Kopieren, wie es war', async () => {
+    const ohne = dbBereich({ mitDatenbank: false });
+    const tabelle = ohne.schreibe('Liste.md', '---\ndb-table:\n  name: Liste\n---\n\n# Liste\n');
+    expect((await kopierKanal(ohne)({}, tabelle)).ok).toBe(true);
+    const aus = dbBereich();
+    expect((await kopierKanal(aus, { aktiv: false })({}, aus.library)).ok).toBe(true);
+  });
+
+  it('D5: ein gewöhnliches Dokument kopiert die Rolle ohne das Recht wie bisher', async () => {
+    const b = dbBereich();
+    const r = await kopierKanal(b)({}, b.abs('Notiz.md'));
+    expect(r.ok).toBe(true);
+    expect(b.da('Notiz-1.md')).toBe(true);
   });
 });

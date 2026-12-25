@@ -33,6 +33,11 @@
 // Änderung steht ebenso in der Datei; die eine Aussage deckt damit beide
 // zulässigen Ausgänge. Stillschweigend verloren ist sie nie.
 //
+// **Vor-Stand kurz nach einem Speichern (4T-003447).** Der letzte Block fährt
+// dieselbe Strecke mit der echten Historie: Hat ein Speichern eben ein Paket
+// begonnen, das noch offen ist, darf der Lauf den Vor-Stand nicht darin
+// ersetzen. Gelesen werden alle Fassungen aus der echten Begleitdatei.
+//
 // Aufbau nach test/unit/area-replace.test.js (`streckeFuer`, `auswahl`) und
 // test/unit/tag-umbenennung.test.js (`laufOptionen`, `alleFundstellen`). Alle
 // Module über createRequire aus EINEM Modul-Graphen: Der Vorrat der Suche ist
@@ -50,6 +55,7 @@ const { sucheImBereich, gibBereichsVorratFrei } = require('../../src/main/area/a
 const { ermittleUmbenennung } = require('../../src/main/area/tag-rename.js');
 const { createAreaReplace } = require('../../src/main/area/area-replace.js');
 const { createMddHistory } = require('../../src/main/documents/mdd-history.js');
+const mddStore = require('../../src/main/documents/mdd-store.js');
 const { clearAllBufferOverlays } = require('../../src/main/backlinks.js');
 
 const tmpDirs = [];
@@ -235,5 +241,65 @@ describe('Verlust-Fall V4: Tag umbenennen (4T-002869, AK3, Weg W7)', () => {
     // 4T-002878: gemeldet statt geschrieben.
     expect(v.ergebnis.veraendert.map((p) => path.resolve(p))).toEqual([path.resolve(v.ziel)]);
     expect(v.ergebnis.geaendert).toEqual([]);
+  });
+});
+
+describe('Vor-Stand kurz nach einem Speichern (4T-003447)', () => {
+  // Speichert `vorher` über die Historie der Anwendung und liefert die Strecke
+  // mit derselben Historie, deren Paket damit noch offen ist.
+  async function nachSpeichern(ziel, vorher, historieAn) {
+    const historie = createMddHistory({
+      getStore: () => ({ get: (k, vorgabe) => (k === 'historyEnabled' ? historieAn : vorgabe) }),
+      areaOfWindow: () => null,
+      readAreaHistoryDefault: async () => undefined,
+    });
+    expect(await historie.recordMddOnSave(null, ziel, 'Ausgang\n', vorher)).toEqual({ ok: true });
+    return createAreaReplace({
+      resolveHistoryFor: historie.resolveHistoryFor,
+      recordMddOnSave: historie.recordMddOnSave,
+    }).ersetzeImBereich;
+  }
+
+  function fassungen(ziel) {
+    const { history } = mddStore.parseContainer(lies(ziel.replace(/\.md$/, '.mdd'))).container;
+    const spaetere = history.packets.map((_p, seq) => mddStore.reconstructRevision(history, seq));
+    return [history.anchors[0].text, ...spaetere];
+  }
+
+  const lagen = [
+    ['eingeschalteter', true],
+    ['abgeschalteter', false],
+  ];
+
+  it.each(lagen)('«Alle ersetzen» hält ihn bei %s Historisierung', async (_n, an) => {
+    const root = makeRoot();
+    const vorher = 'Notiz, eben gespeichert\n';
+    const ziel = write(root, 'alpha.md', vorher);
+    const ersetzeImBereich = await nachSpeichern(ziel, vorher, an);
+
+    const dateien = [...(await auswahl(root, 'Notiz')).values()];
+    const auftrag = { muster: 'Notiz', flags: 'gm', ersetzung: 'Merk', dateien };
+    expect((await ersetzeImBereich(root, auftrag)).geaendert).toHaveLength(1);
+
+    const nachher = 'Merk, eben gespeichert\n';
+    expect(lies(ziel)).toBe(nachher);
+    // Abgeschaltet liegt nur die Sicherung vor, der neue Stand nicht.
+    expect(fassungen(ziel)).toEqual(['Ausgang\n', vorher, ...(an ? [nachher] : [])]);
+  });
+
+  it.each(lagen)('das Umbenennen eines Tags hält ihn bei %s Historisierung', async (_n, an) => {
+    const root = makeRoot();
+    const vorher = 'Text mit #projekt, eben gespeichert\n';
+    const ziel = write(root, 'notiz.md', vorher);
+    const ersetzeImBereich = await nachSpeichern(ziel, vorher, an);
+
+    const namen = { alt: 'projekt', neu: 'arbeit', aktiv: null };
+    const dateien = alleFundstellen(await ermittleUmbenennung(root, namen));
+    const auftrag = { ...laufOptionen('projekt', 'arbeit'), dateien };
+    expect((await ersetzeImBereich(root, auftrag)).geaendert).toHaveLength(1);
+
+    const nachher = 'Text mit #arbeit, eben gespeichert\n';
+    expect(lies(ziel)).toBe(nachher);
+    expect(fassungen(ziel)).toEqual(['Ausgang\n', vorher, ...(an ? [nachher] : [])]);
   });
 });

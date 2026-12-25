@@ -27,6 +27,7 @@
 import { currentDictionary, t } from '../../i18n.js';
 import { befundText } from './workflow-pruefung.js';
 import { loeseErgebnisAuf } from '../../../shared/database/auftrag-text.js';
+import { UNGETEILT_GRUENDE } from '../../../shared/workflows/workflow-konstanten.js';
 
 // 4T-002545 (Df): Code einer Abweisung der Schreib-Schnittstelle der Datenbank;
 // `detail.lagen` trägt ihre Lagen, der Satz ist der der Maske.
@@ -50,6 +51,27 @@ function abweisungsText(detail) {
 function text(key) {
   const wert = t(key);
   return wert === key ? null : wert;
+}
+
+// 4T-003197: Namens-Teil der Text-Schlüssel je Grund eines ungeteilt
+// gebliebenen Dokuments.
+const UNGETEILT_SCHLUESSEL = Object.freeze({
+  'kein-schnittpunkt': 'keinSchnittpunkt',
+  'fremde-datei': 'fremdeDatei',
+});
+
+/**
+ * Der Text zu einem ungeteilt gebliebenen großen Dokument (4T-003197).
+ *
+ * @param {string} praefix Schlüssel-Gruppe, `workflow.hinweis.ungeteilt` für
+ *   die Statusleiste oder `workflow.seite.journal.ungeteilt` für das Journal.
+ * @param {unknown} grund Wert aus Wirkung oder Journal.
+ * @param {object} [werte] Platzhalter des Textes.
+ * @returns {string|null} null bei einem Wert außerhalb der geschlossenen Liste.
+ */
+export function ungeteiltText(praefix, grund, werte = {}) {
+  if (!UNGETEILT_GRUENDE.includes(grund)) return null;
+  return einsetzen(t(`${praefix}.${UNGETEILT_SCHLUESSEL[grund]}`), werte);
 }
 
 /**

@@ -92,7 +92,7 @@
   "areaPanel.copyDone": "Copia «{name}» creata",
   "areaPanel.copyFailed": "È stato impossibile copiare il file; non è stata creata alcuna copia",
   "areaPanel.copySplit": "Non è possibile copiare un documento suddiviso",
-  "areaPanel.deleteCompanionLeft": "Il file è nel cestino; non è stato possibile spostare anche i suoi giustificativi di modifica, che si trovano ancora nella cartella come '{name}'.",
+  "areaPanel.deleteCompanionLeft": "Il file è nel cestino, ma non è stato possibile spostare tutto ciò che gli appartiene. Ancora nella cartella: {name}",
   "areaPanel.deleteConfirmCard": "Il file è una scheda della tabella «{tabelle}» e viene eliminato tramite il database: se un altro record vi fa riferimento, l’eliminazione non avviene; altrimenti i suoi giustificativi di modifica, insieme a quello dell’eliminazione, passano alla tabella, e la scheda va nel cestino con il suo file dei giustificativi.",
   "areaPanel.deleteRefused": "«{name}» non è stato eliminato: {grund}",
   "areaPanel.deleteKeptUnsaved": "La scheda è stata eliminata. Ciò che è stato inserito dopo la domanda resta aperto come documento senza titolo; al salvataggio viene chiesto un nuovo nome.",

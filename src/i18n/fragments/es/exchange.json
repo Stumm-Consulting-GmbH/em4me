@@ -6,7 +6,7 @@
   "exchange.export.nothingSelected": "Elija al menos un tipo de datos",
   "exchange.export.failed": "No se pudo exportar la configuración",
   "exchange.export.done": "Configuración exportada",
-  "exchange.export.fileStem": "Configuracion",
+  "exchange.export.fileStem": "Configuración",
   "exchange.entryCountOne": "1 entrada",
   "exchange.entryCountMany": "{n} entradas",
   "exchange.kind.settings": "Ajustes",

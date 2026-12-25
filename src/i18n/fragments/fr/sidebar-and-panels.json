@@ -14,7 +14,7 @@
   "outline.title": "Table des matières",
   "outline.toggle": "Sommaire",
   "outline.empty": "Aucun titre dans ce document",
-  "outline.toggleTitle": "Afficher/masquer la table des matières (Ctrl+Maj+I)",
+  "outline.toggleTitle": "Afficher/masquer la table des matières",
   "settings.panelOrder.title": "Ordre des panneaux",
   "settings.panelOrder.hint": "Ordre des accès aux panneaux dans le menu Affichage (sous-menu Panneaux) et dans la barre d'état ; s'applique aux deux endroits à la fois et à toute l'application. Les modifications prennent effet avec Appliquer ou OK.",
   "settings.panelOrder.moveUp": "Monter",

@@ -42,7 +42,7 @@ import {
 } from '../../../shared/query/result-display.js';
 // 4T-002077: Gruppen-Hülle und -Überschrift teilt die gruppierte Liste der
 // übrigen Ebenen; sie stehen deshalb in display-list-table.js.
-import { appendSegments, groupWrap } from './display-list-table.js';
+import { appendSegments, groupWrap, sprungZiel } from './display-list-table.js';
 
 // 4T-000503 (Epic 3E-000096): Aufgaben-Layout aus den Wünschen der Menge
 // (HIDE, SHOW, SHORT). Sichtbarkeits-Regel: HIDE gewinnt; standardmäßig
@@ -295,8 +295,9 @@ function taskItemLink(origin, text) {
   a.className = 'perspective-query-item perspective-query-task-desc';
   a.href = '#';
   a.textContent = text;
-  a.title = origin.path;
-  a.dataset.fmPath = origin.path;
-  if (typeof origin.line === 'number') a.dataset.fmLine = String(origin.line);
+  const ziel = sprungZiel(origin);
+  a.title = ziel.path;
+  a.dataset.fmPath = ziel.path;
+  if (typeof ziel.line === 'number') a.dataset.fmLine = String(ziel.line);
   return a;
 }

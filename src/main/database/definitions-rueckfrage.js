@@ -160,7 +160,9 @@ function erzeugeDefinitionsRueckfrage({
     try {
       const definition = parseTableDefinition(extractFrontmatter(neuerText).data);
       if (!definition.istTabelle) return null;
-      const bestand = await leseTabellenBestand(zugriff, pfad, tabellenName(pfad));
+      const bestand = await leseTabellenBestand(zugriff, pfad, tabellenName(pfad), {
+        nurLesen: true,
+      });
       if (!bestand.ok) return null;
       const { lage, wurzel } = lageVon(pfad, bereichsWurzel);
       const sicht = lage.status === 'ready' ? lage.sicht || null : null;
@@ -192,7 +194,9 @@ function erzeugeDefinitionsRueckfrage({
   // null, wenn sie sich nicht bestimmen lassen.
   async function ablageFormZahlen(pfad, bereichsWurzel) {
     try {
-      const bestand = await leseTabellenBestand(zugriff, pfad, tabellenName(pfad));
+      const bestand = await leseTabellenBestand(zugriff, pfad, tabellenName(pfad), {
+        nurLesen: true,
+      });
       if (!bestand.ok) return null;
       const { lage } = lageVon(pfad, bereichsWurzel);
       const sicht = lage.status === 'ready' ? lage.sicht || null : null;

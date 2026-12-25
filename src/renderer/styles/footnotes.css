@@ -524,6 +524,13 @@
   margin: 0.4em 0;
   max-width: 100%;
   overflow-x: auto;
+  /* 4T-002574: Der Kasten meldet die Breite seines Inhalts nicht nach außen.
+     Ohne diese Zeile nimmt der inline-block in einer Zeile ohne Umbruch die
+     Breite einer breiten Tabelle als Mindestbreite der Zeile an; der Inhalt
+     des Editors wurde so breit wie die Tabelle, und der ganze Editor rollte
+     waagerecht. Mit ihr bleibt der Kasten so breit wie der Editor und rollt
+     den Überstand selbst, bei Tabellen wie bei Code-Blöcken. */
+  contain: inline-size;
 }
 .cm-editor .cm-live-block.markdown-body {
   background: transparent;
@@ -539,8 +546,13 @@
 /* 4T-002732 (Epic 3E-000454, Story 4S-000112 AK7): Ein Code-Block, der im
    Live-Modus als Widget steht, folgt dem Schalter «Zeilenumbruch» wie der
    übrige Text. CodeMirror setzt bei eingeschaltetem Umbruch die Klasse
-   `cm-lineWrapping` an den Inhalt; ohne sie bleibt der waagerechte Bildlauf. */
-.cm-editor .cm-content.cm-lineWrapping .cm-live-block pre {
+   `cm-lineWrapping` an den Inhalt; ohne sie bleibt der waagerechte Bildlauf.
+   4T-003198 (Epic 3E-000493): Dasselbe gilt für einen Code-Block in einer
+   eingebetteten Notiz. Die Einbettung ist kein `.cm-live-block`, sondern ein
+   eigenes Widget (`.cm-live-embed`); ohne die zweite Zeile behielt ihr
+   Code-Block `white-space: pre` und schob Rahmen und Editor über den Rand. */
+.cm-editor .cm-content.cm-lineWrapping .cm-live-block pre,
+.cm-editor .cm-content.cm-lineWrapping .cm-live-embed pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

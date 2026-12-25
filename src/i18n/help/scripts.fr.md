@@ -8,7 +8,7 @@ Les exemples de cette page sont volontairement présentés comme blocs de code ;
 
 L'exécution des scripts est **désactivée par défaut**. Sans activation, un bloc de script affiche son code source avec un bandeau d'information ; aucun environnement d'exécution n'est créé.
 
-Elle s'active sous **Paramètres → Comportement → Exécuter les blocs de script**. À l'activation, EM4me demande confirmation dans une boîte de dialogue dédiée (« Exécuter les blocs de script ? ») : seul « Activer » active l'option, « Annuler » la laisse désactivée. La désactivation se fait sans confirmation. L'activation est une décision de confiance délibérée : les scripts proviennent des documents ouverts. N'activez cette option que si vos propres documents sont dignes de confiance. Le basculement agit immédiatement dans toutes les fenêtres, sans redémarrage. Le même paramètre vaut pour l'étape de script des [workflows](workflows.md), qui exécute un bloc de script du fichier de workflow dans le même bac à sable, en lecture seule et avec la même limite de temps.
+Elle s'active sous **Paramètres → Comportement → Exécuter les blocs de script**. À la validation avec « Appliquer » ou « OK », EM4me demande confirmation dans une boîte de dialogue dédiée (« Exécuter les blocs de script ? ») : seul « Activer » active l'option, « Annuler » la laisse désactivée ; les autres modifications de la page s'appliquent malgré tout. La désactivation se fait sans confirmation. L'activation est une décision de confiance délibérée : les scripts proviennent des documents ouverts. N'activez cette option que si vos propres documents sont dignes de confiance. Une fois validé, le basculement agit immédiatement dans toutes les fenêtres, sans redémarrage. Le même paramètre vaut pour l'étape de script des [workflows](workflows.md), qui exécute un bloc de script du fichier de workflow dans le même bac à sable, en lecture seule et avec la même limite de temps.
 
 ## Limites d'exécution
 
@@ -34,7 +34,7 @@ pq.out('Résultat : ' + (6 * 7));
 
 Toutes les fonctions de données sont en lecture seule et travaillent sur un instantané de l'index pris au démarrage de l'exécution. Si l'ensemble des fichiers change, le bloc se relance automatiquement.
 
-- `pq.pages([source])` — tous les fichiers de l'espace de recherche comme objets de page, éventuellement filtrés par une source ; les modèles en sont absents, sauf si la source nomme leur dossier (voir Sources).
+- `pq.pages([source])` — tous les fichiers de l'espace de recherche comme objets de page, un document divisé comme une seule page, éventuellement filtrés par une source ; les modèles en sont absents, sauf si la source nomme leur dossier (voir Sources).
 - `pq.current()` — l'objet de page du document courant (ou `null`).
 - `pq.file(ref)` — une page par chemin absolu, chemin relatif à la racine ou nom logique (insensible à la casse) ; `null` si rien ne correspond.
 - `pq.blocks([source])` — les propriétés de bloc de l'espace de recherche (voir [Propriétés de bloc](block-properties.md)) ; seules les ancres actives comptent.

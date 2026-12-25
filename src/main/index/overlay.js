@@ -25,6 +25,9 @@
 // gemeldete Fall hatte dieselbe Datei in zwei Fenstern offen. Melden zwei
 // Fenster verschiedene Staende derselben Datei, gilt der zuletzt gemeldete —
 // dieselbe Regel, die beim Speichern ohnehin greift.
+// 4T-003185 (Epic 3E-000492): Ein ungespeicherter Stand geht dabei einem
+// unveraendert gemeldeten vor, gleich in welcher Reihenfolge die Fenster
+// melden (setBufferOverlay).
 // 4T-000948 (Befund E-01): Der Eintrag fuehrt neben dem Parse den ROH-TEXT, weil
 // die Wiki-Einbettung ihren Anker am Text schneidet (extractEmbedSnippet). Die
 // uebrigen Verbraucher sehen davon nichts: overlaysUnder reicht wie bisher
@@ -183,13 +186,16 @@ function ungespeichertePfadeUnter(root) {
 // und der Übertrag offener Aufgaben (pufferWeichtAb) lehnte bis zum Nachladen
 // im Fenster grundlos ab. Ein Fenster mit abweichendem, ungespeichertem Stand
 // bleibt unberührt. Schreibweise wie bei bufferTexteAllerFenster.
+// 4T-003185: Ohne alten Text (null, der Eintrag gehört einem ungespeicherten
+// Stand) folgen die als unverändert gemeldeten Stände.
 function folgeStaendeJeFenster(absPath, alterText, neuerText) {
   const ohneSchreibung = isFilesystemCaseInsensitive();
   const gesucht = ohneSchreibung ? absPath.toLowerCase() : absPath;
   for (const [pfad, jeFenster] of staendeJeFenster) {
     if ((ohneSchreibung ? pfad.toLowerCase() : pfad) !== gesucht) continue;
     for (const [fenster, stand] of jeFenster) {
-      if (stand.text === alterText) jeFenster.set(fenster, { ...stand, text: neuerText });
+      const folgt = alterText === null ? !stand.ungespeichert : stand.text === alterText;
+      if (folgt) jeFenster.set(fenster, { ...stand, text: neuerText });
     }
   }
 }
@@ -207,9 +213,35 @@ function folgeStaendeJeFenster(absPath, alterText, neuerText) {
 // ein solches Fenster aber nicht: bufferOwnerFor nennt nur den Besitzer eines
 // ungespeicherten Stands. Ohne Angabe gilt der Stand als ungespeichert, das
 // bisherige Verhalten.
+//
+// 4T-003185 (Epic 3E-000492): Meldet ein Fenster unverändert, während ein
+// anderes dieselbe Datei ungespeichert geändert hält, bleibt der Eintrag der
+// Schicht bei dessen jüngstem ungespeichertem Stand samt Besitzer. Vorher
+// überdeckte die unveränderte Meldung ihn: Ein Workflow aus dem unveränderten
+// Fenster fand keinen Besitzer, schrieb auf die Platte, und das andere Fenster
+// stand danach vor der Rückfrage oder verlor seine Eingaben. Der Stand des
+// Melders liegt weiter in der Ablage je Fenster.
 function setBufferOverlay(filePath, content, besitzer = null, ungespeichert = true) {
   if (typeof filePath !== 'string' || !filePath) return false;
   if (typeof content !== 'string') return false;
+  const unveraendert = ungespeichert === false;
+  if (unveraendert) {
+    merkeStandJeFenster(filePath, besitzer ?? null, content, false);
+    const vorrang = nachfolgerStand(filePath);
+    if (vorrang) {
+      const eintrag = bufferOverlays.get(filePath);
+      const gilt =
+        eintrag &&
+        eintrag.ungespeichert !== false &&
+        eintrag.besitzer === vorrang.besitzer &&
+        eintrag.text === vorrang.text;
+      if (!gilt) {
+        uebernimmNachfolger(filePath, vorrang);
+        overlayZaehler += 1;
+      }
+      return true;
+    }
+  }
   const parsed = mitKarteikarte(
     filePath,
     parseContent(filePath, content, definitionFuerSegment(filePath)),
@@ -220,7 +252,7 @@ function setBufferOverlay(filePath, content, besitzer = null, ungespeichert = tr
     besitzer: besitzer ?? null,
     ungespeichert: ungespeichert !== false,
   });
-  merkeStandJeFenster(filePath, besitzer ?? null, content, ungespeichert);
+  if (!unveraendert) merkeStandJeFenster(filePath, besitzer ?? null, content, ungespeichert);
   overlayZaehler += 1;
   meldePuffer(filePath, parsed.tasks);
   return true;
@@ -253,9 +285,23 @@ function folgePlattenStand(filePath, text) {
   if (typeof filePath !== 'string' || !filePath) return false;
   if (typeof text !== 'string') return false;
   const pfad = eintragsPfad(filePath);
-  if (pfad === null) return false;
+  if (pfad === null) {
+    // 4T-003185 (Zweitblick Runde 1, Hinweis 4): Ohne Eintrag kann ein Fenster
+    // die Datei trotzdem unverändert geöffnet halten, nämlich wenn das Fenster
+    // mit dem ungespeicherten Stand geschlossen wurde und kein Nachfolger blieb
+    // (clearBufferOverlaysOfOwner). Auch dessen Stand folgt der Platte.
+    folgeStaendeJeFenster(filePath, null, text);
+    return false;
+  }
   const eintrag = bufferOverlays.get(pfad);
-  if (!eintrag || eintrag.ungespeichert !== false) return false;
+  if (!eintrag) return false;
+  if (eintrag.ungespeichert !== false) {
+    // 4T-003185: Der Eintrag gehört einem ungespeicherten Stand und bleibt. Die
+    // unverändert geöffneten Fenster folgen der Platte trotzdem, sonst wiche ihr
+    // Stand bis zum Nachladen von ihr ab (siehe folgeStaendeJeFenster).
+    folgeStaendeJeFenster(pfad, null, text);
+    return false;
+  }
   const parsed = mitKarteikarte(pfad, parseContent(pfad, text, definitionFuerSegment(pfad)));
   bufferOverlays.set(pfad, { ...eintrag, parsed, text });
   folgeStaendeJeFenster(pfad, eintrag.text, text);
@@ -398,6 +444,37 @@ function bufferTextFor(absPath) {
   return null;
 }
 
+// 4T-003185 (Epic 3E-000492): Der ungespeicherte Stand eines Fensters für
+// diese Datei, oder null. Für Leser, denen ein unverändert geöffnetes Fenster
+// nichts sagen darf (die Schritte eines Workflows): Dessen Stand kann hinter
+// der Platte zurückliegen, solange das Fenster nicht neu geladen hat.
+// bufferTextFor liefert dagegen jeden gemeldeten Stand (Anzeige, Suche,
+// Datenbank). Schreibweise wie bei bufferTextFor.
+function ungespeicherterTextFor(absPath) {
+  const eintrag = ungespeicherterEintrag(absPath);
+  return eintrag ? eintrag.text : null;
+}
+
+// Der Eintrag mit ungespeichertem Stand für diese Datei, oder null: zuerst der
+// in genau dieser Schreibweise, sonst, wo das Dateisystem die Schreibweise
+// nicht unterscheidet, der erste in anderer Schreibweise. Text und Besitzer
+// (ungespeicherterTextFor, bufferOwnerFor) kommen aus demselben Eintrag
+// (Zweitblick Runde 1, Hinweis 1): Hielte ein Fenster die Datei in genau dieser
+// Schreibweise unverändert und ein zweites sie in anderer Schreibweise
+// ungespeichert, läse ein Schritt sonst den Text des zweiten Fensters und
+// schriebe über die Platte, weil sich kein Besitzer fände.
+function ungespeicherterEintrag(absPath) {
+  if (typeof absPath !== 'string' || !absPath) return null;
+  const genau = bufferOverlays.get(absPath);
+  if (genau && genau.ungespeichert !== false) return genau;
+  if (!isFilesystemCaseInsensitive()) return null;
+  const gesucht = absPath.toLowerCase();
+  for (const [pfad, e] of bufferOverlays) {
+    if (e.ungespeichert !== false && pfad.toLowerCase() === gesucht) return e;
+  }
+  return null;
+}
+
 // 4T-001727: Das Fenster, dessen ungespeicherter Stand fuer diese Datei gilt,
 // oder null, wenn keiner vorliegt oder der Melder unbekannt ist. Schreibweise
 // wie bei bufferTextFor.
@@ -409,21 +486,9 @@ function bufferTextFor(absPath) {
 // Text-Befehl, eine Erinnerung oder ein Handgriff der Aufgaben-Abfrage im
 // Fenster und machte ein unverändertes Dokument zu einem ungespeicherten.
 // bufferTextFor bleibt unberührt: Gelesen wird der gemeldete Stand weiter.
-function besitzerVon(eintrag) {
-  if (!eintrag || eintrag.ungespeichert === false) return null;
-  return eintrag.besitzer ?? null;
-}
-
 function bufferOwnerFor(absPath) {
-  if (typeof absPath !== 'string' || !absPath) return null;
-  const genau = bufferOverlays.get(absPath);
-  if (genau) return besitzerVon(genau);
-  if (!isFilesystemCaseInsensitive()) return null;
-  const gesucht = absPath.toLowerCase();
-  for (const [pfad, e] of bufferOverlays) {
-    if (pfad.toLowerCase() === gesucht) return besitzerVon(e);
-  }
-  return null;
+  const eintrag = ungespeicherterEintrag(absPath);
+  return eintrag ? (eintrag.besitzer ?? null) : null;
 }
 
 // Map-artige Sicht: Werte des Patches gewinnen, Schluessel beider Seiten sind
@@ -526,6 +591,7 @@ module.exports = {
   meldeOverlayAenderung,
   overlaysUnder,
   bufferTextFor,
+  ungespeicherterTextFor,
   bufferTexteAllerFenster,
   // 4T-003066: Ob und wo ein ungespeicherter Stand vorliegt.
   hatUngespeichertenStand,

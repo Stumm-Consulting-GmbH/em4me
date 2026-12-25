@@ -766,8 +766,9 @@ describe('Daten bleiben Text: kein Schlagwort im Index aus einem Wert (4T-002734
 // Nachtrag vom 2026-11-21 (Zweitblick Runde 1, Befund 1): Die Tabellen-Werkzeuge
 // des Editors (`table-edit.js`: «Tabelle formatieren», Zell-Bearbeitung der
 // Live-Ansicht) zerlegen die erzeugte Tabelle in dieselben Zellen wie die
-// Anzeige. Ein Strich nach einer geraden Zahl Rückstriche wäre für sie ein
-// Spalten-Trenner; deshalb steht der Strich in Text aus Daten als `&#124;`.
+// Anzeige. Bis 4T-003218 war ein Strich nach einer geraden Zahl Rückstriche für
+// sie ein Spalten-Trenner, für die Anzeige nicht; seither werten beide allein das
+// Zeichen davor. Der Strich in Text aus Daten steht weiter als `&#124;`.
 describe('Daten bleiben Text: Tabellen-Werkzeuge zerlegen wie die Anzeige (4T-002734)', () => {
   const { parsePipeTable, parseTableCells } = require('../../src/shared/markdown/table-edit.js');
   // Roh-Text einer Zelle in den Text, den die Anzeige zeigt: erst die

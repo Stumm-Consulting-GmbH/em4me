@@ -187,7 +187,8 @@ function meldeErgebnis(antwort) {
     return;
   }
   const key = `database.csvExport.error.${antwort.code}`;
-  const text = t(key) !== key ? t(key) : t('database.csvExport.error.unavailable');
+  const roh = t(key) !== key ? t(key) : t('database.csvExport.error.unavailable');
+  const text = fuelle(roh, { datei: antwort.datei || '' });
   showStatusbarHint(key, { text, duration: 6000, error: true });
 }
 

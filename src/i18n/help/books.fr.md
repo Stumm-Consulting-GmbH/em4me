@@ -104,12 +104,12 @@ Aux extrémités, il n'y a pas de bouclage. Au lieu de sauter silencieusement à
 
 ## Déplacer les fichiers de chapitre
 
-Comme l'emplacement du dossier est libre, sa modification dispose d'une commande propre : **Déplacer le fichier du chapitre…** dans le menu contextuel d'une entrée. Elle demande un dossier cible à l'intérieur du dossier du livre et y déplace le fichier. Deux choses suivent :
+Comme l'emplacement du dossier est libre, sa modification dispose d'une commande propre : **Déplacer le fichier du chapitre…** dans le menu contextuel d'une entrée. Elle demande un dossier cible à l'intérieur du dossier du livre et y déplace le fichier, pour un [document divisé](document-parts.md) avec toutes ses parties ; les sous-pages restent à leur place. Deux choses suivent :
 
 - les **références** au fichier depuis d'autres documents,
 - l'**arbre des chapitres**, dont l'entrée conserve la même place et les mêmes sous-chapitres.
 
-Une cible hors du dossier du livre est refusée, tout comme une cible qui contient déjà un fichier de ce nom. Le fichier du livre lui-même ne se déplace pas. Renommer un fichier de chapitre fonctionne comme pour tout autre fichier et met à jour l'arbre des chapitres de la même façon.
+Une cible hors du dossier du livre est refusée, tout comme une cible qui contient déjà un fichier de ce nom ou un fichier portant le nom de l'une de ses parties. Le message nomme le fichier qui occupe le nom. Il peut s'agir d'une partie restante d'un document divisé supprimé auparavant ; renommer ou déplacer ce fichier, ou le supprimer s'il n'est plus utile, règle le problème. Le fichier du livre lui-même ne se déplace pas. Renommer un fichier de chapitre fonctionne comme pour tout autre fichier et met à jour l'arbre des chapitres de la même façon.
 
 ## Réparer les chapitres manquants
 

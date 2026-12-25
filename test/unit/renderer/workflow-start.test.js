@@ -63,8 +63,9 @@ Object.assign(window.api, {
   ),
   templatesRead: async (p) =>
     p in dateien ? { ok: true, content: dateien[p] } : { ok: false, error: 'x' },
-  workflowStep: async (pfad, step) => {
-    schritte.push({ pfad, step });
+  // 4T-003400: `lauf` nur festgehalten, wenn das Fenster es mitschickt.
+  workflowStep: async (pfad, step, lauf) => {
+    schritte.push(lauf === undefined ? { pfad, step } : { pfad, step, lauf });
     if (schrittAntwort) return schrittAntwort(step);
     return { ok: true, line: step.line, keyword: step.keyword, effect: { kind: 'created' } };
   },
@@ -589,6 +590,34 @@ describe('Datenbank-Schritte beim Start (4T-002545)', () => {
         record: 'r-00003',
         transaction: 12,
       },
+    ]);
+  });
+
+  // 4T-003400 (Nachtrag Fehler-Release 2): Eine Wirkung im ungespeicherten
+  // Stand eines anderen Fensters steht so im Journal, und ihr Pfad reist mit
+  // den folgenden Schritten desselben Laufs zum Hauptprozess.
+  it('nach einer Wirkung im anderen Fenster nennt das Journal es, und copy erfährt den Pfad', async () => {
+    schrittAntwort = (step) => ({
+      ok: true,
+      line: step.line,
+      keyword: step.keyword,
+      effect:
+        step.keyword === 'append'
+          ? { kind: 'edited', paths: ['C:/b/Notiz.md'], via: 'otherBuffer' }
+          : { kind: 'copied', paths: ['C:/b/Kopie.md'], via: 'otherBuffer' },
+    });
+    expect(
+      await starteWorkflow({
+        path: 'C:/b/A.md',
+        text: W('A', 'append "Notiz.md" from-section "Neu"', 'copy "Notiz.md" "Kopie.md"'),
+      }),
+    ).toBe(true);
+    expect(schritte.map((x) => x.step.keyword)).toEqual(['append', 'copy']);
+    expect(schritte[0]).not.toHaveProperty('lauf');
+    expect(schritte[1].lauf).toEqual({ otherBufferPaths: ['C:/b/Notiz.md'] });
+    expect(laeufe[0].run.journal).toEqual([
+      { line: 7, command: 'append', path: 'C:/b/Notiz.md', otherWindow: true },
+      { line: 8, command: 'copy', path: 'C:/b/Kopie.md', otherWindow: true },
     ]);
   });
 });

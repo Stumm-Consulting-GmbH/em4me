@@ -229,6 +229,20 @@ function writePartLine(text, zuordnung) {
   return { ok: true, text: (hadBom ? BOM : '') + written.text };
 }
 
+// Nachtrag vom 2026-12-23 zu 4T-003181: Gibt `text` die Zuordnungs-Zeile von
+// `vorbild`, oder keine, wenn `vorbild` keine trägt. Stimmen beide schon
+// überein, kommt `text` unverändert zurück; lässt sich sein Kopf nicht
+// umschreiben, null. Gebraucht von der Anzeige, wenn ein Speichern einen Text
+// zurückschickt, der sich vom gesendeten nur in dieser Zeile unterscheidet.
+function withPartLineOf(text, vorbild) {
+  const soll = readPartLine(vorbild);
+  const ist = readPartLine(text);
+  const schluessel = (z) => (z ? `${z.schemaVersion}|${z.index}|${z.base}` : null);
+  if (schluessel(ist) === schluessel(soll)) return String(text == null ? '' : text);
+  const neu = writePartLine(text, soll ? { index: soll.index, base: soll.base } : null);
+  return neu.ok ? neu.text : null;
+}
+
 module.exports = {
   PART_SEP,
   PART_INFIX,
@@ -247,4 +261,5 @@ module.exports = {
   isBlankPartBase,
   readPartLine,
   writePartLine,
+  withPartLineOf,
 };

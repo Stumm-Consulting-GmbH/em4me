@@ -587,6 +587,198 @@ describe('Auswahl ueber den Neuaufbau der Liste (4T-001921)', () => {
   });
 });
 
+// 4T-002224: Im Ersetzen-Modus kann der Tastatur-Fokus auch auf einem Ankreuzfeld
+// stehen. Einen Lauf mit derselben Anfrage löst der Anwender dort nicht selbst
+// aus (Ansichts-Wechsel, Eingabe im Dokument); ohne Rückgabe landete der Fokus
+// auf BODY, und die Leertaste schaltete nichts mehr.
+describe('Fokus auf einem Ankreuzfeld über den Neuaufbau der Liste (4T-002224)', () => {
+  // Der Bestand ohne die Fundstellen, für die `weg` zutrifft. Eine Datei ohne
+  // Fundstellen liefert der Suchraum-Kern nicht als Gruppe, sie entfällt mit.
+  function ohne(weg) {
+    const b = bestand();
+    b.treffer = b.treffer.filter((tr, i) => !weg(tr, i));
+    for (const g of b.gruppen) g.anzahl = b.treffer.filter((tr) => tr.gruppe === g.gruppe).length;
+    b.gruppen = b.gruppen.filter((g) => g.anzahl > 0);
+    return b;
+  }
+
+  function gewaehlteZeile() {
+    return liste().querySelector('.search-results-item.selected');
+  }
+
+  beforeEach(() => {
+    zeigeTreffer(bestand());
+    setzeErsetzenModus(true);
+  });
+
+  it('4T-002224: bleibt auf dem Ankreuzfeld derselben Fundstelle', () => {
+    const vorher = trefferFelder()[3]; // unter/beta.md, Offset 5
+    vorher.focus();
+    expect(document.activeElement).toBe(vorher);
+
+    zeigeTreffer(bestand());
+
+    expect(document.activeElement).not.toBe(vorher); // das Feld ist neu gebaut
+    expect(document.activeElement).toBe(trefferFelder()[3]);
+    // Die Auswahl der Zeilen ist davon unberührt.
+    expect(aktuelleAuswahl()).toBe(0);
+  });
+
+  it('4T-002224: folgt der Fundstelle, wenn davor eine andere entfällt', () => {
+    trefferFelder()[3].focus();
+
+    zeigeTreffer(ohne((tr, i) => i === 1));
+
+    expect(document.activeElement).toBe(trefferFelder()[2]);
+    expect(document.activeElement.dataset.schluessel).toContain('unter/beta.md');
+  });
+
+  it('4T-002224: bleibt auf dem Ankreuzfeld derselben Datei', () => {
+    gruppenFelder()[1].focus();
+
+    zeigeTreffer(bestand());
+
+    expect(document.activeElement).toBe(gruppenFelder()[1]);
+  });
+
+  it('4T-002224: geht auf die gewählte Zeile, wenn die Fundstelle entfällt', () => {
+    setzeAuswahl(1);
+    trefferFelder()[3].focus();
+
+    zeigeTreffer(ohne((tr, i) => i === 3));
+
+    expect(aktuelleAuswahl()).toBe(1);
+    expect(document.activeElement).toBe(gewaehlteZeile());
+  });
+
+  it('4T-002224: geht auf die gewählte Zeile, wenn die Datei entfällt', () => {
+    setzeAuswahl(1);
+    gruppenFelder()[1].focus();
+
+    zeigeTreffer(ohne((tr) => tr.gruppe === 'unter/beta.md'));
+
+    expect(document.activeElement).toBe(gewaehlteZeile());
+  });
+
+  it('4T-002224: lässt einen Fokus außerhalb der Liste auch im Ersetzen-Modus stehen', () => {
+    const feld = document.createElement('input');
+    document.body.appendChild(feld);
+    feld.focus();
+
+    zeigeTreffer(bestand());
+
+    expect(document.activeElement).toBe(feld);
+    feld.remove();
+  });
+});
+
+// 4T-002224: Dieselbe Regel gilt, wenn der Suchlauf oder ein Sprung den Zeiger
+// über die Liste legt (setzeRaumIndex, setzeAuswahl): Auch das zeichnet neu.
+describe('Fokus in der Liste über den F3-Zeiger (4T-002224)', () => {
+  const MUSTER = /Notiz/gm;
+  let geliefert;
+
+  function gewaehlteZeile() {
+    return liste().querySelector('.search-results-item.selected');
+  }
+
+  // Die letzte Fundstelle entfällt: Eine Auswahl auf ihr trägt dann weder über
+  // den Schlüssel noch über den Index, und der Lauf legt den F3-Zeiger auf.
+  function ohneLetzte() {
+    const b = bestand();
+    b.treffer.pop();
+    b.gruppen[1].anzahl = 1;
+    return b;
+  }
+
+  beforeEach(async () => {
+    geliefert = bestand();
+    lauf.registriereLieferant('area', async () => geliefert);
+    lauf.leereRaumBestand(null);
+    await lauf.sucheImRaum('area', MUSTER);
+    setzeErsetzenModus(true);
+    lauf.setzeRaumIndex(1);
+  });
+
+  it('4T-002224: bleibt auf dem Ankreuzfeld, wenn der Lauf den F3-Zeiger auflegt', async () => {
+    setzeAuswahl(4);
+    trefferFelder()[0].focus();
+    geliefert = ohneLetzte();
+
+    await lauf.sucheImRaum('area', MUSTER, { behalteIndex: true });
+
+    expect(aktuelleAuswahl()).toBe(1);
+    expect(document.activeElement).toBe(trefferFelder()[0]);
+  });
+
+  it('4T-002224: geht auf die Zeile des F3-Zeigers, wenn das Feld dabei entfällt', async () => {
+    setzeAuswahl(4);
+    trefferFelder()[4].focus();
+    geliefert = ohneLetzte();
+
+    await lauf.sucheImRaum('area', MUSTER, { behalteIndex: true });
+
+    expect(aktuelleAuswahl()).toBe(1);
+    expect(document.activeElement).toBe(gewaehlteZeile());
+  });
+
+  it('4T-002224: folgt bei F3 von einer Trefferzeile auf die neu gewählte', () => {
+    setzeAuswahl(1, { fokus: true });
+
+    lauf.naechsterRaumTreffer();
+
+    expect(aktuelleAuswahl()).toBe(2);
+    expect(document.activeElement).toBe(gewaehlteZeile());
+  });
+
+  it('4T-002224: bleibt bei F3 auf dem fokussierten Ankreuzfeld', () => {
+    trefferFelder()[3].focus();
+
+    lauf.naechsterRaumTreffer();
+
+    expect(aktuelleAuswahl()).toBe(2);
+    expect(document.activeElement).toBe(trefferFelder()[3]);
+  });
+
+  it('4T-002224: bleibt bei F3 im Suchfeld', () => {
+    const suchfeld = document.createElement('input');
+    document.body.appendChild(suchfeld);
+    suchfeld.focus();
+
+    lauf.naechsterRaumTreffer();
+    lauf.vorherigerRaumTreffer();
+
+    expect(document.activeElement).toBe(suchfeld);
+    suchfeld.remove();
+  });
+
+  it('4T-002224: ein Fokus-Wechsel in den Editor nach der Eingabetaste gewinnt', async () => {
+    const { initSearchResultsPanel } =
+      await import('../../../src/renderer/modules/search/search-panel.js');
+    initSearchResultsPanel();
+    const editor = document.createElement('textarea');
+    document.body.appendChild(editor);
+    // Reihenfolge wie in app-bindings.js: erst der Zeiger, dann der Sprung.
+    let sprung = null;
+    setzeSprungHandler((tr, index) => {
+      lauf.setzeRaumIndex(index);
+      sprung = Promise.resolve().then(() => editor.focus());
+    });
+    setzeAuswahl(2, { fokus: true });
+
+    document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await sprung;
+    expect(document.activeElement).toBe(editor);
+
+    // Der Sprung zieht einen Lauf nach sich; auch er holt den Fokus nicht zurück.
+    await lauf.sucheImRaum('area', MUSTER, { behalteIndex: true });
+    expect(document.activeElement).toBe(editor);
+    editor.remove();
+  });
+});
+
 // 4T-001921: Der Suchlauf kennt zwei Auswahl-Zustaende, den F3-Zeiger der
 // Suchleiste und die Auswahl des Panels. Ein Neuzeichen-Lauf legt den Zeiger
 // nicht mehr ueber eine gehaltene Panel-Auswahl; ein F3-Sprung bewegt die

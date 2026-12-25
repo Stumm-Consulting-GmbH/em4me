@@ -50,6 +50,7 @@ const {
 const { kopfDateien, bestandFuer } = require('./record-regel-hilfen.js');
 const { createTemplateExclusion } = require('../index/query-templates.js');
 const { KONSISTENZ_BEFUNDE, befund } = require('./konsistenz-befunde.js');
+const { isPartBasename } = require('../../shared/document-parts.js');
 
 /**
  * Die Befunde der Kartei-Form an einer Tabelle.
@@ -111,6 +112,8 @@ async function andereKarteiTabellen(lauf, sicht, kopf) {
 
 // Text und Dateikopf eines Dokuments, oder null, wenn es sich nicht lesen
 // lässt. Den Text braucht die Profil-Auflösung für die Schlagworte im Körper.
+// `unlesbar` trägt die erste Zeile der Meldung, wenn ein Dateikopf da ist, aber
+// nicht gelesen werden kann (4T-003219); sonst null.
 async function dokumentVon(fsp, pfad) {
   let roh;
   try {
@@ -119,7 +122,10 @@ async function dokumentVon(fsp, pfad) {
     return null;
   }
   const text = roh.charCodeAt(0) === 0xfeff ? roh.slice(1) : roh;
-  return { text, frontmatter: extractFrontmatter(text).data };
+  const kopf = extractFrontmatter(text);
+  const unlesbar =
+    kopf.data === null && kopf.parseError ? String(kopf.parseError).split('\n')[0] : null;
+  return { text, frontmatter: kopf.data, unlesbar };
 }
 
 // 4T-002387 (Schnitt C, F5 A): Die Profil-Felder einer Karteikarte, die ein
@@ -165,10 +171,27 @@ async function karteikartenBefunde(ziel, kopfStelle, { lauf, sicht, istVorlage, 
   );
   for (const pfad of kandidaten.sort()) {
     const dokument = await dokumentVon(lauf.fsp, pfad);
-    if (dokument === null || dokument.frontmatter === null) continue;
+    if (dokument === null) continue;
+    const name = path.basename(pfad, path.extname(pfad));
+    // 4T-003219: Ein Dateikopf, der sich nicht lesen lässt, fällt aus der
+    // Tabelle; die Prüfung nennt ihn, statt ihn still zu übergehen.
+    // Vorlage und Teil-Datei eines geteilten Dokuments wären auch lesbar keine
+    // Karteikarte; für sie gilt der Befund nicht.
+    const keineKarte = isPartBasename(name) || (istVorlage !== null && istVorlage(pfad));
+    if (dokument.unlesbar !== null && !keineKarte) {
+      befunde.push(
+        befund(KONSISTENZ_BEFUNDE.karteikarteUnlesbar, {
+          ...kopfStelle,
+          datei: pfad,
+          wert: name,
+          grund: dokument.unlesbar,
+        }),
+      );
+      continue;
+    }
+    if (dokument.frontmatter === null) continue;
     const { frontmatter } = dokument;
     const art = karteikartenArt({ pfad, frontmatter, tabellenPfad: kopf, istVorlage });
-    const name = path.basename(pfad, path.extname(pfad));
     if (art.art === KARTEIKARTEN_ARTEN.ohneKennung) {
       const code = art.hinweis ? 'karteiKennungUnbrauchbar' : 'karteiOhneKennung';
       befunde.push(befund(KONSISTENZ_BEFUNDE[code], { ...kopfStelle, datei: pfad, wert: name }));

@@ -181,6 +181,8 @@ SORT file.name
 
 ![[Long Books]]
 
+Embedding is switched on from the working mode **Advanced**; in Beginner mode a link to the query file stands here instead.
+
 ## A query as a chart
 
 `DISPLAY bar` and `DISPLAY line` draw the result of a table query instead of listing it. Every row of the table becomes a category, labelled with what the table shows at the front, and every column with numbers becomes a series.

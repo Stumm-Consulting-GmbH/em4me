@@ -1,6 +1,6 @@
 # Constructions de bloc
 
-Extensions de bloc au-delà du cœur Markdown. Chaque chapitre montre la syntaxe en bloc de code et le résultat rendu juste en dessous ; la vue scindée les met côte à côte.
+Extensions de bloc au-delà du cœur Markdown. Chaque chapitre montre la syntaxe en bloc de code et le résultat rendu juste en dessous ; la vue partagée les met côte à côte.
 
 ## Callouts
 

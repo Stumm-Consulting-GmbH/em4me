@@ -46,7 +46,7 @@ const { zellTexte } = require('../../shared/database/record-write.js');
 const { anzeigeSpalte } = require('../../shared/database/record-identity.js');
 const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/record-verweis.js');
 const { pathCompareKey } = require('../../shared/platform.js');
-const { ART_LOESCHEN } = require('./record-auftrag-pruefung.js');
+const { ART_LOESCHEN, LAGEN } = require('./record-auftrag-pruefung.js');
 const { datensatzVon } = require('./record-auftrag-plan.js');
 const { tabellenName } = require('./table-catalog.js');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
@@ -288,6 +288,12 @@ async function pruefe({ bereichsWurzel, schritte, bestaende, tabellenSicht, fsp 
       const tabelle = await bestandFuer(lauf, kopf);
       // Die Tabelle zeigt nachweislich auf das Ziel, ihre Datensätze lassen sich
       // aber nicht lesen: Ob jemand abhängt, ist offen, und offen heißt abweisen.
+      if (!tabelle.ok && tabelle.lage.code === LAGEN.teilPasstNicht) {
+        const zieltabelle = tabellenName(kopf);
+        const { datei } = tabelle.lage;
+        befunde.push(regelBefund(REGEL_LAGEN.teilPasstNicht, { ...stelle, zieltabelle, datei }));
+        continue;
+      }
       if (!tabelle.ok) {
         befunde.push(
           regelBefund(REGEL_LAGEN.unerwartet, {

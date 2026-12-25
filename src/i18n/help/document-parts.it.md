@@ -14,7 +14,7 @@ Se il salvataggio automatico è attivo in secondo piano, non viene diviso nulla 
 
 Un **workflow** continua a scrivere indiviso un documento comune che raggiunge per la prima volta la dimensione di divisione, senza chiedere; viene diviso al successivo salvataggio manuale con l'annuncio consueto (pagina [Workflow](workflows.md), sezione «Comandi di testo e file della banca dati»).
 
-**Per le tabelle di banca dati tutto questo funziona in modo un po' diverso.** Un file di tabella della [banca dati](database.md) è un archivio tecnico e non il tuo testo: viene diviso già a partire da circa 0,7 MB, il taglio si colloca tra due record anziché prima di un titolo, e non viene annunciato nulla — quel file non è mai stato un luogo in cui lavorare a mano. Tutto il resto di questa pagina vale per esso invariato, con un'eccezione: la ricerca sull'area accoglie un file di tabella senza i suoi record, in qualunque parte si trovino.
+**Per le tabelle di banca dati tutto questo funziona in modo un po' diverso.** Un file di tabella della [banca dati](database.md) è un archivio tecnico e non il tuo testo: viene diviso già a partire da circa 0,7 MB, il taglio si colloca tra due record anziché prima di un titolo, e non viene annunciato nulla — quel file non è mai stato un luogo in cui lavorare a mano. Tutto il resto di questa pagina vale per esso invariato, con un'eccezione: la ricerca sull'area accoglie un file di tabella senza i suoi record, in qualunque parte si trovino. A ciò si aggiunge che un file che ha soltanto il nome di una parte blocca le modifiche a una tabella suddivisa finché la situazione non è risolta (pagina [Banca dati](database.md), sezione «Suddivisione di grandi insiemi di dati»).
 
 ## Dove avviene il taglio
 
@@ -44,7 +44,7 @@ Diario di viaggio•part-00003.md
 
 Il separatore è il **punto elenco** `•`. È volutamente diverso da quello delle [sottopagine](subpages.md), che usano la barra di divisione `∕`: una parte non è una sottopagina, e le due devono distinguersi a colpo d'occhio.
 
-Se nella cartella c'è già un file il cui nome corrisponde a una parte ma che non appartiene a questo documento, la **prima divisione** non lo sostituisce mai. Il documento resta allora indiviso nel suo file, e la barra di stato ne indica una volta il motivo. Anche un workflow in questo caso scrive il documento indiviso, senza avviso. Una volta rinominato o spostato l'altro file, il salvataggio successivo divide come di consueto.
+Se nella cartella c'è già un file il cui nome corrisponde a una parte ma che non appartiene a questo documento, la **prima divisione** non lo sostituisce mai. Il documento resta allora indiviso nel suo file, e la barra di stato ne indica una volta il motivo. Anche un workflow in questo caso scrive il documento indiviso, senza avviso. Una volta rinominato o spostato l'altro file, il salvataggio successivo divide come di consueto. Se il documento è già diviso e un file del genere occupa il nome della sua parte successiva, il salvataggio viene rifiutato. Il messaggio nomina il file, non viene scritto nulla e il testo resta nella scheda.
 
 Ogni file di parte è un normale file Markdown, leggibile per sé. Nella sua intestazione si trova una riga tecnica che annota la sua appartenenza e la sua posizione:
 
@@ -61,7 +61,9 @@ Poco, ed è voluto:
 - **Scheda ed editor** mostrano un documento continuo.
 - **L'elenco file dell'area** mostra solo il documento, non le sue parti.
 - **La ricerca** segnala un risultato di una parte successiva come risultato del documento; il salto lo apre nel punto trovato.
-- **La rinomina** porta con sé tutte le parti.
+- **Rinomina, spostamento ed eliminazione** portano con sé tutte le parti, anche quando si sposta un file di capitolo in un libro e in un workflow. Se nella destinazione esiste già un file con il nome del documento o di una delle sue parti, l'operazione viene rifiutata e nessun file si sposta. Il messaggio nomina il file che occupa il nome. Può essere una parte rimasta di un documento diviso eliminato in precedenza; rinominare o spostare questo file, oppure eliminarlo se non serve più, risolve il problema. Anche un file accanto al documento che ha soltanto il nome di una delle sue parti ferma la rinomina e lo spostamento, anche se il documento non è diviso: il messaggio lo nomina, e nessun file si sposta. Se all'eliminazione resta indietro una parte, il messaggio la nomina.
+- **Le query** con `LIST` o `TABLE` e l'estrazione dei dati dei blocchi di script riportano il documento in una sola riga, con le etichette e i collegamenti di tutte le parti; dimensione e data di modifica valgono per l'intero documento.
+- **I backlink** riportano un collegamento da una parte successiva sotto il nome del documento. Un clic su di esso o sul testo di un'attività in una query apre il documento nel punto trovato, senza una seconda scheda.
 - **L'intestazione del primo file** porta la riga di appartenenza. È la traccia visibile della divisione e compare anche nelle proprietà.
 
 Nel gestore file del tuo sistema continui a vedere le parti: sono file reali nella tua cartella.
@@ -72,7 +74,17 @@ Se all'apertura manca una parte, perché è stata eliminata, spostata o non anco
 
 Ci sono due vie d'uscita. Rimetti al suo posto il file mancante e il documento sarà di nuovo completo e modificabile alla prossima apertura, senza che tu debba ripristinare nulla. Oppure elimina il file di accompagnamento `.mdd` del documento se vuoi continuare senza quella parte: vi si trova l'elenco delle parti che rende visibile la lacuna.
 
+Se nella cartella c'è un file che ha il nome di una parte ma non porta una riga di appartenenza corrispondente, l'applicazione lo tralascia e lo nomina all'apertura. Se è l'ultimo file, il documento resta modificabile; se così manca una parte nel mezzo, si apre in sola lettura. Se il file non appartiene al documento, basta rinominarlo o spostarlo; se vi appartiene, occorre ripristinare nella sua intestazione la riga di appartenenza, che il messaggio riporta alla lettera.
+
 Se una parte è stata **modificata** al di fuori dell'applicazione, il salvataggio segnala un conflitto e non sovrascrive nulla.
+
+## Salva con nome e copie autonome
+
+**«Salva con nome…»** trasforma un documento diviso in un file autonomo: porta l'intero testo, ma nessuna riga di appartenenza, e quindi non appartiene più all'originale. Ciò che vi modifichi e salvi in seguito lascia invariati tutti i file dell'originale. Se scegli come destinazione il file del documento stesso, il comando agisce come «Salva». Se la destinazione appartiene a un altro documento diviso, l'applicazione non lo sostituisce; un messaggio lo dice, e la finestra di salvataggio compare di nuovo.
+
+Se mancava una parte già all'apertura, «Salva con nome…» non scrive nulla e nomina la parte mancante. Se una parte scompare solo dopo che il documento era stato aperto per intero, il testo nella scheda è ancora completo: «Salva con nome…» in un altro luogo lo mette allora al sicuro come documento autonomo, anche se il salvataggio era stato respinto in precedenza.
+
+Allo stesso modo nascono autonomi e con l'intero testo l'esportazione come Markdown portabile, un nuovo file da un modello che è esso stesso diviso e un documento diviso riposto come allegato. Se manca una parte, non nasce alcun file.
 
 ## Riunire le parti
 

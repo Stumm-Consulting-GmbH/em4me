@@ -8,7 +8,7 @@ The examples on this page are deliberately set as code blocks; the manual page i
 
 Script execution is **off by default**. Without activation, a script block shows its source with a notice banner; no execution environment is created.
 
-It is enabled under **Settings → Behavior → Run script blocks**. When you switch it on, EM4me asks in a dialog of its own ("Run script blocks?"): only "Turn on" enables the setting, "Cancel" leaves it off. Switching it off needs no confirmation. Activation is a deliberate trust decision: scripts come from the opened documents. Only enable it if your own documents are trustworthy. Toggling takes effect immediately in all windows, without a restart. The same setting applies to the script step of [workflows](workflows.md), which runs a script block of the workflow file in the same sandbox, read-only and with the same time limit.
+It is enabled under **Settings → Behavior → Run script blocks**. When you apply the settings with "Apply" or "OK", EM4me asks in a dialog of its own ("Run script blocks?"): only "Turn on" enables the setting, "Cancel" leaves it off; other changes on the page still take effect. Switching it off needs no confirmation. Activation is a deliberate trust decision: scripts come from the opened documents. Only enable it if your own documents are trustworthy. Once applied, toggling takes effect immediately in all windows, without a restart. The same setting applies to the script step of [workflows](workflows.md), which runs a script block of the workflow file in the same sandbox, read-only and with the same time limit.
 
 ## Runtime limits
 
@@ -34,7 +34,7 @@ pq.out('Result: ' + (6 * 7));
 
 All data functions are read-only and work on a snapshot of the index taken at the start of the run. If the file set changes, the block re-runs automatically.
 
-- `pq.pages([source])` — all files of the search space as page objects, optionally filtered by a source; templates are left out unless the source names their folder (see Sources).
+- `pq.pages([source])` — all files of the search space as page objects, a split document as one page, optionally filtered by a source; templates are left out unless the source names their folder (see Sources).
 - `pq.current()` — the page object of the own document (or `null`).
 - `pq.file(ref)` — a page by absolute path, root-relative path, or logical name (case-insensitive); `null` if nothing matches.
 - `pq.blocks([source])` — the block properties of the search space (see [Block properties](block-properties.md)); only active anchors count.
