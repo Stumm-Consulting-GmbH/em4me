@@ -241,8 +241,8 @@ describe('Portable-Export: Beschriftungen der Ereignis-Tabelle (4T-001594)', () 
     // statt als roher Schlüssel-Name. Der erwartete Text stammt aus der
     // Sprachdatei, nicht aus der Tastatur — der Wortlaut darf sich ändern, die
     // Aussage nicht.
-    expect(out).toContain(EN['events.span.label']);
-    expect(out).not.toContain('events.span.label');
+    expect(out).toContain(EN['events.column.diffOrEnd']);
+    expect(out).not.toContain('events.column.diffOrEnd');
   });
 });
 
@@ -262,24 +262,24 @@ describe('Portable-Export: Rückfall je Beschriftung auf Englisch (4T-001595)', 
   });
 
   it('füllt eine fehlende Beschriftung englisch auf und lässt die übrigen eigen', () => {
-    // Der Katalog kennt die Zeitpunkt-Spalte, nicht aber die Dauer-Angabe.
+    // Der Katalog kennt die Zeitpunkt-Spalte, nicht aber die Differenz-Spalte.
     const out = convertMarkdownPortable(`${EREIGNIS_BLOCK}\n`, true, 'custom:nds', {
       'events.column.date': 'Tiedpunkt',
     });
     expect(out).toContain('Tiedpunkt');
-    expect(out).toContain(EN['events.span.label']);
+    expect(out).toContain(EN['events.column.diffOrEnd']);
     // AK2: Ein roher Schlüssel-Name erscheint nicht mehr.
-    expect(out).not.toContain('events.span.label');
+    expect(out).not.toContain('events.column.diffOrEnd');
     expect(out).not.toContain('events.column.date');
   });
 
   it('lässt eine mitgelieferte Fassung unverändert bei ihren eigenen Texten (AK6)', () => {
     const out = convertMarkdownPortable(`${EREIGNIS_BLOCK}\n`, true, 'de');
     expect(out).toContain(DE['events.column.date']);
-    expect(out).toContain(DE['events.span.label']);
+    expect(out).toContain(DE['events.column.diffOrEnd']);
     // Kein englischer Einschlag: Der Rückfall greift bei schlüsselgleichen
     // Katalogen an keiner Stelle.
-    expect(out).not.toContain(EN['events.span.label']);
+    expect(out).not.toContain(EN['events.column.diffOrEnd']);
   });
 });
 

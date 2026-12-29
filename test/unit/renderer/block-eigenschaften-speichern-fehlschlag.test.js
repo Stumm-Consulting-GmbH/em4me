@@ -69,6 +69,8 @@ const { state, getPaneEls } = await import('../../../src/renderer/modules/app/ap
 const { paneEditors } = await import('../../../src/renderer/modules/editor/editor.js');
 const panel = await import('../../../src/renderer/modules/properties/block-props-panel.js');
 const speichern = await import('../../../src/renderer/modules/properties/block-props-save.js');
+const { sichereLetzteEingaben } =
+  await import('../../../src/renderer/modules/app/letzte-eingaben.js');
 
 const PFAD = 'C:/bereich/doku.md';
 const TEXT = 'Erster Absatz ^a1\n\nZweiter Absatz ^b2\n';
@@ -247,5 +249,20 @@ describe('Block-Eigenschaften: gescheitertes Speichern wird gemeldet (4T-003135)
     expect(platte.weg).toBeUndefined();
     expect(els().blockPropsOrphansList.querySelectorAll('.block-props-orphan')).toHaveLength(0);
     expect(lauf.hinweise).toEqual([]);
+  });
+});
+
+describe('Block-Eigenschaften: letzte Zeichen vor dem Schließen des Fensters (4T-003458)', () => {
+  it('die Eingabe steht in der Begleitdatei, bevor das Schließen weitergeht', async () => {
+    const schreibe = window.api.writeBlockData;
+    window.api.writeBlockData = vi.fn(async (...args) => {
+      await new Promise((r) => setTimeout(r, 20));
+      return schreibe(...args);
+    });
+    wertFeld().value = 'y';
+    speichern.scheduleSaveBlockProps(0);
+    await sichereLetzteEingaben(async () => 'cancel');
+    expect(platte.a1.values.titel).toBe('y');
+    expect(window.api.writeBlockData).toHaveBeenCalledTimes(1);
   });
 });

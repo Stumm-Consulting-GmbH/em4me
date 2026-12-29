@@ -90,7 +90,7 @@ describe('Geteiltes Dokument: Schreibziel nach dem Merkmal «ungespeichert» (4T
       windows: new Map([[7, { isDestroyed: () => false }]]),
       backlinks: index,
       resolveHistoryFor: async () => ({ effective: false }),
-      recordMddOnSave: async () => {},
+      recordMddOnSave: async () => ({ ok: true }),
       bufferRequests: {
         request: async (_fenster, pfad) => {
           anfragen.push(pfad);
@@ -234,7 +234,7 @@ describe('Quelle «aus einem Abschnitt» aus einer geteilten Workflow-Datei (4T-
       backlinks,
       resolveHistoryFor: async () => ({ effective: false }),
       readPreviousTextFor: async () => null,
-      recordMddOnSave: async () => {},
+      recordMddOnSave: async () => ({ ok: true }),
     });
     fs.writeFileSync(path.join(root, 'Ziel.md'), '');
     const lauf = (workflowAbs) =>

@@ -28,6 +28,11 @@ let laufend = null;
 // überlebt eine Index-Meldung und fällt erst mit dem Bereichs-Wechsel weg;
 // aus ihr antwortet `istDatenbankBereichSofort()` ohne Warten.
 let zuletztBereit = null;
+// 4T-003241: Der Status der letzten Antwort für den gebundenen Bereich, null
+// vor der ersten. Er überlebt wie `zuletztBereit` eine Index-Meldung, damit
+// die synchronen Frager zwischen «wird noch eingelesen» und «keine Datenbank»
+// unterscheiden können.
+let letzterStatus = null;
 
 // Die leere Auskunft. Sie ist kein Fehler, sondern die Aussage «ohne
 // gebundenen Bereich» beziehungsweise «Index noch nicht bereit»; der Status
@@ -101,6 +106,7 @@ export async function datenbankAuskunft() {
       ...(antwort.paket && typeof antwort.paket === 'object' ? { paket: antwort.paket } : {}),
       ...(antwort.paketUnlesbar === true ? { paketUnlesbar: true } : {}),
     };
+    letzterStatus = stand.status;
     if (stand.status === 'ready') {
       auskunft = stand;
       zuletztBereit = stand;
@@ -160,6 +166,21 @@ export function tabellenSofort() {
 }
 
 /**
+ * Wird der gebundene Bereich noch eingelesen? Ohne Warten, aus der letzten
+ * Antwort: wahr, solange es für diesen Bereich noch keine bereite Auskunft gibt
+ * und die letzte Antwort «indexing» lautete.
+ *
+ * 4T-003241: Trägt den sichtbaren Grund, aus dem «In der Maske öffnen» während
+ * des Einlesens nicht wählbar ist. Vor der ersten Antwort ist der Stand
+ * unbekannt und die Auskunft deshalb falsch.
+ *
+ * @returns {boolean}
+ */
+export function bereichWirdEingelesenSofort() {
+  return zuletztBereit === null && letzterStatus === 'indexing';
+}
+
+/**
  * Verwirft die gehaltene Auskunft. Aufzurufen, wenn sich der Bestand unter ihr
  * geändert haben kann — der Bereichs-Wechsel und jede Index-Meldung.
  *
@@ -171,7 +192,10 @@ export function tabellenSofort() {
 export function verwirfDatenbankAuskunft({ bereichsWechsel = false } = {}) {
   auskunft = null;
   laufend = null;
-  if (bereichsWechsel) zuletztBereit = null;
+  if (bereichsWechsel) {
+    zuletztBereit = null;
+    letzterStatus = null;
+  }
 }
 
 // Der Index meldet jede Änderung seines Bestands und ausdrücklich auch sein

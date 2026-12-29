@@ -162,7 +162,7 @@ const verweise = erzeugeVerweisHilfe((tabelle) => api.databaseDatensaetze({ tabe
 // 4T-002252: Werte und Bedingungen über Verweis-Pfade, im Haupt-Prozess.
 const pfade = erzeugePfadAuswertung({ kanal: (p) => api.databaseAusdruecke(p) });
 // 4T-002253: der Positions-Bereich, gesammelt bis zum Speichern der Maske.
-const hinweis3s = (key) => showStatusbarHint(key, { duration: 3000 });
+const hinweis3s = (key, mehr) => showStatusbarHint(key, { duration: 3000, ...mehr });
 const ausApi = { api, t, hat: hatSchluessel, state, locale: intlLocale, zeitpunkt: localTimestamp };
 const positionen = positionsBereichAusApi({ ...ausApi, hinweis: hinweis3s });
 // 4T-001945: «Verwendet von», auf Anforderung gelesen.

@@ -31,7 +31,7 @@ Welcome to the EM4me manual. This overview page is the entry point; each section
 
 - [Task lists](tasks.md) — task lists with standard and extended states.
 - [Reminders](reminders.md) — notification times on tasks with ⏰: notification and catch-up dialog in every window with its origin, reminder list; the announcement runs only while the app is running.
-- [Events](events.md) — appointments, birthdays and anniversaries in the document: event block with tiered time differences, milestones, filters and four views, aggregation via frontmatter, links.
+- [Events](events.md) — appointments, birthdays and anniversaries in the document: event block with tiered time differences, milestones, filters and six views, aggregation via frontmatter, links.
 - [Calendar systems](custom-calendars.md) — freely definable time reckonings per area: blocks with parallel calendars, levels with five relation types, epochs, conversion, bundled templates, value syntax in the document and picker.
 
 ## Metadata, data and queries

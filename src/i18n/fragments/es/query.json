@@ -80,6 +80,7 @@
   "query.syntax.havingWithoutGroupBy": "Consulta no válida: HAVING comprueba grupos y solo se admite junto con GROUP BY; use WHERE para filtrar los resultados individuales",
   "query.syntax.havingUngrouped": "Consulta no válida: en HAVING, '{name}' no está en GROUP BY ni dentro de una función de agregación; use WHERE para filtrar los resultados individuales",
   "query.syntax.placeholderPosition": "Consulta no válida: un marcador de posición ($name) solo puede aparecer en WHERE o HAVING (posición {pos})",
+  "query.syntax.eventsFilesOnly": "Consulta no válida: los eventos se leen de los archivos; BLOCKS, TASKS y RECORDS no son posibles aquí",
   "query.group.none": "(sin valor)",
   "query.tasks.count.one": "1 tarea",
   "query.tasks.count.other": "{n} tareas",

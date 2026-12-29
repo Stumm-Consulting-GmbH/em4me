@@ -14,7 +14,9 @@ import { tags } from '@lezer/highlight';
 
 import { getDocText } from '../app/api.js';
 import { positionInsideCode } from './live-shared.js';
+import { blockEbenen } from './live-block-praefix.js';
 import { detectFrontmatterLines } from './live-marker-fields.js';
+import { ohneZitatPraefixe, zitatPraefixeAb } from './live-table-zell-kern.js';
 
 // Markdown-Syntax-Highlighting mit CSS-Variablen. Farben kommen aus styles.css
 // und folgen automatisch dem Light/Dark-Theme (data-theme-Attribut am <html>).
@@ -26,7 +28,6 @@ export const mdHighlightStyle = HighlightStyle.define([
   { tag: tags.heading5, color: 'var(--syntax-heading)', fontWeight: 'bold' },
   { tag: tags.heading6, color: 'var(--syntax-heading)', fontWeight: 'bold' },
   { tag: tags.strong, fontWeight: 'bold' },
-  { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
   { tag: tags.link, color: 'var(--syntax-link)' },
   { tag: tags.url, color: 'var(--syntax-url)', textDecoration: 'underline' },
@@ -35,7 +36,15 @@ export const mdHighlightStyle = HighlightStyle.define([
   { tag: tags.processingInstruction, color: 'var(--syntax-meta)' },
   { tag: tags.contentSeparator, color: 'var(--syntax-meta)' },
   { tag: tags.list, color: 'var(--syntax-list)' },
-  { tag: tags.quote, color: 'var(--syntax-quote)', fontStyle: 'italic' },
+  // 4T-003250: Der Text einer Hinweis-Box ist Zitat-Text, sieht aber nicht wie
+  // einer aus; die Zeilen der Box setzen dafür die beiden Größen (footnotes.css).
+  {
+    tag: tags.quote,
+    color: 'var(--zitat-farbe, var(--syntax-quote))',
+    fontStyle: 'var(--zitat-schrift, italic)',
+  },
+  // Hinter dem Zitat, damit kursiv ausgezeichneter Text auch in der Box kursiv ist.
+  { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.comment, color: 'var(--syntax-comment)', fontStyle: 'italic' },
   { tag: tags.keyword, color: 'var(--syntax-keyword)' },
   { tag: tags.string, color: 'var(--syntax-string)' },
@@ -101,6 +110,9 @@ export const liveAufgabeFolgezeileStatusDeco = Decoration.line({
 export const LIVE_MATH_INLINE_RE = /(?<![\\\w$])\$(?=\S)([^\n$]+?)(?<=\S)\$(?![\w$])/g;
 
 // 4T-000084: KaTeX-Block. Multi-Line-Inhalt via [\s\S].
+// 4T-003249: eine abgesetzte Formel, die in einer Zeile neben anderem Text steht.
+export const LIVE_MATH_IM_SATZ_RE = /(?<![\\$])\$\$(?!\$)([^\n]+?)(?<![\\$])\$\$(?!\$)/g;
+
 // R1-12 (4T-000186): Die Regex verlangte ein \n direkt nach dem oeffnenden
 // und vor dem schliessenden `$$` — einzeiliges `$$x^2$$` und Formen wie
 // `$$\nx$$` rendeten im Render-Pane (markdown-it-katex), blieben im
@@ -168,13 +180,22 @@ export function computeMathBlockRanges(state) {
     if (positionInsideCode(state, matchFrom)) continue;
     const fromLine = state.doc.lineAt(matchFrom);
     const toLine = state.doc.lineAt(matchTo);
-    if (matchFrom !== fromLine.from) continue;
+    // 4T-003249 (Epic 3E-000498): Der Block beginnt auch hinter Zitat- und
+    // Listen-Zeichen und bis zu drei Leerzeichen eingerückt. Anfang und Ende
+    // stehen in derselben Ebene, das Widget liest den Text ohne die Präfixe.
+    const ebenen = blockEbenen(state);
+    const inhaltAb = fromLine.from + ebenen.praefix[fromLine.number];
+    if (matchFrom < inhaltAb) continue;
+    if (!/^ {0,3}$/.test(state.doc.sliceString(inhaltAb, matchFrom))) continue;
+    if (ebenen.innerste[fromLine.number] !== ebenen.innerste[toLine.number]) continue;
+    if (ebenen.faul[toLine.number]) continue;
     if (matchTo !== toLine.to) continue;
     if (fromLine.number <= frontmatterEndLine) continue;
+    const praefixe = zitatPraefixeAb(state.doc, matchFrom, toLine.number - fromLine.number + 1);
     ranges.push({
       from: matchFrom,
       to: matchTo,
-      source: m[0],
+      source: ohneZitatPraefixe(m[0], praefixe),
       fromLine: fromLine.number,
       toLine: toLine.number,
     });
@@ -246,13 +267,17 @@ export function liveDateValueMarkDeco(from, to, modifierOnly) {
 // 4T-000082: Factory fuer Link-Decorations. Pro Match wird eine neue
 // Decoration mit URL/Wiki-Target im data-Attribut erzeugt, weil
 // Decoration.mark immutable an die attributes gebunden ist.
-export function liveLinkMarkDeco(href, isWikilink) {
+// 4T-003267: `rohAnker` ist die Roh-Kennung eines Überschriften-Ankers, die
+// von der Slug-Form der Adresse abweicht; dasselbe Attribut wie in der Anzeige.
+export function liveLinkMarkDeco(href, isWikilink, rohAnker) {
+  const attributes = {
+    'data-live-link-href': href,
+    'data-live-link-wikilink': isWikilink ? 'true' : 'false',
+  };
+  if (rohAnker) attributes['data-anker'] = rohAnker;
   return Decoration.mark({
     class: isWikilink ? 'cm-live-wikilink' : 'cm-live-link',
-    attributes: {
-      'data-live-link-href': href,
-      'data-live-link-wikilink': isWikilink ? 'true' : 'false',
-    },
+    attributes,
   });
 }
 
@@ -264,16 +289,6 @@ export function liveTagMarkDeco(tagName) {
   return Decoration.mark({
     class: 'cm-live-tag',
     attributes: { 'data-live-link-href': '#tag:' + encodeURIComponent(tagName) },
-  });
-}
-
-// 4T-000082: Factory fuer Footnote-Ref-Decorations. Hochgestelltes Display
-// kommt aus dem CSS (cm-live-footnote-ref); data-Attribut traegt die id
-// fuer Klick-Scroll und Hover-Tooltip.
-export function liveFootnoteRefMarkDeco(id) {
-  return Decoration.mark({
-    class: 'cm-live-footnote-ref',
-    attributes: { 'data-live-footnote-id': id },
   });
 }
 
@@ -304,6 +319,18 @@ export function liveCalloutLineDeco(type) {
   return liveCalloutLineDecos.get(type);
 }
 export const liveCalloutHeaderLineDeco = Decoration.line({ class: 'cm-live-callout-header' });
+// 4T-003250: Zeile einer Box, die in `tiefe` anderen steht; die Einrückung macht
+// sie als eigene Box kenntlich.
+export const liveContainerInnenLineDeco = (tiefe) =>
+  Decoration.line({
+    class: 'cm-live-container-innen',
+    attributes: { style: `--box-tiefe: ${tiefe}` },
+  });
+
+// 4T-003518 (Epic 3E-000161): jede Zeile einer Box mit drei Doppelpunkten, gleich
+// welcher Art. Das Stilblatt unterscheidet daran die Liste in der Box von der Box
+// in der Liste; beide tragen sonst dieselben Klassen.
+export const liveDoppelpunktBoxLineDeco = Decoration.line({ class: 'cm-live-doppelpunkt-box' });
 
 // 4T-000200 (Epic 3E-000017): neutrale Line-Decoration fuer Custom Containers
 // mit unbekanntem Namen (bekannte Callout-Typen nutzen die Callout-

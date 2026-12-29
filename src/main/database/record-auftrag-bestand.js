@@ -46,6 +46,8 @@ const { isInsideArea } = require('../area/area-path.js');
 const { MD_EXTENSION_RE } = require('../documents/document-parts-io.js');
 const { teileMitAuslassung, teileNachNamen } = require('../documents/teil-zugehoerigkeit.js');
 const { LAGEN, befund, feldKarte } = require('./record-auftrag-pruefung.js');
+// 4T-003494: welche Dateien einer geteilten Tabelle fehlen.
+const { fehlendeDateien } = require('./record-auftrag-teile.js');
 // 4T-002389 (Epic 3E-000265): die Karteikarten einer Kartei-Tabelle.
 const { leseKarteikarten } = require('./record-auftrag-kartei.js');
 // 4T-003206 (Bündel 3E-000494): die Code-Frage der privaten Kommentare vor dem
@@ -160,9 +162,10 @@ function leseDatensaetze(text, fields) {
  *   nicht, wird mitgelesen. Ohne die Angabe ist sie die Lage `teilPasstNicht`.
  * @returns {Promise<object>} `{ok: true, pfad, tabelle, fields, karte, lastId, grenzen,
  *   definition, dateien: Array<{pfad, text, kopf: boolean, records: Map, doppelt: Set}>,
- *   ziel: string}`
+ *   fehlend: Array<string>, ziel: string}`
  *   bzw. `{ok: false, lage}`. `ziel` ist die Datei, in der ein neuer Datensatz
- *   entsteht.
+ *   entsteht. `fehlend` nennt die Dateien, die einer geteilten Tabelle erkennbar
+ *   fehlen (4T-003494); im Lese-Modus ist die Liste immer leer.
  */
 // 4T-002771 (E3): der Verzeichnis-Zugang eines Dateizugriffs, sonst null.
 function verzeichnisZugang(fsp) {
@@ -185,9 +188,14 @@ function dateiZugang(fsp) {
 // nimmt sie mit, wie die Anzeige der Tabelle.
 async function folgeTeile(fsp, pfad, tabelle, nurLesen) {
   const verzeichnis = verzeichnisZugang(fsp);
-  if (nurLesen) return { teile: (await teileNachNamen(pfad, verzeichnis)).map((t) => t.pfad) };
+  if (nurLesen) {
+    const teile = (await teileNachNamen(pfad, verzeichnis)).map((t) => t.pfad);
+    return { teile, fehlend: [] };
+  }
   const { teile, ausgelassen } = await teileMitAuslassung(pfad, verzeichnis, dateiZugang(fsp));
-  if (ausgelassen.length === 0) return { teile };
+  // 4T-003494: Eine fehlende Datei macht den Bestand nicht unlesbar. Ob sie den
+  // Vorgang anhält, entscheidet der Weg, der schreiben will.
+  if (ausgelassen.length === 0) return { teile, fehlend: await fehlendeDateien(fsp, pfad, teile) };
   const [{ pfad: datei, grund }] = ausgelassen;
   return { lage: befund(LAGEN.teilPasstNicht, { tabelle, datei: path.basename(datei), grund }) };
 }
@@ -207,6 +215,7 @@ async function leseTabellenBestand(fsp, pfad, tabelle, { nurLesen = false } = {}
   const dateien = [{ pfad, text: kopf.text, kopf: true, ...lese(kopf.text) }];
   // Der Regelfall ist die ungeteilte Tabelle, und er kostet nichts: Ohne
   // Zuordnungs-Zeile wird kein Verzeichnis gelesen.
+  let fehlend = [];
   if (readPartLine(kopf.text) !== null) {
     let teile;
     try {
@@ -215,6 +224,7 @@ async function leseTabellenBestand(fsp, pfad, tabelle, { nurLesen = false } = {}
       const gefunden = await folgeTeile(fsp, pfad, tabelle, nurLesen);
       if (gefunden.lage) return { ok: false, lage: gefunden.lage };
       teile = gefunden.teile;
+      fehlend = gefunden.fehlend;
     } catch (err) {
       return {
         ok: false,
@@ -272,6 +282,7 @@ async function leseTabellenBestand(fsp, pfad, tabelle, { nurLesen = false } = {}
     definition: kopf.definition,
     dateien,
     unlesbar,
+    fehlend,
     // Angelegt wird im LETZTEN Segment beziehungsweise in der ungeteilten
     // Kopf-Datei (B6). Das ist die Stelle, an der die Teilung ohnehin wächst;
     // ein neuer Datensatz mitten in einem früheren Segment verschöbe die
@@ -342,11 +353,14 @@ function kennungVorhanden(bestand, id) {
 // Die Abweisung zu einem Bestand, der sich nicht lesen ließ. Alle Wege, die eine
 // Definition ändern, sagen dasselbe: Passt ein Teil nicht, nennen sie die Datei,
 // sonst ist die Tabelle nicht zu finden.
-// `codes` trägt die Codes des Wegs unter `teilPasstNicht` und `tabelleUnbekannt`.
+// `codes` trägt die Codes des Wegs unter `teilPasstNicht`, `teilFehlt` und
+// `tabelleUnbekannt`.
 function abweisungZu(lage, tabelle, codes) {
-  if (lage.code !== LAGEN.teilPasstNicht)
-    return { ok: false, code: codes.tabelleUnbekannt, tabelle };
-  return { ok: false, code: codes.teilPasstNicht, tabelle, datei: lage.datei };
+  if (lage.code === LAGEN.teilPasstNicht)
+    return { ok: false, code: codes.teilPasstNicht, tabelle, datei: lage.datei };
+  if (lage.code === LAGEN.teilFehlt)
+    return { ok: false, code: codes.teilFehlt, tabelle, datei: lage.datei };
+  return { ok: false, code: codes.tabelleUnbekannt, tabelle };
 }
 
 module.exports = {

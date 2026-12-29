@@ -10,7 +10,7 @@
 // Der letzte Punkt ist der Grund für den Vergleich ganzer Element-Folgen statt
 // einzelner Zählungen: Die Zusicherung lautet «unverändert», und eine Zählung
 // bewiese nur «ungefähr gleich viel».
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import './api-stub.js';
 
 // Das Grundgerüst des Stubs kennt die Panel-Abschnitte nicht; sie kommen hier
@@ -33,6 +33,8 @@ const {
   zeigeTreffer,
   leereTreffer,
   setzeErsetzenModus,
+  zeigeUmbenennung,
+  beendeUmbenennung,
   setzeAuswahl,
   aktuelleAuswahl,
   ausgewaehlteFundstellen,
@@ -776,6 +778,145 @@ describe('Fokus in der Liste über den F3-Zeiger (4T-002224)', () => {
     await lauf.sucheImRaum('area', MUSTER, { behalteIndex: true });
     expect(document.activeElement).toBe(editor);
     editor.remove();
+  });
+});
+
+// 4T-003270: Auch das Klappen einer Gruppe und das Umschalten des Ersetzen-Modus
+// zeichnen die Liste neu. Der Fokus bleibt auf seiner Zeile; ist sie verborgen,
+// geht er auf den Kopf ihrer Gruppe.
+describe('Fokus über das Klappen und den Ersetzen-Modus (4T-003270)', () => {
+  function zeilen() {
+    return [...liste().querySelectorAll('.search-results-item')];
+  }
+
+  function kopf(gruppe) {
+    return [...liste().querySelectorAll('.search-results-group')].find(
+      (el) => el.dataset.gruppe === gruppe,
+    );
+  }
+
+  function klappe(gruppe, offen) {
+    if ((kopf(gruppe).getAttribute('aria-expanded') === 'true') !== offen) kopf(gruppe).click();
+  }
+
+  beforeEach(() => {
+    zeigeTreffer(bestand());
+  });
+
+  // Der Klapp-Zustand gehört zum Modul und überlebte sonst den Fall.
+  afterEach(() => {
+    zeigeTreffer(bestand());
+    klappe('alpha.md', true);
+    klappe('unter/beta.md', true);
+  });
+
+  it('4T-003270: geht beim Zuklappen auf den Kopf der Gruppe und bleibt dort beim Aufklappen', () => {
+    zeilen()[1].focus();
+
+    klappe('alpha.md', false);
+    expect(zeilen()).toHaveLength(2);
+    expect(document.activeElement).toBe(kopf('alpha.md'));
+
+    klappe('alpha.md', true);
+    expect(zeilen()).toHaveLength(5);
+    expect(document.activeElement).toBe(kopf('alpha.md'));
+  });
+
+  it('4T-003270: bleibt auf derselben Zeile, wenn eine andere Gruppe klappt', () => {
+    // Zeile 1 trägt den Fokus, gewählt ist Zeile 0: Gehalten wird die Zeile.
+    zeilen()[1].focus();
+
+    klappe('unter/beta.md', false);
+    expect(document.activeElement).toBe(zeilen()[1]);
+
+    klappe('unter/beta.md', true);
+    expect(document.activeElement).toBe(zeilen()[1]);
+    expect(aktuelleAuswahl()).toBe(0);
+  });
+
+  it('4T-003270: bleibt auf dem Kopf, der mit der Tastatur geklappt wird', () => {
+    kopf('unter/beta.md').focus();
+
+    klappe('unter/beta.md', false);
+    expect(document.activeElement).toBe(kopf('unter/beta.md'));
+
+    klappe('unter/beta.md', true);
+    expect(document.activeElement).toBe(kopf('unter/beta.md'));
+  });
+
+  it('4T-003270: geht mit der Pfeiltaste in eine zugeklappte Gruppe auf deren Kopf', async () => {
+    const { initSearchResultsPanel } =
+      await import('../../../src/renderer/modules/search/search-panel.js');
+    initSearchResultsPanel();
+    klappe('unter/beta.md', false);
+    setzeAuswahl(2, { fokus: true });
+
+    document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+
+    expect(aktuelleAuswahl()).toBe(3);
+    expect(document.activeElement).toBe(kopf('unter/beta.md'));
+  });
+
+  it('4T-003270: bleibt beim Umschalten des Ersetzen-Modus auf derselben Zeile', () => {
+    zeilen()[3].focus();
+
+    setzeErsetzenModus(true);
+    expect(document.activeElement).toBe(zeilen()[3]);
+
+    setzeErsetzenModus(false);
+    expect(document.activeElement).toBe(zeilen()[3]);
+    expect(aktuelleAuswahl()).toBe(0);
+  });
+
+  it('4T-003270: geht vom Ankreuzfeld auf dessen Zeile bzw. Kopf, wenn der Modus endet', () => {
+    setzeErsetzenModus(true);
+    trefferFelder()[3].focus();
+    setzeErsetzenModus(false);
+    expect(document.activeElement).toBe(zeilen()[3]);
+
+    setzeErsetzenModus(true);
+    gruppenFelder()[1].focus();
+    setzeErsetzenModus(false);
+    expect(document.activeElement).toBe(kopf('unter/beta.md'));
+  });
+
+  it('4T-003270: geht vom Ankreuzfeld auf den Kopf, wenn dessen Gruppe zuklappt', () => {
+    setzeErsetzenModus(true);
+    trefferFelder()[1].focus();
+
+    klappe('alpha.md', false);
+
+    expect(document.activeElement).toBe(kopf('alpha.md'));
+  });
+
+  it('4T-003270: bleibt auf derselben Zeile, wenn die Vorschau der Tag-Umbenennung endet', () => {
+    zeigeUmbenennung({ ...bestand(), alt: 'a', neu: 'b' });
+    zeilen()[3].focus();
+
+    beendeUmbenennung();
+
+    expect(felder()).toHaveLength(0);
+    expect(document.activeElement).toBe(zeilen()[3]);
+  });
+
+  it('4T-003270: zieht einen Fokus außerhalb der Liste nie in die Liste', () => {
+    const feld = document.createElement('input');
+    document.body.appendChild(feld);
+    feld.focus();
+
+    klappe('alpha.md', false);
+    expect(document.activeElement).toBe(feld);
+    klappe('alpha.md', true);
+    setzeErsetzenModus(true);
+    setzeErsetzenModus(false);
+    expect(document.activeElement).toBe(feld);
+
+    feld.remove();
+    klappe('alpha.md', false);
+    setzeErsetzenModus(true);
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

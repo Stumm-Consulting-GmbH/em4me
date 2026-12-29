@@ -17,7 +17,7 @@ import { begleitFehlerMeldung, verwaisterTeilMeldung } from '../views/rename-com
 // 4T-002889 (Story 4S-001102): Satz der Abweisung durch den Schutz der Definition.
 import { grundDesEingriffs } from '../views/datenbank-abweisung.js';
 // 4T-003402 (Nachtrag Fehler-Release 2): derselbe Satz wie im Bericht des Umbenennens.
-import { ohneIndexAngabe, ohneIndexText } from '../views/link-update-fehler.js';
+import { nachzugHinweis } from '../views/link-update-fehler.js';
 
 import { pathKey, SCHREIB_BAUSTEIN_KEYS } from './book-helpers.js';
 import { activeBook, activeChapter, booksApi } from './book-state.js';
@@ -55,9 +55,10 @@ export async function moveChapterFile(relPath) {
   }
   if (result && result.ok) {
     // 4T-003402 (Nachtrag Fehler-Release 2): Blieben Verweise ohne Endung
-    // stehen, weil der Bereichs-Index noch aufgebaut wurde, sagt es der Hinweis.
-    const ohneIndex = ohneIndexText(ohneIndexAngabe(result.linkUpdate), t);
-    if (ohneIndex) showStatusbarHint(null, { text: ohneIndex, duration: 8000 });
+    // stehen, weil der Bereichs-Index noch aufgebaut wurde, sagt es der Hinweis;
+    // 4T-003456: ebenso, wenn ein Dokument nicht in UTF-8 vorliegt.
+    const hinweis = nachzugHinweis(result.linkUpdate, t);
+    if (hinweis) showStatusbarHint(null, { text: hinweis, duration: 8000 });
     return true;
   }
   if (result && result.canceled) return false;

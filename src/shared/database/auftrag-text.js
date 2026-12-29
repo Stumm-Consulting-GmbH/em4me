@@ -182,6 +182,10 @@ function textCode(code, angaben) {
     return 'auftragFeldReserviertTabelle';
   if (code === 'auftragKarteiVorlageUnbrauchbar' && angaben.grund === 'kennungDoppelt')
     return 'auftragKarteiVorlageKennungDoppelt';
+  // 4T-003456: Eine Datei ohne UTF-8 lässt sich auch beim nächsten Versuch nicht
+  // schreiben; der Satz nennt Grund und Ausweg.
+  if (code === 'auftragSchreibenFehlgeschlagen' && angaben.grund === 'keinUtf8')
+    return 'auftragSchreibenKeinUtf8';
   return code;
 }
 

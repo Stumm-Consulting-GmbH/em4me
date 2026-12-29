@@ -11,13 +11,23 @@ import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { showStatusbarHint } from '../views/views.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
+import { eventsLegacyStand } from './events-legacy-schalter.js';
 import { showDateTimePicker } from '../calendar/date-picker.js';
 import {
   parseIsoDate,
   EVENT_CATEGORIES,
   cleanupEventLinks,
 } from '../../../shared/events/events-core.js';
-import { parsePerspectiveEvents } from '../../../shared/events/events-fence.js';
+// 4T-003353: Arbeitsstand der Schreibwege und Zuordnung der Tabellen-Zeile.
+import {
+  entferneEintrag,
+  gezeigterEintrag,
+  gleicherEintrag,
+  haengeAn,
+  kopieAlsNeu,
+  rohIndex,
+  schreibModell,
+} from './events-schreib-modell.js';
 import { localTodayIso } from '../../../shared/markdown/perspective-events.js';
 // 4T-001003: Laufzeit-Zyklus mit dem Kern. Kontext-Aufloesung, Fence-Zuordnung
 // und Rueckschreiben werden ausschliesslich im Funktionskoerper aufgerufen.
@@ -46,16 +56,46 @@ function readDateInput(value, hintKey) {
   return { ok: true, value: raw };
 }
 
-// Komfort-Logik auf einem Feld-Satz anwenden (Formular- oder Edit-Zeile).
-export function applyRecurringComfort(scope) {
-  const category = scope.querySelector('select');
+// Ende vor dem Zeitpunkt (4T-003289): abgewiesen mit Grund und Fokus auf das
+// Ende; derselbe Tag ist erlaubt. ISO-Tage vergleichen als Text. Der Schalter
+// softEndCheck («Bisheriges Verhalten») lässt es zu, dann bleibt der weiche
+// Hinweis an der gespeicherten Zeile.
+function endIsAllowed(dateIso, endIso, endInput) {
+  if (dateIso === '' || endIso === '' || endIso >= dateIso) return true;
+  if (eventsLegacyStand().softEndCheck) return true;
+  showStatusbarHint('events.hint.endNotAfterDate', { error: true, duration: 2500 });
+  endInput.focus();
+  return false;
+}
+
+// Wiederkehr und Ende schließen sich aus: Ein Ende hakt «jährlich» ab und
+// sperrt es, ein geleertes Ende gibt es nur wieder frei (4T-003289, Referenz-
+// Analyse 7.8). Gilt im Formular und in der Bearbeitungs-Zeile.
+export function applyEndLock(scope) {
   const end = scope.querySelector('.pev-form-end, .pev-edit-end');
   const recurring = scope.querySelector('input[type="checkbox"]');
-  if (!recurring) return;
-  const hasEnd = !!(end && String(end.value).trim() !== '');
+  if (!end || !recurring) return;
+  const hasEnd = String(end.value).trim() !== '';
   recurring.disabled = hasEnd;
   if (hasEnd) recurring.checked = false;
-  else if (category && AUTO_RECURRING.has(category.value)) recurring.checked = true;
+}
+
+// Nur im Anlege-Formular: Die drei Jahres-Kategorien haken «jährlich» an, ein
+// Wechsel auf eine andere Kategorie hakt nicht ab.
+export function applyCategoryComfort(form) {
+  const recurring = form.querySelector('.pev-form-recurring-box');
+  if (!recurring.disabled && AUTO_RECURRING.has(form.querySelector('.pev-form-category').value)) {
+    recurring.checked = true;
+  }
+}
+
+// «Zurücksetzen» des Anlege-Formulars: leert die Eingaben; «jährlich» bleibt
+// samt Sperre, wie es ist (Referenz-Analyse 7.8, Regel 9).
+export function resetForm(form) {
+  for (const name of ['date', 'end', 'category', 'text', 'notes']) {
+    form.querySelector(`.pev-form-input.pev-form-${name}`).value = '';
+  }
+  form.querySelector('input.pev-form-date').focus();
 }
 
 // --- Anlage über die Formularzeile ---------------------------------------------------
@@ -67,22 +107,26 @@ export function addFromForm(ctx, form) {
     form.querySelector('.pev-form-text').focus();
     return;
   }
+  // 4T-003289: über input, weil der umschließende Span dieselbe Klasse trägt;
+  // sonst ging der eingegebene Zeitpunkt verloren und es stand heute da.
   const date = readDateInput(
-    // input, weil der umschließende Rahmen dieselbe Klasse trägt.
     form.querySelector('input.pev-form-date').value,
     'events.hint.badDateInput',
   );
-  const end = readDateInput(form.querySelector('.pev-form-end').value, 'events.hint.badEndInput');
+  const endInput = form.querySelector('.pev-form-end');
+  const end = readDateInput(endInput.value, 'events.hint.badEndInput');
   if (!date.ok || !end.ok) return;
+  // Zeitpunkt-Default heute (Referenz-Verhalten bei leerem Feld).
+  const dateIso = date.value || localTodayIso();
+  if (!endIsAllowed(dateIso, end.value, endInput)) return;
   const fence = locateFence(ctx);
   if (!fence) {
     abortWithHint();
     return;
   }
-  const model = parsePerspectiveEvents(fence.body);
-  model.entries.push({
-    // Zeitpunkt-Default heute (Referenz-Verhalten bei leerem Feld).
-    date: date.value || localTodayIso(),
+  const model = schreibModell(fence.body);
+  haengeAn(model, {
+    date: dateIso,
     end: end.value,
     text,
     category: form.querySelector('.pev-form-category').value,
@@ -105,7 +149,13 @@ let activeRowEdit = null;
 // 4T-001003: Zugriff der Fremd-Leser (Wurzel-Handler des Kerns,
 // ensureTableDisplay des Ansichts-Zustands). Geschrieben wird activeRowEdit
 // ausschliesslich in diesem Modul.
+//
+// Eine Bearbeitung, deren Zeile ein Neuaufbau aus dem Dokument genommen hat,
+// ist beendet: Sie wird hier abgeräumt, an der einen Stelle, über die jeder
+// Fremd-Leser kommt. Sonst sperrte ein Leser, der nur auf «offen» prüft, die
+// Bedienung aller Ereignis-Blöcke, bis irgendein anderer Weg aufräumt.
 export function getActiveRowEdit() {
+  if (activeRowEdit && !activeRowEdit.tr.isConnected) cancelRowEdit();
   return activeRowEdit;
 }
 
@@ -132,6 +182,98 @@ function mkPickButton(forClass) {
   return btn;
 }
 
+// 4T-003290: die vier Verknüpfungs-Knöpfe der Bearbeitungszeile unter dem
+// Zeitpunkt (Vorbild): «festlegen» mit Pfeil und Plus, «pflegen» mit Pfeil und
+// Anzahl, je für Vorgänger und Nachfolger. Den Klick verteilt der Wurzel-
+// Handler an events-links.js. Mit Schalter 9 entfallen sie; dann pflegt das
+// bisherige Auswahlfenster.
+const LINK_BUTTONS = [
+  { kind: 'predecessor', op: 'add', arrow: '←', key: 'events.link.addPredecessor' },
+  { kind: 'predecessor', op: 'manage', arrow: '←', key: 'events.link.managePredecessors' },
+  { kind: 'successor', op: 'add', arrow: '→', key: 'events.link.addSuccessor' },
+  { kind: 'successor', op: 'manage', arrow: '→', key: 'events.link.manageSuccessors' },
+];
+
+function labelLinkButton(btn, spec, counts) {
+  const n = spec.kind === 'predecessor' ? counts.predecessors : counts.successors;
+  const title = t(spec.key).replace('{n}', String(n));
+  btn.textContent = `${spec.arrow} ${spec.op === 'add' ? '+' : n}`;
+  btn.title = title;
+  btn.setAttribute('aria-label', title);
+}
+
+function linkCounts(entry) {
+  return {
+    predecessors: (entry.predecessors || []).length,
+    successors: (entry.successors || []).length,
+  };
+}
+
+function mkLinkButtons(entry) {
+  const box = document.createElement('div');
+  box.className = 'pev-edit-links';
+  for (const spec of LINK_BUTTONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pev-link-edit';
+    btn.dataset.evLinkKind = spec.kind;
+    btn.dataset.evLinkOp = spec.op;
+    labelLinkButton(btn, spec, linkCounts(entry));
+    box.appendChild(btn);
+  }
+  return box;
+}
+
+// Anzahlen an den Knöpfen der offenen Bearbeitungszeile nachziehen. In der
+// Aggregation bleibt die Zeile über das Verknüpfen hinweg stehen, also zeichnet
+// sie niemand neu.
+export function setRowEditLinkCounts(entry) {
+  if (!activeRowEdit || !activeRowEdit.tr.isConnected) return;
+  const buttons = activeRowEdit.tr.querySelectorAll('.pev-link-edit');
+  buttons.forEach((btn) => {
+    const spec = LINK_BUTTONS.find(
+      (b) => b.kind === btn.dataset.evLinkKind && b.op === btn.dataset.evLinkOp,
+    );
+    if (spec) labelLinkButton(btn, spec, linkCounts(entry));
+  });
+}
+
+const EDIT_FIELDS = ['.pev-edit-date', '.pev-edit-end', '.pev-edit-category', '.pev-edit-text'];
+
+// 4T-003290: Die offene Bearbeitung über einen Neuaufbau des Blocks hinweg
+// halten. Ein Schreiben in das Dokument (Verknüpfung anlegen oder lösen)
+// zeichnet den eingebetteten Block neu; holdRowEdit nimmt vorher die
+// ungespeicherten Eingaben auf und beendet die Bearbeitung ohne Schreiben,
+// resumeRowEdit öffnet sie am neuen Block wieder und setzt die Eingaben
+// zurück. Das Vorbild verliert sie an dieser Stelle (Befund, nicht übernommen).
+export function holdRowEdit() {
+  if (!activeRowEdit || !activeRowEdit.tr.isConnected) return null;
+  const { tr, rowIdx } = activeRowEdit;
+  const held = {
+    rowIdx,
+    values: EDIT_FIELDS.map((sel) => tr.querySelector(sel).value),
+    notes: tr.querySelector('.pev-edit-notes').value,
+    recurring: tr.querySelector('.pev-edit-recurring input').checked,
+  };
+  cancelRowEdit();
+  return held;
+}
+
+export function resumeRowEdit(ctx, held) {
+  const tr = ctx.container.querySelector(`tr[data-ev-row="${held.rowIdx}"]`);
+  if (!tr) return false;
+  if (activeRowEdit) cancelRowEdit();
+  startRowEdit(ctx, tr);
+  if (!activeRowEdit || activeRowEdit.tr !== tr) return false;
+  EDIT_FIELDS.forEach((sel, i) => {
+    tr.querySelector(sel).value = held.values[i];
+  });
+  tr.querySelector('.pev-edit-notes').value = held.notes;
+  tr.querySelector('.pev-edit-recurring input').checked = held.recurring;
+  applyEndLock(tr);
+  return true;
+}
+
 export function startRowEdit(ctx, tr) {
   if (activeRowEdit) {
     // Erst die offene Bearbeitung abschließen (definierte Reihenfolge).
@@ -151,9 +293,13 @@ export function startRowEdit(ctx, tr) {
       abortWithHint();
       return;
     }
-    const model = parsePerspectiveEvents(fence.body);
-    entry = model.entries[rowIdx];
-    if (!entry) return;
+    // 4T-003353: der Eintrag der Tabellen-Zeile, über seine Dokument-Zeile.
+    const model = schreibModell(fence.body);
+    entry = model.entries[rohIndex(model, rowIdx)];
+    if (!entry) {
+      abortWithHint();
+      return;
+    }
   }
 
   const originalHtml = tr.innerHTML;
@@ -205,6 +351,7 @@ export function startRowEdit(ctx, tr) {
     for (const n of nodes) td.appendChild(n);
   };
   fill(cells[0], dateInput, mkPickButton('pev-edit-date'));
+  if (!eventsLegacyStand().links) cells[0].appendChild(mkLinkButtons(entry));
   fill(cells[1], endInput, mkPickButton('pev-edit-end'));
   fill(cells[2], select);
   fill(cells[3], textInput, notes);
@@ -212,7 +359,7 @@ export function startRowEdit(ctx, tr) {
   fill(cells[5], saveBtn, cancelBtn);
   tr.classList.add('pev-editing');
   ctx.container.classList.add('pev-editing-locked');
-  applyRecurringComfort(tr);
+  applyEndLock(tr);
 
   activeRowEdit = { ctx, tr, rowIdx, originalHtml, entry, aggregation: !!ctx.aggregation };
   textInput.focus();
@@ -252,11 +399,13 @@ export function commitRowEdit() {
     edit.tr.querySelector('.pev-edit-date').value,
     'events.hint.badDateInput',
   );
-  const end = readDateInput(
-    edit.tr.querySelector('.pev-edit-end').value,
-    'events.hint.badEndInput',
-  );
+  const endInput = edit.tr.querySelector('.pev-edit-end');
+  const end = readDateInput(endInput.value, 'events.hint.badEndInput');
   if (!date.ok || !end.ok) return false;
+  // In der Aggregation bleibt ein leerer Zeitpunkt leer, dort gibt es dann
+  // nichts zu vergleichen.
+  const dateIso = date.value || (edit.aggregation ? '' : localTodayIso());
+  if (!endIsAllowed(dateIso, end.value, endInput)) return false;
   const category = edit.tr.querySelector('.pev-edit-category').value;
   const notes = String(edit.tr.querySelector('.pev-edit-notes').value || '').replace(/\r\n/g, '\n');
   const recurring = edit.tr.querySelector('.pev-edit-recurring input').checked;
@@ -273,7 +422,7 @@ export function commitRowEdit() {
       edit.tr.innerHTML = edit.originalHtml;
     }
     void commitAggRowEdit(edit, {
-      date: date.value,
+      date: dateIso,
       end: end.value,
       text,
       category,
@@ -283,8 +432,11 @@ export function commitRowEdit() {
     return true;
   }
   const fence = locateFence(edit.ctx);
-  const model = fence ? parsePerspectiveEvents(fence.body) : null;
-  if (!fence || !model || !model.entries[edit.rowIdx]) {
+  // 4T-003353: Geschrieben wird nur, wenn an der Dokument-Zeile noch der
+  // Eintrag steht, der geöffnet wurde; sonst wie bei verlorener Zuordnung.
+  const model = fence ? schreibModell(fence.body) : null;
+  const entry = model ? model.entries[rohIndex(model, edit.rowIdx)] : null;
+  if (!fence || !gleicherEintrag(edit.entry, entry)) {
     if (edit.tr.isConnected) {
       edit.tr.classList.remove('pev-editing');
       edit.tr.innerHTML = edit.originalHtml;
@@ -292,8 +444,7 @@ export function commitRowEdit() {
     abortWithHint();
     return true;
   }
-  const entry = model.entries[edit.rowIdx];
-  entry.date = date.value || localTodayIso();
+  entry.date = dateIso;
   entry.end = end.value;
   entry.text = text;
   entry.category = category;
@@ -313,16 +464,15 @@ export function duplicateRow(ctx, tr) {
     abortWithHint();
     return;
   }
-  const model = parsePerspectiveEvents(fence.body);
-  const entry = model.entries[rowIdx];
-  if (!entry) return;
-  // Duplikat ohne Kennung und ohne Verknüpfungen (Workshop-Punkt 6).
-  model.entries.splice(rowIdx + 1, 0, {
-    ...entry,
-    id: null,
-    predecessors: [],
-    successors: [],
-  });
+  const model = schreibModell(fence.body);
+  const entry = model.entries[rohIndex(model, rowIdx)];
+  if (!entry) {
+    abortWithHint();
+    return;
+  }
+  // Duplikat ohne Kennung und ohne Verknüpfungen (Workshop-Punkt 6), am Ende
+  // des Blocks (4T-003289, Vorbild).
+  haengeAn(model, kopieAlsNeu(entry));
   writeBody(ctx, fence, model);
 }
 
@@ -334,10 +484,17 @@ export async function deleteRow(ctx, tr) {
     abortWithHint();
     return;
   }
-  const model = parsePerspectiveEvents(fence.body);
-  const entry = model.entries[rowIdx];
-  if (!entry) return;
-  const confirmed = await api.eventsConfirmDelete(entry.text || entry.date);
+  const model = schreibModell(fence.body);
+  const idx = rohIndex(model, rowIdx);
+  const entry = model.entries[idx];
+  if (!entry) {
+    abortWithHint();
+    return;
+  }
+  // Die Rückfrage ist kein Eingabefeld: Sie nennt den Text der Anzeige, ohne
+  // private Kommentare (Sicherheits-Review Runde 3).
+  const gezeigt = gezeigterEintrag(entry) || {};
+  const confirmed = await api.eventsConfirmDelete(gezeigt.text || gezeigt.date || '');
   if (!confirmed) return;
   // Zuordnung nach dem Dialog erneut prüfen (das Dokument kann sich
   // während des offenen Dialogs geändert haben) — nie blind schreiben.
@@ -346,7 +503,7 @@ export async function deleteRow(ctx, tr) {
     abortWithHint();
     return;
   }
-  model.entries.splice(rowIdx, 1);
+  entferneEintrag(model, idx);
   // 4T-000516: Löschen bereinigt die Bezüge auf beiden Seiten.
   cleanupEventLinks(model.entries, entry.id);
   writeBody(ctx, fresh, model);
@@ -367,9 +524,9 @@ export async function pickDateInto(input, btn) {
   });
   if (result && result.date) {
     input.value = result.date;
-    // Komfort-Logik nachziehen (End-Feld beeinflusst die Wiederkehr).
+    // Sperre nachziehen (End-Feld beeinflusst die Wiederkehr).
     const scope = input.closest('.pev-add-form, tr.pev-editing');
-    if (scope) applyRecurringComfort(scope);
+    if (scope) applyEndLock(scope);
     input.focus();
   }
 }

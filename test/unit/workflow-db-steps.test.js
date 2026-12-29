@@ -650,6 +650,28 @@ describe('Index auf dem Stand der eigenen Schreibvorgänge (4T-002545, Nachtrag 
     },
   );
 
+  // 4T-003494: An einer Tabelle mit fehlender Datei hält ein Auftrag aus einem
+  // Workflow immer an; das Kennzeichen dazu setzt der Schritt. Die Begleitdatei
+  // mit dem Verzeichnis der Dateien wird gemerkt, aber nie im Index nachgetragen.
+  it('kennzeichnet den Auftrag als automatisch und trägt die Begleitdatei nicht nach', async () => {
+    const begleit = () => w.library.replace(/\.md$/, '.mdd');
+    const fuehreAuftragAus = vi.fn(async (_wurzel, _auftrag, optionen) => {
+      optionen.vorSchreiben([
+        { pfad: w.library, neu: 'neuer Stand' },
+        { pfad: begleit(), neu: '{}' },
+      ]);
+      return { ok: true, vorgang: 9, ergebnisse: [{ id: 'r-00001' }] };
+    });
+    const w = welt({ mehr: { schreibSchnittstelle: { fuehreAuftragAus } } });
+    await w.lauf(aendern('Library', 'r-00001', { pages: '225' }));
+    expect(fuehreAuftragAus.mock.calls[0][2]).toMatchObject({ automatisch: true });
+    expect(w.merkeLaufStand).toHaveBeenCalledWith(begleit(), '{}');
+    await w.lauf(aendern('Library', 'r-00002', { pages: '999' }));
+    expect(w.trageDateienNach.mock.calls[0][1].map((p) => path.resolve(p))).toEqual([
+      path.resolve(w.library),
+    ]);
+  });
+
   it('ist der Index nicht bereit, bleibt der Schritt «notReady» und die Datei gemerkt', async () => {
     const w = welt();
     await w.lauf(anlegen('Library', { title: 'Probe-Buch', pages: '120' }));

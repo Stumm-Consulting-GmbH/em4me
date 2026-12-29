@@ -20,6 +20,7 @@
 //
 // **Kosten.** Ein Haken je Fall mit einer Zuweisung; kein Datei-Zugriff, kein
 // Import außer dem Haken selbst.
+import process from 'node:process';
 import { afterAll, beforeEach, expect } from 'vitest';
 // 4T-002064: Die verschobene Uhr des Wanduhr-Wächters. Diese Datei ist die eine
 // Vorbereitungs-Datei der Unit-Suite (`setupFiles` in vitest.config.mjs); ohne
@@ -54,6 +55,12 @@ import { installiereAusUmgebung as installiereBildRueckrufe } from './bild-rueck
 // 4T-003347: Bereichs-Indizes auf gelöschte Ordner am Datei-Ende; ohne
 // geladenes Index-Modul ohne Wirkung. Bauart in test/index-am-datei-ende.js.
 import { pruefeIndexAmDateiEnde } from './index-am-datei-ende.js';
+
+// 4T-003360: Die Variable der Merge-Queue gilt dem Lauf und nicht dem einzelnen
+// Prüffall. Ohne diese Zeile verhält sich ein Fall, dessen Gegenstand im
+// Queue-Lauf bewusst nichts tut, in der Queue anders als im Einzel-Aufruf. Wer den
+// Queue-Fall prüft, setzt sie selbst. Entfernt wird sie, bevor die Prüfdatei lädt.
+delete process.env.EM4ME_QUEUE_LAUF;
 
 installiereAusUmgebung();
 installiereZerlegeBudget();

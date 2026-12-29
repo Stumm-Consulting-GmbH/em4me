@@ -1,5 +1,7 @@
 {
-  "history.defectHint": "Dokument-Historie: .mdd-Datei defekt, Protokollierung ausgesetzt",
+  "history.defectHint.defekt": "Dokument-Historie: Begleitdatei (.mdd) beschädigt, Protokollierung ausgesetzt",
+  "history.defectHint.gesperrt": "Dokument-Historie: Begleitdatei (.mdd) schreibgeschützt oder in Verwendung, Protokollierung ausgesetzt",
+  "history.defectHint.sonstig": "Dokument-Historie: Begleitdatei (.mdd) nicht zu lesen oder zu schreiben, Protokollierung ausgesetzt",
   "history.source.file": "Datei-Einstellung",
   "history.source.area": "Bereichs-Default",
   "history.source.app": "App-Einstellung",

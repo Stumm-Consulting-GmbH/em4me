@@ -580,21 +580,22 @@ describe('Absichts-Protokoll: Abbruch vor und nach der Marke (4T-001823, AK7, AK
     expect(a.beobachtet.ereignisse).not.toContain('schatten-weg');
   });
 
-  it('AK7 weist einen zwischen Lesen und Marke von Hand geänderten Stand ab, ohne zu schreiben', async () => {
-    // Die Sperren reihen nur die Schreiber dieser Anwendung. Speichert jemand
-    // die Tabellen-Datei auf anderem Weg, während der Auftrag läuft, darf die
-    // Klammer ihn nicht still überschreiben.
-    const { wurzel, kunden, anweisungen } = zweiTabellen();
-    const vonHand = lies(kunden).replace('| Bern', '| Genf');
-    const a = aufbau({ beimDurchschreiben: () => fs.writeFileSync(kunden, vonHand, 'utf8') });
+  // Die Sperren reihen nur die Schreiber dieser Anwendung. Speichert jemand die
+  // Tabellen-Datei auf anderem Weg, während der Auftrag läuft, darf die Klammer
+  // ihn nicht still überschreiben. 4T-003456: ebenso wenig eine Tabelle, die nicht
+  // in UTF-8 vorliegt, auch wenn sie schon vor dem Auftrag so auf der Platte lag.
+  const AK7 = Object.entries({ conflict: 'utf8', keinUtf8: 'latin1' });
+  it.each(AK7)('AK7 weist ab, ohne zu schreiben: %s', async (grund, kodierung) => {
+    const { wurzel, kunden, orte, anweisungen, vorher } = zweiTabellen();
+    const vonHand = Buffer.from(lies(kunden).replace('| Bern', '| Köln'), kodierung);
+    if (grund === 'keinUtf8') fs.writeFileSync(kunden, vonHand);
+    const a = aufbau({ beimDurchschreiben: () => fs.writeFileSync(kunden, vonHand) });
 
-    const ergebnis = await a.auftrag(wurzel, anweisungen);
+    const { lagen } = await a.auftrag(wurzel, anweisungen);
 
-    expect(ergebnis.code).toBe(LAGEN.schreibenFehlgeschlagen);
-    expect(ergebnis.lagen[0]).toMatchObject({ datei: kunden, grund: 'conflict' });
-    expect(lies(kunden)).toBe(vonHand);
-    expect(schattenkopienIn(wurzel)).toEqual([]);
-    expect(imSperrOrdner(wurzel)).toEqual([]);
+    expect(lagen).toMatchObject([{ code: LAGEN.schreibenFehlgeschlagen, datei: kunden, grund }]);
+    expect([fs.readFileSync(kunden).equals(vonHand), lies(orte)]).toEqual([true, vorher[1]]);
+    expect([...schattenkopienIn(wurzel), ...imSperrOrdner(wurzel)]).toEqual([]);
     expect(a.beobachtet.ereignisse).not.toContain('protokoll-angelegt');
   });
 

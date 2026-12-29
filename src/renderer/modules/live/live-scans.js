@@ -9,7 +9,8 @@ import { syntaxTree } from '@codemirror/language';
 
 import { calloutTypeKey, containerKind } from '../../../shared/callouts.js';
 import { getDocText } from '../app/api.js';
-import { verweisDefinitionenAusBaum } from '../editor/ueberschriften.js';
+import { blockEbenen } from './live-block-praefix.js';
+import { zielAusDefinition } from './live-definitionen.js';
 // 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors für die
 // Fußnoten-Suche.
 import { computeCommentRanges } from './live-marker-fields.js';
@@ -22,13 +23,6 @@ export function stripAngleDestination(url) {
   const s = String(url || '');
   return s.startsWith('<') && s.endsWith('>') ? s.slice(1, -1) : s;
 }
-
-// 4T-000081: Highlight (`==Text==`). Identisches Pattern wie EDITOR_MARK_RE
-// im markMarkerField (live-marker-fields.js); im Live-Plugin als Regex-Pass
-// parallel zur Lezer-Iteration, weil kein Standard-Lezer-Knoten existiert.
-// Die existierende cm-mark-marker-Klasse aus markMarkerField bleibt fuer
-// die gelbe Hinterlegung des Inhalts aktiv.
-export const LIVE_HIGHLIGHT_RE = /(?<!\\)==([^=\n][^\n]*?)(?<!\\)==/g;
 
 // 4T-000081: Tag-Erkennung. Spiegelt die Regeln aus tagsPlugin (src/shared/markdown/plugins.js)
 // (`#` am Zeilenanfang oder nach Nicht-Wortzeichen, Tag-Zeichen
@@ -46,12 +40,6 @@ export const LIVE_TAG_HAS_LETTER = /[\p{L}]/u;
 // `Datei#Anker|Alias` sein; Aufloesung im Klick-Handler ueber activateLink.
 export const LIVE_WIKILINK_RE = /\[\[([^[\]\n]+?)\]\]/g;
 
-// 4T-000082: Footnote-Verweis-Erkennung. Lookahead `(?!:)` schliesst
-// Definitionen (`[^id]:`) aus, sodass nur die Verweis-Variante als
-// hochgestellt gerendert wird. id-Pattern wie in EDITOR_FOOTNOTE_RE
-// (live-marker-fields.js).
-export const LIVE_FOOTNOTE_REF_RE = /\[\^([\w-]+)\](?!:)/g;
-
 // 4T-000197: Emoji-Shortcode-Kandidaten. Zeichenklasse deckt die Keys des
 // full-Sets ab (lowercase, Ziffern, `_`, `+`, `-`). Ob ein Kandidat
 // wirklich ein Shortcode ist, entscheidet der Lookup in emojiDefs —
@@ -59,39 +47,6 @@ export const LIVE_FOOTNOTE_REF_RE = /\[\^([\w-]+)\](?!:)/g;
 // (es koennte das oeffnende des naechsten Kandidaten sein), identisch
 // zur Plugin-Scan-Semantik im Render-Pfad.
 export const LIVE_EMOJI_RE = /:([a-z0-9_+-]+):/g;
-
-// 4T-000197: Abbreviation-Definitionen scannen (`*[KUERZEL]: Langtext`).
-// WeakMap-Cache pro Doc-Version (Muster computeCalloutScan). defLines
-// traegt die Zeilen-Nummern der Definitionszeilen — dort wird kein
-// Vorkommen dekoriert (die Zeile bleibt im Live-Modus sichtbar, analog
-// zu Footnote-Definitionen; dokumentierte Einschraenkung).
-const abbrScanCache = new WeakMap();
-
-export function computeAbbrScan(doc) {
-  const cached = abbrScanCache.get(doc);
-  if (cached) return cached;
-  const defs = new Map();
-  const defLines = new Set();
-  const ABBR_DEF_RE = /^\*\[(.+?)\]:\s*(.+?)\s*$/;
-  const docLines = getDocText(doc).split('\n');
-  for (let i = 0; i < docLines.length; i++) {
-    const m = docLines[i].match(ABBR_DEF_RE);
-    if (!m) continue;
-    defs.set(m[1], m[2]);
-    defLines.add(i + 1);
-  }
-  // K-04 (4T-000310): Vorkommen-Regex pro Kuerzel einmal pro Doc-Version
-  // kompilieren (statt bei jedem Build-Durchlauf neu). matchAll klont die
-  // Regex intern, ein geteiltes globales Objekt ist damit gefahrlos.
-  const regexes = new Map();
-  for (const abbrWord of defs.keys()) {
-    const escaped = abbrWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    regexes.set(abbrWord, new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'gu'));
-  }
-  const result = { defs, defLines, regexes };
-  abbrScanCache.set(doc, result);
-  return result;
-}
 
 // 4T-000198: Bild mit Groessen-Suffix `![alt](url =WxH)`. Lezer parst das
 // Suffix nicht als Image-Bestandteil (der Image-Knoten endet nach
@@ -116,7 +71,6 @@ export const LIVE_SUP_RE = /(?<![\^\\])\^\^(?=[^\s^])([^^\n]*?)(?<![\s\\])\^\^(?
 // gesammelt, damit `{++x++}` nicht zusaetzlich als `++x++` dekoriert
 // wird (im Render-Pfad konsumiert die frueher registrierte Critic-Rule
 // die Spanne ebenfalls zuerst).
-export const LIVE_SPOILER_RE = /(?<![\\|])\|\|(?=[^\s|])([^|\n]*?)(?<![\s\\])\|\|(?!\|)/g;
 const LIVE_CRITIC_RE = /\{(\+\+|--|~~|==|>>)([^\n{}]*?)(\+\+|--|~~|==|<<)\}/g;
 const LIVE_CRITIC_CLOSE_FOR = { '++': '++', '--': '--', '~~': '~~', '==': '==', '>>': '<<' };
 
@@ -132,8 +86,9 @@ export function criticTreffer(text) {
 // gerenderten Ansicht (markdown-it-ins auf `scanDelims` und `balance_pairs`
 // von markdown-it). Ein Suchmuster genügt dafür nicht: Ob eine Plus-Folge
 // öffnet oder schließt, hängt an den Zeichen auf beiden Seiten, und eine Folge
-// kann beides sein (`++eins++++zwei++`).
-const INS_LAUF_RE = /\+{2,}/g;
+// kann beides sein (`++eins++++zwei++`). 4T-003254: Der Spoiler `||Text||`
+// folgt in der Anzeige derselben Mechanik und läuft mit seinem Zeichen mit.
+const PAAR_LAUF_RE = { '+': /\+{2,}/g, '|': /\|{2,}/g };
 const INS_LEERRAUM_RE = /[\t-\r\p{Zs}]/u;
 const INS_SATZZEICHEN_RE = /[\p{P}\p{S}]/u;
 const INS_LEERZEILE_RE = /\n[ \t]*\n/;
@@ -144,17 +99,17 @@ function insZeichenArt(zeichen) {
   return INS_SATZZEICHEN_RE.test(zeichen) ? 'satz' : 'wort';
 }
 
-// Spannen `{ from, to }` samt der Plus-Paare, relativ zum Text eines Absatzes.
+// Spannen `{ from, to }` samt der Zeichen-Paare, relativ zum Text eines Absatzes.
 // `gruppeAn(pos)` nennt das umschließende Konstrukt und wird mit steigenden
 // Stellen gefragt: Ein Paar gilt nur innerhalb desselben, sonst überkreuzte es
 // etwa Fettdruck oder einen Verweis. Offene Anfänge liegen deshalb je Konstrukt
 // auf einem eigenen Stapel; was in einem inneren offen blieb, ist mit dessen
 // Ende erledigt und wird nie wieder angesehen.
-export function findInsSpans(text, gruppeAn = () => 0) {
+export function findInsSpans(text, gruppeAn = () => 0, zeichen = '+') {
   const spannen = [];
   const offen = new Map();
   let letztesEnde = 0;
-  for (const m of text.matchAll(INS_LAUF_RE)) {
+  for (const m of text.matchAll(PAAR_LAUF_RE[zeichen])) {
     const laenge = m[0].length;
     const vor = insZeichenArt(text[m.index - 1]);
     const nach = insZeichenArt(text[m.index + laenge]);
@@ -190,7 +145,7 @@ export function findInsSpans(text, gruppeAn = () => 0) {
 
 // Blöcke des Syntax-Baums, deren Text die gerenderte Ansicht als einen
 // Absatz liest. HTML gehört dazu, weil die Anzeige es als Text ausgibt.
-const INS_BLOCK_RE =
+export const INS_BLOCK_RE =
   /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableCell|LinkReference|HTMLBlock|CommentBlock)$/;
 // Inhalt dieser Knoten ist kein Auszeichnungs-Text.
 const INS_VERDECKT = new Set(['InlineCode', 'Image', 'Autolink', 'URL', 'LinkTitle', 'Escape']);
@@ -218,43 +173,18 @@ export function insGruppenZeiger(gruppen) {
   };
 }
 
-// Vergleichbare Form eines Kurznamens: Groß- und Kleinschreibung und die Menge
-// des Leerraums zählen nicht (normalizeReference der Anzeige).
-const kurzname = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
-
-// Kurznamen aller Verweis-Definitionen `[name]: ziel`, je Syntax-Baum einmal
-// gelesen. Fußnoten stehen im Baum ebenso, sind aber keine Verweise.
-const kurznamenCache = new WeakMap();
-
-function definierteKurznamen(state) {
-  const baum = syntaxTree(state);
-  let namen = kurznamenCache.get(baum);
-  if (!namen) {
-    namen = new Set();
-    for (const quelle of verweisDefinitionenAusBaum(state)) {
-      const m = quelle.match(/^\[((?:\\.|[^\\\]])+)\]:/);
-      if (m && m[1][0] !== '^') namen.add(kurzname(m[1]));
-    }
-    kurznamenCache.set(baum, namen);
-  }
-  return namen;
-}
-
 // Ist der Link-Knoten in der Anzeige ein Verweis? Der Parser des Editors meldet
 // jede eckige Klammer als Link; ohne Adresse zählt erst die Definition.
-function istVerweis(state, link) {
+export function istVerweis(state, link) {
   if (link.getChild('URL')) return true;
-  const label = link.getChild('LinkLabel');
-  const imLabel = label ? state.doc.sliceString(label.from + 1, label.to - 1) : '';
-  const name = imLabel || state.doc.sliceString(link.from + 1, (label ? label.from : link.to) - 1);
-  return definierteKurznamen(state).has(kurzname(name));
+  return zielAusDefinition(state, link) !== null;
 }
 
 // Beginn des Textes, den die Anzeige als Absatz setzt. Die Kopfzeile einer
 // Hinweis-Box gehört im Baum zum Absatz, in der Anzeige ist sie der Titel und
 // reiner Text. `hinweisKoepfe` sind die Zeilen aus computeCalloutScan; die
 // Anzeige nimmt davon nur, was der erste Absatz seines Zitats ist.
-function insTextBeginn(state, knoten, hinweisKoepfe) {
+export function insTextBeginn(state, knoten, hinweisKoepfe) {
   if (knoten.name !== 'Paragraph' || hinweisKoepfe.size === 0) return knoten.from;
   const zeile = state.doc.lineAt(knoten.from);
   if (!hinweisKoepfe.has(zeile.number)) return knoten.from;
@@ -263,7 +193,7 @@ function insTextBeginn(state, knoten, hinweisKoepfe) {
   return Math.min(zeile.to + 1, knoten.to);
 }
 
-// Unterstreichungen aller Absätze, die den Bereich berühren, als
+// Unterstreichungen (oder Spoiler) aller Absätze, die den Bereich berühren, als
 // Dokument-Stellen `{ from, innenVon, innenBis, to }`. Gelesen wird je Absatz
 // und nicht je Sichtbereich, damit eine Spanne über einen Zeilenwechsel auch
 // dann stimmt, wenn der Sichtbereich mitten in ihr beginnt.
@@ -272,11 +202,12 @@ function insTextBeginn(state, knoten, hinweisKoepfe) {
 // - `kommentare`: private Kommentare als Dokument-Stellen. Die Anzeige entfernt
 //   sie vor dem Lesen, ihre Nachbarn stehen dort also nebeneinander.
 // - `hinweisKoepfe`: Zeilen-Nummern der Kopfzeilen von Hinweis-Boxen.
+// - `marke`: das Zeichen der Paare, `+` oder `|`.
 export function computeInsSpans(
   state,
   from,
   to,
-  { verdeckteSpannen = () => [], kommentare = [], hinweisKoepfe = new Set() } = {},
+  { verdeckteSpannen = () => [], kommentare = [], hinweisKoepfe = new Set(), marke = '+' } = {},
 ) {
   const treffer = [];
   syntaxTree(state).iterate({
@@ -286,7 +217,7 @@ export function computeInsSpans(
       if (!INS_BLOCK_RE.test(knoten.name)) return undefined;
       const ab = insTextBeginn(state, knoten, hinweisKoepfe);
       const text = state.doc.sliceString(ab, knoten.to);
-      if (!text.includes('++')) return false;
+      if (!text.includes(marke + marke)) return false;
       // Die Definition einer Fußnote liest der Parser als Verweis-Definition;
       // nur sie erscheint in der Anzeige.
       const definition = knoten.name === 'LinkReference';
@@ -301,20 +232,20 @@ export function computeInsSpans(
         knoten.node.cursor().iterate((kind) => {
           const von = kind.from - ab;
           const bis = kind.to - ab;
-          if (INS_VERDECKT.has(kind.name)) ersetze(von, bis, '+', '*');
+          if (INS_VERDECKT.has(kind.name)) ersetze(von, bis, marke, '*');
           else if (kind.name === 'QuoteMark') ersetze(von, bis, '>', ' ');
           else if (kind.name === 'Emphasis' || kind.name === 'StrongEmphasis')
             gruppen.push({ von, bis });
           else if (kind.name === 'Link' && istVerweis(state, kind.node)) {
             gruppen.push({ von, bis });
             const label = kind.node.getChild('LinkLabel');
-            if (label) ersetze(label.from - ab, label.to - ab, '+', '*');
+            if (label) ersetze(label.from - ab, label.to - ab, marke, '*');
           }
         });
       }
-      for (const [von, bis] of verdeckteSpannen(text)) ersetze(von, bis, '+', '*');
+      for (const [von, bis] of verdeckteSpannen(text)) ersetze(von, bis, marke, '*');
       for (const m of text.matchAll(INS_ADRESSE_RE))
-        ersetze(m.index, m.index + m[0].length, '+', '*');
+        ersetze(m.index, m.index + m[0].length, marke, '*');
 
       // Zeilenwechsel eines Kommentars bleiben stehen, wie in der Anzeige.
       let entfernt = false;
@@ -332,7 +263,7 @@ export function computeInsSpans(
 
       // Der Baum liefert äußere Knoten vor inneren.
       const zeiger = insGruppenZeiger(gruppen);
-      for (const s of findInsSpans(zeichen.join(''), (pos) => zeiger(stelle(pos)))) {
+      for (const s of findInsSpans(zeichen.join(''), (pos) => zeiger(stelle(pos)), marke)) {
         treffer.push({
           from: ab + stelle(s.from),
           innenVon: ab + stelle(s.from + 1) + 1,
@@ -357,11 +288,23 @@ export const LIVE_SPAN_ATTRS_RE = /(?<![![\\])\[([^[\]\n^][^[\]\n]*)\]\{([^{}\n]
 // 4T-000202: trailing Attribut-Block an Heading-Zeilen (`# H {#id}`).
 // markdown-it-attrs konsumiert den Block am Heading-Ende auch bei
 // verworfenen Attributen; non-space nach `{` haelt geschweifte
-// Fliesstext-Klammern (`{ so }`) heraus.
-export const LIVE_HEADING_ATTRS_RE = /\{[^\s{}][^{}\n]*\}[ \t]*$/;
+// Fliesstext-Klammern (`{ so }`) heraus. 4T-003252: Ein maskierter Block
+// (`\{#id}`) ist Text.
+export const LIVE_HEADING_ATTRS_RE = /(?<!\\)\{[^\s{}][^{}\n]*\}[ \t]*$/;
 // 4T-000471 (Epic 3E-000087): echter (nicht escapter) Zeilenende-Marker {-}/{+}
 // der Nummerierung. Wird auf inaktiven Heading-Zeilen versteckt.
 export const LIVE_HEADING_MARKER_RE = /(?<!\\)\{[-+]\}[ \t]*$/;
+
+// 4T-003252 (Epic 3E-000498): Länge des sichtbaren Titels in der letzten
+// Titel-Zeile. Wie in der gerenderten Ansicht fällt zuerst der
+// Nummerierungs-Marker am Ende weg, danach der Attribut-Block davor; ohne die
+// jeweilige Erweiterung bleibt beides Text.
+export function sichtbareTitelLaenge(text, { marker, attribute }) {
+  let rest = text;
+  if (marker) rest = rest.replace(LIVE_HEADING_MARKER_RE, '');
+  if (attribute) rest = rest.replace(LIVE_HEADING_ATTRS_RE, '');
+  return rest === text ? text.length : rest.trimEnd().length;
+}
 
 // 4T-000198: Steht das Bild allein im Absatz? Zeilenbasierte Naeherung an
 // die implicit-figures-Absatz-Definition: Zeile == Bild-Quelltext und
@@ -391,6 +334,12 @@ export function imageIsStandalone(state, line, matchText) {
 // Line-Block-Heuristik: zusammenhaengende `| `-Zeilen (bis 3 Spaces
 // Einrueckung wie der Block-Ruler); `|` ohne folgendes Leerzeichen
 // gehoert nicht dazu. Lezer-Table-Kontext wird beim Einbau gefiltert.
+//
+// 4T-003249 (Epic 3E-000498): Gesucht wird je Zitat und Listen-Eintrag in
+// dessen Zeilen ohne die Präfixe davor, wie die Anzeige sie liest, von außen
+// nach innen. Ein Block beginnt nur in seiner eigenen Ebene; was ein äußerer
+// Block schon umfasst, zeichnet dessen Widget mit. `praefix` ist die Zahl der
+// Zeichen vor dem Block in seiner ersten Zeile.
 const deflistLineBlockScanCache = new WeakMap();
 
 const DEFLIST_DEF_RE = /^ {0,2}[:~]\s/;
@@ -401,40 +350,39 @@ const LINE_BLOCK_LIVE_RE = /^ {0,3}\| /;
 const DEFLIST_TERM_BLOCKED_RE =
   /^ {0,3}(#{1,6}\s|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~|\||(?:[-*_]\s*){3,}$)/;
 
-export function computeDeflistLineBlockScan(doc) {
-  const cached = deflistLineBlockScanCache.get(doc);
-  if (cached) return cached;
-  const docLines = getDocText(doc).split('\n');
-  const total = docLines.length;
-  const isBlank = (s) => s.trim() === '';
-  const isDef = (s) => DEFLIST_DEF_RE.test(s);
-  const isTerm = (s) => !isBlank(s) && !isDef(s) && !DEFLIST_TERM_BLOCKED_RE.test(s);
+// Definitionslisten und Line Blocks in den Zeilen einer Ebene. `beginntHier(i)`
+// sagt, ob an der Zeile ein Block beginnen darf.
+function sucheDeflistLineBlocks(zeilen, beginntHier, melde) {
+  const total = zeilen.length;
+  const isBlank = (i) => zeilen[i].trim() === '';
+  const isDef = (i) => DEFLIST_DEF_RE.test(zeilen[i]);
+  const isTerm = (i) => !isBlank(i) && !isDef(i) && !DEFLIST_TERM_BLOCKED_RE.test(zeilen[i]);
   // Index der zugehoerigen Def-Zeile fuer einen Term bei i, -1 wenn
   // keine folgt (eine Leerzeile zwischen Term und Def ist erlaubt).
   const defIdxFor = (i) => {
-    if (i + 1 < total && isDef(docLines[i + 1])) return i + 1;
-    if (i + 1 < total && isBlank(docLines[i + 1]) && i + 2 < total && isDef(docLines[i + 2]))
-      return i + 2;
+    if (i + 1 < total && isDef(i + 1)) return i + 1;
+    if (i + 2 < total && isBlank(i + 1) && isDef(i + 2)) return i + 2;
     return -1;
   };
 
-  const lineBlocks = [];
-  const deflists = [];
   let i = 0;
   while (i < total) {
-    // Line Blocks zuerst (eindeutiges Praefix-Muster).
-    if (LINE_BLOCK_LIVE_RE.test(docLines[i])) {
-      const fromLine = i + 1;
-      while (i < total && LINE_BLOCK_LIVE_RE.test(docLines[i])) i++;
-      lineBlocks.push({ fromLine, toLine: i });
+    if (!beginntHier(i)) {
+      i++;
       continue;
     }
-    if (isTerm(docLines[i]) && defIdxFor(i) >= 0) {
-      const fromLine = i + 1;
+    // Line Blocks zuerst (eindeutiges Praefix-Muster).
+    if (LINE_BLOCK_LIVE_RE.test(zeilen[i])) {
+      const erste = i;
+      while (i < total && LINE_BLOCK_LIVE_RE.test(zeilen[i])) i++;
+      melde('lineBlocks', erste, i - 1);
+      continue;
+    }
+    if (isTerm(i) && defIdxFor(i) >= 0) {
       let end = defIdxFor(i);
       let j = end + 1;
       while (j < total) {
-        if (!isBlank(docLines[j])) {
+        if (!isBlank(j)) {
           end = j;
           j++;
           continue;
@@ -442,22 +390,59 @@ export function computeDeflistLineBlockScan(doc) {
         // Leerzeile: gehoert nur dazu, wenn danach eine Def-Zeile oder
         // ein neues Term/Def-Paar folgt (Plugin haengt sie ans selbe dl).
         let n = j;
-        while (n < total && isBlank(docLines[n])) n++;
+        while (n < total && isBlank(n)) n++;
         if (n >= total) break;
-        if (isDef(docLines[n]) || (isTerm(docLines[n]) && defIdxFor(n) >= 0)) {
+        if (isDef(n) || (isTerm(n) && defIdxFor(n) >= 0)) {
           j = n;
           continue;
         }
         break;
       }
-      deflists.push({ fromLine, toLine: end + 1 });
+      melde('deflists', i, end);
       i = end + 1;
       continue;
     }
     i++;
   }
-  const result = { deflists, lineBlocks };
-  deflistLineBlockScanCache.set(doc, result);
+}
+
+// Steht in einer der Zeilen überhaupt der Anfang eines dieser Blöcke?
+const DEFLIST_LINE_BLOCK_SPUR_RE = /^ {0,2}[:~]\s|^ {0,3}\| /m;
+
+export function computeDeflistLineBlockScan(state) {
+  const { doc } = state;
+  const ebenen = blockEbenen(state);
+  const cached = deflistLineBlockScanCache.get(doc);
+  if (cached && cached.ebenen === ebenen) return cached.result;
+  const docLines = getDocText(doc).split('\n');
+  const belegt = new Uint8Array(docLines.length + 1);
+  const result = { deflists: [], lineBlocks: [] };
+  const sucheInEbene = (kennung, von, zeilen, faul) => {
+    if (!DEFLIST_LINE_BLOCK_SPUR_RE.test(zeilen.join('\n'))) return;
+    sucheDeflistLineBlocks(
+      // Eine Fortsetzung ohne die Zeichen der Ebene ist Absatz-Text; ein
+      // vorangestelltes Zeichen nimmt ihr jede Bedeutung als Block-Anfang.
+      faul ? zeilen.map((zeile, i) => (faul[i] ? `x${zeile}` : zeile)) : zeilen,
+      (i) => ebenen.innerste[von + i] === kennung && !belegt[von + i] && !(faul && faul[i]),
+      (art, erste, letzte) => {
+        belegt.fill(1, von + erste, von + letzte + 1);
+        const fromLine = von + erste;
+        result[art].push({
+          fromLine,
+          toLine: von + letzte,
+          praefix: kennung === 0 ? 0 : ebenen.praefix[fromLine],
+        });
+      },
+    );
+  };
+  sucheInEbene(0, 1, docLines, null);
+  ebenen.ebenen.forEach((ebene, i) => {
+    const zeilen = docLines
+      .slice(ebene.von - 1, ebene.bis)
+      .map((zeile, k) => zeile.slice(ebene.praefix[k]));
+    sucheInEbene(i + 1, ebene.von, zeilen, ebene.faul);
+  });
+  deflistLineBlockScanCache.set(doc, { ebenen, result });
   return result;
 }
 
@@ -489,13 +474,27 @@ const containerScanCache = new WeakMap();
 // geschrieben ist, als `name` für den Titel der neutralen Box.
 const CONTAINER_LIVE_HEADER_RE = /^ {0,3}(:{3,})\s*([A-Za-z][A-Za-z0-9-]*)([ \t]+(.*?))?[ \t]*$/;
 
+// 4T-003250: So tief zerlegt auch die Anzeige (Vorgabe `maxNesting` von markdown-it).
+const CONTAINER_TIEFE_MAX = 100;
+
 export function computeContainerScan(doc) {
   const cached = containerScanCache.get(doc);
   if (cached) return cached;
   const containerInfos = [];
   const docLines = getDocText(doc).split('\n');
-  let i = 0;
-  while (i < docLines.length) {
+  sammleContainer(docLines, 0, docLines.length, 0, containerInfos);
+  const result = { containerInfos };
+  containerScanCache.set(doc, result);
+  return result;
+}
+
+// 4T-003250 (Epic 3E-000498): Container im Zeilen-Bereich `von` bis vor `bis`, ein
+// innerer steht hinter seinem äußeren. Er endet spätestens mit ihm, auch ohne
+// eigene Schluss-Zeile.
+function sammleContainer(docLines, von, bis, tiefe, containerInfos) {
+  if (tiefe >= CONTAINER_TIEFE_MAX) return;
+  let i = von;
+  while (i < bis) {
     const m = docLines[i].match(CONTAINER_LIVE_HEADER_RE);
     if (!m) {
       i++;
@@ -503,14 +502,14 @@ export function computeContainerScan(doc) {
     }
     const markerLen = m[1].length;
     let closeIdx = -1;
-    for (let j = i + 1; j < docLines.length; j++) {
+    for (let j = i + 1; j < bis; j++) {
       const cm = docLines[j].match(/^ {0,3}(:{3,})[ \t]*$/);
       if (cm && cm[1].length >= markerLen) {
         closeIdx = j;
         break;
       }
     }
-    const endIdx = closeIdx >= 0 ? closeIdx : docLines.length - 1;
+    const endIdx = closeIdx >= 0 ? closeIdx : bis - 1;
     const art = containerKind(m[2], m[4] || '');
     containerInfos.push({
       type: art.kind === 'callout' ? art.type : art.key || 'columns',
@@ -522,11 +521,9 @@ export function computeContainerScan(doc) {
       endLineNo: endIdx + 1,
       hasClose: closeIdx >= 0,
     });
+    sammleContainer(docLines, i + 1, closeIdx >= 0 ? closeIdx : bis, tiefe + 1, containerInfos);
     i = endIdx + 1;
   }
-  const result = { containerInfos };
-  containerScanCache.set(doc, result);
-  return result;
 }
 
 // R1-05 (4T-000180): Callout-Zeilen-Scan pro Doc-Version cachen. Der Scan
@@ -556,24 +553,34 @@ export function computeCalloutScan(doc) {
   // nachgeschlagen über calloutTypeKey (Stelle 4). Die Info trägt den
   // Tafel-Schlüssel, weil Zeilen-Klasse, Symbol und Standard-Titel an ihm
   // hängen; der Text der Zeile bleibt, wie er geschrieben ist.
-  const CALLOUT_LIVE_HEADER_RE = /^ {0,3}>[ \t]*\[!([A-Za-z]+)\]([+-]?)[ \t]*(.*?)[ \t]*$/;
+  // 4T-003249 (Epic 3E-000498): Die Box darf hinter Listen-Zeichen beginnen
+  // (`- > [!note]`); `praefix` ist deren Länge, die Folgezeilen sind um sie
+  // eingerückt.
+  const CALLOUT_LIVE_HEADER_RE =
+    /^((?: {0,3}(?:[-*+]|\d{1,9}[.)]) {1,4})*) {0,3}>[ \t]*\[!([A-Za-z]+)\]([+-]?)[ \t]*(.*?)[ \t]*$/;
   for (let i = 0; i < docLines.length; i++) {
     const headerMatch = docLines[i].match(CALLOUT_LIVE_HEADER_RE);
-    const type = headerMatch ? calloutTypeKey(headerMatch[1]) : null;
+    const type = headerMatch ? calloutTypeKey(headerMatch[2]) : null;
     if (!type) continue;
     const headerLineNo = i + 1;
     calloutLines.add(headerLineNo);
     let lastLineNo = headerLineNo;
+    const praefix = headerMatch[1].length;
+    const einzugMax = praefix + 3;
     for (let j = i + 1; j < docLines.length; j++) {
-      if (/^ {0,3}>/.test(docLines[j])) {
+      const einzug = docLines[j].search(/[^ ]/);
+      // Hinter einem Listen-Zeichen gehört nur dazu, was so weit eingerückt ist;
+      // ein Zitat weiter links beginnt außerhalb des Listenpunkts ein eigenes.
+      if (einzug >= praefix && einzug <= einzugMax && docLines[j][einzug] === '>') {
         calloutLines.add(j + 1);
         lastLineNo = j + 1;
       } else break;
     }
     calloutInfos.push({
       type,
-      foldChar: headerMatch[2] || '',
-      overrideTitle: (headerMatch[3] || '').trim(),
+      foldChar: headerMatch[3] || '',
+      overrideTitle: (headerMatch[4] || '').trim(),
+      praefix,
       headerLineNo,
       lastLineNo,
     });
@@ -583,13 +590,16 @@ export function computeCalloutScan(doc) {
   return result;
 }
 
+// Zitat-Zeichen und Einrückung vor einer Definition (4T-003251).
+const ZITAT_VORNE = '^(?: {0,3}>)* {0,3}';
+
 // 4T-000082: Footnote-Definition im Doc suchen. Liefert den Definitions-Text
 // der ersten Zeile (alles nach `[^id]:`). Mehrzeilige Definitionen werden
 // vereinfacht zur ersten Zeile gekuerzt — Tooltip soll kompakt bleiben.
 export function findFootnoteDefinitionText(doc, id) {
   if (!id) return null;
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^\\[\\^' + escaped + '\\]:\\s*(.+?)\\s*$', 'm');
+  const re = new RegExp(ZITAT_VORNE + '\\[\\^' + escaped + '\\]:\\s*(.+?)\\s*$', 'm');
   // 4T-002864 (Bündel 3E-000494): gesucht wird im Text mit geleerten
   // Kommentaren, der Hinweis entsteht aus der Zeile ohne sie.
   const { geleert, kommentare } = textMitGeleertenKommentaren(doc);
@@ -653,7 +663,7 @@ function ohneBereiche(text, von, bis, kommentare) {
 export function findFootnoteDefinitionRange(doc, id) {
   if (!id) return null;
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^\\[\\^' + escaped + '\\]:', 'm');
+  const re = new RegExp(ZITAT_VORNE + '\\[\\^' + escaped + '\\]:', 'm');
   // 4T-002864 (Bündel 3E-000494): ohne Definitionen in privaten Kommentaren; der
   // gleich lange Text lässt die Sprung-Stelle unverändert.
   const m = textMitGeleertenKommentaren(doc).geleert.match(re);

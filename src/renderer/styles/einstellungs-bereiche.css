@@ -235,6 +235,16 @@
   font-size: 12.5px;
   color: var(--fg-muted);
 }
+/* 4T-003294 (Epic 3E-000504): Schalter «Bisheriges Verhalten» der Ereignisse.
+   Die Beschriftung ist ein ganzer Satz: Kästchen voran, Text in voller Breite
+   statt in der schmalen Beschriftungs-Spalte. */
+.settings-row.settings-events-row {
+  flex-wrap: nowrap;
+}
+.settings-row.settings-events-row label {
+  flex: 1 1 0;
+  order: 1;
+}
 /* 4T-001795 (Epic 3E-000255): Meldung am Feld für den Namen des Sperr-Ordners.
    Sie steht als Hinweis-Zeile unter dem Feld und trägt zusätzlich die
    Fehler-Farbe, damit eine Abweisung sich von der Erklärung darüber abhebt

@@ -20,6 +20,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { readPartLine, writePartLine } = require('../../shared/document-parts');
 const { MD_EXTENSION_RE, readStateForSave } = require('./document-parts-io');
+const { KEIN_UTF8 } = require('./text-bytes');
 
 /**
  * Der Text ohne Zuordnungs-Zeile. Ein Text ohne Zeile kommt unverändert
@@ -47,6 +48,10 @@ function fehlendeTeile(fehlend) {
  *   - `{ ok:false, code:'parts-missing', fehlend }`, wenn ein Teil fehlt oder
  *     sich nicht lesen lässt. Eine unvollständige Kopie entsteht nie: Sie sähe
  *     aus wie das ganze Dokument;
+ *   - `{ ok:false, code:'keinUtf8' }`, wenn ein Teil des geteilten Dokuments nicht
+ *     in UTF-8 vorliegt (4T-003456): Der zusammengesetzte Text trüge
+ *     Ersatzzeichen. Eine ungeteilte Datei in dieser Lage kommt als
+ *     `geteilt:false` zurück; Byte für Byte kopiert, bleibt sie, wie sie ist;
  *   - `{ ok:false, code, error }` bei einem anderen Lesefehler.
  */
 async function leseEigenstaendig(absolute) {
@@ -54,6 +59,13 @@ async function leseEigenstaendig(absolute) {
   const stand = await readStateForSave(absolute);
   if (!stand.ok && stand.code === 'part-missing') {
     return fehlendeTeile(stand.fehlenderTeil !== undefined ? [stand.fehlenderTeil] : []);
+  }
+  if (stand.code === KEIN_UTF8) {
+    try {
+      if (!readPartLine(await fs.readFile(absolute, 'utf8'))) return { ok: true, geteilt: false };
+    } catch (err) {
+      return { ok: false, code: err.code || 'unknown', error: err.message };
+    }
   }
   if (!stand.ok) return { ok: false, code: stand.code || 'unknown', error: stand.error };
   if (!stand.geteilt) return { ok: true, geteilt: false };
@@ -72,7 +84,8 @@ async function leseEigenstaendig(absolute) {
 async function kopfVon(absolute) {
   const stand = await readStateForSave(absolute);
   if (stand.ok) return stand.geteilt ? stand.headPath : null;
-  if (stand.code !== 'part-missing') return null;
+  // 4T-003456: ebenso, wenn eine Datei des Dokuments nicht in UTF-8 vorliegt.
+  if (stand.code !== 'part-missing' && stand.code !== KEIN_UTF8) return null;
   try {
     const zeile = readPartLine(await fs.readFile(absolute, 'utf8'));
     if (!zeile) return null;

@@ -1,8 +1,10 @@
 // 4T-000985 (Epic 3E-000196): aus src/shared/markdown/plugins.js geschnitten.
-// Inline- und Zeilen-Gruppe: Pandoc Line Blocks, Superscript, Spoiler und
+// Inline- und Zeilen-Gruppe: Pandoc Line Blocks, Superscript, Hervorhebung, Spoiler und
 // Critic Markup. Electron-frei; die Instanz-Registrierung macht
 // markdown.js in der Original-Reihenfolge.
 'use strict';
+
+const markdownItMark = require('markdown-it-mark');
 
 const { escapeHtml } = require('../slug.js');
 
@@ -174,6 +176,37 @@ function superscriptPlugin(mdInstance) {
         postProcess(state, tokensMeta[curr].delimiters);
       }
     }
+  });
+}
+
+// 4T-003254 (Epic 3E-000498): Eine Hervorhebung `==Text==` bleibt in ihrer
+// Zeile, wie die Ansicht «Live» und die Quelltext-Ansicht sie zeigen.
+// markdown-it-mark kennt die Grenze nicht. Für die Paar-Suche von markdown-it
+// trägt jede Zeile deshalb ein eigenes Zeichen; danach steht wieder das echte.
+const MARK_ZEICHEN = 0x3d; /* = */
+const JENSEITS_UNICODE = 0x110000;
+
+function hervorhebungPlugin(mdInstance) {
+  mdInstance.use(markdownItMark);
+  const jeListe = (state, setze) => {
+    setze(state.delimiters);
+    for (const meta of state.tokens_meta || []) if (meta?.delimiters) setze(meta.delimiters);
+  };
+  mdInstance.inline.ruler2.before('balance_pairs', 'mark_je_zeile', (state) => {
+    let zeile = 0;
+    const zeileJeToken = state.tokens.map((t) =>
+      t.type === 'softbreak' || t.type === 'hardbreak' ? ++zeile : zeile,
+    );
+    if (zeile === 0) return;
+    jeListe(state, (liste) => {
+      for (const d of liste)
+        if (d.marker === MARK_ZEICHEN) d.marker += JENSEITS_UNICODE * zeileJeToken[d.token];
+    });
+  });
+  mdInstance.inline.ruler2.after('balance_pairs', 'mark_je_zeile_ende', (state) => {
+    jeListe(state, (liste) => {
+      for (const d of liste) if (d.marker >= JENSEITS_UNICODE) d.marker = MARK_ZEICHEN;
+    });
   });
 }
 
@@ -422,6 +455,7 @@ function criticMarkupPlugin(mdInstance, options) {
 module.exports = {
   lineBlocksPlugin,
   superscriptPlugin,
+  hervorhebungPlugin,
   spoilerPlugin,
   criticMarkupPlugin,
 };

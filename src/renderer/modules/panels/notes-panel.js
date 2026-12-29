@@ -31,6 +31,7 @@ import { t } from '../../i18n.js';
 import { EditorView } from '@codemirror/view';
 import { api, getDocText } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
+import { meldeLetzteEingabenAn, verfolgeSchreiben } from '../app/letzte-eingaben.js';
 // 4T-001130: Schritt-Satz des erzeugten Teilbaums.
 import { applyTeilbaumSchritte } from '../render-mermaid.js';
 import { applySidebarVisibility } from './panels.js';
@@ -54,6 +55,18 @@ import { meldeSchreibFehlschlag, schreibenGelungen } from '../schreib-meldung.js
 // sie nicht zurück. `offen` merkt den Reiter, dessen Text nach einem
 // Fehlschlag ungespeichert im Feld steht.
 const schreibLage = [0, 1].map(() => ({ laufend: [], seq: 0, bestaetigt: 0, offen: null }));
+
+// 4T-003455: Jüngster eigener Auftrag für dieses Dokument, dessen Antwort noch
+// aussteht. Solange es ihn gibt, liefert das Lesen den Stand davor. Ein
+// Auftrag, den ein späterer mit Erfolg überholt hat, zählt nicht mehr, auch
+// wenn seine Antwort ausbleibt. Scheitert der spätere, bleibt der ältere der
+// jüngste Text, der noch auf die Platte kommen kann.
+function laufenderAuftrag(paneIdx, path) {
+  const key = pathCompareKey(path);
+  return schreibLage[paneIdx].laufend.findLast(
+    (a) => !a.ueberholt && pathCompareKey(a.path) === key,
+  );
+}
 
 // Vorschau-Default (Setting notes.previewByDefault, Default an). Beim Panel-
 // Oeffnen ist die Vorschau aktiv, sofern der Nutzer den Default nicht in den
@@ -186,7 +199,25 @@ export async function renderNotes(paneIdx) {
   // läuft; scheitert er, meldet er den Verlust und setzt keine neue Merke.
   lage.offen = null;
   const token = ++state.notes.loadTokens[paneIdx];
+  // 4T-003455: Schreibt die Spalte die Notiz dieses Dokuments gerade, gilt der
+  // Text des Auftrags und nicht der ältere Stand der Platte. Gewartet wird
+  // nicht: Das Feld zeigte so lange die Notiz des verlassenen Dokuments, und
+  // ein hängendes Schreiben hielte den Neuaufbau an.
+  const imFeld = !!path && state.notes.currentFileByPane[paneIdx] === path;
+  const auftrag = path ? laufenderAuftrag(paneIdx, path) : null;
+  if (auftrag && imFeld) {
+    // Das Feld trägt diesen Text schon; Schreibmarke und Rückgängig bleiben.
+    applyNotesPreviewMode(paneIdx);
+    return;
+  }
   hideNotesHints(els);
+  if (auftrag) {
+    state.notes.currentFileByPane[paneIdx] = path;
+    state.notes.baselineByPane[paneIdx] = auftrag.basis;
+    setNotesEditorContent(paneIdx, auftrag.text);
+    applyNotesPreviewMode(paneIdx);
+    return;
+  }
   if (!path) {
     // Unbenannte Datei: keine Notiz moeglich (die .mdd braucht einen Pfad).
     state.notes.currentFileByPane[paneIdx] = null;
@@ -195,6 +226,7 @@ export async function renderNotes(paneIdx) {
     showNotesHint(els, els.notesEmpty);
     return;
   }
+  const feldVorher = notesEditorText(paneIdx);
   let result;
   try {
     result = await api.readNote(path);
@@ -202,6 +234,12 @@ export async function renderNotes(paneIdx) {
     result = { ok: false };
   }
   if (token !== state.notes.loadTokens[paneIdx]) return;
+  // 4T-003455: Während des Lesens in dieselbe Notiz weitergeschrieben; das
+  // Gelesene ist älter als das Feld, auch wenn das Schreiben schon fertig ist.
+  if (imFeld && notesEditorText(paneIdx) !== feldVorher) {
+    applyNotesPreviewMode(paneIdx);
+    return;
+  }
   state.notes.currentFileByPane[paneIdx] = path;
   if (!result || !result.ok) {
     // Defekte .mdd: Notiz ausgesetzt (Hinweis wie bei der Historie).
@@ -307,29 +345,51 @@ async function saveNotesFromPane(paneIdx, targetTab) {
   // Echo nicht als Konflikt erscheint, steht der Auftrag bis zur Antwort in
   // `laufend`, und handleNoteChanged reicht dessen Text an die Entscheidung.
   const lage = schreibLage[paneIdx];
-  const auftrag = { nr: ++lage.seq, path, text };
+  // 4T-003455: `basis` ist der Stand der Platte, auf dem der Text aufsetzt.
+  const basis = state.notes.baselineByPane[paneIdx];
+  const auftrag = { nr: ++lage.seq, path, text, basis };
   lage.laufend.push(auftrag);
   let antwort;
   try {
-    antwort = await api.writeNote(path, text);
+    // 4T-003458: Das Schließen des Fensters wartet auf diesen Auftrag und fragt
+    // nach, wenn er scheitert.
+    antwort = await verfolgeSchreiben(() => api.writeNote(path, text), {
+      schluessel: `notiz ${pathCompareKey(path)}`,
+      titelKey: 'notes.title',
+      pfad: path,
+    });
   } catch {
     antwort = null;
   }
   lage.laufend = lage.laufend.filter((a) => a !== auftrag);
-  // Zeigt die Spalte noch das Dokument, dem der Auftrag galt?
-  const zielAktiv = activeTabForPane(paneIdx) === targetTab;
+  // Zeigt die Spalte noch das Dokument, dem der Auftrag galt? 4T-003455: Nach
+  // Schließen und erneutem Öffnen trägt ein anderer Reiter denselben Pfad.
+  const aktiv = activeTabForPane(paneIdx);
+  const zielAktiv =
+    aktiv === targetTab || (!!aktiv?.path && pathCompareKey(aktiv.path) === pathCompareKey(path));
+  const reiter = zielAktiv ? aktiv : targetTab;
   if (schreibenGelungen(antwort)) {
+    for (const a of lage.laufend) {
+      if (a.nr < auftrag.nr && pathCompareKey(a.path) === pathCompareKey(path)) a.ueberholt = true;
+    }
     if (zielAktiv && auftrag.nr > lage.bestaetigt) {
       lage.bestaetigt = auftrag.nr;
       state.notes.baselineByPane[paneIdx] = text;
     }
     // Die Merke fällt nur, wenn das Feld seither nicht weitergeschrieben wurde;
     // sonst trägt es wieder Ungespeichertes, das der nächste Anlass schreibt.
-    if (lage.offen === targetTab && getDocText(view.state.doc) === text) lage.offen = null;
+    // Verglichen wird auch der Pfad: Bei ausgeblendetem Panel läuft kein
+    // Neuaufbau, und die Merke nennt nach Schließen und erneutem Öffnen noch den
+    // alten Reiter. Bliebe sie stehen, schriebe jeder Anlass wieder, und das
+    // Schließen des Fensters fände kein Ende.
+    const offen = lage.offen;
+    const erledigt =
+      offen === reiter || (!!offen?.path && pathCompareKey(offen.path) === pathCompareKey(path));
+    if (erledigt && getDocText(view.state.doc) === text) lage.offen = null;
     return;
   }
   if (zielAktiv) {
-    lage.offen = targetTab;
+    lage.offen = reiter;
     meldeSchreibFehlschlag('notes.saveFailed', antwort);
   } else {
     // Das Dokument wurde inzwischen gewechselt, das Feld trägt eine andere
@@ -437,10 +497,13 @@ export function initNotesPanel() {
       els.notesPreviewToggle.addEventListener('click', () => toggleNotesPreview(p));
     }
   }
-  // Fenster-Schliessen/Reload: pending Saves best-effort flushen.
-  window.addEventListener('beforeunload', () => {
+  // Fenster-Schliessen/Reload: pending Saves best-effort flushen. 4T-003458: Beim
+  // Schliessen kommt das Entladen zu spät; vorher holt es die Anmeldung ein.
+  const alleSichern = () => {
     for (let p = 0; p < 2; p++) flushPendingNotesSave(p);
-  });
+  };
+  meldeLetzteEingabenAn(alleSichern);
+  window.addEventListener('beforeunload', alleSichern);
   // Mehrfenster-Sync: fremde Notiz-Aenderungen ziehen nach bzw. loesen den
   // Konflikt-Hinweis aus.
   if (typeof api.onNoteChanged === 'function') {

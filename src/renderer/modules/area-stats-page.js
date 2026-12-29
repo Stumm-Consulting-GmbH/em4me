@@ -8,8 +8,10 @@
 //
 // Erhoben wird ausschließlich auf Anforderung (Epic-Entscheidung 3): Der
 // Ordner-Scan läuft über den gesamten Bereichs-Baum, und die Zahlen einer
-// Bestands-Übersicht altern langsam. Eine Kopplung an die Index-
-// Invalidierung, wie sie der Graph fährt, gibt es hier bewusst nicht.
+// Bestands-Übersicht altern langsam. Eine laufende Kopplung an die Index-
+// Invalidierung, wie sie der Graph fährt, gibt es hier bewusst nicht. Einzige
+// Ausnahme (4T-002412): Wer die Seite während des Index-Aufbaus geöffnet hat,
+// dessen Anforderung ist noch offen; sie wird nach dem Aufbau einmal nachgeholt.
 //
 // Die Formatierung liegt vollständig hier: Der Hauptprozess liefert rohe
 // Zahlen, Bytes und Millisekunden; Byte-Stufen, Tausender-Trennung und
@@ -64,6 +66,8 @@ const pageState = {
   container: null,
   daten: null,
   laden: false,
+  // 4T-002412: eine Index-Meldung traf während der laufenden Erhebung ein.
+  gemeldet: false,
   fehler: null,
   sortierung: {
     eigenschaften: { spalte: 'dateien', absteigend: true, alle: false },
@@ -89,6 +93,7 @@ export function openAreaStatsPage() {
 async function erhebeUndZeichne() {
   if (pageState.laden) return;
   pageState.laden = true;
+  pageState.gemeldet = false;
   pageState.fehler = null;
   zeichne();
   let ergebnis;
@@ -107,6 +112,33 @@ async function erhebeUndZeichne() {
     pageState.daten = ergebnis;
   }
   zeichne();
+  if (pageState.gemeldet) planeNachholen();
+}
+
+// 4T-002412: Die Meldung des Index sagt «geändert» und nicht «fertig»; ob der
+// Aufbau zu Ende ist, zeigt erst die Antwort der Erhebung. Nachgeholt wird nur,
+// solange die Seite auf den Aufbau wartet. Danach stehen Zahlen oder ein Fehler
+// da, und jede weitere Meldung bleibt ohne Wirkung. Die kurze Wartezeit fasst
+// mehrere Meldungen zusammen (Muster Bereichs-Graph).
+const NACHHOL_WARTEZEIT_MS = 250;
+let nachholTimer = null;
+
+function wartetAufIndex() {
+  return !!pageState.container && pageState.fehler === 'indexing';
+}
+
+function planeNachholen() {
+  // Während der laufenden Erhebung nur merken: Deren Antwort kann noch aus der
+  // Zeit vor dem Ende des Aufbaus stammen.
+  if (pageState.laden) {
+    pageState.gemeldet = true;
+    return;
+  }
+  if (!wartetAufIndex() || nachholTimer) return;
+  nachholTimer = setTimeout(() => {
+    nachholTimer = null;
+    if (wartetAufIndex()) void erhebeUndZeichne();
+  }, NACHHOL_WARTEZEIT_MS);
 }
 
 // --- Bausteine der Anzeige ---------------------------------------------------
@@ -604,8 +636,15 @@ export function initAreaStatsPage() {
     },
     onClose() {
       pageState.container = null;
+      if (nachholTimer) clearTimeout(nachholTimer);
+      nachholTimer = null;
     },
   });
+
+  // 4T-002412: einmaliges Nachholen nach dem Index-Aufbau.
+  if (typeof api.onBacklinksInvalidated === 'function') {
+    api.onBacklinksInvalidated(() => planeNachholen());
+  }
 }
 
 // Für Aufrufer, die prüfen wollen, ob die Seite offen ist (Tests/Debug).

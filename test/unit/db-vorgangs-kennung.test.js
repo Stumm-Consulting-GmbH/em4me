@@ -250,6 +250,18 @@ describe('Vorgangs-Kennung: unbekannte Sektionen überleben (4T-001820, AK3)', (
     expect(gezogen).toMatchObject({ ok: true, vorgang: 13, wiedergewonnen: true });
   });
 
+  // 4T-003456: Eine Datei, die nicht in UTF-8 vorliegt, wird sonst nie ersetzt;
+  // der Zähler ist ausgenommen, weil er sich aus den Belegen neu bildet.
+  it('gewinnt den Stand auch wieder, wenn die Datei nicht in UTF-8 vorliegt', async () => {
+    const wurzel = bereich();
+    await belegMit(wurzel, 'Kunden.md', 12);
+    fs.writeFileSync(vorgangsDateiPfad(wurzel), Buffer.from([0x7b, 0xff, 0x00, 0xe4]));
+
+    const gezogen = await zieheVorgang(wurzel, { mitSperre: durchreichend });
+
+    expect(gezogen).toMatchObject({ ok: true, vorgang: 13, wiedergewonnen: true });
+  });
+
   it('gewinnt den Stand wieder, wenn die Angabe fehlt, und erhält dabei die Sektionen', async () => {
     const wurzel = bereich();
     await belegMit(wurzel, 'Kunden.md', 5);

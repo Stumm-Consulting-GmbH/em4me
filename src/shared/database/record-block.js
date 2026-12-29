@@ -407,11 +407,16 @@ function legeWerteAus(records, fields) {
       // 4T-003206 (Bündel 3E-000494): ausgelegt wird der sichtbare Text, wie die
       // Tabellen-Anzeige ihn zeigt. `sichtbar` reist für Maske und Liste mit,
       // nur bei einer Zelle mit Kommentar; sonst ist der Text der sichtbare.
+      // 4T-003501: In der letzten Zelle steht dahinter der Trennabstand zum
+      // nächsten Datensatz; er zählt für Wert, Befund und `sichtbar` nicht.
+      // `cell.text` bleibt, wie er in der Datei steht, damit der Serialisierer
+      // den Block zeichengleich zurückschreibt.
       const typ = felder[i].type || DB_DEFAULT_COLUMN_TYPE;
-      const { value, error, sichtbar } = zellWertSichtbar(typ, cell.text);
+      const text = i === record.cells.length - 1 ? ohneTrennabstand(cell.text) : cell.text;
+      const { value, error, sichtbar } = zellWertSichtbar(typ, text);
       cell.value = value;
       cell.error = error;
-      if (sichtbar !== cell.text) cell.sichtbar = sichtbar;
+      if (sichtbar !== text) cell.sichtbar = sichtbar;
     });
     markierePflicht(record, felder);
     if (mitRegeln) markiereRegeln(record, felder);
@@ -423,6 +428,13 @@ function legeWerteAus(records, fields) {
 // `ohneTrennabstand` in `record-write.js`; sie ist dort nicht exportiert, und
 // `record-write.js` lädt dieses Modul, ein Import in Gegenrichtung wäre ein
 // Kreis.
+//
+// 4T-003501: **Die benannte Grenze** gilt damit auch beim Lesen: Ein Umbruch,
+// den der Anwender selbst an das Ende der letzten Spalte gesetzt hat, ist im
+// Block vom Trennabstand nicht zu unterscheiden und bleibt im Wert nicht
+// erhalten. Der Schreibweg rechnet ebenso (`zellTexte` in `record-write.js`):
+// Die Leerzeile bleibt in der Datei stehen, gehört dort aber keinem Wert. In
+// jeder anderen Spalte und im Inneren eines Texts bleibt jeder Umbruch stehen.
 function ohneTrennabstand(text) {
   return text.replace(/\n+$/, '');
 }
@@ -479,8 +491,17 @@ function baueDatensatzHinweis(code, record, expected) {
 // der die positionsbasierte Zuordnung aus E3.3 stattfindet. Eine fehlende Zelle
 // ergibt einen leeren Wert, eine überzählige erscheint nicht im Ergebnis und
 // bleibt allein im Text stehen; wer sie braucht, liest `record.cells`.
+//
+// 4T-003501: Der Text der letzten Zelle kommt ohne den Trennabstand zum nächsten
+// Datensatz heraus, passend zu Wert, Befund und `sichtbar` aus `legeWerteAus`.
+// Bis dahin gab die CSV-Ausgabe die Leerzeile als Teil des Werts aus, und das
+// Einlesen in eine Tabelle mit anderer Spalten-Folge speicherte sie dort. Das
+// gilt allein für einen Datensatz aus einem Block, den der Parser an `zeile`
+// kenntlich macht; in einer Karteikarte gibt es keinen Trennabstand, und ein
+// Umbruch am Ende gehört dort zum Wert.
 function zellenNachFeldern(record, fields) {
   const cells = record && Array.isArray(record.cells) ? record.cells : [];
+  const letzteAusBlock = record && typeof record.zeile === 'number' ? cells.length - 1 : -1;
   return (Array.isArray(fields) ? fields : []).map((feld, i) => {
     if (i >= cells.length) {
       // Eine fehlende Zelle ist der leere Wert ihres Typs, nicht ein Fehler.
@@ -490,7 +511,7 @@ function zellenNachFeldern(record, fields) {
     const cell = cells[i];
     const zelle = {
       name: feld.name,
-      text: cell.text,
+      text: i === letzteAusBlock ? ohneTrennabstand(cell.text) : cell.text,
       value: cell.value === undefined ? null : cell.value,
       error: cell.error === undefined ? null : cell.error,
       fehlt: false,

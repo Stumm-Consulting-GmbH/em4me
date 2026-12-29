@@ -46,12 +46,25 @@
 // Zeile einer Listen-Maske und des Positions-Bereichs: Beide sind der Weg in die
 // Einzel-Maske und tragen dafür `data-fm-record-ziel="maske"` (`listen-maske.js`);
 // ebenso ein Treffer, der eine bestimmte Maske nennt.
+//
+// 4T-003242 (Bündel 3E-000497, Entscheidung der Steuerung vom 2026-12-16): **Die
+// Zeile der Tabelle über Datensätze ist selbst ein Treffer** (`markRecordRow`,
+// gerufen aus `display-list-table.js`). Vorher trug allein der Verweis der
+// Spalte «Datensatz» die Angaben, und ein Klick in jede andere Spalte fand
+// keinen Treffer. Die Zeile geht über die Weiche der Kartei-Form wie jener
+// Verweis. Zwei Regeln gelten allein für sie (`ROW_HIT`): Ein eigener
+// Klick-Empfänger in der Zeile geht vor, und wer in der Zeile Text markiert hat,
+// öffnet nichts.
 'use strict';
 
 const RECORD_HIT = '[data-fm-record-id]';
 const FILE_HIT = '[data-fm-path]';
 // 4T-002406: Ziel-Angabe eines Treffers, der immer die Einzel-Maske öffnet.
 export const ZIEL_MASKE = 'maske';
+// 4T-003242: Marke der Zeile einer Tabelle über Datensätze und die Elemente, die
+// in einer solchen Zeile ihren eigenen Klick haben.
+const ROW_HIT = 'perspective-query-record-row';
+const EIGENER_KLICK = 'a[href], button, input, select, textarea, label';
 
 // 4T-002406: die angemeldete Weiche oder null. Sie bekommt den Treffer und
 // liefert true, wenn sie den Klick übernommen hat.
@@ -83,6 +96,12 @@ export function recordHitOf(target) {
   // 4T-002249: Ein Datei-Link innerhalb des Treffers ist ein eigener Treffer.
   const datei = target.closest(FILE_HIT);
   if (datei && datei !== el && el.contains(datei)) return null;
+  if (el.classList.contains(ROW_HIT)) {
+    // 4T-003242: Verweis, Knopf und Eingabe-Element behalten ihre Wirkung.
+    const eigener = target.closest(EIGENER_KLICK);
+    if (eigener && el.contains(eigener)) return null;
+    if (textMarkiert(el)) return null;
+  }
   const hit = {
     path: el.dataset.fmRecordTable || '',
     id: el.dataset.fmRecordId || '',
@@ -91,6 +110,18 @@ export function recordHitOf(target) {
   // 4T-002406: nur an der Zeile einer Listen-Maske gesetzt.
   if (el.dataset.fmRecordZiel === ZIEL_MASKE) hit.ziel = ZIEL_MASKE;
   return hit;
+}
+
+// 4T-003242: Hat der Anwender in der Zeile Text markiert (Ziehen mit der Maus)?
+// Der Klick am Ende des Ziehens gilt dann der Markierung und nicht dem
+// Datensatz. Gefragt wird nur außerhalb des Editors: In der Live-Ansicht wirkt
+// schon der Maus-Druck (`live/live-interaction.js`), zu dem es noch keine
+// gezogene Markierung gibt; eine ältere Auswahl des Editors zählte dort falsch.
+function textMarkiert(zeile) {
+  if (zeile.closest('.cm-editor') || typeof window.getSelection !== 'function') return false;
+  const auswahl = window.getSelection();
+  if (!auswahl || auswahl.isCollapsed || auswahl.rangeCount === 0) return false;
+  return auswahl.getRangeAt(0).intersectsNode(zeile);
 }
 
 /**
@@ -136,4 +167,21 @@ export function markRecordHit(el, record) {
     el.dataset.fmRecordTable = record.path;
   }
   if (record && record.table && id) el.title = `${record.table}#^${id}`;
+}
+
+/**
+ * 4T-003242: Macht die Zeile einer Tabelle über Datensätze zum Treffer, damit
+ * ein Klick in jede ihrer Spalten den Datensatz öffnet. Ohne Kennung oder ohne
+ * Tabellen-Pfad bleibt die Zeile unberührt, weil es kein Klick-Ziel gibt; sie
+ * zeigt dann auch keinen Zeiger. Bewusst ohne Titel an der Zeile: Er läge über
+ * jeder Zelle, und den Datensatz nennt schon der Verweis der ersten Spalte.
+ *
+ * @param {HTMLTableRowElement} tr
+ * @param {{ kind?: string, path?: string, id?: string }} origin Herkunft der Zeile.
+ */
+export function markRecordRow(tr, origin) {
+  if (!origin || origin.kind !== 'record' || !origin.id) return;
+  if (typeof origin.path !== 'string' || !origin.path) return;
+  markRecordHit(tr, { path: origin.path, id: origin.id });
+  tr.classList.add(ROW_HIT);
 }

@@ -23,6 +23,7 @@
 import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
+import { meldeLetzteEingabenAn } from '../app/letzte-eingaben.js';
 import { applySidebarVisibility } from '../panels/panels.js';
 import { reportMenuStateNow } from '../tabs/tabs.js';
 import { isAllEmpty, persistSetting } from '../views/views.js';
@@ -44,6 +45,7 @@ import {
 import { openFieldSuggestMenu } from './properties-suggest.js';
 import {
   activePathForPane,
+  activeTabForPane,
   computeContext,
   isReadOnlyForPane,
   istLeseAnsichtFuerPane,
@@ -51,9 +53,14 @@ import {
 } from './block-props-context.js';
 import { buildFieldRow, buildFields, refreshKeyDatalist } from './block-props-fields.js';
 import {
+  felderVomAktivenReiter,
   flushPendingSave,
+  laufendeAuftraege,
+  leereFelder,
+  merkeFelderVon,
+  mitLaufendenAuftraegen,
   scheduleSaveBlockProps,
-  schreibeBlockDaten,
+  schreibeBlockWerte,
   setBlockPropsSaveHooks,
 } from './block-props-save.js';
 import { pathCompareKey } from '../../../shared/platform.js';
@@ -77,6 +84,9 @@ export async function renderBlockProps(paneIdx) {
   void refreshProfileResolution(paneIdx);
   const token = ++state.blockProps.loadTokens[paneIdx];
   const path = activePathForPane(paneIdx);
+  // 4T-003455: Was gerade geschrieben wird, kennt der gelesene Stand womöglich
+  // nicht. Gewartet wird nicht; ein hängendes Schreiben hielte den Neuaufbau an.
+  const vorDemLesen = path ? laufendeAuftraege(path) : [];
   state.blockProps.currentFileByPane[paneIdx] = path;
   if (!path) {
     // Unbenannte Datei: keine .mdd, kein Block-Metadaten-Kontext.
@@ -98,8 +108,24 @@ export async function renderBlockProps(paneIdx) {
     refreshView(paneIdx, { hint: 'suspended' });
     return;
   }
-  state.blockProps.dataByPane[paneIdx] = result.blockData || {};
-  syncActive(paneIdx, { reloadFields: true });
+  state.blockProps.dataByPane[paneIdx] = mitLaufendenAuftraegen(
+    path,
+    result.blockData,
+    vorDemLesen,
+  );
+  syncActive(paneIdx, { reloadFields: !tipptGerade(paneIdx) });
+}
+
+// Tippt der Anwender in den Feldern dieses Dokuments, werden sie nicht neu
+// gebaut; die Schreibmarke ginge sonst verloren.
+function tipptGerade(paneIdx) {
+  const els = getPaneEls(paneIdx);
+  return !!(
+    els &&
+    els.blockPropsFields &&
+    els.blockPropsFields.contains(document.activeElement) &&
+    felderVomAktivenReiter(paneIdx)
+  );
 }
 
 // --- Aktiver Anker und Ansicht ----------------------------------------------
@@ -114,8 +140,7 @@ export async function renderBlockProps(paneIdx) {
 // 4T-002575 (Bündel 3E-000494): Der aktive Anker folgt der Schreibmarke, wo es
 // eine gibt, also auch ohne Edit-Modus (istLeseAnsichtFuerPane). Wechselt die
 // Bedingung «nur lesen», etwa mit dem Stift, werden die Felder neu gebaut,
-// damit ihre Sperre folgt; eine noch eingeplante Eingabe wird vorher
-// gespeichert, weil der Neubau sie sonst verwürfe.
+// damit ihre Sperre folgt.
 const letzteNurLesen = [];
 
 function syncActive(paneIdx, opts = {}) {
@@ -123,7 +148,6 @@ function syncActive(paneIdx, opts = {}) {
   const nurLesenGewechselt =
     letzteNurLesen[paneIdx] !== undefined && letzteNurLesen[paneIdx] !== nurLesen;
   letzteNurLesen[paneIdx] = nurLesen;
-  if (nurLesenGewechselt) flushPendingSave(paneIdx);
   const ctx = computeContext(paneIdx);
   const prev = state.blockProps.activeAnchorByPane[paneIdx];
   let nextActive;
@@ -173,15 +197,21 @@ function refreshView(paneIdx, opts = {}) {
   hideAll(els);
   if (hint === 'untitled') {
     els.blockPropsEmpty.hidden = false;
+    raeumeFremdeFelder(paneIdx, els);
     return;
   }
   if (hint === 'suspended') {
     els.blockPropsSuspended.hidden = false;
+    raeumeFremdeFelder(paneIdx, els);
     return;
   }
+  const active = state.blockProps.activeAnchorByPane[paneIdx];
+  // 4T-003455: Eine eingeplante Eingabe wird gespeichert, bevor ihre Felder
+  // weichen. Sonst läse das spätere Speichern die Felder des neuen Blocks und
+  // schriebe sie an den verlassenen, ohne neuen Block sogar einen leeren Stand.
+  if (opts.rebuildFields || !active) flushPendingSave(paneIdx);
   const ctx = opts.ctx || computeContext(paneIdx);
   const readOnly = isReadOnlyForPane(paneIdx);
-  const active = state.blockProps.activeAnchorByPane[paneIdx];
   // 4T-002575 (Bündel 3E-000494): sichtbare Begründung, warum die Bedienelemente
   // fehlen oder gesperrt sind.
   zeigeNurLesenGrund(els, nurLesenGrundFuerPane(paneIdx));
@@ -209,13 +239,31 @@ function refreshView(paneIdx, opts = {}) {
   if (showFields && opts.rebuildFields) {
     buildFields(paneIdx, els, ctx.data[active] ? ctx.data[active].values : {}, readOnly);
   } else if (!showFields) {
-    els.blockPropsFields.innerHTML = '';
+    leereFelder(paneIdx, els);
+  }
+  if (!showFields || opts.rebuildFields) {
+    merkeFelderVon(paneIdx, activeTabForPane(paneIdx), active);
   }
 
   // Verwaisten-Abschnitt.
   buildOrphans(paneIdx, els, ctx.orphans, ctx, readOnly);
 
   updateBlockPropsToggleButton();
+}
+
+// 4T-003455: Zeigt die Spalte ein Dokument ohne Block-Eigenschaften, weichen die
+// Felder des vorigen; eine Eingabe dort ginge sonst unbemerkt an ein Dokument,
+// das nicht zu sehen ist. Felder des gezeigten Dokuments bleiben stehen.
+function raeumeFremdeFelder(paneIdx, els) {
+  if (felderVomAktivenReiter(paneIdx)) return;
+  flushPendingSave(paneIdx);
+  leereFelder(paneIdx, els);
+  els.blockPropsFields.hidden = true;
+  els.blockPropsAddBtn.hidden = true;
+  // Ohne aktiven Block baut die nächste Bewegung der Schreibmarke die Felder neu
+  // auf, auch wenn der Block hier dieselbe Kennung trägt wie der vorige.
+  state.blockProps.activeAnchorByPane[paneIdx] = null;
+  merkeFelderVon(paneIdx, activeTabForPane(paneIdx), null);
 }
 
 // 4T-002575 (Bündel 3E-000494): Hinweis-Zeile «nur lesen» unter der
@@ -330,16 +378,15 @@ async function applyBlockProfileFill(paneIdx, target) {
   // Optimistisch lokalen Stand nachziehen (Broadcast-Echo-Abgleich).
   store[anchorId] = { values: newValues, updated: null };
   state.blockProps.dataByPane[paneIdx] = store;
-  // 4T-003135: Fehlschlag wird gemeldet, der Datenstand frisch gelesen; die
-  // Felder des Profils erscheinen dann nicht.
-  await schreibeBlockDaten(
-    paneIdx,
-    path,
-    () => api.writeBlockData(path, anchorId, newValues),
-    'blockProps.saveFailed',
-  );
-  // Felder neu aufbauen (Menü-Aktion, kein Feld hat Fokus).
+  // Felder neu aufbauen (Menü-Aktion, kein Feld hat Fokus). 4T-003455: vor dem
+  // Schreiben, damit eine Eingabe während des Schreibens die neuen Felder
+  // schon mitspeichert.
   syncActive(paneIdx, { reloadFields: true });
+  // 4T-003135: Fehlschlag wird gemeldet, der Datenstand frisch gelesen; die
+  // Felder des Profils verschwinden dann wieder. 4T-003455: Tippt der Anwender
+  // schon, bleiben sie stehen und gehen mit seiner Eingabe in die Datei.
+  const ok = await schreibeBlockWerte(paneIdx, path, anchorId, newValues);
+  if (!ok) syncActive(paneIdx, { reloadFields: !tipptGerade(paneIdx) });
 }
 
 function appendCustomBlockPropsField(paneIdx) {
@@ -378,12 +425,10 @@ export function handleBlockDataChanged(payload) {
     const current = state.blockProps.currentFileByPane[p];
     if (!current || pathCompareKey(current) !== incomingPath) continue;
     if (!state.blockProps.visibleByPane[p]) continue;
-    state.blockProps.dataByPane[p] = payload.blockData || {};
-    // Felder nicht neu bauen, wenn der Nutzer gerade in diesem Panel tippt.
-    const els = getPaneEls(p);
-    const editing =
-      els && els.blockPropsFields && els.blockPropsFields.contains(document.activeElement);
-    syncActive(p, { reloadFields: !editing });
+    // 4T-003455: Die Nachricht meldet womöglich ein älteres Schreiben, während
+    // ein jüngeres läuft.
+    state.blockProps.dataByPane[p] = mitLaufendenAuftraegen(payload.path, payload.blockData);
+    syncActive(p, { reloadFields: !tipptGerade(p) });
   }
 }
 
@@ -468,9 +513,13 @@ export function initBlockPropsPanel() {
       els.blockPropsAddBtn.addEventListener('click', () => addBlockPropsField(p));
     }
   }
-  window.addEventListener('beforeunload', () => {
+  // 4T-003458: Beim Schließen des Fensters kommt das Entladen zu spät; vorher
+  // holt es die Anmeldung ein.
+  const alleSichern = () => {
     for (let p = 0; p < 2; p++) flushPendingSave(p);
-  });
+  };
+  meldeLetzteEingabenAn(alleSichern);
+  window.addEventListener('beforeunload', alleSichern);
   if (typeof api.onBlockDataChanged === 'function') {
     api.onBlockDataChanged(handleBlockDataChanged);
   }
@@ -479,10 +528,7 @@ export function initBlockPropsPanel() {
   // gerade in diesem Panel (Muster handleBlockDataChanged).
   onProfileResolutionChanged((paneIdx) => {
     if (!state.blockProps.visibleByPane[paneIdx]) return;
-    const els = getPaneEls(paneIdx);
-    const editing =
-      els && els.blockPropsFields && els.blockPropsFields.contains(document.activeElement);
-    syncActive(paneIdx, { reloadFields: !editing });
+    syncActive(paneIdx, { reloadFields: !tipptGerade(paneIdx) });
   });
 }
 
@@ -498,10 +544,7 @@ setBlockPropsViewHooks({ syncActive, refreshView });
 setBlockPropsSaveHooks({
   nachFehlschlag: (paneIdx) => {
     if (!state.blockProps.visibleByPane[paneIdx]) return;
-    const els = getPaneEls(paneIdx);
-    const editing =
-      els && els.blockPropsFields && els.blockPropsFields.contains(document.activeElement);
-    syncActive(paneIdx, { reloadFields: !editing });
+    syncActive(paneIdx, { reloadFields: !tipptGerade(paneIdx) });
   },
 });
 

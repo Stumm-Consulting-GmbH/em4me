@@ -162,6 +162,7 @@ describe('Alle Dateien einer Tabelle: Abweisungen (4T-002769)', () => {
       'keineTabelle',
       'lesenFehlgeschlagen',
       'teilPasstNicht',
+      'teilFehlt',
     ]);
   });
 

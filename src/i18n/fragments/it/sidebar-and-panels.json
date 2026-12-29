@@ -59,6 +59,7 @@
   "sidebarVariants.errorEmptyName": "Inserire un nome.",
   "sidebarVariants.errorDuplicateName": "Esiste già una variante con questo nome.",
   "sidebarVariants.saveFailed": "Variante della barra laterale non salvata.",
+  "sidebarVariants.areaChanged": "L'area è stata cambiata o chiusa.",
   "sidebarVariants.picker.title": "Applica variante della barra laterale",
   "sidebarVariants.picker.filterPlaceholder": "Cerca variante…",
   "sidebarVariants.picker.noMatch": "Nessuna variante corrispondente."

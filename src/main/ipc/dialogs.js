@@ -30,6 +30,7 @@ const { tabellenName } = require('../../shared/database/auftrag-text.js');
 
 // 4T-002875 (Epic 3E-000451, Plan-Punkt 11): Pfad und Satz zum Code im Fehler-Dialog.
 const { speicherFehlerInhalt } = require('./speicher-fehler-inhalt');
+const { registerSpeicherRueckfragen } = require('./speicher-rueckfragen');
 
 /**
  * Registriert die Dialog- und Systemdienst-Kanaele.
@@ -706,30 +707,9 @@ function registerDialogsIpc(handle, deps) {
     });
   });
 
-  // 4T-003204 (Bündel 3E-000494): Der Ordner des Bereichs fehlt oder ist nicht
-  // erreichbar, das Dokument ist nicht gespeichert. Drei feste Knöpfe, die
-  // Abfolge danach steuert der Anzeige-Prozess. Der Text behauptet bewusst kein
-  // Löschen. Liefert 'retry' | 'saveAs' | 'cancel'; Escape ist «Abbrechen».
-  handle('dialog:showAreaMissing', async (event, angabe) => {
-    const owner = senderWindow(event);
-    const t = (k) => tForWindow(owner, k);
-    const pfad = angabe && typeof angabe.pfad === 'string' ? angabe.pfad : '';
-    const result = await dialog.showMessageBox(owner || undefined, {
-      type: 'warning',
-      title: t('save.areaMissingTitle'),
-      message: t('save.areaMissingMessage'),
-      detail: pfad,
-      buttons: [
-        t('save.areaMissingRetry'),
-        t('save.areaMissingSaveAs'),
-        t('save.areaMissingCancel'),
-      ],
-      defaultId: 1,
-      cancelId: 2,
-      noLink: true,
-    });
-    return ['retry', 'saveAs', 'cancel'][result.response] || 'cancel';
-  });
+  // Zwei Rückfragen, bevor geschrieben wird: Ordner des Bereichs fehlt,
+  // Sicherung nicht möglich.
+  registerSpeicherRueckfragen(handle, { dialog, senderWindow, tForWindow });
 }
 
 module.exports = { registerDialogsIpc };

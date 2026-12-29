@@ -228,6 +228,16 @@ describe('exchange — fail closed: was nicht in der Registry steht, geht nicht 
     expect(eintrag.values['clock.options']).toEqual({ sekunden: true });
     expect(JSON.stringify(eintrag.values)).not.toContain('stopwatch');
   });
+
+  // 4T-003294: Die Schalter «Bisheriges Verhalten» der Ereignisse sind
+  // eingerichtet und reisen als ein Block mit.
+  it('nimmt die Schalter der Ereignisse mit', async () => {
+    const schalter = { spanDiff: true, links: false };
+    const eintrag = (await sammle({ ...EINGERICHTET, eventsLegacy: schalter })).find(
+      (k) => k.id === 'settings',
+    );
+    expect(eintrag.values.eventsLegacy).toEqual(schalter);
+  });
 });
 
 describe('exchange — die Ausgabe liest ausschließlich (AK6)', () => {

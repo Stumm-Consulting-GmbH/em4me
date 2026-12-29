@@ -40,6 +40,7 @@ import {
 import { registerIndexViewsIpc } from '../../src/main/ipc/index-views.js';
 import { dashboardBruecke } from '../../src/main/preload-dashboard.js';
 import { setzeDatensatzErfassung } from '../../src/main/index/index-schalter.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const OWNER = 'test:dashboard-quellen';
 const openRoots = new Set();
@@ -61,10 +62,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile, OWNER, null);
   openRoots.add(rootForActiveFile(activeFile, null));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, OWNER, null);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, OWNER, null));
   return result;
 }
 

@@ -793,6 +793,17 @@ describe('Eine ausgelassene Datei wird genannt', () => {
     },
   );
 
+  // 4T-003456: Der Schritt nennt den Teil und endet nicht als Teilfehler.
+  it('Workflow rename hält bei einem Teil an, der nicht in UTF-8 vorliegt', async () => {
+    const b = bereich();
+    b.lege('A', 'Eigen', [1, 2, 3], { katalog: [1, 2, 3] });
+    fs.appendFileSync(b.p(`A/${teilName(2)}`), Buffer.from('Grüße\n', 'latin1'));
+    const stand = abbild(b, 'A');
+    const r = await b.wege['Workflow rename']('A/Gross.md', 'Neu.md');
+    expect(r).toMatchObject({ ok: false, code: 'partNotUtf8', detail: { teile: teilName(2) } });
+    expect(abbild(b, 'A')).toEqual(stand);
+  });
+
   it('Ausweg Dateikopf berichtigen: danach zieht die Datei beim Umbenennen mit', async () => {
     const b = mitNotiz([1, 2], [3]);
     const halt = await b.wege.Umbenennen('A/Gross.md', 'Neu.md');

@@ -61,8 +61,8 @@ import {
   closeCellSuggestions,
   handleCellSuggestionKey,
 } from './live-table-suggestions.js';
-// 4T-002048: Anker-Zeilen am Tabellenende gehören nicht zur Tabelle.
-import { tabelleOhneAnkerZeilen } from './live-block-anker.js';
+// Anker-Zeilen (4T-002048) und Container-Schluss am Ende gehören nicht zur Tabelle.
+import { tabellenText } from './live-tabelle-text.js';
 
 // Genau eine offene Zell-Bearbeitung app-weit (Muster des Datatable-Editors).
 let offeneBearbeitung = null;
@@ -169,9 +169,7 @@ export function tabellenQuelleAm(state, von) {
     to: von,
     enter(node) {
       if (quelle === null && node.name === 'Table' && node.from === von) {
-        const roh = state.doc.sliceString(node.from, node.to);
-        const praefixe = zitatPraefixeAb(state.doc, node.from, roh.split('\n').length);
-        quelle = tabelleOhneAnkerZeilen(ohneZitatPraefixe(roh, praefixe));
+        quelle = tabellenText(state, node.from, node.to).text;
       }
       return quelle === null;
     },

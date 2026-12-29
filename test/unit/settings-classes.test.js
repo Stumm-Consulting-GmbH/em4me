@@ -39,6 +39,7 @@ const { createChannelGuard } = require('../../src/main/ipc/channel-guard.js');
 const { resolveProgramList } = require('../../src/main/grants/binding-grants.js');
 const { CLOCK_MODE_KEYS } = require('../../src/shared/clock/clock-options.js');
 const { KANBAN_VORGABEN } = require('../../src/shared/kanban-anzeige.js');
+const { EVENTS_LEGACY_SCHALTER } = require('../../src/shared/events/events-legacy.js');
 const { extensionDataKey } = require('../../src/shared/extensions/extensions-external.js');
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -95,11 +96,14 @@ const SCHLUESSEL_FUNKTIONEN = {
 // Sonderfälle mit Begründung: Die Kanban-Schalter schreiben den Schlüssel der
 // Vorgabe, die sie vorher in `KANBAN_VORGABEN` nachgeschlagen haben
 // (`kanbanAnzeigeSchalter`); ein unbekannter Schlüssel bricht dort vor dem
-// Schreiben ab.
+// Schreiben ab. Ebenso die Schalter «Bisheriges Verhalten» der Ereignisse
+// (4T-003294), die ihre geteilte Liste durchlaufen.
 const KANBAN_SCHLUESSEL = () => KANBAN_VORGABEN.map((v) => v.schluessel);
 const SONDERFAELLE = {
   'src/renderer/modules/kanban/kanban-anzeige-schalter.js|schalter.schluessel': KANBAN_SCHLUESSEL,
   'src/renderer/modules/kanban/kanban-anzeige-schalter.js|schluessel': KANBAN_SCHLUESSEL,
+  'src/renderer/modules/events/events-legacy-schalter.js|schluessel': () =>
+    EVENTS_LEGACY_SCHALTER.map((s) => s.schluessel),
 };
 
 // Erstes Argument eines Aufrufs ab der öffnenden Klammer, bis zum ersten

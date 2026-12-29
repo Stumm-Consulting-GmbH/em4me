@@ -230,7 +230,7 @@ Values are compared as in any query: a number as a number, a date and a time of 
 
 **When the application saves, the rules act strictly.** What is checked is the record as it would stand after the change, with all of its fields and not only the changed ones. If it violates a rule, the change is rejected. For a field rule the message names the field, the value and the rule, for a rule under `checks` the record and the rule, and it appends the message text if the rule has one. Deleting checks no rule.
 
-**When reading, they act leniently.** A value that violates a field rule is marked in the display like a value that does not match its type; the cell shows its text unchanged, the record stays visible, and nothing in the file changes. An empty cell of a field with `required` is marked in the same way. Rules under `checks` have no effect when reading, because they have no single cell that could be marked.
+**When reading, they act leniently.** A value that violates a field rule is marked in the display like a value that does not match its type; the cell shows its text unchanged, the record stays visible, and nothing in the file changes. An empty cell of a field with `required` is marked in the same way. In queries, sums and other aggregated values, such a value counts as missing; the record stays in the list of matches. The consistency check names all values that violate a rule. Rules under `checks` have no effect when reading, because they have no single cell that could be marked.
 
 ## Conditional editability
 
@@ -657,7 +657,7 @@ Whoever changes the fact sheet so that the own role does not have `define` on al
 
 ### Several fact sheets
 
-A database has exactly one fact sheet. If the area contains several files with the container `db-database`, for example after copying a fact sheet, it cannot be determined which roles apply. The application then rejects every change that requires a permission: creating, changing and deleting records, saving a changed definition and removing a table file or a fact sheet. Reading and searching remain possible. The database overview names all fact sheets with their files and the way out among the issues, and the line «Own role» is absent as long as there is more than one.
+A database has exactly one fact sheet. If the area contains several files with the container `db-database`, for example after copying a fact sheet, it cannot be determined which roles apply. The application then rejects every change that requires a permission: creating, changing and deleting records, saving a changed definition and removing a table file or a fact sheet. Reading and searching remain possible. The database overview names all fact sheets with their files and the way out among the issues, and the line «Own role» is absent as long as there is more than one. The form of a record and the list form also name this reason and the way out.
 
 To resolve this, remove the surplus fact sheets until exactly one remains; its roles then apply again immediately, without a restart. The application allows removing, moving or renaming one of several fact sheets only if your role has `define` on all tables in each of them. If the permission is missing in one of them, the message names the role, the permission and the table, and the surplus fact sheet can only be removed outside the application, for example in the file manager.
 
@@ -821,6 +821,8 @@ Whether a record may be changed is decided by the setting `editable` of its tabl
 
 With `create` in `allow`, the button **«New row»** stands next to the count line. It places an empty row at the top of the page shown, which shows «New» in the column «Record», and begins the editing there. The new record receives its identifier right away, as in the form; it reaches the file only with **«Save»**, and afterwards it stands where the sorting of the query places it, possibly on another page. **«Cancel»** removes the row again.
 
+Over a card index table, «New row» creates a card. What you enter in the column of the key also becomes the name of its file. File and identifier come into being only with «Save», and «Cancel» leaves neither behind. If the key is empty, already taken or not usable as a file name, or if a file with that name already exists, nothing is created; the message stands at the row, and your entries stay. If the table has no single-field key, or if the key is not an editable column of the list, no new row appears, and the status bar points to «New card» in the overview. The same applies in the line items section of a form; there the application checks whether the name is free and permitted when the form is saved.
+
 With `delete` in `allow`, every row that can be changed carries **«Delete»**. The application locks the record and asks below the row, like the form: **«Yes, delete»** deletes, and the list then shows the records without it; **«No»** leaves everything as it is. A record that a reference column still points to cannot be deleted here either: the message stands below the row, and the row stays.
 
 Without `update`, «Edit» and the double click are missing, and a click on any cell opens the form; «New row» and «Delete» remain as far as `allow` permits them.
@@ -856,9 +858,13 @@ Four promises apply, and three of them say what does **not** happen:
 - Cuts are made **between two records** only, never inside one.
 - A record **never moves** to another file. New records are appended, nothing is redistributed — so no link to a record ever breaks.
 - An **existing split is never rebuilt**, even if it was created with a different threshold.
-- Every follow-up file names the **field names** in its front matter so that it stays readable on its own. That list is a reading aid, not a contract: if it contradicts the definition of the first file, the definition prevails, and the next save puts the list right.
+- Every follow-up file names the **field names** in its front matter so that it stays readable on its own. That list is a reading aid, not a contract: if it contradicts the definition of the first file, the definition prevails, and the next save puts the list right. A replacement file created by hand may do without it.
 
 If a file next to a split table is merely named like a follow-up file and carries no matching assignment line in its frontmatter, the application refuses every change and export of the table, names the file and writes nothing; the table can still be viewed. If the file does not belong to the table, rename or move it; if it does, restore its assignment line. If there are several, the message names the next one after the correction.
+
+If a file of a split table is missing, for example because a network folder has not been fully synchronised yet, the application stops before writing and names the file. This applies to new records, to a changed key value, to adding, moving and deleting fields, to updating from a package, to changing the storage form, to importing and exporting, and to deleting a record that the missing file might refer to. Existing records can still be viewed and changed; a workflow stops in every case. The application recognises a missing last file only by the list of files in the `.mdd` companion file of the table.
+
+First recover the file, from the recycle bin or from a backup, and put it into the folder of the table; after that the same step succeeds. Only if it is lost for good are its records lost too. In that case, copy the folder of the table as a backup and create a text file with the given name that contains only the frontmatter with the assignment line. For the second file of the table `Books.md` the line is `doc-part: v1|2|Books`, enclosed by one line `---` before and after it; for another file, the number from its name stands in place of the `2`. This holds for the last file as for any other. After that the same step succeeds, and new records again go into the last file.
 
 The mechanism behind this is the same as for [splitting large documents](document-parts.md); for table files only the threshold and the cutting point differ.
 
@@ -986,7 +992,7 @@ The view itself is an ordinary query file (section «Query files»). It may lie 
 TABLE RECORDS pages FROM "Books" WHERE author = this.name SORT pages DESC
 ```
 
-In **reading view**, every view stands below the frontmatter and before the free text, as a block with the label «View» and the name of the query file in its header line; a click on the name opens the query file. The block is a view: it cannot be edited, and nothing is written to the file of the card. The Live view shows no view. The result refreshes like any query when the data change; a change to the query file itself appears the next time the card is drawn.
+In **reading view**, every view stands below the frontmatter and before the free text, as a block with the label «View» and the name of the query file in its header line; a click on the name opens the query file. The block is a view: it cannot be edited, and nothing is written to the file of the card. The Live view shows no view. The result refreshes like any query when the data change; a saved change to the query file itself and a further view in the definition of the table appear on the open card without any further step.
 
 **Opened on its own**, `this.` means the query file itself, as in every query file; the query above finds nothing there, because the file has no field `name`. The same holds for an embedding: if a card embeds the file with `![[Books by this author]]`, `this.` means the query file and not the card. Only the setting `views` makes the card the reference.
 
@@ -1001,7 +1007,7 @@ The form applies to a card index table as to any other: the default form, the li
 Two actions lead back and forth between document and form:
 
 - In the form of a card, **«Open card»** stands in the header in place of «Show in table document» and opens its document in the active column. Like the action it replaces, it is offered only while reading and not for a new record.
-- The command **«Open in form»** in the command palette opens the form of the card that is the active document. On any other document it cannot be chosen, nor while the area is still being read after it was opened.
+- The command **«Open in form»** in the command palette opens the form of the card that is the active document. On any other document it cannot be chosen, nor while the area is still being read after it was opened. If the document is a card, the entry names the reason during this time, and an assigned keyboard shortcut reports it in the status bar.
 
 ### Limits of the card form
 
@@ -1205,6 +1211,7 @@ Preview and report list each of these deviations with line, value and file name.
 - A file in a single-byte character set other than Windows-1252 is still read as Windows-1252, and accented letters may arrive wrongly. Save such a file as UTF-8 beforehand.
 - Importing removes the apostrophe before `=`, `+`, `-`, `@`, a tab or a carriage return in every file. A text from another source that deliberately begins with an apostrophe and one of these characters therefore loses its apostrophe.
 - The application stores line breaks within a value uniformly: a carriage return from the file, alone or before a line feed, becomes an ordinary line break.
+- A line break at the very end of a value is not kept in the last column of a table in table form: there it cannot be told apart from the blank line between two records. In every other column and within a text, every line break is kept.
 
 ## From the datatable to the database table
 

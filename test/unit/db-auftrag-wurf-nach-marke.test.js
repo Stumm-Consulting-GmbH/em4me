@@ -15,6 +15,10 @@
 //       keinen Datensatz doppelt an, und der Wiederanlauf schreibt den Auftrag
 //       zu Ende (Auflage 1 der Plan-Freigabe).
 //
+// 4T-003263 ergänzt die Grenze selbst: Wirft beim Setzen der Marke das Lesen
+// eines Fehler-Grundes, obwohl das Protokoll schon liegt, gilt ebenfalls
+// «teilweise geschrieben» und nicht «Sperre nicht erlangt».
+//
 // **Gemessen wird an den Dateien des Bereichs**, an einer echten
 // Schreib-Schnittstelle mit echter Sperr-Verwaltung und echtem Dateisystem in
 // temporären Ordnern. Den Wurf schieben die Nähte der Klammer ein
@@ -514,6 +518,106 @@ describe('Schreib-Schnittstelle: Wurf vor der Marke (4T-002853, AK2)', () => {
     expect(fs.readFileSync(b.kopf, 'utf8')).toBe(vorher);
     expect(fs.existsSync(belegPfadFuer(b.kopf))).toBe(false);
     expect(protokolle(b.wurzel)).toEqual([]);
+  });
+});
+
+// --- 4T-003263: Wurf beim Lesen eines Fehler-Grundes rund um das Setzen der Marke --------
+
+function istProtokollPfad(pfad) {
+  return path.basename(String(pfad)).startsWith(ABSICHT_PRAEFIX);
+}
+
+// Das Protokoll entsteht, und erst danach wirft die Naht einen Fehler, dessen
+// Code sich nicht lesen lässt: Beim Setzen der Marke liegt es also schon da.
+function klammerMitProtokollWurf({ liegt = true } = {}) {
+  let einmal = true;
+  return {
+    fsp: {
+      ...fs.promises,
+      writeFile: async (pfad, ...rest) => {
+        if (!einmal || !istProtokollPfad(pfad)) return fs.promises.writeFile(pfad, ...rest);
+        einmal = false;
+        if (liegt) await fs.promises.writeFile(pfad, ...rest);
+        throw wurfOhneLesbarenCode();
+      },
+    },
+  };
+}
+
+// Das Durchschreiben des eigenen, schon angelegten Protokolls wirft ebenso.
+async function durchschreibenWirftAmProtokoll(pfad) {
+  if (istProtokollPfad(pfad)) throw wurfOhneLesbarenCode();
+}
+
+describe('Schreib-Schnittstelle: Wurf beim Lesen des Grundes, die Marke liegt (4T-003263)', () => {
+  it('AK2 Anlegen wirft, das Protokoll liegt: «teilweise geschrieben», der nächste Auftrag schreibt zu Ende', async () => {
+    const b = bereich();
+    const { s } = schnittstelle(sichtFuer(b.kopf), { klammer: klammerMitProtokollWurf() });
+
+    const erste = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Zweite') });
+
+    expect(erste.ok).toBe(false);
+    expect(erste.code).toBe(LAGEN.teilweiseGeschrieben);
+    expect(protokolle(b.wurzel)).toHaveLength(1);
+    expect(titel(b.kopf)).toEqual(['Erste']);
+
+    const zweite = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Dritte') });
+    expect(zweite.ok, JSON.stringify(zweite.lagen)).toBe(true);
+    expect(titel(b.kopf)).toEqual(['Erste', 'Zweite', 'Dritte']);
+    expect(protokolle(b.wurzel)).toEqual([]);
+  });
+
+  it('AK2 Durchschreiben wirft, das Zurückziehen auch: «teilweise geschrieben», das Protokoll bleibt', async () => {
+    const b = bereich();
+    const fsp = {
+      ...fs.promises,
+      unlink: async (pfad) => {
+        if (istProtokollPfad(pfad)) throw wurfOhneLesbarenCode();
+        return fs.promises.unlink(pfad);
+      },
+    };
+    const { s } = schnittstelle(sichtFuer(b.kopf), {
+      klammer: { fsp, durchschreiben: durchschreibenWirftAmProtokoll },
+    });
+
+    const ergebnis = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Zweite') });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(ergebnis.code).toBe(LAGEN.teilweiseGeschrieben);
+    expect(protokolle(b.wurzel)).toHaveLength(1);
+  });
+
+  it('Durchschreiben wirft, das Zurückziehen gelingt: abgewiesen, und es liegt keine Marke', async () => {
+    const b = bereich();
+    const vorher = fs.readFileSync(b.kopf, 'utf8');
+    const { s } = schnittstelle(sichtFuer(b.kopf), {
+      klammer: { durchschreiben: durchschreibenWirftAmProtokoll },
+    });
+
+    const ergebnis = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Zweite') });
+
+    expect(ergebnis.ok).toBe(false);
+    expect(ergebnis.code).toBe(LAGEN.schreibenFehlgeschlagen);
+    expect(protokolle(b.wurzel)).toEqual([]);
+    expect(fs.readFileSync(b.kopf, 'utf8')).toBe(vorher);
+  });
+
+  it('Anlegen wirft, ohne dass ein Protokoll entstand: abgewiesen, keine Marke, nächster Auftrag frei', async () => {
+    const b = bereich();
+    const { s } = schnittstelle(sichtFuer(b.kopf), {
+      klammer: klammerMitProtokollWurf({ liegt: false }),
+    });
+
+    const erste = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Zweite') });
+    expect(erste.ok).toBe(false);
+    expect(erste.code).toBe(LAGEN.schreibenFehlgeschlagen);
+    expect(protokolle(b.wurzel)).toEqual([]);
+    // Keine Schattenkopie bleibt liegen.
+    expect(fs.readdirSync(b.wurzel).filter((n) => /Notizen\.md./.test(n))).toEqual([]);
+
+    const zweite = await s.fuehreAuftragAus(b.wurzel, { anweisungen: anlegen('Dritte') });
+    expect(zweite.ok, JSON.stringify(zweite.lagen)).toBe(true);
+    expect(titel(b.kopf)).toEqual(['Erste', 'Dritte']);
   });
 });
 

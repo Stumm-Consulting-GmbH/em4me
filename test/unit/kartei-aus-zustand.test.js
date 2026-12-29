@@ -46,6 +46,7 @@ import {
   isExtensionEnabled,
 } from '../../src/shared/extensions/extensions-core.js';
 import { extensionById } from '../../src/shared/extensions/extensions.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -115,10 +116,7 @@ function write(root, rel, content) {
 
 async function warteAufIndex(activeFile) {
   let result = backlinksFor(activeFile, BESITZER);
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    result = backlinksFor(activeFile, BESITZER);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, BESITZER));
   return result;
 }
 

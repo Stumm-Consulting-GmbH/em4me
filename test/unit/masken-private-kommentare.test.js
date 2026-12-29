@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import de from '../../src/i18n/de.json';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const renderMarkdown = vi.fn((text) => `<p>${text}</p>`);
 vi.mock('../../src/renderer/modules/app/api.js', () => ({
@@ -179,10 +180,7 @@ const ADA = [
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   expect(result.status).toBe('ready');
   return rootForActiveFile(activeFile);
 }

@@ -34,6 +34,7 @@ import { HINT_HULL_CYCLE, HINT_REF_AMBIGUOUS } from '../../src/main/index/query-
 import { buildHull, hullKey } from '../../src/main/index/record-hull.js';
 import { hullTarget, hullScopeError } from '../../src/shared/query/query-record-sources.js';
 import { PROZESS_ZEITLIMIT } from '../zeitlimits.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { setBufferOverlay, clearAllBufferOverlays } = require_('../../src/main/index/overlay.js');
@@ -143,10 +144,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   expect(result.status).toBe('ready');
   return rootForActiveFile(activeFile);
 }

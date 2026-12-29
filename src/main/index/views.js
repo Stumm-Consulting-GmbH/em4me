@@ -212,6 +212,13 @@ function bildAutocompleteSuggestions(activeFile, areaRoot) {
   return { status: 'ready', suggestions };
 }
 
+// 4T-003267: Eine eigene Kennung wird vorgeschlagen, wie sie im Dokument steht.
+// Ausgelassen ist nur, was sich hinter `[[Datei#` nicht schreiben lässt: Der
+// Verweis endete am Trenner, oder er läse die Kennung als Block-Anker.
+function alsVerweisSchreibbar(kennung) {
+  return !/[|[\]#]/.test(kennung) && !kennung.startsWith('^');
+}
+
 // 4T-000057: Heading-/Block-Anker-Suggestions fuer Wiki-Link-Anker-Trigger
 // `[[Datei#` bzw. `[[Datei#^`. Loest den Basename ueber Datei-Namen und
 // Aliases auf und sammelt die Union aller Anker der gefundenen Datei(en).
@@ -258,7 +265,9 @@ function anchorAutocompleteSuggestions(activeFile, basename, anchorType, areaRoo
     const meta = sicht.anchorsPerFile.get(candPath);
     if (!meta) continue;
     const collection = anchorType === 'block' ? meta.blockIds : meta.headings;
-    for (const a of collection) seen.add(a);
+    for (const a of collection) {
+      if (anchorType === 'block' || alsVerweisSchreibbar(a)) seen.add(a);
+    }
   }
   return { status: 'ready', suggestions: [...seen].sort((a, b) => a.localeCompare(b)) };
 }

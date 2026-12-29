@@ -138,7 +138,7 @@
       ]
     },
     { "name": "clock", "praefixe": ["clock", "settings.clock"] },
-    { "name": "events", "praefixe": ["events"] },
+    { "name": "events", "praefixe": ["events", "settings.events"] },
     { "name": "templates", "praefixe": ["templates", "settings.templates"] },
     { "name": "history", "praefixe": ["history", "settings.history"] },
     { "name": "attachments", "praefixe": ["attachments", "settings.attachments"] },

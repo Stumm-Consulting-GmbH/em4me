@@ -351,7 +351,8 @@ async function aendereBegleitdatei(settingsPath, { parse, schreibe, aendere, vor
 function begleitdateiErgebnis(ausgang) {
   if (ausgang && ausgang.ergebnis) return ausgang.ergebnis;
   const reason = ausgang && ausgang.reason;
-  if (reason === 'collision' || reason === 'busy') return { ok: false, error: reason };
+  // 4T-003456: Datei nicht in UTF-8, eigener Satz mit Grund und Ausweg.
+  if (['collision', 'busy', 'keinUtf8'].includes(reason)) return { ok: false, error: reason };
   if (reason === 'definitionAbgewiesen') {
     const code = ausgang.urteil && ausgang.urteil.code;
     return { ok: false, error: 'write-failed', detail: code || 'defineNichtErlaubt' };

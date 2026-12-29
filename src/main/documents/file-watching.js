@@ -102,7 +102,8 @@ function createFileWatching(deps) {
 
   // File-Watcher pro Datei mit Refcounting ueber Fenster-IDs.
   //   filePath -> { watcher, owners: Set<webContents.id>, polling, kennung,
-  //                 pruefung, rohTimer, ausstehend: Set<webContents.id> }
+  //                 pruefung, pruefe, rohTimer, ausstehend: Set<webContents.id>,
+  //                 teilAusstehend: Set<webContents.id>, abgeloest }
   const watchers = new Map();
 
   function watchFile(filePath, ownerId) {
@@ -128,6 +129,14 @@ function createFileWatching(deps) {
         // 4T-003190: Fenster, an die die Meldung des zuletzt gesehenen Inhalts
         // gescheitert ist; die nächste Prüfung holt sie nach.
         ausstehend: new Set(),
+        // 4T-003269: Fenster, an die die Meldung eines geänderten Folgeteils
+        // gescheitert ist. Getrennt geführt, weil dort nicht der Inhalt der
+        // Kopf-Datei entscheidet: Auch das Fenster, das sie zuletzt selbst
+        // gespeichert hat, kennt den neuen Folgeteil nicht.
+        teilAusstehend: new Set(),
+        // 4T-003269: Eine andere Beobachtung hat diese übernommen
+        // (`uebernimmAusstehendes`); eine laufende Prüfung meldet nichts mehr.
+        abgeloest: false,
       };
       watchers.set(filePath, entry);
       const eintrag = entry;
@@ -152,24 +161,39 @@ function createFileWatching(deps) {
             const jetzt = await inhaltsKennung(filePath);
             if (jetzt === null) return;
             const neuerInhalt = jetzt !== vorher;
-            if (!neuerInhalt && eintrag.ausstehend.size === 0) return;
-            eintrag.ausstehend = await melde(neuerInhalt ? eintrag.owners : eintrag.ausstehend);
-            eintrag.kennung = jetzt;
+            if (neuerInhalt || eintrag.ausstehend.size > 0) {
+              const offen = await melde(neuerInhalt ? eintrag.owners : eintrag.ausstehend);
+              if (offen === null) return;
+              eintrag.ausstehend = offen;
+              eintrag.kennung = jetzt;
+            }
+            if (!eintrag.abgeloest) holeTeilMeldungenNach();
           })
           .catch((err) => {
             console.warn('Datei-Beobachtung: Prüfung gescheitert:', filePath, err && err.message);
           });
         return eintrag.pruefung;
       };
+      eintrag.pruefe = pruefe;
+      // 4T-003269: Meldung eines geänderten Folgeteils nachholen, in derselben
+      // Form wie in `meldeDateiAenderung`.
+      const holeTeilMeldungenNach = () => {
+        if (eintrag.teilAusstehend.size === 0) return;
+        const fensterListe = windows();
+        for (const id of [...eintrag.teilAusstehend]) {
+          if (sendeAnFenster(fensterListe, id, 'file:changed', filePath) !== 'gescheitert')
+            eintrag.teilAusstehend.delete(id);
+        }
+      };
       watcher.on('change', pruefe);
       watcher.on('raw', (ereignis) => {
         if (ereignis !== 'change' && ereignis !== 'rename') return;
-        clearTimeout(eintrag.rohTimer);
-        eintrag.rohTimer = setTimeout(pruefe, ROH_NACHLAUF_MS);
+        planePruefung(eintrag);
       });
 
       // Meldet den Inhalt an die Fenster `ziele` und liefert die Kennungen
-      // derer, bei denen das gescheitert ist.
+      // derer, bei denen das gescheitert ist; null, wenn die Beobachtung
+      // inzwischen abgelöst ist und deshalb nichts hinausging (4T-003269).
       const melde = async (ziele) => {
         const gescheitert = new Set();
         // Eigene Schreibvorgaenge nicht als externer Change melden; eine
@@ -182,20 +206,27 @@ function createFileWatching(deps) {
         // fremden Aenderung (unveraendert: still nachladen; geaendert: sofort
         // der Konflikt-Dialog), mit dem Grund «anderes Fenster» fuer den Satz
         // im Dialog. Vorher erfuhren sie nichts und zeigten weiter den alten
-        // Stand. Ein eigener Stand ohne Fenster bleibt fuer alle unterdrueckt.
+        // Stand. Ein eigener Stand ohne Fenster geht nur an Fenster hinaus,
+        // denen noch eine Meldung fehlt (4T-003269, unten).
         const eigen = await eigenerStand(filePath);
-        if (eigen && eigen.fenster == null) return gescheitert;
-        const zusatz = eigen ? [{ grund: GRUND_ANDERES_FENSTER }] : [];
+        if (eintrag.abgeloest) return null;
+        // 4T-003269: Ein eigener Stand ohne Fenster kann eine Änderung
+        // enthalten, die ein Fenster noch nicht erfahren hat; es bekommt die
+        // Meldung trotzdem.
+        const ohneFenster = !!eigen && eigen.fenster == null;
+        const empfaenger = ohneFenster ? [...eintrag.ausstehend] : ziele;
+        if (ohneFenster && empfaenger.length === 0) return gescheitert;
+        const zusatz = eigen && !ohneFenster ? [{ grund: GRUND_ANDERES_FENSTER }] : [];
         // 4T-003190: außerhalb des Fangs je Fenster. Ist schon die Liste nicht
         // lesbar, ist noch kein Fenster benachrichtigt, und die ganze Meldung
         // muss wiederholt werden.
         const fensterListe = windows();
-        for (const id of ziele) {
+        for (const id of empfaenger) {
           if (eigen && id === eigen.fenster) continue;
-          if (
-            sendeAnFenster(fensterListe, id, 'file:changed', filePath, ...zusatz) === 'gescheitert'
-          )
-            gescheitert.add(id);
+          const ausgang = sendeAnFenster(fensterListe, id, 'file:changed', filePath, ...zusatz);
+          if (ausgang === 'gescheitert') gescheitert.add(id);
+          // Das Fenster lädt neu, der geänderte Folgeteil ist damit dabei.
+          else eintrag.teilAusstehend.delete(id);
         }
         return gescheitert;
       };
@@ -226,6 +257,69 @@ function createFileWatching(deps) {
     netzPfade.beiErmittlung(() => stelleAufAbfrageUmFallsNoetig(filePath));
   }
 
+  // Prüfung nach dem Nachlauf anstoßen; ein laufender Nachlauf beginnt neu.
+  function planePruefung(entry) {
+    clearTimeout(entry.rohTimer);
+    entry.rohTimer = setTimeout(entry.pruefe, ROH_NACHLAUF_MS);
+  }
+
+  // 4T-003269: Eine neue Beobachtung (nach dem Umbenennen oder der Umstellung
+  // auf den Abfrage-Betrieb) nimmt den Inhalt bei ihrer Anlage als gesehen.
+  // Hatte die alte ihn noch nicht gemeldet, ging die Änderung verloren. Was den
+  // Fenstern fehlt, ermittelt deshalb `versaeumtes`, und die angestoßene
+  // Prüfung holt es nach.
+  // Den neuen Pfad erfahren die Fenster erst durch den Rundruf
+  // `file:renamed`. Dass er vor der Nachmeldung hinausgeht, sichert der
+  // Aufrufer von `moveWatchEntry`: Er sendet ihn unmittelbar nach dessen
+  // Rückkehr, ohne dazwischen zu warten. Der Nachlauf allein sichert es nicht,
+  // denn ein Ereignis der neuen Beobachtung prüft sofort.
+  function uebernimmAusstehendes(neu, alt, lage, frisch) {
+    neu.pruefung = neu.pruefung
+      .then(async () => {
+        const { stand, offen } = await lage;
+        // Als gesehen gilt der Stand, zu dem `offen` gehört, nicht der beim
+        // Anlegen gelesene: Dazwischen kann schon wieder geschrieben worden
+        // sein. Beobachtete ein Fenster den neuen Pfad schon vorher, bleibt
+        // dessen gesehener Inhalt stehen.
+        if (frisch) neu.kennung = stand;
+        for (const id of offen) if (neu.owners.has(id)) neu.ausstehend.add(id);
+        for (const id of alt.teilAusstehend) if (neu.owners.has(id)) neu.teilAusstehend.add(id);
+      })
+      .catch((err) => {
+        console.warn('Datei-Beobachtung: Übernahme gescheitert:', err && err.message);
+      });
+    planePruefung(neu);
+  }
+
+  /**
+   * Ermittelt, welchen Fenstern einer abgelösten Beobachtung der Inhalt der
+   * Datei noch fehlt (4T-003269). Hat das Programm ihn selbst geschrieben, fehlt
+   * er keinem, hat ein Fenster ihn gespeichert, allen übrigen.
+   *
+   * Beim Umbenennen läuft das VOR der Bewegung: Danach schreibt das Programm die
+   * Datei womöglich gleich selbst (Zuordnungs-Zeile, Verweise), und ihr Inhalt
+   * verriete die Änderung von außen nicht mehr.
+   *
+   * @param {object} alt Die abgelöste Beobachtung.
+   * @param {string} pfad Pfad, unter dem die Datei jetzt liegt.
+   * @returns {Promise<{stand: string|null, offen: Set<number>}>} Kennung des
+   *   Inhalts und die Fenster, denen er fehlt.
+   */
+  async function versaeumtes(alt, pfad) {
+    // Eine noch laufende Prüfung der alten Beobachtung endet zuerst.
+    await alt.pruefung;
+    const gesehen = await alt.kennung;
+    const stand = await inhaltsKennung(pfad);
+    const offen = new Set(alt.ausstehend);
+    // Nicht lesbar, etwa von einem Virenscanner gesperrt: Der gesehene Stand
+    // gilt weiter, sonst hielte die Prüfung unveränderten Inhalt für neu.
+    if (stand === null || stand === gesehen) return { stand: gesehen, offen };
+    const eigen = await eigenerStand(pfad);
+    if (!eigen || eigen.fenster != null) for (const id of alt.owners) offen.add(id);
+    if (eigen) offen.delete(eigen.fenster);
+    return { stand, offen };
+  }
+
   // Setzt einen bereits laufenden Beobachter neu auf, wenn sich herausstellt,
   // dass sein Pfad auf einer Netz-Freigabe liegt. Die Besitzer bleiben erhalten.
   function stelleAufAbfrageUmFallsNoetig(filePath) {
@@ -233,6 +327,7 @@ function createFileWatching(deps) {
     if (!entry || entry.polling) return;
     if (!netzPfade.istNetzPfad(filePath)) return;
     const owners = entry.owners;
+    entry.abgeloest = true;
     stoppeNachlauf(entry);
     try {
       entry.watcher.close();
@@ -246,8 +341,9 @@ function createFileWatching(deps) {
     const neu = watchers.get(filePath);
     if (!neu) return;
     for (const id of owners) neu.owners.add(id);
-    // 4T-003190: Was vor der Umstellung nicht ankam, bleibt nachzuholen.
-    for (const id of entry.ausstehend) neu.ausstehend.add(id);
+    // 4T-003190, 4T-003269: Was vor der Umstellung nicht ankam oder noch nicht
+    // gemeldet war, bleibt nachzuholen.
+    uebernimmAusstehendes(neu, entry, versaeumtes(entry, filePath), true);
   }
 
   async function unwatchFile(filePath, ownerId) {
@@ -255,6 +351,7 @@ function createFileWatching(deps) {
     if (!entry) return;
     entry.owners.delete(ownerId);
     entry.ausstehend.delete(ownerId);
+    entry.teilAusstehend.delete(ownerId);
     if (entry.owners.size === 0) {
       stoppeNachlauf(entry);
       await entry.watcher.close();
@@ -271,6 +368,7 @@ function createFileWatching(deps) {
       if (entry.owners.has(ownerId)) {
         entry.owners.delete(ownerId);
         entry.ausstehend.delete(ownerId);
+        entry.teilAusstehend.delete(ownerId);
         if (entry.owners.size === 0) toClose.push(p);
       }
     }
@@ -304,6 +402,11 @@ function createFileWatching(deps) {
    * konsistent. 4T-000998: aus dem IPC-Block herausgeloest, der bis dahin selbst
    * in die watchers-Map griff; die Semantik ist unveraendert.
    *
+   * 4T-003269: Was der alte Beobachter noch nicht gemeldet hat, meldet der neue
+   * nach (`uebernimmAusstehendes`), und der Merker eigener Schreibvorgaenge
+   * zieht mit um, damit das Speichern unmittelbar vor dem Umbenennen fuer das
+   * speichernde Fenster kein fremdes wird.
+   *
    * @param {string} oldPath Bisheriger Pfad.
    * @param {string} newPath Neuer Pfad.
    * @param {() => Promise<{ok: boolean}>} performMove Die eigentliche Bewegung.
@@ -312,7 +415,9 @@ function createFileWatching(deps) {
   async function moveWatchEntry(oldPath, newPath, performMove) {
     const watchEntry = watchers.get(oldPath);
     const watchOwners = watchEntry ? [...watchEntry.owners] : [];
+    let lage = null;
     if (watchEntry) {
+      watchEntry.abgeloest = true;
       stoppeNachlauf(watchEntry);
       try {
         await watchEntry.watcher.close();
@@ -320,13 +425,17 @@ function createFileWatching(deps) {
         /* ignore */
       }
       watchers.delete(oldPath);
+      // Eine laufende Prüfung liest noch den alten Pfad; sie endet vor der
+      // Bewegung.
+      lage = await versaeumtes(watchEntry, oldPath);
     }
     const result = await performMove();
-    if (!result.ok) {
-      for (const id of watchOwners) watchFile(oldPath, id);
-      return result;
-    }
-    for (const id of watchOwners) watchFile(newPath, id);
+    const pfad = result.ok ? newPath : oldPath;
+    if (result.ok) selbstSchreib.ziehtUm(oldPath, newPath);
+    const frisch = !watchers.has(pfad);
+    for (const id of watchOwners) watchFile(pfad, id);
+    const neu = watchEntry ? watchers.get(pfad) : null;
+    if (neu) uebernimmAusstehendes(neu, watchEntry, lage, frisch);
     return result;
   }
 
@@ -343,6 +452,9 @@ function createFileWatching(deps) {
    * ('file:changed'), mit dem Pfad der Beobachtung, unter dem das Fenster den
    * Reiter führt; ein ungespeicherter Reiter fragt dort wie gewohnt nach.
    *
+   * 4T-003269: Scheitert die Meldung an einem Fenster, holt eine Prüfung sie
+   * nach dem Nachlauf nach, sonst jede weitere Prüfung dieser Beobachtung.
+   *
    * @param {string} filePath Pfad der Kopf-Datei; Schreibweise wie der Index.
    * @returns {number} Zahl der benachrichtigten Fenster.
    */
@@ -358,8 +470,12 @@ function createFileWatching(deps) {
     let gemeldet = 0;
     const fensterListe = windows();
     for (const id of entry.owners) {
-      if (sendeAnFenster(fensterListe, id, 'file:changed', pfad) === 'gesendet') gemeldet += 1;
+      const ausgang = sendeAnFenster(fensterListe, id, 'file:changed', pfad);
+      if (ausgang === 'gesendet') gemeldet += 1;
+      if (ausgang === 'gescheitert') entry.teilAusstehend.add(id);
+      else entry.teilAusstehend.delete(id);
     }
+    if (entry.teilAusstehend.size > 0) planePruefung(entry);
     return gemeldet;
   }
 

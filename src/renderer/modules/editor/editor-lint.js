@@ -10,6 +10,7 @@
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, hoverTooltip } from '@codemirror/view';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import yaml from 'js-yaml';
 import { calloutTypeKey } from '../../../shared/callouts.js';
 // 4T-001277 (Epic 3E-000232, Befund B3): Erkennung der relativen Wiki-Formen aus
 // der einen Quelle der Unterseiten-Semantik, statt den Schraegstrich hier ein
@@ -17,6 +18,8 @@ import { calloutTypeKey } from '../../../shared/callouts.js';
 import { isRelativeTarget } from '../../../shared/subpages.js';
 // 4T-001451 (Epic 3E-000190): Kuerzel-Syntax der Bereichs-Verknuepfung.
 import { splitAreaLink } from '../../../shared/area-link-syntax.js';
+// 4T-002577: Verweise im Kopf-Block in der Lesart des Bereichs-Index.
+import { frontmatterBodyStart, kopfVerweisFunde } from '../../../shared/markdown/link-scan.js';
 import { t } from '../../i18n.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { computeCommentRanges, detectFrontmatterLines } from '../live/live-marker-fields.js';
@@ -54,17 +57,31 @@ export const LINT_BARE_URL_RE = /\b(?:https?:\/\/|mailto:)[^\s<>"`[\]()]+/g;
 export const LINT_EMPTY_LINK_RE = /(!?)\[\]\((\s*[^\s)]+[^)]*?)\)|(!?)\[\]\[([^\]]+)\]/g;
 // Regel 4: Wiki-Link [[Ziel]] oder [[Ziel|Anzeige]].
 // 4T-000068 (Epic 3E-000012): Negative-Lookbehind `(?<!!)` schliesst Embeds
-// `![[...]]` aus. Sonst markiert der Wiki-Link-Linter Embed-Targets wie
-// Bilder oder PDFs faelschlich als broken-wiki-link, weil das Backlinks-
-// Index nur Markdown-Dateien kennt. Broken-Embed-Detection als eigene
-// Linter-Regel ist Folge-Thema fuer das 1.0.0-Epic 3E-000016.
+// `![[...]]` aus. 4T-003244: Einbettungen sammelt LINT_EMBED_RE; sie gehen
+// einen eigenen Pruef-Weg, weil ihr Ziel auch ein Bild oder Anhang sein darf.
 export const LINT_WIKI_RE = /(?<!!)\[\[([^\]\n|]+?)(?:\|[^\]\n]*)?\]\]/g;
+// 4T-003244: Einbettung ![[Ziel]] oder ![[Ziel|Angaben]].
+export const LINT_EMBED_RE = /(?<!\\)!\[\[([^[\]\n|]+?)(?:\|[^\]\n]*)?\]\]/g;
 // 4T-000324 (Epic 3E-000058): lokaler Markdown-Link [text](ziel) — Ziel-Extraktion
 // fuer die Bereichs-Pruefung; URLs und reine Anker werden im Lauf uebersprungen.
 // 4T-000476 (Epic 3E-000088): die <…>-Form als eigene Alternative (Gruppe 1), damit
 // Ziele mit Leerzeichen vollständig erfasst werden statt am Blank abzubrechen;
 // Gruppe 2 = klammerlose Form. %-Kodierung dekodiert resolveLocalTarget.
-export const LINT_MD_LINK_RE = /(?<!!)\[[^\]\n]*\]\(\s*(?:<([^<>\n]+)>|([^)\s>]+))[^)\n]*\)/g;
+// 4T-003244: Seit auch ein fehlendes Ziel angestrichen wird, muss das Ziel das
+// der Ansicht sein: Ein Klammer-Paar gehört zum Namen (`bild(1).png`), nach dem
+// Ziel steht höchstens ein Titel (`[x](Mein Ziel.md)` ist Text), und ein Bild im
+// Link-Text hat sein eigenes Ziel (`[![alt](bild.png)](Ziel.md)`).
+const MD_ZIEL = String.raw`\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?`;
+export const LINT_MD_LINK_RE = new RegExp(
+  String.raw`(?<![!\\])\[(?:[^[\]\n]|\[[^\]\n]*\])*\]${MD_ZIEL}\s*\)`,
+  'g',
+);
+// 4T-003244: Markdown-Bild ![alt](ziel), Gruppen wie beim Link; dazu die
+// Größen-Angabe `![alt](ziel =100x200)`.
+export const LINT_MD_BILD_RE = new RegExp(
+  String.raw`(?<!\\)!\[[^\]\n]*\]${MD_ZIEL}(?:\s+=\d*x\d*)?\s*\)`,
+  'g',
+);
 
 export const setLintDecorations = StateEffect.define();
 
@@ -156,8 +173,12 @@ export function makeLintMark(ruleId, detail) {
 
 // Pruefung, ob die Position innerhalb von Code-Kontext liegt (FencedCode,
 // CodeBlock, InlineCode). In diesem Fall greifen die Regeln 1-4 nicht.
-export function lintIsInCodeContext(state, pos) {
-  const tree = syntaxTree(state);
+//
+// 4T-003545: Beide Kontext-Prüfungen bekommen den Syntax-Baum und nicht den
+// Zustand. Der Zustand behält den Baum von seiner Anlage, auch wenn
+// ensureSyntaxTree inzwischen weiter zerlegt hat; im hinteren Teil eines
+// größeren Dokuments fehlten darin Code und Verweise.
+export function lintIsInCodeContext(tree, pos) {
   let node = tree.resolveInner(pos, 1);
   while (node) {
     if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode')
@@ -170,8 +191,7 @@ export function lintIsInCodeContext(state, pos) {
 // Pruefung, ob die Position innerhalb einer Markdown-Link-Syntax oder eines
 // Autolinks liegt. Verhindert false positives fuer bare-url: eine URL in
 // [text](url) oder <https://...> ist kein Verstoss.
-export function lintIsInLinkContext(state, pos) {
-  const tree = syntaxTree(state);
+export function lintIsInLinkContext(tree, pos) {
   let node = tree.resolveInner(pos, 1);
   while (node) {
     if (node.name === 'Link' || node.name === 'Autolink' || node.name === 'URL') return true;
@@ -194,6 +214,58 @@ export function lintIsInFrontmatter(state, pos, precomputedRange) {
   const fromOffset = state.doc.line(range.fromLine).from;
   const toOffset = state.doc.line(range.toLine).to;
   return pos >= fromOffset && pos <= toOffset;
+}
+
+// 4T-002577: Wiki-Verweise des Kopf-Blocks mit ihrer Stelle im Dokument. Was als
+// Verweis zählt, sagt dieselbe Regel wie im Bereichs-Index; die Zeichenfolge im
+// YAML selbst zu suchen träfe auch Kommentare und verschachtelte Werte. Ohne
+// wörtliche Stelle (Escape-Folge) gibt es nichts anzustreichen. Einbettungen und
+// Verknüpfungs-Links bleiben draußen: Die einen prüft der Linter nur im Körper,
+// über die anderen urteilt eine eigene Regel.
+function kopfBlockVerweise(doc, text) {
+  const lines = text.split('\n');
+  const koerperStart = frontmatterBodyStart(lines);
+  if (koerperStart <= 2) return [];
+  let daten;
+  try {
+    daten = yaml.load(lines.slice(1, koerperStart - 1).join('\n'), { schema: yaml.JSON_SCHEMA });
+  } catch {
+    return []; // ungültiges YAML: keine Verweise, wie im Index
+  }
+  const verweise = [];
+  for (const { match, text: roh, zeilenIndex, spalte } of kopfVerweisFunde(
+    daten,
+    lines,
+    koerperStart,
+  )) {
+    if (spalte < 0 || lines[zeilenIndex][spalte - 1] === '!') continue;
+    const { prefix, target } = splitAreaLink(match[1].replace(/\\$/, '').trim());
+    if (prefix || !target) continue;
+    const from = doc.line(zeilenIndex + 1).from + spalte;
+    verweise.push({ from, to: from + roh.length, target, areaPrefix: null, kopf: true });
+  }
+  return verweise;
+}
+
+// 4T-003244: Schlüssel eines Ziels in der Antwort des Hauptprozesses. Die Art
+// gehört dazu: `![[bild.png]]` findet einen Namen im Nachbar-Ordner,
+// `![x](bild.png)` nicht.
+const zielSchluessel = (p) => `${p.art}\n${p.ziel}`;
+
+// 4T-003244: Lokale Ziele der Markdown-Verweise und Markdown-Bilder.
+// Internet-Adressen und andere Schemata bleiben draußen, ebenso der reine Anker.
+function markdownZiele(text, istAusgenommen) {
+  const ziele = [];
+  for (const muster of [LINT_MD_LINK_RE, LINT_MD_BILD_RE]) {
+    for (const m of text.matchAll(muster)) {
+      // 4T-000476: Gruppe 1 = <…>-Form (Leerzeichen erlaubt), Gruppe 2 = klammerlos.
+      const ziel = (m[1] ?? m[2]).trim();
+      if (!ziel || ziel.startsWith('#') || /^[a-z]{2,}:/i.test(ziel)) continue;
+      if (istAusgenommen(m.index)) continue;
+      ziele.push({ from: m.index, to: m.index + m[0].length, ziel, art: 'pfad' });
+    }
+  }
+  return ziele;
 }
 
 // Pro EditorView ein Debounce-Timer, damit Doc-Aenderungen den Lint-Lauf
@@ -246,14 +318,16 @@ export async function runLint(view) {
   // Snapshot der Doc-Laenge fuer Stale-Check beim spaeten Dispatch.
   const docLengthAtStart = stateAtStart.doc.length;
 
-  // R2-08 (4T-000174): Syntax-Baum moeglichst vollstaendig parsen (50-ms-
-  // Budget). Bei grossen Dateien ist der Baum sonst unvollstaendig und die
-  // Kontext-Pruefungen (Code-Block, Frontmatter) liefern False-Positives
-  // in spaeten Dokument-Teilen. Bleibt der Baum unvollstaendig, werden
+  // R2-08 (4T-000174): Syntax-Baum möglichst vollständig parsen (50-ms-
+  // Budget). Bei großen Dateien ist der Baum sonst unvollständig und die
+  // Kontext-Prüfungen (Code-Block, Frontmatter) liefern False-Positives
+  // in späten Dokument-Teilen. Bleibt der Baum unvollständig, werden
   // Marker auf den geparsten Bereich begrenzt (lieber keine Meldung als
-  // eine falsche); der naechste Lint-Lauf nach dem Lezer-Nachlauf raeumt auf.
-  const tree = ensureSyntaxTree(stateAtStart, docLengthAtStart, 50);
-  const parsedUpTo = tree ? docLengthAtStart : syntaxTree(stateAtStart).length;
+  // eine falsche), bis der nächste Lint-Lauf sie nachholt.
+  // 4T-003545: Grenze und Kontext-Prüfungen lesen denselben Baum.
+  const fertigerBaum = ensureSyntaxTree(stateAtStart, docLengthAtStart, 50);
+  const tree = fertigerBaum || syntaxTree(stateAtStart);
+  const parsedUpTo = fertigerBaum ? docLengthAtStart : tree.length;
 
   // K-04 (4T-000310): Frontmatter-Bereich einmal pro Lauf ermitteln und an die
   // Treffer-Pruefungen durchreichen (statt pro Regex-Treffer neu zu scannen).
@@ -270,8 +344,8 @@ export async function runLint(view) {
   for (const m of text.matchAll(LINT_BARE_URL_RE)) {
     const from = m.index;
     const to = from + m[0].length;
-    if (lintIsInCodeContext(stateAtStart, from)) continue;
-    if (lintIsInLinkContext(stateAtStart, from)) continue;
+    if (lintIsInCodeContext(tree, from)) continue;
+    if (lintIsInLinkContext(tree, from)) continue;
     if (lintIsInFrontmatter(stateAtStart, from, fmRange)) continue;
     pushRange(from, to, 'bareUrl');
   }
@@ -280,7 +354,7 @@ export async function runLint(view) {
   for (const m of text.matchAll(LINT_EMPTY_LINK_RE)) {
     const from = m.index;
     const to = from + m[0].length;
-    if (lintIsInCodeContext(stateAtStart, from)) continue;
+    if (lintIsInCodeContext(tree, from)) continue;
     if (lintIsInFrontmatter(stateAtStart, from, fmRange)) continue;
     const isImage = m[1] === '!' || m[3] === '!';
     pushRange(from, to, isImage ? 'missingAltText' : 'emptyLinkText');
@@ -299,7 +373,7 @@ export async function runLint(view) {
     for (const m of text.matchAll(LINT_WIKI_RE)) {
       const from = m.index;
       const to = from + m[0].length;
-      if (lintIsInCodeContext(stateAtStart, from)) continue;
+      if (lintIsInCodeContext(tree, from)) continue;
       if (lintIsInFrontmatter(stateAtStart, from, fmRange)) continue;
       // 4T-000067 (Epic 3E-000012): In Tabellen-Zellen muss das Pipe als `\|`
       // escapet werden, damit der Tabellen-Parser es nicht als Spaltentrenner
@@ -315,12 +389,49 @@ export async function runLint(view) {
       const { prefix: areaPrefix, target: areaTarget } = splitAreaLink(target);
       wikiMatches.push({ from, to, target: areaTarget, areaPrefix });
     }
+  // 4T-003244: Einbettungen und Markdown-Verweise, die der Hauptprozess über
+  // ihren Pfad beurteilt. Die Einbettung eines verknüpften Bereichs bleibt
+  // draußen, ihr Ziel kennt der Index nicht.
+  const istAusgenommen = (pos) =>
+    lintIsInCodeContext(tree, pos) || lintIsInFrontmatter(stateAtStart, pos, fmRange);
+  const pfadZiele = markdownZiele(text, istAusgenommen);
+  if (isExtensionActive('wiki-links')) {
+    wikiMatches.push(...kopfBlockVerweise(stateAtStart.doc, text));
+    for (const m of text.matchAll(LINT_EMBED_RE)) {
+      const ziel = m[1].replace(/\\$/, '').trim();
+      if (!ziel || ziel.startsWith('#') || splitAreaLink(ziel).prefix) continue;
+      if (istAusgenommen(m.index)) continue;
+      pfadZiele.push({ from: m.index, to: m.index + m[0].length, ziel, art: 'einbettung' });
+    }
+  }
+  // 4T-002577: Im Kopf-Block wird allein das fehlende Dokument gemeldet; die
+  // übrigen Hinweise gelten weiter nur für den Körper.
+  const meldeWiki = (w, ruleId, detail) => {
+    if (w.kopf && ruleId !== 'brokenWikiLink') return;
+    pushRange(w.from, w.to, ruleId, detail);
+  };
   // Regel 7 (4T-000324, Epic 3E-000058): Link-Ziele ausserhalb des Bereichs
   // (nur in Bereichs-Apps). Wiki-Links werden doc-relativ aufgeloest
   // (Index-/Alias-Fallbacks zielen in den Dokument-Baum und bleiben aussen
   // vor); Markdown-Links relativ oder absolut. Aussen markierte Wiki-Spans
   // werden von der Broken-Pruefung uebersprungen (ein Marker pro Link).
   const outsideWikiSpans = new Set();
+  const aussenZiele = new Set();
+  // Aufgelöster Pfad eines Wiki-Ziels außerhalb des Bereichs, sonst null.
+  const wikiZielAussen = (ziel) => {
+    const filePart = ziel.split('#')[0].trim();
+    // 4T-001277 (Befund B3): Die relativen Wiki-Formen sind keine Pfade.
+    // `/Name` bezeichnet eine Unterseite der aktuellen Seite und `..` ihre
+    // Elternseite; beide koennen den Bereich bauartbedingt nicht verlassen.
+    // Ohne diese Ausnahme wurde `[[/Earth]]` zu `/Earth.md` und damit unter
+    // Linux zu einem absoluten Pfad an der Wurzel des Dateisystems — also
+    // «ausserhalb» —, waehrend derselbe Verweis unter Windows dokument-
+    // relativ blieb und zufaellig innerhalb landete.
+    if (!filePart || isRelativeTarget(filePart)) return null;
+    const withExt = /\.[a-z0-9]+$/i.test(filePart) ? filePart : `${filePart}.md`;
+    const resolved = resolveLocalTarget(tab.path, withExt);
+    return resolved && isOutsideActiveArea(resolved) ? resolved : null;
+  };
   if (state.areaPath && tab.path) {
     for (const w of wikiMatches) {
       // 4T-001451: Ein Verknuepfungs-Link verlaesst die Bereichs-Grenze gewollt.
@@ -328,47 +439,40 @@ export async function runLint(view) {
       // faellt 4T-001454. Ohne diesen Vorbehalt waere jeder gueltige
       // Verknuepfungs-Link rot — genau das, was E3 verhindern soll.
       if (w.areaPrefix) continue;
-      const filePart = w.target.split('#')[0].trim();
-      if (!filePart) continue;
-      // 4T-001277 (Befund B3): Die relativen Wiki-Formen sind keine Pfade.
-      // `/Name` bezeichnet eine Unterseite der aktuellen Seite und `..` ihre
-      // Elternseite; beide koennen den Bereich bauartbedingt nicht verlassen.
-      // Ohne diese Ausnahme wurde `[[/Earth]]` zu `/Earth.md` und damit unter
-      // Linux zu einem absoluten Pfad an der Wurzel des Dateisystems — also
-      // «ausserhalb» —, waehrend derselbe Verweis unter Windows dokument-
-      // relativ blieb und zufaellig innerhalb landete.
-      if (isRelativeTarget(filePart)) continue;
-      const withExt = /\.[a-z0-9]+$/i.test(filePart) ? filePart : `${filePart}.md`;
-      const resolved = resolveLocalTarget(tab.path, withExt);
-      if (resolved && isOutsideActiveArea(resolved)) {
+      const resolved = wikiZielAussen(w.target);
+      if (resolved) {
         outsideWikiSpans.add(w.from);
-        pushRange(w.from, w.to, 'outsideAreaLink', resolved);
+        meldeWiki(w, 'outsideAreaLink', resolved);
       }
     }
-    for (const m of text.matchAll(LINT_MD_LINK_RE)) {
-      // 4T-000476: Gruppe 1 = <…>-Form (Leerzeichen erlaubt), Gruppe 2 = klammerlos.
-      const target = ((m[1] !== undefined ? m[1] : m[2]) || '').trim();
-      if (!target || target.startsWith('#') || /^[a-z]{2,}:/i.test(target)) continue;
-      const from = m.index;
-      const to = from + m[0].length;
-      if (lintIsInCodeContext(stateAtStart, from)) continue;
-      if (lintIsInFrontmatter(stateAtStart, from, fmRange)) continue;
-      const resolved = resolveLocalTarget(tab.path, target);
-      if (resolved && isOutsideActiveArea(resolved)) {
-        pushRange(from, to, 'outsideAreaLink', resolved);
+    for (const p of pfadZiele) {
+      let resolved = null;
+      if (p.art === 'einbettung') {
+        resolved = wikiZielAussen(p.ziel);
+      } else {
+        const ort = resolveLocalTarget(tab.path, p.ziel);
+        if (ort && isOutsideActiveArea(ort)) resolved = ort;
       }
+      if (!resolved) continue;
+      aussenZiele.add(p);
+      pushRange(p.from, p.to, 'outsideAreaLink', resolved);
     }
   }
 
-  if (wikiMatches.length > 0 && tab.path) {
+  if ((wikiMatches.length > 0 || pfadZiele.length > 0) && tab.path) {
     // 4T-001451: Kuerzel-Links gehen nicht in die Existenz-Pruefung: Ihr Ziel
     // liegt in einem anderen Bereich und damit ausserhalb des Index, der genau
     // eine Wurzel je Eintrag kennt (E3). Sie waeren sonst samt und sonders
     // «gebrochen». Die Pruefung ihrer Gueltigkeit gehoert zu 4T-001454.
     const lokaleMatches = wikiMatches.filter((w) => !w.areaPrefix);
     const targets = [...new Set(lokaleMatches.map((w) => w.target))];
+    // 4T-003244: im selben Roundtrip, je Ziel und Art einmal.
+    const zuPruefen = pfadZiele.filter((p) => !aussenZiele.has(p));
+    const pfade = [
+      ...new Map(zuPruefen.map((p) => [zielSchluessel(p), { ziel: p.ziel, art: p.art }])).values(),
+    ];
     try {
-      const result = await api.resolveWikiTargets(tab.path, targets);
+      const result = await api.resolveWikiTargets(tab.path, targets, pfade);
       if (result && result.status === 'ready') {
         const existingSet = new Set(result.existing || []);
         const brokenAnchorSet = new Set(result.brokenAnchor || []);
@@ -388,29 +492,38 @@ export async function runLint(view) {
         for (const w of lokaleMatches) {
           if (outsideWikiSpans.has(w.from)) continue;
           if (ambiguousSet.has(w.target)) {
-            pushRange(w.from, w.to, 'ambiguousWikiTarget');
+            meldeWiki(w, 'ambiguousWikiTarget');
             continue;
           }
           if (ambiguousRecordSet.has(w.target)) {
-            pushRange(w.from, w.to, 'ambiguousRecordName');
+            meldeWiki(w, 'ambiguousRecordName');
             continue;
           }
           if (shadowedRecordSet.has(w.target)) {
-            pushRange(w.from, w.to, 'blockAnchorShadowsRecord');
+            meldeWiki(w, 'blockAnchorShadowsRecord');
             continue;
           }
           if (duplicateNameMap.has(w.target)) {
             // Die Kandidaten reisen als Zeilen im Marker-Detail zum Hinweis.
-            pushRange(w.from, w.to, 'duplicateWikiName', duplicateNameMap.get(w.target).join('\n'));
+            meldeWiki(w, 'duplicateWikiName', duplicateNameMap.get(w.target).join('\n'));
             continue;
           }
           if (existingSet.has(w.target)) continue;
           if (brokenAnchorSet.has(w.target)) {
             // 4T-000054: Datei existiert, aber Heading-/Block-Anker nicht.
-            pushRange(w.from, w.to, 'brokenWikiAnchor');
+            meldeWiki(w, 'brokenWikiAnchor');
           } else {
-            pushRange(w.from, w.to, 'brokenWikiLink');
+            meldeWiki(w, 'brokenWikiLink');
           }
+        }
+        // 4T-003244: Das Ziel reist im Marker-Detail mit; aus dem markierten
+        // Text lässt es sich bei `[Text](ziel)` nicht ablesen.
+        const fehlt = new Set((result.missingPath || []).map(zielSchluessel));
+        const ankerFehlt = new Set((result.brokenPathAnchor || []).map(zielSchluessel));
+        for (const p of zuPruefen) {
+          const schluessel = zielSchluessel(p);
+          if (fehlt.has(schluessel)) pushRange(p.from, p.to, 'brokenWikiLink', p.ziel);
+          else if (ankerFehlt.has(schluessel)) pushRange(p.from, p.to, 'brokenWikiAnchor', p.ziel);
         }
       }
       // Bei 'indexing' / 'unavailable': Regel 4/5 wird in diesem Lauf
@@ -428,7 +541,7 @@ export async function runLint(view) {
   // Regel 6: unbekannter Callout-Typ (unknownCalloutTypeRanges oben), in Code-
   // und Frontmatter-Kontext unterdrückt.
   for (const r of unknownCalloutTypeRanges(text)) {
-    if (lintIsInCodeContext(stateAtStart, r.from)) continue;
+    if (lintIsInCodeContext(tree, r.from)) continue;
     if (lintIsInFrontmatter(stateAtStart, r.from, fmRange)) continue;
     pushRange(r.from, r.to, 'unknownCalloutType');
   }
@@ -522,7 +635,8 @@ export function buildLintTooltipDom(ruleId, target, detail) {
       .replace(/^\[\[|\]\]$/g, '')
       .split('|')[0]
       .trim();
-    text = text.replace('{target}', cleaned);
+    // 4T-003244: Einbettung und Markdown-Verweis bringen ihr Ziel mit.
+    text = text.replace('{target}', () => detail || cleaned);
   } else if (ruleId === 'ambiguousRecordName' || ruleId === 'blockAnchorShadowsRecord') {
     // 4T-002333: der Name hinter '#^', nicht das ganze Ziel.
     const cleaned = target

@@ -11,19 +11,21 @@ Two ways to keep dates: an event table inside the document, and periodic journal
 
 ## Event widget
 
-A `perspective-events` block turns rows into a table with category badges and a live countdown to each date. Each row carries nine cells: date, end, text, category, notes, yearly (`x`), and three link cells.
+A `perspective-events` block turns rows into a table with a coloured badge per category and a live time difference: the span up to the end if one is set, otherwise the distance to today. Yearly entries also name their next occurrence with the age reached by then. Each row carries nine cells: date, end, text, category, notes, yearly (`x`), and three link cells.
 
 ```perspective-events
 | 2020-06-01 | | App project kickoff | projekt | First commit | | | | |
+| 2020-08-30 | | Summer party | jahrestag | Every year since 2020 | x | | | |
+| 1990-03-10 | | Anna's birthday | geburtstag | | x | | | |
 | 2099-07-20 | | Team workshop | termin | | | | | |
-| 2099-08-30 | | Summer party | jahrestag | Every year since 2020 | x | | | |
+| 2099-09-01 | 2099-12-15 | Relaunch phase | projekt | | | | | |
 ```
 
-Use the toggle above the block to switch between table, dashboard, month, week, timeline and Gantt. Add and edit rows straight in the grid (Split or Live view).
+Use the toggle above the block to switch between table, dashboard, month, week, timeline and Gantt. The dashboard sums up the block in four tiles, the timeline draws dots and bars on a time axis, and a click on a day in the month opens the day window. Add and edit rows straight in the grid (Split or Live view); a double-click opens a row for editing. The search and the sorting above the block are always at hand, the filter button adds categories and a time range.
 
 ## Gantt view
 
-Rows with a start and an end become bars on a shared time axis, rows without an end become diamonds. The last two cells chain the entries as predecessor and successor, drawn as a dashed line.
+Rows with a start and an end become bars on a shared time axis, upcoming rows without an end become diamonds, past ones an open bar up to today. The last two cells chain the entries as predecessor and successor, drawn as a dashed line.
 
 ```perspective-events
 view: gantt

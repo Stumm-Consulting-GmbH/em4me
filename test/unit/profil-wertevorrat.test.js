@@ -40,6 +40,7 @@ import { buildTaskEnv } from '../../src/main/index/task-env.js';
 import { registerProfilesIpc } from '../../src/main/ipc/profiles.js';
 import * as backlinksModul from '../../src/main/backlinks.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { setzeDatensatzErfassung } = require_('../../src/main/index/index-schalter.js');
@@ -77,10 +78,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey, areaRoot) {
   let result = backlinksFor(activeFile, ownerKey, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey, areaRoot));
   return result;
 }
 
@@ -652,10 +650,7 @@ describe('werteAusAbfrage — Aufgaben-Abfrage als Quelle (4T-002080)', () => {
       const fragen = () =>
         handler.get('profiles:fieldValues')({ sender: { id: 4711 } }, { path: a, query });
       let antwort = await fragen();
-      for (let i = 0; i < 500 && antwort.status === 'indexing'; i++) {
-        await new Promise((fertig) => setTimeout(fertig, 10));
-        antwort = await fragen();
-      }
+      antwort = await bisIndexSteht(antwort, () => fragen());
       return antwort;
     };
     // Der Global Filter aus den Einstellungen wirkt: allein die markierte Aufgabe.

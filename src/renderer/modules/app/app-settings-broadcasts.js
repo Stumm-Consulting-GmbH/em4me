@@ -271,6 +271,15 @@ export function registerSettingsBroadcasts(deps) {
     }
   });
 
+  // 4T-003294 (Epic 3E-000504): Nach dem Umschalten eines Schalters «Bisheriges
+  // Verhalten» die offenen Ereignis-Blöcke neu zeichnen; den Neubau im Modus
+  // «Live» stößt der Listener in live-interaction.js an.
+  document.addEventListener('scg:events-legacy-changed', () => {
+    if (!initDone()) return;
+    invalidatePaneRenderCache();
+    renderAllPanes();
+  });
+
   // 4T-000288 (Epic 3E-000051): Nach jeder Layout-Änderung (Reiterwechsel,
   // später Drag-and-Drop und Einstellungs-Bereich aus 4T-000289) das
   // Slot-Mounting aller Panes nachziehen. applySidebarVisibility ist

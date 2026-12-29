@@ -20,6 +20,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const req = createRequire(import.meta.url);
 const katalog = req('../../src/shared/query/query-functions.js');
@@ -117,10 +118,7 @@ function schreibe(root, rel, inhalt) {
 
 async function indexBereit(datei) {
   let r = backlinks.backlinksFor(datei, BESITZER);
-  for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    r = backlinks.backlinksFor(datei, BESITZER);
-  }
+  r = await bisIndexSteht(r, () => backlinks.backlinksFor(datei, BESITZER));
   expect(r.status).toBe('ready');
 }
 

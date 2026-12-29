@@ -672,6 +672,9 @@ describe('Paket ausgeben: Sätze zu den Codes', () => {
         pfad: 'Datenbank.md',
       }),
     ).toBe(satz(`${P}error.zusammenstellenInline`, { pfad: 'Datenbank.md' }));
+    expect(
+      meldungText({ code: 'zusammenstellenAbgewiesen', grund: 'keinUtf8', pfad: 'Maske.md' }),
+    ).toBe(satz(`${P}error.zusammenstellenKeinUtf8`, { pfad: 'Maske.md' }));
   });
 
   it('unbekannter Code, fehlende Angabe und fehlende Antwort ergeben den allgemeinen Satz', () => {

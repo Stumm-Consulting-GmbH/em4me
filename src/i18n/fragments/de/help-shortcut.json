@@ -205,5 +205,8 @@
   "help.shortcut.databaseExportCsv": "Eine Tabelle der Datenbank wählen und ihre Datensätze als CSV-Datei ausgeben",
   "help.shortcut.databaseImportCsv": "Eine Tabelle der Datenbank wählen und eine CSV-Datei nach einer Vorschau in sie einlesen",
   "help.shortcut.databaseExportPaket": "Die Datenbank des Bereichs mit gewählten Daten, Dokumenten und Bildern als Paket-Datei ausgeben",
-  "help.shortcut.databaseImportPaket": "Ein Paket einer Datenbank nach einer Vorschau in einen Bereich ohne Datenbank einlesen"
+  "help.shortcut.databaseImportPaket": "Ein Paket einer Datenbank nach einer Vorschau in einen Bereich ohne Datenbank einlesen",
+  "help.shortcut.eventsSearch": "Suche des Ereignis-Blocks fokussieren (Fokus im Ereignis-Block)",
+  "help.shortcut.eventsFilter": "Erweiterte Filter des Ereignis-Blocks öffnen (Fokus im Ereignis-Block)",
+  "help.shortcut.eventsReset": "Alle Filter des Ereignis-Blocks samt der Suche zurücksetzen (Fokus im Ereignis-Block, im Suchfeld oder bei offenen Filtern)"
 }

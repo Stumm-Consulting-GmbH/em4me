@@ -27,6 +27,8 @@ function speicherDialogeBruecke(ipcRenderer) {
     showSaveError: (angabe) => ipcRenderer.invoke('dialog:showSaveError', angabe),
     // 4T-003204: Ordner des Bereichs fehlt; Antwort 'retry' | 'saveAs' | 'cancel'.
     showAreaMissing: (angabe) => ipcRenderer.invoke('dialog:showAreaMissing', angabe),
+    // 4T-003504: «Sicherung nicht möglich» mit Grund und drei Wegen.
+    showBackupFailed: (angabe) => ipcRenderer.invoke('dialog:showBackupFailed', angabe),
   };
 }
 

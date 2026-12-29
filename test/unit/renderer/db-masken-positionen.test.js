@@ -285,6 +285,83 @@ describe('Positions-Bereich: Sammeln im Bearbeiten (4T-002253, S7, AK3, AK4)', (
     expect(tr.querySelector('td[data-db-list-field="borrower"]').textContent).toBe('Ina');
   });
 
+  // 4T-002530: Über einer Kartei-Tabelle weist das Eröffnen ab und nennt das
+  // Schlüssel-Feld; die Position wird beim Speichern der Maske eine Karteikarte.
+  const karteiAbweisung = (schluessel) => ({
+    ok: false,
+    code: 'auftragKarteiTabelle',
+    lagen: [{ code: 'auftragKarteiTabelle', tabelle: 'Loans.md', schluessel }],
+  });
+  async function neuePosition(c, wert) {
+    c.querySelector('.db-list-new').click();
+    await flush();
+    const tr = c.querySelector('tbody tr.db-list-row-new:not(.db-list-row-pending)');
+    tippe(eingabe(tr, 'borrower'), wert);
+    tr.querySelector('.db-list-save').click();
+    await flush();
+    return tr;
+  }
+
+  it('legt über einer Kartei-Tabelle eine Karteikarte vor: Schlüssel als Name, Verweis auf den Kopf, keine Kennung (4T-002530)', async () => {
+    const { n, seite, zeichne } = aufbau();
+    n.neuanlage.mockImplementation(async () => karteiAbweisung('borrower'));
+    const c = zeichne(MODUS_BEARBEITEN);
+    await flush();
+    const tr = await neuePosition(c, 'Ina');
+    expect(n.hinweis).not.toHaveBeenCalled();
+    expect(seite.positionen).toEqual([
+      {
+        tabelle: LOANS,
+        art: 'create',
+        karteikarte: { name: 'Ina' },
+        werte: { borrower: 'Ina', book: 'r-00001' },
+      },
+    ]);
+    expect(tr.classList.contains(ZEILE_VORGEMERKT_KLASSE)).toBe(true);
+    // Eine zweite neue Karteikarte ersetzt die erste nicht.
+    await neuePosition(c, 'Jo');
+    expect(seite.positionen.map((a) => a.karteikarte.name)).toEqual(['Ina', 'Jo']);
+    // Die erneut bearbeitete erste Zeile ersetzt ihre eigene Anweisung an ihrer Stelle.
+    await aendere(c, tr, 'Ina M.');
+    expect(seite.positionen.map((a) => [a.karteikarte.name, a.werte])).toEqual([
+      ['Ina M.', { borrower: 'Ina M.', book: 'r-00001' }],
+      ['Jo', { borrower: 'Jo', book: 'r-00001' }],
+    ]);
+  });
+
+  it('merkt über einer Kartei-Tabelle ohne Schlüssel nichts vor; die Eingabe bleibt, die Meldung steht an der Zelle (4T-002530)', async () => {
+    const { n, seite, zeichne } = aufbau();
+    n.neuanlage.mockImplementation(async () => karteiAbweisung('borrower'));
+    const c = zeichne(MODUS_BEARBEITEN);
+    await flush();
+    c.querySelector('.db-list-new').click();
+    await flush();
+    const tr = c.querySelector('tbody tr.db-list-row-new');
+    tr.querySelector('.db-list-save').click();
+    await flush();
+    expect(seite.positionen).toEqual([]);
+    expect(tr.classList.contains(ZEILE_VORGEMERKT_KLASSE)).toBe(false);
+    expect(tr.querySelector('.db-form-message').textContent).toBe(de['database.card.nameEmpty']);
+    tr.querySelector('.db-list-cancel').click();
+    expect(c.querySelector('tbody tr.db-list-row-new')).toBeNull();
+    expect(seite.positionen).toEqual([]);
+  });
+
+  it('verweist über einer Kartei-Tabelle, deren Schlüssel keine Spalte ist, auf «Neue Karteikarte» (4T-002530)', async () => {
+    const { n, seite, zeichne } = aufbau();
+    n.neuanlage.mockImplementation(async () => karteiAbweisung('book'));
+    const c = zeichne(MODUS_BEARBEITEN);
+    await flush();
+    c.querySelector('.db-list-new').click();
+    await flush();
+    expect(c.querySelector('tbody tr.db-list-row-new')).toBeNull();
+    expect(seite.positionen).toEqual([]);
+    const [key, mehr] = n.hinweis.mock.calls[0];
+    expect(key).toBe('database.form.newFailed');
+    expect(mehr.text).toContain(de['database.card.new']);
+    expect(mehr.text).toContain('«Loans»');
+  });
+
   it('löscht eine Zeile: Anweisung mit Erwartung, Zeile durchgestrichen und ohne Handgriff', async () => {
     const { seite, zeichne } = aufbau();
     const c = zeichne(MODUS_BEARBEITEN);

@@ -540,8 +540,9 @@ contextBridge.exposeInMainWorld('api', {
   resolveWikiTargetInIndex: (filePath, basename) =>
     ipcRenderer.invoke('wikiLink:resolveInIndex', { filePath, basename }),
   // 4T-000020: Batch-Lookup fuer den Markdown-Linter (broken-wiki-link).
-  resolveWikiTargets: (filePath, basenames) =>
-    ipcRenderer.invoke('linter:resolveWikiTargets', { filePath, basenames }),
+  // 4T-003244: `pfade` trägt Einbettungen und Markdown-Verweise.
+  resolveWikiTargets: (filePath, basenames, pfade) =>
+    ipcRenderer.invoke('linter:resolveWikiTargets', { filePath, basenames, pfade }),
   // 4T-000050: Wiki-Link-Klick mit Alias-Fallback. Renderer ruft das auf,
   // wenn die direkte Datei nicht existiert; Antwort enthaelt Kandidaten-
   // Liste und optional den aufloesenden Alias-Text.
@@ -883,8 +884,10 @@ contextBridge.exposeInMainWorld('api', {
   // onSidebarVariantsChanged meldet den Broadcast nach dem Schreiben an
   // alle Fenster (Payload { rootPath }).
   sidebarVariantsGetConfig: () => ipcRenderer.invoke('sidebarVariants:getConfig'),
-  sidebarVariantsSetAreaConfig: (config) =>
-    ipcRenderer.invoke('sidebarVariants:setAreaConfig', config),
+  // 4T-003268: `areaToken` ist die Marke des Bereichs aus getConfig; der
+  // Hauptprozess schreibt nur, wenn das Fenster diesen Bereich noch zeigt.
+  sidebarVariantsSetAreaConfig: (config, areaToken) =>
+    ipcRenderer.invoke('sidebarVariants:setAreaConfig', config, areaToken),
   onSidebarVariantsChanged: (cb) =>
     ipcRenderer.on('sidebarVariants:changed', (_e, payload) => cb(payload)),
   // 4T-000611 (Epic 3E-000115): Bereichs-Lesezeichen (bookmarks-Sektion der

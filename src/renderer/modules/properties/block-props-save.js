@@ -7,10 +7,12 @@
 
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
+import { verfolgeSchreiben } from '../app/letzte-eingaben.js';
+import { pathCompareKey } from '../../../shared/platform.js';
 import { fieldDefinitionHint } from '../../../shared/property-profiles.js';
 import { isValidBlockAnchorId } from '../../../shared/block-anchors.js';
 import { applyFieldHint, defaultValueForType } from './properties-types.js';
-import { activePathForPane, isReadOnlyForPane } from './block-props-context.js';
+import { activePathForPane, activeTabForPane, isReadOnlyForPane } from './block-props-context.js';
 // 4T-001185 (Epic 3E-000221): Marke der abgeleiteten Felder aus dem gemeinsamen
 // Modul beider Panels.
 import { istAbgeleitetesFeld } from './properties-neue-typen.js';
@@ -115,19 +117,100 @@ function readValuesFromDom(els) {
   return out;
 }
 
+// --- Laufende Schreib-Aufträge -----------------------------------------------
+
+// 4T-003455 (Epic 3E-000500): Aufträge mit den Werten eines Blocks, deren
+// Antwort aussteht, in der Reihenfolge ihres Beginns. Solange es sie gibt, sind
+// das Lesen der Begleitdatei und die Nachricht über geänderte Daten womöglich
+// älter als das, was der Anwender eingegeben hat. `hinfaellig` ist ein Auftrag,
+// der gescheitert ist oder den ein späterer mit Erfolg überholt hat.
+let auftraege = [];
+
+function beginneAuftrag(path, anchorId, values) {
+  const auftrag = { datei: pathCompareKey(path), anchorId, values, hinfaellig: false };
+  auftraege.push(auftrag);
+  return auftrag;
+}
+
+function beendeAuftrag(auftrag, gelungen) {
+  if (gelungen) {
+    // Ein überholter Auftrag steht nicht mehr in der Liste; seine späte Antwort
+    // sagt nichts über die jüngeren.
+    for (const a of auftraege.slice(0, Math.max(0, auftraege.indexOf(auftrag)))) {
+      if (a.datei === auftrag.datei && a.anchorId === auftrag.anchorId) a.hinfaellig = true;
+    }
+  } else {
+    auftrag.hinfaellig = true;
+  }
+  auftraege = auftraege.filter((a) => a !== auftrag && !a.hinfaellig);
+}
+
+/** Aufträge für dieses Dokument, deren Antwort noch aussteht. */
+export function laufendeAuftraege(path) {
+  const datei = pathCompareKey(path);
+  return auftraege.filter((a) => a.datei === datei);
+}
+
+/**
+ * Setzt in einen gelesenen oder gemeldeten Datenstand die Werte ein, die gerade
+ * geschrieben werden.
+ *
+ * @param {string} path Dokument, zu dem der Stand gehört.
+ * @param {object} blockData Der Stand; er bleibt unverändert.
+ * @param {object[]} [vorDemLesen] Aufträge, die beim Beginn des Lesens liefen;
+ *   endet einer währenddessen, kennt der gelesene Stand ihn womöglich nicht.
+ */
+export function mitLaufendenAuftraegen(path, blockData, vorDemLesen = []) {
+  const daten = { ...(blockData || {}) };
+  for (const a of new Set([...vorDemLesen, ...laufendeAuftraege(path)])) {
+    if (a.hinfaellig) continue;
+    if (Object.keys(a.values).length === 0) delete daten[a.anchorId];
+    else daten[a.anchorId] = { values: a.values, updated: null };
+  }
+  return daten;
+}
+
 // --- Speichern (Debounce + Flush) -------------------------------------------
+
+// 4T-003455: Reiter und Block, zu denen die gezeigten Felder je Spalte gehören.
+// Der aktive Reiter und der aktive Anker taugen dafür nicht: Beide wechseln,
+// bevor die Felder neu gebaut sind, und eine Eingabe dazwischen landete sonst
+// am falschen Block.
+const felderVon = [null, null];
+
+export function merkeFelderVon(paneIdx, tab, anchorId) {
+  felderVon[paneIdx] = { tab, anchorId };
+}
+
+/**
+ * Entfernt die gezeigten Felder. Der einzige Weg dafür: Ein angewähltes Feld
+ * meldet seine Eingabe beim Entfernen noch einmal mit `change`. Gälte die
+ * Zugehörigkeit dann noch, schriebe das Speichern die nachfolgenden Felder an
+ * den verlassenen Block. Eine wartende Eingabe sichert der Aufrufer vorher.
+ */
+export function leereFelder(paneIdx, els) {
+  felderVon[paneIdx] = null;
+  els.blockPropsFields.innerHTML = '';
+}
+
+/** Ob die gezeigten Felder zum aktiven Dokument der Spalte gehören. */
+export function felderVomAktivenReiter(paneIdx) {
+  const von = felderVon[paneIdx];
+  return !!von && von.tab === activeTabForPane(paneIdx);
+}
 
 // 4T-002575 (Bündel 3E-000494): Ohne Edit-Modus und in Lese-Ansichten plant
 // keine Feld-Eingabe ein Speichern ein. Eine vorher eingeplante Eingabe holt
 // flushPendingSave dagegen weiter nach, damit nichts verloren geht, was mit
 // eingeschaltetem Edit-Modus getippt wurde.
 export function scheduleSaveBlockProps(paneIdx) {
-  if (isReadOnlyForPane(paneIdx)) return;
+  const von = felderVon[paneIdx];
+  if (!von || isReadOnlyForPane(paneIdx)) return;
   const timers = state.blockProps.saveTimers;
   if (timers[paneIdx]) clearTimeout(timers[paneIdx]);
   state.blockProps.saveContext[paneIdx] = {
-    path: activePathForPane(paneIdx),
-    anchorId: state.blockProps.activeAnchorByPane[paneIdx],
+    path: (von.tab && von.tab.path) || null,
+    anchorId: von.anchorId,
   };
   timers[paneIdx] = setTimeout(() => {
     timers[paneIdx] = null;
@@ -170,17 +253,13 @@ async function saveBlockProps(paneIdx, ctx) {
   });
 
   // Lokalen Datenstand optimistisch nachziehen (Broadcast-Echo-Abgleich).
+  // 4T-003455: nur, solange die Spalte das Dokument der Felder zeigt.
   const store = state.blockProps.dataByPane[paneIdx];
-  if (store) {
+  if (store && felderVomAktivenReiter(paneIdx)) {
     if (Object.keys(values).length === 0) delete store[ctx.anchorId];
     else store[ctx.anchorId] = { values, updated: null };
   }
-  const ok = await schreibeBlockDaten(
-    paneIdx,
-    ctx.path,
-    () => api.writeBlockData(ctx.path, ctx.anchorId, values),
-    'blockProps.saveFailed',
-  );
+  const ok = await schreibeBlockWerte(paneIdx, ctx.path, ctx.anchorId, values);
   // 4T-003135: Nach einem Fehlschlag zeigt das Panel wieder, was gespeichert
   // ist; eine laufende Eingabe bleibt stehen (Regel im Panel-Kern).
   if (!ok) saveHooks.nachFehlschlag(paneIdx);
@@ -200,14 +279,28 @@ export function setBlockPropsSaveHooks(hooks) {
 // die Antwort aus, meldet einen Fehlschlag mit Grund in der Statusleiste und
 // nimmt den vorab nachgezogenen Datenstand zurück, indem er die Begleitdatei
 // frisch liest. Gibt zurück, ob geschrieben wurde.
-export async function schreibeBlockDaten(paneIdx, path, aufruf, stellenKey) {
+export async function schreibeBlockDaten(paneIdx, path, aufruf, stellenKey, werte = null) {
+  const anchorId = werte && werte.anchorId;
+  const auftrag = werte && beginneAuftrag(path, anchorId, werte.values);
   let antwort;
   try {
-    antwort = await aufruf();
+    // 4T-003458: Das Schließen des Fensters wartet auf diesen Auftrag. Trägt er
+    // Werte eines Blocks (`werte`), fragt es nach, wenn er scheitert; er ist
+    // dann für sich wiederholbar.
+    antwort = await verfolgeSchreiben(
+      aufruf,
+      anchorId && {
+        schluessel: `block ${pathCompareKey(path)} ${anchorId}`,
+        titelKey: 'blockProps.title',
+        pfad: path,
+      },
+    );
   } catch {
     antwort = null;
   }
-  if (schreibenGelungen(antwort)) return true;
+  const gelungen = schreibenGelungen(antwort);
+  if (auftrag) beendeAuftrag(auftrag, gelungen);
+  if (gelungen) return true;
   meldeSchreibFehlschlag(stellenKey, antwort);
   let gelesen;
   try {
@@ -218,7 +311,21 @@ export async function schreibeBlockDaten(paneIdx, path, aufruf, stellenKey) {
   // Nur, wenn die Spalte noch dasselbe Dokument zeigt. Eine nicht lesbare
   // Begleitdatei ergibt den leeren Stand, wie beim Laden des Panels.
   if (activePathForPane(paneIdx) === path) {
-    state.blockProps.dataByPane[paneIdx] = (gelesen && gelesen.ok && gelesen.blockData) || {};
+    state.blockProps.dataByPane[paneIdx] = mitLaufendenAuftraegen(
+      path,
+      gelesen && gelesen.ok && gelesen.blockData,
+    );
   }
   return false;
+}
+
+/** Schreibt die Werte eines Blocks als Ganzes; gibt zurück, ob es gelang. */
+export function schreibeBlockWerte(paneIdx, path, anchorId, values) {
+  return schreibeBlockDaten(
+    paneIdx,
+    path,
+    () => api.writeBlockData(path, anchorId, values),
+    'blockProps.saveFailed',
+    { anchorId, values },
+  );
 }

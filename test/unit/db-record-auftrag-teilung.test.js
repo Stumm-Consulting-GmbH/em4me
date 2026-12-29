@@ -51,6 +51,8 @@ import {
 import { teilungsOptionen } from '../../src/main/documents/teilungs-optionen.js';
 import { planeZerlegung } from '../../src/shared/document-split.js';
 import { readPartLine } from '../../src/shared/document-parts.js';
+import { getCatalog } from '../../src/shared/document-assembly.js';
+import { parseContainer } from '../../src/main/documents/mdd-store.js';
 import { extractFrontmatter } from '../../src/shared/markdown/frontmatter.js';
 import { DEFAULT_LOCK_FOLDER_NAME } from '../../src/shared/database/lock-folder-name.js';
 import {
@@ -60,6 +62,7 @@ import {
   rootForActiveFile,
 } from '../../src/main/backlinks.js';
 import { AUFRAEUM_ZEITLIMIT, PROZESS_ZEITLIMIT } from '../zeitlimits.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // Die Datei startet einen realen Prozess und trägt deshalb das datei-weite
 // Zeitlimit für Prozess-Starts.
@@ -305,7 +308,7 @@ describe('Teilung durch einen Auftrag (4T-001924, Story AK1, AK2)', () => {
 
     expect(ergebnis.ok, JSON.stringify(ergebnis.lagen)).toBe(true);
     const segment = path.join(wurzel, 'Kunden•part-00002.md');
-    expect(ergebnis.dateien).toEqual([segment, kopf]);
+    expect(ergebnis.dateien).toEqual([segment, kopf, path.join(wurzel, 'Kunden.mdd')]);
     const kopfNeu = lies(kopf);
     const segmentNeu = lies(segment);
     // Die Kopf-Datei trägt Zuordnung, Definition und Hochwasserstand.
@@ -377,8 +380,10 @@ describe('Rotation und Ränder (4T-001924, Story AK5, AK8, AK9)', () => {
     const neu = path.join(wurzel, 'Gross•part-00004.md');
     // Geschrieben werden die Kopf-Datei (Hochwasserstand), das bisher letzte
     // Segment, das seinen schließenden Zaun an das neue abgibt, und das neue;
-    // in der Ordnung von schreibReihenfolge: neu, wachsend, schrumpfend.
-    expect(ergebnis.dateien).toEqual([neu, pfade[0], pfade[2]]);
+    // in der Ordnung von schreibReihenfolge: neu, wachsend, schrumpfend. Dahinter
+    // steht das Verzeichnis der Dateien (4T-003494).
+    const verzeichnis = path.join(wurzel, 'Gross.mdd');
+    expect(ergebnis.dateien).toEqual([neu, pfade[0], pfade[2], verzeichnis]);
     // Das mittlere Segment bleibt unberührt, auch wenn es über der Schwelle
     // liegt; die Kopf-Datei ändert allein ihren Hochwasserstand.
     expect(lies(pfade[1])).toBe(vorher['Gross•part-00002.md']);
@@ -467,7 +472,8 @@ describe('Rotation und Ränder (4T-001924, Story AK5, AK8, AK9)', () => {
       'Viele•part-00002.md',
       'Viele•part-00003.md',
     ]);
-    expect(ergebnis.dateien).toEqual([dateien[1].pfad, dateien[2].pfad, kopf]);
+    const verzeichnis = path.join(wurzel, 'Viele.mdd');
+    expect(ergebnis.dateien).toEqual([dateien[1].pfad, dateien[2].pfad, kopf, verzeichnis]);
     // Die Kennungen steigen über die Dateien hinweg lückenlos an.
     const folge = dateien.flatMap((d) =>
       [...d.text.matchAll(/\|- id="(r-\d{5})"/g)].map((m) => m[1]),
@@ -489,7 +495,8 @@ describe('Rotation und Ränder (4T-001924, Story AK5, AK8, AK9)', () => {
 
     expect(ergebnis.ok, JSON.stringify(ergebnis.lagen)).toBe(true);
     expect(ergebnis.dateien[0]).toBe(orte);
-    expect(ergebnis.dateien).toHaveLength(3);
+    // Orte, beide Dateien der geteilten Tabelle und ihr Verzeichnis (4T-003494).
+    expect(ergebnis.dateien).toHaveLength(4);
     expect(lies(orte)).toContain(`|- id="${kennung(2)}"`);
   });
 });
@@ -736,8 +743,11 @@ describe('Teilung nach einem echten Prozess-Ende hinter der Marke (4T-001924, Vo
     const protokolle = imSperrOrdner(wurzel).filter((n) => n.startsWith(ABSICHT_PRAEFIX));
     expect(protokolle).toHaveLength(1);
     const protokoll = JSON.parse(lies(path.join(sperrOrdner(wurzel), protokolle[0])));
-    expect(protokoll.umbenennungen.map((u) => u.nach)).toEqual([segment, kopf]);
+    // 4T-003494: Das Verzeichnis der Dateien steht unter derselben Marke.
+    const verzeichnis = path.join(wurzel, 'Kunden.mdd');
+    expect(protokoll.umbenennungen.map((u) => u.nach)).toEqual([segment, kopf, verzeichnis]);
     expect(fs.existsSync(segment)).toBe(false);
+    expect(fs.existsSync(verzeichnis)).toBe(false);
     expect(stand(wurzel, 'Kunden')).toEqual(vorher);
 
     const verwaltung = erzeugeSperrVerwaltung(KONFIG);
@@ -752,11 +762,12 @@ describe('Teilung nach einem echten Prozess-Ende hinter der Marke (4T-001924, Vo
       expect.objectContaining({
         lage: WIEDERANLAUF_LAGEN.fertiggeschrieben,
         vorgang: protokoll.vorgang,
-        umbenennungen: { ausgefuehrt: 2, uebersprungen: 0 },
+        umbenennungen: { ausgefuehrt: 3, uebersprungen: 0 },
         belege: { angefuegt: 2, uebersprungen: 0 },
       }),
     ]);
     expect(stand(wurzel, 'Kunden')).toEqual(erwartet);
+    expect(getCatalog(parseContainer(lies(verzeichnis)).container).parts).toHaveLength(2);
     expect(imSperrOrdner(wurzel)).toEqual([]);
     expect(fs.readdirSync(wurzel).filter(istAbsichtsSchattenkopie)).toEqual([]);
   });
@@ -810,12 +821,9 @@ describe('Nach der Teilung (4T-001924, Story AK7, Vorgang AK7, AK9)', () => {
     expect(dateiFuerKennung(bestand, kennung(n + 1))).toEqual({ ok: true, pfad: segment });
     expect(dateiFuerKennung(bestand, kennung(1))).toEqual({ ok: true, pfad: kopf });
 
-    let index = backlinksFor(kopf);
+    const index = backlinksFor(kopf);
     offeneWurzeln.add(rootForActiveFile(kopf));
-    for (let i = 0; i < 500 && index.status === 'indexing'; i += 1) {
-      await new Promise((r) => setTimeout(r, 10));
-      index = backlinksFor(kopf);
-    }
+    await bisIndexSteht(index, () => backlinksFor(kopf));
     const { status, treffer } = datensatzNachKennung(kopf, null, 'Kunden', kennung(n + 1));
     expect(status).toBe('ready');
     expect(treffer).toMatchObject({ datei: segment, id: kennung(n + 1) });

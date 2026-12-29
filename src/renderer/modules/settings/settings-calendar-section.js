@@ -288,10 +288,19 @@ export function renderCalendarSection(container, draft) {
     const hidden = document.createElement('p');
     hidden.className = 'settings-row-hint';
     hidden.id = 'settings-calsys-hidden';
+    // 4T-003226: Bezug wie in der Einleitung darüber (Buch, Bücherregal, Bereich).
     const key =
       values.hiddenCount === 1
-        ? 'settings.calendar.hiddenCalendarsOne'
-        : 'settings.calendar.hiddenCalendars';
+        ? kontextSchluessel({
+            area: 'settings.calendar.hiddenCalendarsOne',
+            book: 'settings.calendar.hiddenCalendarsOneBook',
+            shelf: 'settings.calendar.hiddenCalendarsOneShelf',
+          })
+        : kontextSchluessel({
+            area: 'settings.calendar.hiddenCalendars',
+            book: 'settings.calendar.hiddenCalendarsBook',
+            shelf: 'settings.calendar.hiddenCalendarsShelf',
+          });
     hidden.textContent = t(key).replace('{count}', String(values.hiddenCount));
     container.appendChild(hidden);
   }

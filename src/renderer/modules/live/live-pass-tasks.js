@@ -15,7 +15,7 @@ import {
 } from '../../../shared/markdown/plugins.js';
 import { parseTaskLine, isTaskLine } from '../../../shared/tasks/task-markers.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
-import { activeTaskStateMap, getLiveTaskMarkerRe } from '../task-states.js';
+import { activeTaskStateMap, getLiveTaskMarkerRe, zitatZeichenVor } from '../task-states.js';
 import {
   liveAufgabeFolgezeileDeco,
   liveAufgabeFolgezeileStatusDeco,
@@ -27,6 +27,7 @@ import { nodeInsideCode } from './live-shared.js';
 // 4T-001716 (Epic 3E-000301): Kopf-Erkennung und Code-Block-Test für die
 // Folgezeilen einer Aufgabe; das Blatt-Modul lädt nichts aus dem Renderer.
 import { parseListItemHead } from '../../../shared/markdown/list-outline.js';
+import { zitatPraefixWie } from '../../../shared/block-anchors.js';
 import { lineInsideCodeBlock } from '../editor/editor-code-zeile.js';
 
 // 4T-001716 (Epic 3E-000301, AK3, AK14): Folgezeilen eines Listenpunkts —
@@ -34,13 +35,15 @@ import { lineInsideCodeBlock } from '../editor/editor-code-zeile.js';
 // hinausgeht, bis zum nächsten Listenpunkt, zur Leerzeile, zu einer nicht
 // weiter eingerückten Zeile oder zur ersten Code-Zeile. Dieselbe
 // Zugehörigkeits-Regel wie `owningItem` in editor/editor-list-enter.js.
-function folgezeilenVon(state, itemLine, punktEinzug) {
+// 4T-003249: In einem Zitat zählt die Zeile hinter dessen Zeichen.
+function folgezeilenVon(state, itemLine, punktEinzug, zitat) {
   const zeilen = [];
   for (let n = itemLine.number + 1; n <= state.doc.lines; n++) {
     const zeile = state.doc.line(n);
-    if (zeile.text.trim() === '') break;
-    if (parseListItemHead(zeile.text)) break;
-    if (/^[ \t]*/.exec(zeile.text)[0].length <= punktEinzug) break;
+    const text = zeile.text.slice(zitatPraefixWie(zeile.text, zitat).length);
+    if (text.trim() === '') break;
+    if (parseListItemHead(text)) break;
+    if (/^[ \t]*/.exec(text)[0].length <= punktEinzug) break;
     if (lineInsideCodeBlock(state, zeile)) break;
     zeilen.push(zeile);
   }
@@ -71,6 +74,9 @@ export function runListItemPass(ctx, node) {
   // Aenderung in task-states.js neu gebaut).
   const taskMatch = itemText.match(getLiveTaskMarkerRe());
   if (taskMatch) {
+    // 4T-003249: Die Aufgaben-Regeln lesen die Zeile ohne Zitat-Zeichen.
+    const zitat = zitatZeichenVor(itemText);
+    const punktText = itemText.slice(zitat.length);
     const markerFrom = itemLine.from + taskMatch[1].length;
     const markerTo = markerFrom + 3;
     const markerChar = taskMatch[2][1];
@@ -98,8 +104,8 @@ export function runListItemPass(ctx, node) {
       // Gilt auch, wenn eine Folgezeile die Schreibmarke trägt, weil das
       // Kästchen darüber gezeichnet bleibt.
       const folgeDeko = stateDef ? liveAufgabeFolgezeileStatusDeco : liveAufgabeFolgezeileDeco;
-      const punktEinzug = /^[ \t]*/.exec(itemText)[0].length;
-      for (const zeile of folgezeilenVon(state, itemLine, punktEinzug)) {
+      const punktEinzug = /^[ \t]*/.exec(punktText)[0].length;
+      for (const zeile of folgezeilenVon(state, itemLine, punktEinzug, zitat)) {
         ranges.push(folgeDeko.range(zeile.from));
       }
       // 4T-000498 (Epic 3E-000090): Task-Marker-Badges am Zeilenende
@@ -112,8 +118,8 @@ export function runListItemPass(ctx, node) {
         const cfg = getTaskMarkersConfig();
         const isTask =
           stateType !== 'NON_TASK' &&
-          (cfg.globalFilter === '' || isTaskLine(itemText, cfg.globalFilter));
-        const model = isTask ? parseTaskLine(itemText) : null;
+          (cfg.globalFilter === '' || isTaskLine(punktText, cfg.globalFilter));
+        const model = isTask ? parseTaskLine(punktText) : null;
         if (model && model.segments.length > 0) {
           const totalLen = model.segments.reduce((n, s) => n + s.raw.length, 0);
           const segStartOffset = itemText.length - model.trailing.length - totalLen;

@@ -487,7 +487,7 @@ describe('Einbettung: Kommando «Notiz aus Karte erzeugen…»', () => {
     const eintrag = COMMANDS.find((c) => c.id === 'kanban.noteFromCard');
     expect(eintrag).toMatchObject({
       labelKey: 'command.kanban.noteFromCard',
-      availability: 'tafelKarte',
+      availability: 'tafelAenderbar',
       menu: false,
     });
     expect(extensionById('kanban').commands).toContain('kanban.noteFromCard');

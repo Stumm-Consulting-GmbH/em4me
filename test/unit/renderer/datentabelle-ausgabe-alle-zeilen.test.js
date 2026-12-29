@@ -27,6 +27,13 @@ await i18n.loadTranslations('de');
 const { zeichneGekuerzteDatentabellenVoll } =
   await import('../../../src/renderer/modules/query/perspective-datatable-view.js');
 
+// 4T-003380: Die gekürzten Fälle liegen unmittelbar über der Grenze
+// (MAX_RENDER_ROWS + 1 bzw. + 2) statt bei festen 1200 bis 2000 Zeilen. Das
+// hält die Grenze schärfer fest: Eine Zeile darüber muss schon gekürzt werden,
+// und die volle Ausgabe darf nicht bei der Grenze abschneiden. Nebenbei sinkt
+// die Menge an HTML, die das simulierte Dokument einlesen muss.
+const UEBER_GRENZE = MAX_RENDER_ROWS + 1;
+
 function tabelle(zeilen) {
   const rows = Array.from({ length: zeilen }, (_, i) => `| ${i + 1} | Zeile ${i + 1} |`);
   return [
@@ -55,8 +62,8 @@ beforeEach(() => {
 });
 
 describe('Ausgabe der Datentabelle mit allen Zeilen (4T-002054)', () => {
-  it('zeichnet eine gekuerzte Tabelle mit allen 2000 Zeilen und stellt die alten Knoten zurueck', () => {
-    const wurzel = anzeige(`# Titel\n\n${tabelle(2000)}\n`);
+  it('zeichnet eine gekuerzte Tabelle eine Zeile über der Grenze mit allen Zeilen und stellt die alten Knoten zurueck', () => {
+    const wurzel = anzeige(`# Titel\n\n${tabelle(UEBER_GRENZE)}\n`);
     const behaelter = wurzel.querySelector('.perspective-datatable');
     const hinweis = behaelter.querySelector('.pdt-limit');
     expect(hinweis).not.toBeNull();
@@ -65,10 +72,10 @@ describe('Ausgabe der Datentabelle mit allen Zeilen (4T-002054)', () => {
 
     const zurueck = zeichneGekuerzteDatentabellenVoll(wurzel, 'C:\\A\\B.md');
 
-    expect(datenzeilen(behaelter)).toBe(2000);
-    expect(behaelter.textContent).toContain('Zeile 2000');
+    expect(datenzeilen(behaelter)).toBe(UEBER_GRENZE);
+    expect(behaelter.textContent).toContain(`Zeile ${UEBER_GRENZE}`);
     expect(behaelter.querySelector('.pdt-limit')).toBeNull();
-    expect(behaelter.querySelector('tfoot .pdt-agg-value').textContent).toBe('2000');
+    expect(behaelter.querySelector('tfoot .pdt-agg-value').textContent).toBe(String(UEBER_GRENZE));
     // Die Beschriftung der Aggregat-Zeile ist uebersetzt wie in der Anzeige.
     expect(behaelter.querySelector('tfoot .pdt-agg-label').textContent).toBe(
       de['datatable.aggregate.count'],
@@ -99,14 +106,14 @@ describe('Ausgabe der Datentabelle mit allen Zeilen (4T-002054)', () => {
   });
 
   it('nimmt jede gekuerzte Tabelle der Spalte, auch mit Backticks im Inhalt', () => {
-    const mitBackticks = tabelle(1500).replace('| 7 | Zeile 7 |', '| 7 | ```x``` |');
-    const wurzel = anzeige(`${tabelle(1200)}\n\n${mitBackticks}\n`);
+    const mitBackticks = tabelle(UEBER_GRENZE + 1).replace('| 7 | Zeile 7 |', '| 7 | ```x``` |');
+    const wurzel = anzeige(`${tabelle(UEBER_GRENZE)}\n\n${mitBackticks}\n`);
     const behaelter = wurzel.querySelectorAll('.perspective-datatable');
     expect(behaelter).toHaveLength(2);
 
     const zurueck = zeichneGekuerzteDatentabellenVoll(wurzel, '');
-    expect(datenzeilen(behaelter[0])).toBe(1200);
-    expect(datenzeilen(behaelter[1])).toBe(1500);
+    expect(datenzeilen(behaelter[0])).toBe(UEBER_GRENZE);
+    expect(datenzeilen(behaelter[1])).toBe(UEBER_GRENZE + 1);
     zurueck();
     expect(datenzeilen(behaelter[0])).toBe(0);
     expect(datenzeilen(behaelter[1])).toBe(0);

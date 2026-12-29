@@ -253,17 +253,20 @@ describe('Vorbereiten zum Schreiben (E4)', () => {
     });
   });
 
-  it('weist eine Beschreibungs-Datei über 16 MiB ab', () => {
-    // 16 Segmente zu je 190 Zeichen: rund 3 KB je Eintrag der Liste.
-    const lang = (i) =>
-      Array.from({ length: 16 }, (_x, s) => `${s}${i}`.padEnd(190, 'x')).join('/');
-    const dateien = Array.from({ length: 5600 }, (_x, i) => ({
-      pfad: `${lang(i)}.md`,
-      daten: new Uint8Array(0),
-    }));
-    // Als Tripel verglichen: Ein Fehlschlag soll nicht die 17 MB der
+  it('weist eine Beschreibungs-Datei über 16 MiB ab, gezählt in Bytes', () => {
+    // 4T-003380: Die Größe kommt aus dem Namen des Pakets statt aus Tausenden
+    // langer Pfade, deren Prüfung den Fall teuer machte. Der Name durchläuft
+    // dieselbe Strecke bis zur Größen-Prüfung, denn die Beschreibung verlangt
+    // von ihm nur einen nicht leeren Text. 9 MiB «ä» sind 9 MiB Zeichen, aber
+    // 18 MiB Bytes in UTF-8: Abgewiesen wird nur, wenn Bytes gezählt werden.
+    const name = 'ä'.repeat(9 * MIB);
+    expect(name.length).toBeLessThan(GRENZEN.beschreibung);
+    // Als Tripel verglichen: Ein Fehlschlag soll nicht die 18 MB der
     // Beschreibung als Unterschied ausgeben.
-    const ergebnis = vor(dateien);
+    const ergebnis = bereiteInhaltVor(
+      { angaben: { ...ANGABEN, name }, dateien: [{ pfad: 'Library.md', daten: enc('') }] },
+      { erlaubteEndungen: ENDUNGEN, sha256 },
+    );
     expect([ergebnis.ok, ergebnis.grund, ergebnis.einzelheit]).toEqual([
       false,
       G.dateiZuGross,

@@ -72,7 +72,17 @@ In your operating system's file manager you still see the parts — they are rea
 
 If a part is missing when opening, because it was deleted, moved or not yet synchronised, the document opens **read only** and names the missing position. Saving is blocked while the gap exists: writing from the incomplete text would lose the missing part for good.
 
-There are two ways out. Put the missing file back, and the document is complete and writable again the next time you open it, without you having to reset anything. Or delete the document's `.mdd` companion file if you want to continue without the part — it holds the list of parts that makes the gap visible in the first place.
+First recover the missing file, from the recycle bin or from a backup, and put it back into the folder of the document. The next time you open it, the document is complete and writable, without you having to reset anything.
+
+Only if the file is lost for good does an empty replacement file help. Before that, copy all files of the document as a backup, including the `.mdd` companion file. Then create a text file with the name of the missing part that contains only the frontmatter with the assignment line. For the second part of `Travel report.md` it is called `Travel report•part-00002.md` and has this content:
+
+```yaml
+---
+doc-part: v1|2|Travel report
+---
+```
+
+For another part, its number takes the place of the `2`: in the file name always with five digits, so `part-00012` for the twelfth part, and in the line as a plain number, so `12`. The next time you open it, the document is writable again; only the text of the lost part is missing from it. Leave the companion file where it is: it also holds the history, the note and the block properties of the document.
 
 If the folder holds a file that is named like a part but carries no matching assignment line, the application leaves it out and names it when opening. If it is the last file, the document stays editable; if a part in the middle is missing as a result, it opens read only. If the file does not belong to the document, rename or move it; if it does, restore the assignment line in its head; the message gives the exact line.
 

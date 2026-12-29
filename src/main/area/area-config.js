@@ -851,7 +851,7 @@ function bereichsdateiErgebnis(ausgang) {
     return { ok: true, geschrieben: false, container: ausgang.container };
   }
   const reason = ausgang && ausgang.reason;
-  if (reason === 'collision' || reason === 'busy')
+  if (['collision', 'busy', 'keinUtf8'].includes(reason))
     return { ok: false, code: reason, error: reason };
   if (reason === 'definitionAbgewiesen') {
     return { ok: false, code: reason, error: reason, urteil: ausgang.urteil };

@@ -41,7 +41,8 @@
       "tests": [
         "test/e2e/smoke/smoke.spec.js",
         "test/e2e/regression/4t-0186.spec.js",
-        "test/e2e/funktionen/link-kennzeichnung.spec.js"
+        "test/e2e/funktionen/link-kennzeichnung.spec.js",
+        "test/unit/typografie-ersetzungen.test.js"
       ],
       "hinweis": "SM-03 plus Live-Verhalten MK-01/MK-03; die dauerhafte Link-Unterstreichung der Live-Ansicht in LK-01 (Dokument- und Wiki-Verweis), LK-02 (Adress-Verweis) und LK-03 (gesetzte Darstellung unveraendert)."
     },
@@ -54,7 +55,7 @@
         "test/unit/haengender-einzug.test.js",
         "test/e2e/funktionen/zeilenumbruch.spec.js"
       ],
-      "hinweis": "FA-02. 4T-001312: haengender Einzug umgebrochener Zeilen — Rechnung im Unit-Test, Darstellung und Schreibmarken-Zuordnung im Pruef-Fall ZU-01. 4T-002732 (Epic 3E-000454): ZU-08 prüft, dass ein Code-Block im Live-Modus dem Zeilenumbruch folgt (Stilwert des Blocks an und aus; waagerechter Überstand mit Umbruch weder am Block noch am Editor, ohne Umbruch am Editor), und hält zum Vergleich den Überstand der Quellcode-Ansicht fest."
+      "hinweis": "FA-02. 4T-001312: haengender Einzug umgebrochener Zeilen — Rechnung im Unit-Test, Darstellung und Schreibmarken-Zuordnung im Pruef-Fall ZU-01. 4T-002732 (Epic 3E-000454): ZU-08 prüft, dass ein Code-Block im Live-Modus dem Zeilenumbruch folgt (Stilwert des Blocks an und aus; waagerechter Überstand mit Umbruch weder am Block noch am Editor, ohne Umbruch am Editor), und hält zum Vergleich den Überstand der Quellcode-Ansicht fest. 4T-003518: ZU-09 prüft, dass der Text einer Hinweis-Box, eines Zitats und einer neutralen Box in der Live-Ansicht neben dem linken Balken steht, auch hinter einem Listen-Zeichen und in der Zeile mit der Schreibmarke."
     },
     {
       "key": "help.feature.foldGutter",
@@ -340,8 +341,13 @@
       "key": "help.feature.mermaid",
       "id": "F-032",
       "testart": "e2e",
-      "tests": ["test/e2e/perf/4t-0180.spec.js", "test/unit/render/snapshots.test.js"],
-      "hinweis": "P-02 (SVG-Render im echten Fenster), Container-Snapshot; SVG-Interna bewusst nicht (Epic-Abgrenzung)."
+      "tests": [
+        "test/e2e/perf/4t-0180.spec.js",
+        "test/e2e/funktionen/diagramm-farbschema-live-folie.spec.js",
+        "test/unit/render/snapshots.test.js",
+        "test/unit/renderer/diagramm-live-farbschema.test.js"
+      ],
+      "hinweis": "P-02 (SVG-Render im echten Fenster), Container-Snapshot; SVG-Interna bewusst nicht (Epic-Abgrenzung). 4T-003246 (Epic 3E-000498): LF-01 misst mit echtem Mermaid das Farbschema der Diagramme in «Live» neben einer Folie im anderen Schema, diagramm-live-farbschema.test.js die Reihenfolge der Zeichen-Aufträge mit Attrappe."
     },
     {
       "key": "help.feature.linter",
@@ -597,8 +603,14 @@
       "key": "help.feature.wikiLinkAnchors",
       "id": "F-041",
       "testart": "e2e",
-      "tests": ["test/e2e/regression/4t-0186.spec.js", "test/unit/render/snapshots.test.js"],
-      "hinweis": "MK-01 (Sprung), wiki-links-Fixture (Render aller Formen)."
+      "tests": [
+        "test/e2e/regression/4t-0186.spec.js",
+        "test/e2e/funktionen/anker-kennung-woertlich.spec.js",
+        "test/unit/render/snapshots.test.js",
+        "test/unit/index-anker-wie-anzeige.test.js",
+        "test/unit/index-anker-kennung-woertlich.test.js"
+      ],
+      "hinweis": "MK-01 (Sprung), wiki-links-Fixture (Render aller Formen), AW-01 (Sprung auf eine eigene Kennung mit Großbuchstaben), Index und Anzeige bilden dieselben Sprungziele (4T-003267)."
     },
     {
       "key": "help.feature.wikiEmbeds",
@@ -653,6 +665,7 @@
         "test/unit/render/snapshots.test.js",
         "test/unit/render/callouts-schreibweise.test.js",
         "test/unit/renderer/callouts-schreibweise-live.test.js",
+        "test/unit/renderer/hinweis-box-klappen-live.test.js",
         "test/e2e/funktionen/hinweis-kästen.spec.js"
       ],
       "sichtbarkeit": "entfällt: Markdown-Konstrukt ohne Bedienelement; sichtbar ist das gerenderte Markup der Snapshot-Fixture",
@@ -868,6 +881,7 @@
         "test/unit/render/snapshots.test.js",
         "test/unit/render/callouts-schreibweise.test.js",
         "test/unit/renderer/callouts-schreibweise-live.test.js",
+        "test/unit/renderer/hinweis-box-klappen-live.test.js",
         "test/e2e/funktionen/hinweis-kästen.spec.js"
       ],
       "sichtbarkeit": "entfällt: Markdown-Konstrukt ohne Bedienelement; sichtbar ist das gerenderte Markup der Snapshot-Fixture",
@@ -947,8 +961,11 @@
       "key": "help.feature.events",
       "id": "F-127",
       "testart": "e2e",
-      "tests": ["test/e2e/funktionen/ereignisse.spec.js"],
-      "hinweis": "4T-000518 (Epic 3E-000092): Fence-Tabelle mit CRUD, Sortierung/Filter, gespeicherte Filter, Ansichten und Live-Modus (EV-01 bis EV-10); Rechen-Kern und Fence-Format Unit test/unit/events-core.test.js, Markup test/unit/perspective-events.test.js, Snapshot-Fixture ereignisse.md. 4T-000653: EV-14 sichert, dass eine offene Zeilen-Bearbeitung den nachlaufenden Vorschau-Aufbau ueberlebt. 4T-000722: Gantt als sechste Ansicht (EV-15 samt Live-Modus, Fixture ereignisse-gantt.md); Zeilen-Modell, Achse und Prozent-Rechnung Unit events-core.test.js, Markup und Overlay perspective-events.test.js, Snapshot-Fixture ereignis-ansichten.md."
+      "tests": [
+        "test/e2e/funktionen/ereignisse.spec.js",
+        "test/e2e/funktionen/ereignisse-bisheriges-verhalten.spec.js"
+      ],
+      "hinweis": "4T-000518 (Epic 3E-000092): Fence-Tabelle mit CRUD, Sortierung/Filter, gespeicherte Filter, Ansichten und Live-Modus (EV-01 bis EV-10); Rechen-Kern und Fence-Format Unit test/unit/events-core.test.js, Markup test/unit/perspective-events.test.js, Snapshot-Fixture ereignisse.md. 4T-000653: EV-14 sichert, dass eine offene Zeilen-Bearbeitung den nachlaufenden Vorschau-Aufbau ueberlebt. 4T-000722: Gantt als sechste Ansicht (EV-15 samt Live-Modus, Fixture ereignisse-gantt.md); Zeilen-Modell, Achse und Prozent-Rechnung Unit events-core.test.js, Markup und Overlay perspective-events.test.js, Snapshot-Fixture ereignis-ansichten.md. 4T-003294: Schalter «Bisheriges Verhalten» der Einstellungs-Seite «Ereignisse» in test/e2e/funktionen/ereignisse-bisheriges-verhalten.spec.js — EBV-01 Schalter 1 wirkt über den Hauptprozess in einem zweiten offenen Fenster ohne Neuladen und wieder zurück, EBV-02 zehn Schalter in fester Reihenfolge und im frischen Profil aus, EBV-03 die Seite hängt an der Erweiterung; Rechnung und Seiten-Aufbau Unit events-core.test.js, events-legacy.test.js und renderer/events-settings.test.js. 4T-003285: Zeitachse der Timeline, Rechnung und Markup Unit test/unit/perspective-events-zeitachse.test.js. 4T-003286: Übersicht mit vier Kacheln, Rechnung und Markup Unit test/unit/perspective-events-uebersicht.test.js. 4T-003289: Farben der Ereignisse, Tafel und Stilblatt Unit test/unit/ereignis-farben.test.js."
     },
     {
       "key": "help.feature.eventsAggregation",
@@ -962,9 +979,20 @@
       "key": "help.feature.eventsLinks",
       "id": "F-129",
       "testart": "unit",
-      "tests": ["test/unit/events-core.test.js"],
-      "sichtbarkeit": ["test/e2e/funktionen/ereignisse.spec.js"],
-      "hinweis": "4T-000518 (Epic 3E-000092): Kennungs-Vergabe, bidirektionaler Toggle, Loesch-Bereinigung und verwaiste Verweise (events-core.test.js); E2E test/e2e/funktionen/ereignisse.spec.js (EV-12/EV-13, beide Arten inkl. Gegenrichtungs-Schreiben)."
+      "tests": [
+        "test/unit/events-core.test.js",
+        "test/unit/events-verknuepfungen.test.js",
+        "test/unit/renderer/ereignisse-verknuepfungen.test.js",
+        "test/unit/renderer/ereignisse-verborgener-eintrag.test.js",
+        "test/unit/renderer/ereignisse-zusage-zufall.test.js",
+        "test/unit/renderer/block-wiederfinden-wortgleich.test.js",
+        "test/unit/events-woertliche-zeilen.test.js"
+      ],
+      "sichtbarkeit": [
+        "test/e2e/funktionen/ereignisse.spec.js",
+        "test/e2e/funktionen/ereignisse-verknuepfungen.spec.js"
+      ],
+      "hinweis": "4T-000518 (Epic 3E-000092): Kennungs-Vergabe, bidirektionaler Toggle, Loesch-Bereinigung und verwaiste Verweise (events-core.test.js); E2E test/e2e/funktionen/ereignisse.spec.js (EV-13, Aggregation inkl. Gegenrichtungs-Schreiben). 4T-003290: getrennte Zahlen fuer Vorgaenger und Nachfolger mit Hinweistext, Liste an der Zahl mit Sprung, vier Knoepfe der Bearbeitungszeile mit den Dialogen festlegen und pflegen, Erhalt der ungespeicherten Eingabe, Schalter 9 (events-verknuepfungen.test.js, renderer/ereignisse-verknuepfungen.test.js); E2E test/e2e/funktionen/ereignisse-verknuepfungen.spec.js (EV-12 eingebetteter Bestand, EV-12b Schalter 9 ueber die Einstellungs-Seite, EV-12c Live-Modus). 4T-003353: Pflege und Schreiben bei einem Eintrag, den ein privater Kommentar ganz verbirgt (richtige Zeile bei Bearbeiten, Speichern, Duplizieren, Loeschen, Verknuepfen; Erhalt der Marker-Zeilen je Schreibweg; Export nach dem Schreiben; Absicherung beim Speichern; bisheriges Auswahlfenster): renderer/ereignisse-verborgener-eintrag.test.js, Leser und Schreiber in events-woertliche-zeilen.test.js."
     },
     {
       "key": "help.feature.workspaces",
@@ -1688,9 +1716,10 @@
       "tests": [
         "test/e2e/funktionen/bereichs-panel.spec.js",
         "test/unit/area-anlage.test.js",
-        "test/unit/renderer/area-panel-render.test.js"
+        "test/unit/renderer/area-panel-render.test.js",
+        "test/unit/renderer/anlege-eingabe-fokus-seitenleiste.test.js"
       ],
-      "hinweis": "BP-05/BP-06 (3E-000170): Anlage von Unterordner und Datei im ANGEKLICKTEN Ordner statt im ausgewaehlten, Abbruch der Eingabe, Namens-Kollision und der Ordner-Regel-Durchlauf der neu angelegten Datei. Unit: Namens-Pruefung des Ordners und die Bereichs-Grenze beider Anlage-Wege am echten Handler, samt Ausbruch ueber Trenner-Zeichen. 4T-002067 (3E-000341): BP-10 — die offene Datei-Eingabe ueberlebt den Neuaufbau des Panels samt Name, Fokus und Schreibmarke, bei einer Datei von aussen und beim zurueckgehaltenen und dann zugestellten Echo der eigenen Ordner-Anlage; Unit in area-panel-render.test.js: Datei-Eingabe ueber Plus-Knopf und Ordner-Menue, Ordner-Eingabe samt Platz unter ihrer Ordner-Zeile, kein Fokus-Raub, Verwerfen mit Hinweis bei verschwundenem Ziel-Ordner und bei einer Liste, die einen anderen Ordner zeigt."
+      "hinweis": "BP-05/BP-06 (3E-000170): Anlage von Unterordner und Datei im ANGEKLICKTEN Ordner statt im ausgewaehlten, Abbruch der Eingabe, Namens-Kollision und der Ordner-Regel-Durchlauf der neu angelegten Datei. Unit: Namens-Pruefung des Ordners und die Bereichs-Grenze beider Anlage-Wege am echten Handler, samt Ausbruch ueber Trenner-Zeichen. 4T-002067 (3E-000341): BP-10 — die offene Datei-Eingabe ueberlebt den Neuaufbau des Panels samt Name, Fokus und Schreibmarke, bei einer Datei von aussen und beim zurueckgehaltenen und dann zugestellten Echo der eigenen Ordner-Anlage; Unit in area-panel-render.test.js: Datei-Eingabe ueber Plus-Knopf und Ordner-Menue, Ordner-Eingabe samt Platz unter ihrer Ordner-Zeile, kein Fokus-Raub, Verwerfen mit Hinweis bei verschwundenem Ziel-Ordner und bei einer Liste, die einen anderen Ordner zeigt. BP-11 (4T-002322): Die offene Eingabe behält Fokus und Schreibmarke, wenn ein anderes Panel ein- oder ausgeblendet wird; Unit in anlege-eingabe-fokus-seitenleiste.test.js."
     },
     {
       "key": "help.feature.areaFileRenameDelete",
@@ -2429,6 +2458,7 @@
       "testart": "e2e",
       "tests": [
         "test/e2e/funktionen/inhaltsverzeichnis-block.spec.js",
+        "test/unit/renderer/inhaltsverzeichnis-live-sprungziel.test.js",
         "test/unit/render/toc-block.test.js",
         "test/unit/render/extensions-aus-toc-block.test.js",
         "test/unit/renderer/ueberschriften.test.js",
@@ -2957,11 +2987,12 @@
         "test/unit/kanban-wirksam.test.js",
         "test/unit/renderer/kanban-settings.test.js",
         "test/unit/renderer/kanban-einstellungs-dialog.test.js",
+        "test/unit/tafel-befehle-im-lese-zustand.test.js",
         "test/unit/render/extensions-aus.test.js",
         "test/e2e/funktionen/kanban-notizen.spec.js"
       ],
       "sichtbarkeit": ["test/e2e/funktionen/kanban-notizen.spec.js"],
-      "hinweis": "4T-001954, 4T-001955, 4T-001959 und 4T-001960 (Epic 3E-000319): die Einstellungen der Tafel der Stufe 3 — Lesen der acht Schlüssel des Einstellungs-Blocks und Schreiben je Schlüssel mit Byte-Treue aller übrigen, Anlegen des Blocks und Zurücksetzen (kanban-einstellungen.test.js), die Auflösungs-Kette Tafel vor Vorgabe samt Herkunft und das Archivieren mit Zeitstempel und Obergrenze aus ihr (kanban-wirksam.test.js), der Abschnitt «Kanban-Tafel» der Einstellungs-Seite mit den fünf Vorgaben (renderer/kanban-settings.test.js), der Dialog «Einstellungen dieser Tafel…» mit drei Zuständen je Schalter, eigenem Wert für Obergrenze, Zielordner, Vorlage und Feldwahl, einem Rückgängig-Schritt je Übernahme und seinen Zugängen über Untermenü, Kontextmenü des Spalten-Kopfs und Palette (renderer/kanban-einstellungs-dialog.test.js), die Bindung von Abschnitt und Kommando an die Erweiterung (render/extensions-aus.test.js) und die Ablauf-Fälle KB-15 bis KB-17 und KB-24 an der gestarteten Anwendung (funktionen/kanban-notizen.spec.js). Testart unit, weil der Nachweis-Schwerpunkt an reinen Funktionen und am gezeichneten Dialog liegt; die Ablauf-Datei steht zusätzlich im Feld sichtbarkeit, weil sie Dialog, Einstellungs-Abschnitt und Wirkung auf der Karte in der realen Anordnung sichtbar macht."
+      "hinweis": "4T-001954, 4T-001955, 4T-001959 und 4T-001960 (Epic 3E-000319): die Einstellungen der Tafel der Stufe 3 — Lesen der acht Schlüssel des Einstellungs-Blocks und Schreiben je Schlüssel mit Byte-Treue aller übrigen, Anlegen des Blocks und Zurücksetzen (kanban-einstellungen.test.js), die Auflösungs-Kette Tafel vor Vorgabe samt Herkunft und das Archivieren mit Zeitstempel und Obergrenze aus ihr (kanban-wirksam.test.js), der Abschnitt «Kanban-Tafel» der Einstellungs-Seite mit den fünf Vorgaben (renderer/kanban-settings.test.js), der Dialog «Einstellungen dieser Tafel…» mit drei Zuständen je Schalter, eigenem Wert für Obergrenze, Zielordner, Vorlage und Feldwahl, einem Rückgängig-Schritt je Übernahme und seinen Zugängen über Untermenü, Kontextmenü des Spalten-Kopfs und Palette (renderer/kanban-einstellungs-dialog.test.js), die Bindung von Abschnitt und Kommando an die Erweiterung (render/extensions-aus.test.js) die Ausgrauung der schreibenden Befehle im Lese-Zustand (tafel-befehle-im-lese-zustand.test.js, KB-26; 4T-002843) und die Ablauf-Fälle KB-15 bis KB-17 und KB-24 an der gestarteten Anwendung (funktionen/kanban-notizen.spec.js). Testart unit, weil der Nachweis-Schwerpunkt an reinen Funktionen und am gezeichneten Dialog liegt; die Ablauf-Datei steht zusätzlich im Feld sichtbarkeit, weil sie Dialog, Einstellungs-Abschnitt und Wirkung auf der Karte in der realen Anordnung sichtbar macht."
     },
     {
       "key": "help.feature.presentation",
@@ -4179,7 +4210,7 @@
       "id": "S-118",
       "testart": "e2e",
       "tests": ["test/e2e/funktionen/bereichs-statistik.spec.js"],
-      "hinweis": "4T-000620 (Epic 3E-000117): Kommando ohne Default-Kuerzel hinter dem Menue-Eintrag 'Bereichs-Statistik' (Menue-/Paletten-Weg, belegbar) — BS-01 oeffnet die Seite ueber den Menue-Kanal, BS-02 prueft die Tab-Wiederverwendung, BS-04 den Hinweis ohne Bereich. 4T-001517 (Epic 3E-000172): BS-07 deckt die vierte Auffaelligkeits-Liste ab — Namen der Waisen, Deckung mit der Kennzahl, Einspaltigkeit, Sprung ueber den Kennzahl-Knopf mit der Tastatur und das Oeffnen eines Eintrags."
+      "hinweis": "4T-000620 (Epic 3E-000117): Kommando ohne Default-Kuerzel hinter dem Menue-Eintrag 'Bereichs-Statistik' (Menue-/Paletten-Weg, belegbar) — BS-01 oeffnet die Seite ueber den Menue-Kanal, BS-02 prueft die Tab-Wiederverwendung, BS-04 den Hinweis ohne Bereich. 4T-002412 (Epic 3E-000497): BS-13 oeffnet die Seite waehrend des Index-Aufbaus und prueft, dass die Zahlen danach ohne Klick erscheinen. 4T-001517 (Epic 3E-000172): BS-07 deckt die vierte Auffaelligkeits-Liste ab — Namen der Waisen, Deckung mit der Kennzahl, Einspaltigkeit, Sprung ueber den Kennzahl-Knopf mit der Tastatur und das Oeffnen eines Eintrags."
     },
     {
       "key": "help.shortcut.myExtendedMemory",
@@ -5694,6 +5725,39 @@
         "test/unit/commands.test.js"
       ],
       "hinweis": "4T-002642/4T-002643 (Epic 3E-000397): Vor und Zurück zwischen besuchten Stellen — VZ-01 (Verweis, Zurück an die Ausgangsstelle, Vor zum Ziel, eine neue Navigation schneidet den Vorwärts-Teil ab), VZ-02 (frisches Fenster: Hinweis in der Statusleiste, Menü-Einträge ausgegraut; b Knöpfe der Statusleiste ausgegraut und per Klick bedienbar; c Knopf aus- und einblenden, das Kürzel wirkt weiter), VZ-03 (geschlossenes Dokument öffnet wieder an seiner Stelle; b nachgerücktes Dokument), VZ-04 (zweite Spalte und zweites Fenster mit eigenem Verlauf; b verdecktes Dokument der anderen Spalte), VZ-05 (gelöschtes Dokument wird übersprungen und gezählt), VZ-06 (Alt+Pfeil im Live-Modus, Schreibmarke im Ziel bleibt; b Buch-Panel rückt an einer Kapitel-Zeile aus und ein, der Verlauf bleibt), VZ-07 (Inhaltsverzeichnis legt Einträge an, Weitersuchen und Bildlauf nicht; b Rückverweis-Panel; c Inhaltsverzeichnis-Block im Live-Modus), VZ-08 (seitliche Maustasten), VZ-09 (Ansicht → Zurück und Vor über den Menü-Kanal); Kern des Verlaufs mit Grenze 100, Zusammenfassen naher Stellen und Abschneiden (navigations-verlauf.test.js), Bedienung im Fenster (renderer/navigation-verlauf-bedienung.test.js), Kommandos nav.back und nav.forward mit Standard-Belegung (commands.test.js)."
+    },
+    {
+      "key": "help.shortcut.eventsSearch",
+      "id": "S-194",
+      "testart": "unit",
+      "tests": [
+        "test/unit/renderer/ereignisse-filter-leiste.test.js",
+        "test/unit/manual-generated.test.js"
+      ],
+      "sichtbarkeit": ["test/e2e/funktionen/ereignisse.spec.js"],
+      "hinweis": "4T-003291 (Epic 3E-000504): Strg+F setzt bei Fokus im Ereignis-Block den Fokus in dessen Suche und erreicht den Verteiler der Anwendung nicht (renderer/ereignisse-filter-leiste.test.js); die Zeile der Tastenkürzel-Seite entfällt mit der Erweiterung «Ereignisse» (manual-generated.test.js); E2E test/e2e/funktionen/ereignisse.spec.js (EV-05b: Strg+F im Block und außerhalb davon)."
+    },
+    {
+      "key": "help.shortcut.eventsFilter",
+      "id": "S-195",
+      "testart": "unit",
+      "tests": [
+        "test/unit/renderer/ereignisse-filter-leiste.test.js",
+        "test/unit/manual-generated.test.js"
+      ],
+      "sichtbarkeit": ["test/e2e/funktionen/ereignisse.spec.js"],
+      "hinweis": "4T-003291 (Epic 3E-000504): Strg+Umschalt+F öffnet bei Fokus im Ereignis-Block das Panel «Erweiterte Filter» mit dem Fokus auf dem Beginn des Zeitraums (renderer/ereignisse-filter-leiste.test.js); die Zeile der Tastenkürzel-Seite entfällt mit der Erweiterung «Ereignisse» (manual-generated.test.js); E2E test/e2e/funktionen/ereignisse.spec.js (EV-05b: Strg+Umschalt+F im Block)."
+    },
+    {
+      "key": "help.shortcut.eventsReset",
+      "id": "S-196",
+      "testart": "unit",
+      "tests": [
+        "test/unit/renderer/ereignisse-filter-leiste.test.js",
+        "test/unit/manual-generated.test.js"
+      ],
+      "sichtbarkeit": ["test/e2e/funktionen/ereignisse.spec.js"],
+      "hinweis": "4T-003291 (Epic 3E-000504): Esc setzt im Suchfeld des Ereignis-Blocks oder bei offenem Panel alle Filter samt der Suche zurück, nicht während einer Zeilen-Bearbeitung (renderer/ereignisse-filter-leiste.test.js); die Zeile der Tastenkürzel-Seite entfällt mit der Erweiterung «Ereignisse» (manual-generated.test.js); E2E test/e2e/funktionen/ereignisse.spec.js (EV-05b: Esc bei offenem Panel)."
     }
   ]
 }

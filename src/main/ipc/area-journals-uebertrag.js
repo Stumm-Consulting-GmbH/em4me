@@ -37,6 +37,7 @@ const { isExtensionEnabled } = require('../../shared/extensions/extensions-core'
 const { buildTaskEnv } = require('../index/task-env.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { normalizeForCompare, readDiskState } = require('../documents/save-guard.js');
+const { KEIN_UTF8 } = require('../documents/text-bytes.js');
 const reihe = require('../documents/schreib-reihe.js');
 
 // Grenze je Eintrag (V16): 5 MB in Bytes.
@@ -363,6 +364,11 @@ async function uebertrageImPlatz(k) {
       }
       if (r.reason === 'conflict' || typeof r.grund === 'string') return r;
       if (r.reason === 'busy') return { ok: false, grund: 'geaendert', code: 'busy' };
+      // 4T-003456: Einer der beiden Einträge liegt nicht in UTF-8 vor. Der
+      // Baustein prüft beide vor dem ersten Schreiben; geschrieben ist nichts.
+      if (r.reason === KEIN_UTF8) {
+        return { ok: false, grund: KEIN_UTF8, eintrag: nameOhneEndung(r.pfad || quelleAbs) };
+      }
       if (r.reason === 'definitionAbgewiesen') {
         protokoll('Übertrag offener Aufgaben: vom Schutz der Definition abgewiesen', r.urteil);
         return { ok: false, grund: 'schreibfehler', code: 'definitionAbgewiesen' };

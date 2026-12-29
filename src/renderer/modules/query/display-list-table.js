@@ -39,7 +39,7 @@ import {
   groupTitle,
   walkGroups,
 } from '../../../shared/query/result-display.js';
-import { markRecordHit } from './record-hit-click.js';
+import { markRecordHit, markRecordRow } from './record-hit-click.js';
 // 4T-002451: dasselbe Warnzeichen wie die Berechnung im Fließtext.
 import { INLINE_CALC_ERROR_GLYPH } from '../../../shared/markdown/inline-calc.js';
 
@@ -246,6 +246,9 @@ function appendGroupValue(el, value, tFn) {
  * Anzeige-Stücken; die Kopfzeile aus der Spalten-Überschrift. Die Optik erbt
  * von `.markdown-body table`, die Zusatz-Klasse trägt nur Abstände. Die erste
  * Spalte heißt «Datei», auf der Datensatz-Ebene «Datensatz» (4T-002040).
+ * 4T-003242: Auf der Datensatz-Ebene ist die ganze Zeile der Treffer, auch ohne
+ * die erste Spalte; ihre Verweise bleiben eigene Treffer (`record-hit-click.js`).
+ * Die gruppierte Tabelle bleibt außen vor: Ihre Zeile ist eine Gruppe.
  * @param {import('../../../shared/query/result-set.js').ResultSet} resultSet
  * @param {(key: string) => string} tFn
  * @returns {HTMLTableElement}
@@ -273,6 +276,7 @@ export function buildTableDom(resultSet, tFn) {
   const tbody = document.createElement('tbody');
   for (const row of resultSet.rows) {
     const tr = document.createElement('tr');
+    if (resultSet.scope === 'records') markRecordRow(tr, row.origin);
     if (!withoutId) {
       const td = document.createElement('td');
       td.appendChild(hitLink(row.origin));

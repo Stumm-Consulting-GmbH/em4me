@@ -42,12 +42,12 @@
 // `document-split.js`). Beim ersten Teilen bekommt die Kopf-Datei sie erst, und
 // ohne sie fände kein Leser die neuen Segmente.
 //
-// **Warum der Katalog der Teile nicht geschrieben wird.** Er ist ein
-// Beschleuniger in der Begleitdatei der Kopf-Datei, wird nur geschrieben, wo eine
-// Begleitdatei besteht, und beim nächsten Lesen neu gebaut, sobald er den
-// Dateien widerspricht. Ein Schreibvorgang außerhalb der Klammer stünde gegen die
-// Zusicherung «ganz oder gar nicht», und ein Schreiben darin für einen Cache
-// wäre Aufwand ohne Zusage.
+// **Das Verzeichnis der Dateien entsteht im selben Vorgang** (4T-003494, von der
+// Steuerung entschieden am 2026-12-26, Antwort 75; bis dahin schrieb dieser Weg
+// es bewusst nicht). Legt die Teilung eine Datei an, nennt die Begleitdatei der
+// Kopf-Datei danach alle Dateien der Tabelle. Allein daran ist später zu
+// erkennen, dass die letzte Datei fehlt. Der Eintrag steht im Schreib-Plan und
+// damit unter der Klammer «ganz oder gar nicht».
 //
 // **Kein Dialog.** Die Ankündigung des ersten Teilens gilt dem Dokument des
 // Anwenders; für eine Tabellen-Datei entfällt sie schon im Speichern-Kanal.
@@ -66,8 +66,10 @@ const {
   parsePartBasename,
   readPartLine,
 } = require('../../shared/document-parts.js');
+const { ohneBom } = require('../../shared/database/record-segment.js');
 const { teilungsOptionen } = require('../documents/teilungs-optionen.js');
 const { LAGEN, befund } = require('./record-auftrag-pruefung.js');
+const { teilFehltLage, verzeichnisEintrag } = require('./record-auftrag-teile.js');
 
 function fehlschlag(bestand, grund) {
   return {
@@ -83,6 +85,11 @@ function fehlschlag(bestand, grund) {
 // Die Dateien des Bestands als Teile, wie der Teiler sie kennt. Position und
 // Name kommen aus dem Dateinamen, genau wie beim Ordnen der Teile
 // (`orderPartFiles`); die Kopf-Datei ist Teil 1.
+//
+// 4T-003498: Der Teiler nimmt den Dateikopf jedes Teils ab und setzt ihn neu
+// davor. Ein Byte-Order-Mark rutschte dabei hinter den Kopf und machte den
+// ersten Datensatz der Datei unlesbar. Er bekommt die Texte deshalb ohne;
+// `bom` hält es fest, und der Eintrag setzt es wieder an den Anfang.
 function teileAus(bestand, jePfad) {
   const teile = [];
   for (const datei of bestand.dateien) {
@@ -90,12 +97,14 @@ function teileAus(bestand, jePfad) {
     const zerlegt = datei.kopf ? null : parsePartBasename(basename);
     if (!datei.kopf && zerlegt === null) return null;
     const eintrag = jePfad.get(datei.pfad);
+    const gelesen = ohneBom(datei.text);
     teile.push({
       index: datei.kopf ? FIRST_PART_INDEX : zerlegt.index,
       basename,
       pfad: datei.pfad,
-      gelesen: datei.text,
-      neu: eintrag ? eintrag.neu : datei.text,
+      bom: datei.text.slice(0, datei.text.length - gelesen.length),
+      gelesen,
+      neu: eintrag ? ohneBom(eintrag.neu) : gelesen,
     });
   }
   return teile;
@@ -104,8 +113,10 @@ function teileAus(bestand, jePfad) {
 /**
  * Prüft eine Tabelle des Plans und teilt sie bei Bedarf.
  *
- * @returns {{ok: true, eintraege: Array<object>|null}|{ok: false, lage: object}}
- *   `eintraege` ist `null`, wenn die Tabelle bleibt, wie der Plan sie schreibt.
+ * @returns {{ok: true, eintraege: Array<object>|null, teile?: Array<object>}
+ *   |{ok: false, lage: object}} `eintraege` ist `null`, wenn die Tabelle bleibt,
+ *   wie der Plan sie schreibt; `teile` nennt nach dem Anlegen einer Datei alle
+ *   Teile der Tabelle.
  */
 function teileTabelle(bestand, jePfad) {
   const ziel = jePfad.get(bestand.ziel);
@@ -139,6 +150,12 @@ function teileTabelle(bestand, jePfad) {
   // neue hinten an; weniger Teile als vorher wären ein gebrochener Vertrag.
   if (geplant.teile.length < teile.length) return fehlschlag(bestand, 'teile-verloren');
 
+  // 4T-003494: Fehlt der Tabelle eine Datei, trüge die neue womöglich deren
+  // Namen, und das Verzeichnis nennte sie danach nicht mehr als vermisst.
+  const neueDatei = geplant.teile.length > teile.length;
+  const fehlt = neueDatei ? teilFehltLage(bestand) : null;
+  if (fehlt !== null) return { ok: false, lage: fehlt };
+
   const verzeichnis = path.dirname(bestand.pfad);
   const endung = path.extname(bestand.pfad);
   const eintraege = [];
@@ -157,12 +174,12 @@ function teileTabelle(bestand, jePfad) {
       eintraege.push({
         pfad: vorhanden.pfad,
         tabelle: bestand.tabelle,
-        gelesen: vorhanden.gelesen,
-        neu: teil.text,
+        gelesen: vorhanden.bom + vorhanden.gelesen,
+        neu: vorhanden.bom + teil.text,
       });
     }
   }
-  return { ok: true, eintraege };
+  return { ok: true, eintraege, ...(neueDatei ? { teile: geplant.teile } : {}) };
 }
 
 /**
@@ -174,16 +191,17 @@ function teileTabelle(bestand, jePfad) {
  * durch die Einträge aller Dateien, die der Teiler ändert oder neu anlegt; ein
  * neues Segment trägt `anlegen: true` und `gelesen: null` (Bauplan B1). Die
  * Einträge stehen in der Ordnung von `schreibReihenfolge` an der Stelle der
- * ersten bisherigen Datei dieser Tabelle. Belege und Ergebnisse bleiben
- * unberührt.
+ * ersten bisherigen Datei dieser Tabelle, dahinter das Verzeichnis in der
+ * Begleitdatei (4T-003494). Belege und Ergebnisse bleiben unberührt.
  *
  * @param {{dateien: Array<object>, belege: Array<object>, ergebnisse: Array<object>}} plan
  *   Ergebnis von `baueSchreibPlan`.
  * @param {Map<string, object>} bestaende Gelesener Bestand je Tabellen-Angabe
  *   (`leseTabellenBestand`).
- * @returns {{ok: true, plan: object}|{ok: false, lagen: Array<object>}}
+ * @param {object} fsp Dateizugriff, für die Begleitdatei.
+ * @returns {Promise<{ok: true, plan: object}|{ok: false, lagen: Array<object>}>}
  */
-function teileWachsendeTabellen(plan, bestaende) {
+async function teileWachsendeTabellen(plan, bestaende, fsp) {
   let dateien = plan.dateien;
   for (const bestand of bestaende.values()) {
     const eigene = new Set(bestand.dateien.map((d) => d.pfad));
@@ -193,7 +211,9 @@ function teileWachsendeTabellen(plan, bestaende) {
     if (geteilt.eintraege === null) continue;
     const stelle = dateien.findIndex((e) => eigene.has(e.pfad));
     const uebrige = dateien.filter((e) => !eigene.has(e.pfad));
-    dateien = [...uebrige.slice(0, stelle), ...geteilt.eintraege, ...uebrige.slice(stelle)];
+    const katalog = geteilt.teile ? await verzeichnisEintrag(fsp, bestand, geteilt.teile) : null;
+    const eintraege = katalog === null ? geteilt.eintraege : [...geteilt.eintraege, katalog];
+    dateien = [...uebrige.slice(0, stelle), ...eintraege, ...uebrige.slice(stelle)];
   }
   return { ok: true, plan: { ...plan, dateien } };
 }

@@ -301,6 +301,22 @@ describe('Render-Weg der Container: dieselbe Box in jeder Schreibweise (Containe
   });
 });
 
+// 4T-003397: Am Kasten aus Doppelpunkten erkennt die gesetzte Ansicht, dass der
+// Zeilen-Scan der bedienbaren Blöcke seinen Inhalt findet; hinter dem Zitat-Zeichen
+// findet er ihn nicht. Die portable Anzeige bleibt, wie sie ist.
+describe('Marke am Kasten aus Doppelpunkten', () => {
+  it('trägt die Marke nur in der gesetzten Ansicht und nur am Kasten aus Doppelpunkten', () => {
+    const marke = 'data-callout-container';
+    expect(renderMarkdown(box('::: warning'), 'de')).toContain(
+      `<div class="callout callout-warning" ${marke}>`,
+    );
+    expect(renderMarkdown('> [!warning]\n> Inhalt', 'de')).not.toContain(marke);
+    expect(renderMarkdown('> [!warning]-\n> Inhalt', 'de')).not.toContain(marke);
+    expect(renderMarkdown(`${PORTABEL}${box('::: warning')}`, 'de')).not.toContain(marke);
+    expect(renderMarkdown(box('::: meine-box'), 'de')).not.toContain(marke);
+  });
+});
+
 describe('Portable Anzeige der Container (AK3, AK8)', () => {
   it('gibt der Großform eines Typs dieselben Inline-Angaben und denselben Titel wie der Kleinform', () => {
     const soll = renderMarkdown(`${PORTABEL}${box('::: warning')}`, 'de');

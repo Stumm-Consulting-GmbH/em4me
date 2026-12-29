@@ -42,6 +42,7 @@ import {
 } from '../../src/main/backlinks.js';
 import * as subpages from '../../src/shared/subpages.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const de = JSON.parse(readFileSync(path.join(dir, '../../src/i18n/de.json'), 'utf8'));
@@ -90,10 +91,7 @@ const ABFRAGE_TEXT = zeilen('---', 'db-query:', '---', '```perspective-query', '
 async function indexFuer(datei, areaRoot = null) {
   let erg = backlinksFor(datei, OWNER, areaRoot);
   openRoots.add(rootForActiveFile(datei, areaRoot));
-  for (let i = 0; i < 500 && erg.status === 'indexing'; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    erg = backlinksFor(datei, OWNER, areaRoot);
-  }
+  erg = await bisIndexSteht(erg, () => backlinksFor(datei, OWNER, areaRoot));
   return erg;
 }
 

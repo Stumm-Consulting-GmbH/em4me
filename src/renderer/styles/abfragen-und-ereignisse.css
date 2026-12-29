@@ -12,6 +12,11 @@
 .markdown-body table.perspective-query-table {
   margin: 0.5em 0;
 }
+/* 4T-003242: Die Zeile einer Tabelle über Datensätze ist der Treffer und zeigt
+   das mit dem Zeiger, wie die Zeile der Listen-Maske (.db-list-row). */
+.markdown-body tr.perspective-query-record-row {
+  cursor: pointer;
+}
 .markdown-body .perspective-query-extra {
   color: var(--fg-muted);
   margin-left: 0.6em;
@@ -398,86 +403,57 @@
   color: var(--fg-muted);
   font-size: 0.85em;
   white-space: pre-line;
+  max-height: 60px;
+  overflow: auto;
+}
+/* Auf Papier gibt es keinen Bildlauf: PDF-Export der Anwendung und Druck des
+   ausgegebenen HTML-Dokuments zeigen die Notizen ganz. Bedien-Tipp, Such- und
+   Sortier-Zeile und die Zeile der Filter-Marken entfallen im PDF-Export wie im
+   HTML-Export (BEDIEN_ELEMENTE in html-export.js). */
+body.printing .markdown-body .pev-notes {
+  max-height: none;
+}
+body.printing .markdown-body .pev-tip,
+body.printing .markdown-body .pev-toolbar,
+body.printing .markdown-body .pev-filter-chips {
+  display: none !important;
+}
+@media print {
+  .markdown-body .pev-notes {
+    max-height: none;
+  }
 }
 .markdown-body .pev-hint {
   color: var(--danger, #c0392b);
   cursor: help;
   margin-left: 0.3em;
 }
-/* Kategorie-Badges: Werte identisch zur festen Farbzuordnung
-   EVENT_CATEGORY_COLORS in src/shared/events/events-core.js (der Portable-Export
-   schreibt dieselben Werte als Inline-Styles). */
+/* Kategorie-Badges: Farben aus ereignis-farben.css (4T-003289); der Punkt in
+   Schriftfarbe gehört zu den neuen Farben. */
 .markdown-body .pev-badge {
   display: inline-block;
   border-radius: 0.7em;
   padding: 0.1em 0.6em;
   font-size: 0.85em;
   white-space: nowrap;
-  background: #f5f5f5;
-  color: #616161;
+  background: var(--ev-badge-bg);
+  color: var(--ev-badge-fg);
 }
-.markdown-body .pev-badge[data-ev-cat='geburtstag'] {
-  background: #e8f5e9;
-  color: #1b5e20;
+.markdown-body .pev-badge::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.1em;
 }
-.markdown-body .pev-badge[data-ev-cat='todestag'] {
-  background: #eceff1;
-  color: #37474f;
+.markdown-body .perspective-events[data-ev-colors='legacy'] .pev-badge::before {
+  content: none;
 }
-.markdown-body .pev-badge[data-ev-cat='jahrestag'] {
-  background: #e3f2fd;
-  color: #0d47a1;
-}
-.markdown-body .pev-badge[data-ev-cat='jubilaeum'] {
-  background: #f3e5f5;
-  color: #6a1b9a;
-}
-.markdown-body .pev-badge[data-ev-cat='projekt'] {
-  background: #fff3e0;
-  color: #e65100;
-}
-.markdown-body .pev-badge[data-ev-cat='termin'] {
-  background: #e0f2f1;
-  color: #00695c;
-}
-.markdown-body .pev-badge[data-ev-cat='erinnerung'] {
-  background: #fffde7;
-  color: #8d6e0a;
-}
-[data-theme='dark'] .markdown-body .pev-badge {
-  background: #303030;
-  color: #bdbdbd;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='geburtstag'] {
-  background: #1e3a22;
-  color: #a5d6a7;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='todestag'] {
-  background: #2e3438;
-  color: #b0bec5;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='jahrestag'] {
-  background: #1a2c42;
-  color: #90caf9;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='jubilaeum'] {
-  background: #332038;
-  color: #ce93d8;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='projekt'] {
-  background: #3d2c17;
-  color: #ffcc80;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='termin'] {
-  background: #15332f;
-  color: #80cbc4;
-}
-[data-theme='dark'] .markdown-body .pev-badge[data-ev-cat='erinnerung'] {
-  background: #3a3413;
-  color: #fff59d;
-}
-/* Differenz-Spalte: Richtung, Staffelungs-Zeilen, Meilenstein-Badge,
-   Wiederkehr-Countdown; Dauer-Zusatz in der Ende-Zelle. */
+/* Differenz-Spalte: Richtung, Staffelungs-Zeilen, Meilenstein-Badge. Die
+   Wiederkehr und der Dauer-Zusatz stehen in der Ende-Zelle (4T-003282). */
 .markdown-body td.pev-diff {
   font-size: 0.85em;
   white-space: nowrap;
@@ -488,22 +464,34 @@
 }
 .markdown-body .pev-milestone-badge {
   display: inline-block;
-  background: #fff3cd;
-  color: #7a5c00;
+  background: var(--ev-ms-bg);
+  color: var(--ev-ms-fg);
   border-radius: 0.7em;
   padding: 0 0.5em;
   margin: 0.1em 0.2em 0.1em 0;
   white-space: nowrap;
 }
-[data-theme='dark'] .markdown-body .pev-milestone-badge {
-  background: #3a3413;
-  color: #ffe082;
-}
 .markdown-body tr.pev-milestone-row td {
-  background: rgba(255, 200, 0, 0.07);
+  background: var(--ev-ms-row);
 }
-.markdown-body .pev-countdown,
-.markdown-body .pev-span {
+/* 4T-003289: Spannen und runde Werte je Zeile der Staffelung. */
+.markdown-body .pev-diff-span,
+.markdown-body .pev-diff-milestone {
+  width: fit-content;
+  margin: 1px 0;
+  padding: 0 0.3em;
+  border: 1px solid var(--ev-span-border);
+  border-radius: 0.3em;
+  color: var(--ev-span-fg);
+  background: var(--ev-span-bg);
+}
+.markdown-body .pev-diff-milestone {
+  border-color: var(--ev-ms-border);
+  color: var(--ev-ms-fg);
+  background: var(--ev-ms-bg);
+  font-weight: bold;
+}
+.markdown-body .pev-end-line {
   color: var(--fg-muted);
   font-size: 0.85em;
   white-space: nowrap;
@@ -528,7 +516,7 @@
   font-style: italic;
   font-size: 0.9em;
 }
-/* Editier-Affordanzen: Aktions-Spalte und Anlage-Formular in allen
+/* Editier-Affordanzen: Aktions-Spalte, Tipp und Anlage-Formular in allen
    pflegenden Kontexten — geteilte Ansicht, Live-Widget und seit der
    PO-Entscheidung C1 (2026-07-15) auch die Lese-Ansicht. Die
    Editierbarkeit setzt das Editor-Modul als Container-Klasse
@@ -536,6 +524,7 @@
    damit automatisch ohne Affordanzen. */
 .markdown-body .pev-table .pev-actions,
 .markdown-body .pev-table .pev-col-actions,
+.markdown-body .pev-tip,
 .markdown-body .pev-add-form {
   display: none;
 }
@@ -547,6 +536,12 @@
 .markdown-body .perspective-events.pev-editable .pev-table .pev-col-actions {
   display: table-cell;
   width: 4.5em;
+}
+.markdown-body .perspective-events.pev-editable .pev-tip {
+  display: block;
+  margin: 0.2em 0;
+  color: var(--fg-muted);
+  font-size: 0.8em;
 }
 .markdown-body .perspective-events.pev-editable .pev-add-form {
   display: flex;
@@ -633,6 +628,7 @@
 .markdown-body .pev-form-input.pev-form-notes {
   flex: 1 1 8em;
   min-width: 6em;
+  resize: vertical;
 }
 .markdown-body .pev-edit-input.pev-edit-text,
 .markdown-body .pev-edit-input.pev-edit-notes {
@@ -655,7 +651,8 @@
   padding: 0 2px;
   cursor: pointer;
 }
-.markdown-body .pev-add-btn {
+.markdown-body .pev-add-btn,
+.markdown-body .pev-reset-btn {
   border: 1px solid var(--border);
   border-radius: 3px;
   background: none;
@@ -665,7 +662,8 @@
   padding: 1px 8px;
   cursor: pointer;
 }
-.markdown-body .pev-add-btn:hover {
+.markdown-body .pev-add-btn:hover,
+.markdown-body .pev-reset-btn:hover {
   color: var(--fg);
   border-color: var(--accent);
 }

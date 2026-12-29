@@ -443,6 +443,15 @@ describe('Kopieren einer Karteikarte im Bereichs-Panel (4T-002405, F5 A)', () =>
     expect(fs.existsSync(path.join(path.dirname(k.ada), 'Ada-2.md'))).toBe(false);
   });
 
+  it('4T-003456: eine Karteikarte ohne UTF-8 ergibt keine Kopie', async () => {
+    const k = kartei();
+    const p = prozess(k);
+    fs.writeFileSync(k.ada, Buffer.from(`${lies(k.ada)}\nÖl\n`, 'latin1'));
+    const vorher = inhalt(path.dirname(k.ada));
+    expect(await p.kopiere(k.ada)).toEqual({ ok: false, error: 'keinUtf8' });
+    expect(inhalt(path.dirname(k.ada))).toEqual(vorher);
+  });
+
   // 4T-002821 (Epic 3E-000445): Bei vergebenem Schlüssel trägt der Fehler
   // `EEXIST` das Ergebnis der Datenbank; `abweisung()` bleibt null, damit die
   // Namensfindung des Panels unverändert zur nächsten Nummer geht.
@@ -583,6 +592,18 @@ describe('Naht der Lauf-Marke an der Weiche (4T-002691)', () => {
     // Die Schnittstelle ruft die Naht genau einmal vor dem ersten Schreiben.
     expect(aufrufe).toHaveLength(1);
     expect(fs.existsSync(k.alan)).toBe(false);
+  });
+
+  // 4T-003494: Ein Workflow hält an einer Tabelle mit fehlender Datei immer an.
+  it('reicht das Kennzeichen «automatisch» beim Löschen und Kopieren durch', async () => {
+    const k = kartei();
+    const p = prozess(k);
+    const optionen = { vorSchreiben: () => {}, automatisch: true };
+    const handlung = await p.karteiWeichen.kopierHandlung(k.ada, k.wurzel);
+    await handlung.kopiere(path.join(path.dirname(k.ada), 'Ada 2.md'), optionen);
+    const karte = await p.karteiWeichen.karteikarteVon(k.alan);
+    await p.karteiWeichen.loescheKarteikarte(karte, k.wurzel, optionen);
+    expect(p.zusaetze).toEqual([[optionen], [optionen]]);
   });
 
   it('eine Angabe ohne vorSchreiben gilt als keine Angabe', async () => {

@@ -1544,8 +1544,8 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: true,
     editorScoped: false,
-    // Wie der Modus, zusaetzlich nur in der offenen Tafel.
-    availability: 'tafelKarte',
+    // Wie der Modus, zusätzlich nur in der offenen, änderbaren Tafel.
+    availability: 'tafelAenderbar',
   },
   {
     // 4T-001906 (Epic 3E-000318): Die gewählte Karte der Tafel archivieren —
@@ -1566,7 +1566,7 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: true,
     editorScoped: false,
-    availability: 'tafelKarte',
+    availability: 'tafelAenderbar',
   },
   {
     // 4T-001956 (Epic 3E-000319): «Notiz aus Karte erzeugen…» an der gewählten
@@ -1584,7 +1584,7 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: false,
     editorScoped: false,
-    availability: 'tafelKarte',
+    availability: 'tafelAenderbar',
   },
   {
     // 4T-001851 (Epic 3E-000110): Spalte auf der Kanban-Tafel anlegen. Der
@@ -1606,11 +1606,11 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: true,
     editorScoped: false,
-    // Dieselbe Bedingung wie das Karten-Kommando: Dokument ist eine Tafel UND
-    // die Tafel-Ansicht ist offen. Eine zweite, gleichlautende Bedingung nur
-    // wegen des Namens waere doppelte Pflege (Muster canvasKarte, das zehn
-    // Flaechen-Befehle traegt).
-    availability: 'tafelKarte',
+    // Dieselbe Bedingung wie das Karten-Kommando: Dokument ist eine Tafel, die
+    // Tafel-Ansicht ist offen und das Bearbeiten an. Eine zweite,
+    // gleichlautende Bedingung nur wegen des Namens wäre doppelte Pflege
+    // (Muster canvasKarte, das zehn Flächen-Befehle trägt).
+    availability: 'tafelAenderbar',
   },
   {
     // 4T-001852 (Epic 3E-000110): Eine neue Kanban-Tafel. Sie legt ein
@@ -1673,8 +1673,9 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: true,
     editorScoped: false,
-    // Wie die Karten-Anlage: offene Tafel in der Tafel-Ansicht. Außerhalb hätte
-    // das Häkchen keine sichtbare Wirkung.
+    // Offene Tafel in der Tafel-Ansicht; außerhalb hätte das Häkchen keine
+    // sichtbare Wirkung. Anders als die schreibenden Befehle auch im
+    // Lese-Zustand wählbar, weil er nur die Anzeige ändert (4T-002843).
     availability: 'tafelKarte',
   },
   {
@@ -1700,8 +1701,7 @@ const COMMANDS = [
     // **Ohne Vorgabe-Kürzel**, wie die übrigen Tafel-Befehle.
     //
     // Dieselbe Bedingung wie die übrigen schreibenden Tafel-Befehle: offene
-    // Tafel in der Tafel-Ansicht; im nicht änderbaren Dokument sagt die
-    // Ausführung es, statt den Dialog zu öffnen.
+    // Tafel in der Tafel-Ansicht im Bearbeitungs-Zustand (4T-002843).
     //
     // Beschreibung aus der Katalog-Zeile «Einstellungen der Tafel (Kanban)»,
     // die der Hilfe-Task der Stufe angelegt hat (4T-001960).
@@ -1712,7 +1712,7 @@ const COMMANDS = [
     categoryKey: 'help.group.view',
     menu: true,
     editorScoped: false,
-    availability: 'tafelKarte',
+    availability: 'tafelAenderbar',
   },
   {
     id: 'zoom.in',

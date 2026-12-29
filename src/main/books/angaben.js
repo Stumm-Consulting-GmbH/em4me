@@ -247,8 +247,8 @@ function angabenErgebnis(ausgang) {
   if (ausgang && ausgang.ok === true) return { ok: true };
   if (ausgang && ausgang.ergebnis) return ausgang.ergebnis;
   const reason = ausgang && ausgang.reason;
-  if (reason === 'collision') return { ok: false, error: 'collision' };
-  if (reason === 'busy') return { ok: false, error: 'busy' };
+  // 4T-003456: Datei nicht in UTF-8, eigener Satz mit Grund und Ausweg.
+  if (['collision', 'busy', 'keinUtf8'].includes(reason)) return { ok: false, error: reason };
   if (reason === 'definitionAbgewiesen') {
     const code = ausgang.urteil && ausgang.urteil.code;
     return { ok: false, error: 'write-failed', detail: code || 'defineNichtErlaubt' };

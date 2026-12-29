@@ -34,6 +34,7 @@ import {
 } from '../../src/main/backlinks.js';
 import { DEMO_SOURCE_DIR, copyDirRecursive } from '../../src/main/area/demo-area.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const SEP = '∕'; // U+2215 DIVISION SLASH — der Unterseiten-Trenner im Dateinamen.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -63,10 +64,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey, areaRoot) {
   let result = backlinksFor(activeFile, ownerKey, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey, areaRoot));
   return result;
 }
 

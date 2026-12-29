@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -90,10 +91,7 @@ async function bereich(kopfText) {
   fs.writeFileSync(b.folge, folge(), 'utf8');
   fs.writeFileSync(notiz, '# Notiz\n', 'utf8');
   let stand = backlinks.backlinksFor(notiz, BESITZER, wurzel);
-  for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    stand = backlinks.backlinksFor(notiz, BESITZER, wurzel);
-  }
+  stand = await bisIndexSteht(stand, () => backlinks.backlinksFor(notiz, BESITZER, wurzel));
   expect(stand.status).toBe('ready');
   b.entry = store.indexes.get(wurzel);
   b.entry.watcher.close();

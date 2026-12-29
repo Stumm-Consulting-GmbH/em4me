@@ -76,6 +76,8 @@ const SETTINGS_PATHS = [
   'remindersConfig',
   'calendar',
   'clock.options',
+  // 4T-003294: Schalter «Bisheriges Verhalten» der Ereignisse.
+  'eventsLegacy',
   // Suche
   'searchCaseSensitive',
   'searchUseRegex',
@@ -185,6 +187,14 @@ function setzeTief(objekt, weg, wert) {
   }
   k[weg[weg.length - 1]] = wert;
   return wurzel;
+}
+
+// 4T-003240: Nennt eine Ordner-Angabe keinen Ordner? Die Angabe entsteht durch
+// Leeren des Feldes (`''`), fehlt ganz oder ist in einer von Hand bearbeiteten
+// Datei kein Text. Nur für die Stellen, die eine Datenart unter `ordner` nennt:
+// Bei jeder anderen Einstellung ist ein leerer Text ein gültiger Wert.
+function istLeererOrdner(wert) {
+  return typeof wert !== 'string' || wert.trim() === '';
 }
 
 // 4T-001590 (AK6): Ist ein eingelesener Zeitrechnungs-Block vollständig?
@@ -400,6 +410,10 @@ const DATA_KINDS = [
     // die Reihenfolge über den Treffer entscheidet (`matchFolderRule`).
     // Gemischt ergäbe sie eine Kette, die niemand entworfen hat.
     merge: { mode: MERGE_REPLACE },
+    // 4T-003240: Wo im Wert eine Ordner-Angabe steht (Form wie `merge.lists`).
+    // Nennt sie keinen Ordner, behält das Ziel seinen eigenen; Ausgabe,
+    // Zusammenführung und Ordner-Prüfung des Einlesens lesen dieses Kennzeichen.
+    ordner: [{ path: 'templates', at: ['folder'] }],
     formen: { templates: 'object' },
   },
   {
@@ -419,15 +433,13 @@ const DATA_KINDS = [
     labelKey: 'exchange.kind.workflows',
     paths: ['workflows.folder'],
     // Ein Ordner ist eine Festlegung und kein Bestand: eins, wenn er gesetzt ist.
-    zaehle: (werte) => {
-      const ordner = werte['workflows.folder'];
-      return typeof ordner === 'string' && ordner.trim() !== '' ? 1 : 0;
-    },
+    zaehle: (werte) => (istLeererOrdner(werte['workflows.folder']) ? 0 : 1),
     // Eine Einstellung: Der eingelesene Ordner tritt an die Stelle des
     // vorhandenen. Ob es ihn auf diesem Rechner gibt, prüft das Einlesen
     // bewusst nicht — die Liste des Workflow-Ordners meldet einen fehlenden
     // Ordner selbst als «nicht vorhanden», und das ist kein Fehler.
     merge: { mode: MERGE_REPLACE },
+    ordner: [{ path: 'workflows.folder', at: [] }],
     // Ein einfacher Wert; ein Objekt oder eine Liste an dieser Stelle stammte
     // aus einer anderen Programm-Fassung und wird verworfen.
     formen: { 'workflows.folder': 'wert' },
@@ -575,6 +587,7 @@ module.exports = {
   allExportedPaths,
   entrySelectionOf,
   istVollstaendigerKalenderBlock,
+  istLeererOrdner,
   holeTief,
   setzeTief,
 };

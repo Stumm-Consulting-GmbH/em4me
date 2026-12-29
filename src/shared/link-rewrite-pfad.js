@@ -209,6 +209,35 @@ function dateiSchluessel(p) {
   return pathCompareKey(toPosix(p).normalize('NFC'));
 }
 
+// 4T-003568: Von den Funden des Suchraums, die einen bewegten Namen tragen,
+// bleiben die anderen Dateien übrig. Eine bewegte Datei selbst zählt nicht: In
+// der Vorschau liegt sie noch am alten Pfad, nach der Bewegung am neuen (ein
+// Dokument unter seinem neuen Pfad ist kein gleichnamiges anderes, etwa beim
+// Wechsel allein der Groß- und Kleinschreibung). Verglichen wird als Datei und
+// nicht als Name: Unter Linux sind `A/protokoll.md` und `A/Protokoll.md`
+// zwei Dokumente, und das zweite ist ein gleichnamiges anderes. Dieser Filter
+// hält die beiden auseinander; für einen Verweis über den Namen fragt der Kern
+// danach das Öffnen.
+//
+// Eine Datei ohne Markdown-Endung zählt an ihrem neuen Pfad nur dann nicht,
+// wenn die Bewegung allein die Schreibung des Pfads ändert (`P/bild.png` zu
+// `P/Bild.png`); sonst wäre sie unter Linux ihr eigenes gleichnamiges
+// Gegenstück, und Verweise auf sie blieben stehen. Nach jeder anderen Bewegung
+// zählt sie am neuen Pfad wie bisher mit (Weg der Bild-Angaben, unverändert).
+function ohneBewegte(funde, pairs, istMarkdown) {
+  const schluessel = (liste, seite) => new Set(liste.map((p) => dateiSchluessel(p[seite])));
+  const alte = schluessel(pairs, 'from');
+  const neue = schluessel(pairs, 'to');
+  const nurSchreibung = schluessel(
+    pairs.filter((p) => normalizeNameKey(toPosix(p.from)) === normalizeNameKey(toPosix(p.to))),
+    'to',
+  );
+  return funde.filter((f) => {
+    const s = dateiSchluessel(f);
+    return !alte.has(s) && !(istMarkdown(f) ? neue : nurSchreibung).has(s);
+  });
+}
+
 // Eine Umbenennung ohne alten Pfad gilt als Dokument, wie bisher.
 function istDokument(r) {
   return !r.oldAbs || MD_EXT_RE.test(toPosix(r.oldAbs));
@@ -219,16 +248,43 @@ function istDokument(r) {
 // Name wie bisher. Eine andere Datei meint er nur, wenn das Öffnen laut
 // Auskunft genau sie wählt; ohne Auskunft bleibt der Verweis stehen, denn ein
 // stehen gebliebener Verweis ist sichtbar, ein falsch umgeschriebener nicht.
-// `frage === null` heißt: Die Stelle nimmt über den Namen nur Dokumente
+// `nurDokument` heißt: Die Stelle nimmt über den Namen nur Dokumente
 // (Angaben `doc=`, `table:`, `abfrage=`). Bleibt der Name der Datei gleich
 // (reines Verschieben), gilt der Verweis über den Namen weiter und bleibt
 // samt seiner Schreibweise stehen. In `ctx.fragen` sammelt der Hauptprozess
 // die Namen, nach denen er das Öffnen fragen muss.
-function nachNamenGemeint(r, frage, ctx) {
-  if (!r || istDokument(r)) return r || null;
-  if (frage === null || r.oldBase === r.newBase) return null;
+//
+// 4T-003568: Tragen mehrere Dokumente des Suchraums den alten Namen
+// (`ctx.mehrfach`), entscheidet auch bei einem Dokument dieselbe Auskunft. Bis
+// dahin galt jeder Verweis über den Namen als gemeint, und das Umbenennen von
+// `A/Protokoll` schrieb auch den Verweis um, der `B/Protokoll` öffnete. Bei
+// einem Namen, den es nur einmal gibt, bleibt der bisherige Weg ohne Frage.
+// `nurDokument` steht seither für die Stellen, die über den Namen nur
+// Dokumente nehmen; `frage` ist dort der geschriebene Wert, damit auch sie bei
+// einem mehrfachen Namen fragen können.
+function nachNamenGemeint(r, frage, ctx, nurDokument = false) {
+  if (!r) return null;
+  if (istDokument(r)) {
+    const mehrfach = ctx.mehrfach && ctx.mehrfach.has(normalizeNameKey(r.oldBase));
+    if (!mehrfach || r.oldBase === r.newBase) return r;
+  } else if (nurDokument || r.oldBase === r.newBase) {
+    return null;
+  }
   if (ctx.fragen) ctx.fragen.push(frage);
   return ctx.oeffnet.get(frage) === dateiSchluessel(r.oldAbs) ? r : null;
+}
+
+// 4T-003568: Die Namen der Dokumente aus der Auskunft `gleichnamige`, also die
+// alten Namen, die außer dem umbenannten Dokument noch ein anderes trägt. Der
+// Name ist der Dateiname ohne Markdown-Endung in der Schreibweise des Index
+// (`nameKeyForFile` in src/main/index/build.js).
+function mehrfachAus(gleichnamige) {
+  const namen = new Set();
+  for (const pfad of Array.isArray(gleichnamige) ? gleichnamige : []) {
+    const datei = posixBasename(pfad);
+    if (MD_EXT_RE.test(datei)) namen.add(normalizeNameKey(datei.replace(MD_EXT_RE, '')));
+  }
+  return namen;
 }
 
 // 4T-003208 (Epic 3E-000494): Neuer Wert eines Bild-Ziels, das auf die
@@ -262,8 +318,10 @@ function neuesZiel(kern, r, ctx, grenze) {
 module.exports = {
   oeffnetFuer,
   dateiSchluessel,
+  ohneBewegte,
   istDokument,
   nachNamenGemeint,
+  mehrfachAus,
   toPosix,
   posixBasename,
   posixDirname,

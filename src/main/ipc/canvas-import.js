@@ -32,6 +32,7 @@ const {
 } = require('../../shared/canvas/canvas-austausch.js');
 const { canvasFenceBlock, parseCanvasFence } = require('../../shared/canvas/canvas-core.js');
 const { containmentWurzel } = require('../documents/embed-path.js');
+const { istBearbeitbar } = require('../documents/text-bytes.js');
 const { isInsideArea } = require('../area/area-path.js');
 const { freierDateiname } = require('../documents/attachment-path.js');
 const { textArtDerAbweisung, weiseGeschuetztesZielAb } = require('./protected-dialog-target');
@@ -171,7 +172,10 @@ function registerCanvasImportIpc(handle, deps) {
     try {
       const stat = await fs.stat(quelle);
       if (stat.size > MAX_EMBED_BYTES) return { name, fehler: DATEI_FEHLER.zuGross };
-      text = await fs.readFile(quelle, 'utf8');
+      // 4T-003456: Das neue Dokument trüge sonst Ersatzzeichen statt der Umlaute.
+      const bytes = await fs.readFile(quelle);
+      if (!istBearbeitbar(bytes)) return { name, fehler: DATEI_FEHLER.unlesbar };
+      text = bytes.toString('utf8');
     } catch {
       return { name, fehler: DATEI_FEHLER.unlesbar };
     }

@@ -66,8 +66,9 @@ const eintraege = new Map();
 // unterdrueckt einen solchen Stand nur fuer dieses Fenster; die uebrigen
 // Fenster derselben Datei erfahren, dass in einem anderen Fenster gespeichert
 // wurde. Ein Stand ohne Eintrag hier stammt von einem Schreibweg ohne Fenster
-// und bleibt fuer alle Fenster unterdrueckt. Gepflegt im Gleichschritt mit
-// `eintraege`: Faellt dort ein Hash, faellt er auch hier.
+// und bleibt fuer die Fenster unterdrueckt, denen keine Meldung mehr fehlt
+// (4T-003269). Gepflegt im Gleichschritt mit `eintraege`: Faellt dort ein
+// Hash, faellt er auch hier.
 const fensterJeStand = new Map();
 
 function fensterNachziehen(filePath) {
@@ -136,6 +137,24 @@ function abgeschlossen(filePath, content) {
 function vergiss(filePath) {
   eintraege.delete(filePath);
   fensterJeStand.delete(filePath);
+}
+
+/**
+ * 4T-003269: Die Datei ist umbenannt oder verschoben. Ihre eigenen Stände samt
+ * speicherndem Fenster gelten unter dem neuen Pfad weiter; Stände, die dort noch
+ * von einer früheren Datei lagen, sind gegenstandslos.
+ *
+ * @param {string} von Bisheriger Pfad.
+ * @param {string} nach Neuer Pfad.
+ */
+function ziehtUm(von, nach) {
+  if (!von || !nach || von === nach) return;
+  for (const register of [eintraege, fensterJeStand]) {
+    const wert = register.get(von);
+    register.delete(von);
+    register.delete(nach);
+    if (wert !== undefined) register.set(nach, wert);
+  }
 }
 
 /**
@@ -428,6 +447,7 @@ module.exports = {
   merke,
   abgeschlossen,
   vergiss,
+  ziehtUm,
   istEigenerStand,
   eigenerStand,
   _anzahl,

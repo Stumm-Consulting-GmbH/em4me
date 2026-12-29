@@ -131,12 +131,28 @@ function grundVon(fehler) {
 // lesen den Grund bewusst ungeschützt: Ein Wurf beim Lesen landet in
 // `nachDerMarkeGeworfen` und behält die Lage «teilweise geschrieben», nur mit
 // dem allgemeinen Grund statt des genauen (Review Runde 2, Befund 5).
+//
+// 4T-003263: Geschützt sind ebenso alle Fänge bis zum Setzen der Marke. Dort
+// verließe ein Wurf beim Lesen die Klammer, und der Aufrufer meldete «Sperre
+// nicht erlangt», obwohl das Protokoll schon liegen kann.
 function grundOhneWurf(lesen, fehler) {
   try {
     return lesen(fehler);
   } catch (lesefehler) {
     void lesefehler;
     return 'Grund des Fehlers nicht lesbar';
+  }
+}
+
+// 4T-003263: Der Code eines Wurfs, ohne selbst zu werfen. `undefined` heißt
+// «kein Code», `null` heißt «nicht lesbar»: Dann ist auch nicht bekannt, ob ein
+// Protokoll gleichen Namens schon vorher da war.
+function codeOhneWurf(fehler) {
+  try {
+    return (fehler && fehler.code) || undefined;
+  } catch (lesefehler) {
+    void lesefehler;
+    return null;
   }
 }
 
@@ -259,7 +275,24 @@ function erzeugeAbsichtsProtokoll(deps) {
       await fsp.unlink(protokoll);
       return true;
     } catch (err) {
-      return !!err && err.code === 'ENOENT';
+      return codeOhneWurf(err) === 'ENOENT';
+    }
+  }
+
+  // 4T-003263: Liegt nach einem gescheiterten Anlegen sicher keine eigene Marke?
+  // Ein fremdes Protokoll gleichen Namens wird nie angefasst; ein eigenes, das
+  // halb entstanden sein kann, wird zurückgezogen. Lässt sich der Code des
+  // Fehlers nicht lesen, ist beides möglich: Dann wird nichts entfernt, und nur
+  // ein nachweislich fehlendes Protokoll gilt als «keine Marke».
+  async function ohneEigeneMarke(protokoll, err) {
+    const code = codeOhneWurf(err);
+    if (protokoll === undefined || code === 'EEXIST') return true;
+    if (code !== null) return zieheProtokollZurueck(protokoll);
+    try {
+      await fsp.lstat(protokoll);
+      return false;
+    } catch (lesefehler) {
+      return codeOhneWurf(lesefehler) === 'ENOENT';
     }
   }
 
@@ -299,7 +332,9 @@ function erzeugeAbsichtsProtokoll(deps) {
       const stand =
         eintrag.anlegen === true
           ? await pruefeNochNichtDa(eintrag.pfad)
-          : await pruefeVorgefundenenStand(eintrag.pfad, eintrag.gelesen);
+          : // 4T-003456: gelesen wird auch ohne erwarteten Stand, damit eine Datei
+            // ohne UTF-8 in jedem Fall anhält (Grund `keinUtf8`).
+            await pruefeVorgefundenenStand(eintrag.pfad, eintrag.gelesen, { lesen: true });
       if (!stand.ok)
         return { tabelle: eintrag.tabelle, datei: eintrag.pfad, grund: grundVon(stand) };
     }
@@ -394,7 +429,7 @@ function erzeugeAbsichtsProtokoll(deps) {
     } catch (err) {
       // Ein Bruch vor der Marke, den keine benannte Lage beschreibt: Noch ist
       // keine Zieldatei berührt.
-      return scheitern({ grund: alsText(err) }, LAGEN.unerwartet);
+      return scheitern({ grund: grundOhneWurf(alsText, err) }, LAGEN.unerwartet);
     }
 
     // Schritt 3: das Protokoll, exklusiv angelegt und durchgeschrieben (B3).
@@ -406,15 +441,9 @@ function erzeugeAbsichtsProtokoll(deps) {
       );
       await schreibeExklusiv(fsp, protokoll, `${JSON.stringify(inhalt, null, 2)}\n`);
     } catch (err) {
-      // Ein fremdes Protokoll gleichen Namens wird nie angefasst; ein eigenes,
-      // das halb entstanden sein kann, wird zurückgezogen.
-      const fort =
-        protokoll === undefined || (err && err.code === 'EEXIST')
-          ? true
-          : await zieheProtokollZurueck(protokoll);
-      if (!fort)
+      if (!(await ohneEigeneMarke(protokoll, err)))
         return { ok: false, sperrenHalten: true, ergebnis: liegenGeblieben(protokoll, err) };
-      return scheitern({ datei: protokoll || null, grund: grundVon(err) });
+      return scheitern({ datei: protokoll || null, grund: grundOhneWurf(grundVon, err) });
     }
     try {
       await durchschreiben(protokoll);
@@ -422,7 +451,7 @@ function erzeugeAbsichtsProtokoll(deps) {
       if (!(await zieheProtokollZurueck(protokoll))) {
         return { ok: false, sperrenHalten: true, ergebnis: liegenGeblieben(protokoll, err) };
       }
-      return scheitern({ datei: protokoll, grund: grundVon(err) });
+      return scheitern({ datei: protokoll, grund: grundOhneWurf(grundVon, err) });
     }
     return { ok: true, protokoll, umbenennungen, belege, entsorgen: inhalt.entsorgen || [] };
   }
@@ -435,7 +464,7 @@ function erzeugeAbsichtsProtokoll(deps) {
       befund(LAGEN.teilweiseGeschrieben, {
         grundCode: LAGEN.schreibenFehlgeschlagen,
         datei: protokoll,
-        grund: grundVon(err),
+        grund: grundOhneWurf(grundVon, err),
         geschriebeneDateien: [],
         angefuegteBelege: [],
         protokoll,
@@ -601,7 +630,7 @@ function erzeugeAbsichtsProtokoll(deps) {
         sperre = await nimmSperrenImPlatz(ziele);
       } catch (err) {
         await gibZurueck(bereichsWurzel, gehalten);
-        return abgewiesen(befund(LAGEN.unerwartet, { grund: alsText(err) }));
+        return abgewiesen(befund(LAGEN.unerwartet, { grund: grundOhneWurf(alsText, err) }));
       }
     }
     if (!sperre.ok) {

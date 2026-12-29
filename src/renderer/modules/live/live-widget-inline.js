@@ -232,6 +232,30 @@ export class EmojiWidget extends WidgetType {
   }
 }
 
+// 4T-003251 (Epic 3E-000498): Verweis auf eine Fußnote mit seiner Nummer. `id`
+// führt den Klick zur Definition; eine direkt geschriebene Fußnote hat keine, ein
+// Klick setzt dort die Schreibmarke und zeigt den Quelltext.
+export class FootnoteRefWidget extends WidgetType {
+  constructor(id, text) {
+    super();
+    this.id = id;
+    this.text = text;
+  }
+  eq(other) {
+    return other instanceof FootnoteRefWidget && other.id === this.id && other.text === this.text;
+  }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'cm-live-footnote-ref';
+    if (this.id !== null) span.setAttribute('data-live-footnote-id', this.id);
+    span.textContent = this.text;
+    return span;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
 // 4T-001423 (Epic 3E-000176): Indikator des Block-Ankers. Ersetzt den Roh-Text
 // `^id` am Zeilenende durch ein dezentes Zeichen; die Schreibmarke in der Zeile
 // lässt den Pass die Dekoration auslassen, womit der Roh-Text auf dem gewohnten

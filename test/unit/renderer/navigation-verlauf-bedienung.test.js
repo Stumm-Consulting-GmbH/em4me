@@ -77,8 +77,12 @@ function fenster({ platte = new Set() } = {}) {
     f.aktiv = p;
     merkeAnkunft();
   };
-  f.oeffne = async (p, pfad) => {
+  f.oeffne = async (p, pfad, { ohneVerlauf: ohneEintrag = false } = {}) => {
     if (!f.platte.has(pfad)) return p;
+    if (ohneEintrag) return ohneVerlauf(() => f.oeffneGelesen(p, pfad));
+    return f.oeffneGelesen(p, pfad);
+  };
+  f.oeffneGelesen = (p, pfad) => {
     const da = f.spalten.findIndex((s) => s.tabs.some((t) => t.path === pfad));
     if (da >= 0) {
       f.aktiviereReiter(
@@ -204,9 +208,11 @@ describe('Verlassen und Ankommen', () => {
     expect(verlaufsLaenge()).toBe(3);
   });
 
-  it('hält die Hülle bis zum Ende eines Versprechens', async () => {
+  // 4T-003248: Über ein Warten hinweg verschluckte die Hülle die Bewegungen des
+  // Anwenders; sie endet deshalb mit der Rückkehr der Funktion.
+  it('hält die Hülle nicht über ein Versprechen hinweg', async () => {
     const f = fenster();
-    f.spalten[0].tabs.push(reiter('/a.md'), reiter('/b.md'), reiter('/c.md'));
+    f.spalten[0].tabs.push(reiter('/a.md'), reiter('/b.md'));
     f.aktiviereReiter(0, 0);
     let fertig;
     const lauf = ohneVerlauf(
@@ -216,12 +222,22 @@ describe('Verlassen und Ankommen', () => {
         }),
     );
     f.aktiviereReiter(0, 1);
-    expect(verlaufsLaenge()).toBe(1);
-    fertig();
-    await lauf;
-    // b wird beim Verlassen eingetragen (Story AK1), danach folgt c.
-    f.aktiviereReiter(0, 2);
-    expect(verlaufsLaenge()).toBe(3);
+    expect(verlaufsLaenge()).toBe(2);
+    fertig('gelesen');
+    expect(await lauf).toBe('gelesen');
+  });
+
+  it('gibt die Hülle auch nach einem Wurf frei', () => {
+    const f = fenster();
+    f.spalten[0].tabs.push(reiter('/a.md'), reiter('/b.md'));
+    f.aktiviereReiter(0, 0);
+    expect(() =>
+      ohneVerlauf(() => {
+        throw new Error('gescheitert');
+      }),
+    ).toThrow('gescheitert');
+    f.aktiviereReiter(0, 1);
+    expect(verlaufsLaenge()).toBe(2);
   });
 
   // Review 3E-000397: Ersetzen des Reiter-Inhalts (`tab-ersetzen.js`). Der

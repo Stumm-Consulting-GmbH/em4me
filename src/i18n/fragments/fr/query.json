@@ -80,6 +80,7 @@
   "query.syntax.havingWithoutGroupBy": "Requête invalide : HAVING teste des groupes et n'est autorisé qu'avec GROUP BY ; utilisez WHERE pour filtrer les résultats individuels",
   "query.syntax.havingUngrouped": "Requête invalide : dans HAVING, '{name}' ne figure ni dans GROUP BY ni dans une fonction d'agrégation ; utilisez WHERE pour filtrer les résultats individuels",
   "query.syntax.placeholderPosition": "Requête invalide : un espace réservé ($name) ne peut figurer que dans WHERE ou HAVING (position {pos})",
+  "query.syntax.eventsFilesOnly": "Requête invalide : les événements sont lus dans les fichiers ; BLOCKS, TASKS et RECORDS ne sont pas possibles ici",
   "query.group.none": "(sans valeur)",
   "query.tasks.count.one": "1 tâche",
   "query.tasks.count.other": "{n} tâches",

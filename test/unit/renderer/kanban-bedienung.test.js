@@ -909,7 +909,7 @@ describe('Kommando „Karte auf der Tafel anlegen" ueber alle Zugaenge (4T-00184
     expect(block[0]).toContain('defaultBindings: [],');
     expect(block[0]).toContain("labelKey: 'command.kanban.addCard'");
     expect(block[0]).toContain('menu: true');
-    expect(block[0]).toContain("availability: 'tafelKarte'");
+    expect(block[0]).toContain("availability: 'tafelAenderbar'");
   });
 
   it('Menue, Bruecke und Dispatcher tragen es durchgaengig', () => {

@@ -14,7 +14,7 @@ Encadrés : `> [!type]` comme première ligne d'une citation, avec un titre pers
 > [!tip] Titre personnalisé
 > Contenu de l'encadré, Markdown normal autorisé.
 
-Un `+` ou `-` après le type rend le callout pliable : `+` démarre ouvert, `-` replié — le pliage fonctionne aussi ici dans le manuel.
+Un `+` ou `-` après le type rend le callout pliable : `+` démarre ouvert, `-` replié — le pliage fonctionne dans la vue rendue et en mode direct, et aussi ici dans le manuel.
 
 ```markdown
 > [!note]- Démarré replié

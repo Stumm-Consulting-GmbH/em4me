@@ -41,6 +41,7 @@ const { zellTexte } = require('../../shared/database/record-write.js');
 const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/record-verweis.js');
 const { ART_ANLEGEN, ART_AENDERN, LAGEN } = require('./record-auftrag-pruefung.js');
 const { kennungVorhanden } = require('./record-auftrag-bestand.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
 const {
   VERWEIS_TYP,
@@ -89,6 +90,15 @@ function schluesselTreffer(ziel, feld, wert) {
   return [...treffer];
 }
 
+// 4T-003494: Kein Ziel in den vorhandenen Dateien. Fehlt der Ziel-Tabelle eine
+// Datei, kann es darin stehen; die Meldung nennt dann die Datei statt eines
+// falschen Grunds.
+function nichtGefunden(ziel, angaben) {
+  const fehlt = teilFehltLage(ziel.bestand);
+  if (fehlt === null) return { befund: regelBefund(REGEL_LAGEN.verweisZielFehlt, angaben) };
+  return { befund: regelBefund(REGEL_LAGEN.teilFehlt, { ...angaben, datei: fehlt.datei }) };
+}
+
 // Prüft eine Verweis-Zelle gegen ihre aufgelöste Ziel-Tabelle. Liefert
 // `{befund}` oder `{kennung}`, die Kennung des Ziels in aufgefüllter Form.
 function loeseZelle(ziel, zelle, stelle) {
@@ -96,8 +106,9 @@ function loeseZelle(ziel, zelle, stelle) {
   if (zelle.art === VERWEIS_ARTEN.kennung) {
     const gefunden = loeseKennung(ziel, zelle.wert);
     if (gefunden.ok) return { kennung: zelle.wert };
-    const grund = gefunden.grund === null ? {} : { grund: gefunden.grund };
-    return { befund: regelBefund(REGEL_LAGEN.verweisZielFehlt, { ...mitZiel, ...grund }) };
+    if (gefunden.grund === null) return nichtGefunden(ziel, mitZiel);
+    const { grund } = gefunden;
+    return { befund: regelBefund(REGEL_LAGEN.verweisZielFehlt, { ...mitZiel, grund }) };
   }
   // Ohne fachlichen Schlüssel gibt es nichts, worüber ein Schlüssel-Wert
   // aufgelöst werden könnte; der Wert trifft damit keinen Datensatz.
@@ -109,7 +120,7 @@ function loeseZelle(ziel, zelle, stelle) {
   if (key.length > 1)
     return { befund: regelBefund(REGEL_LAGEN.verweisSchluesselMehrteilig, mitZiel) };
   const treffer = schluesselTreffer(ziel, key[0], zelle.wert);
-  if (treffer.length === 0) return { befund: regelBefund(REGEL_LAGEN.verweisZielFehlt, mitZiel) };
+  if (treffer.length === 0) return nichtGefunden(ziel, mitZiel);
   if (treffer.length > 1)
     return {
       befund: regelBefund(REGEL_LAGEN.verweisMehrdeutig, {

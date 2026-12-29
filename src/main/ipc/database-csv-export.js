@@ -40,6 +40,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { findeZielTabelle } = require('../database/datensatz-liste.js');
 const { leseTabellenBestand } = require('../database/record-auftrag-bestand.js');
+const { teilFehltLage } = require('../database/record-auftrag-teile.js');
 const { LAGEN } = require('../database/record-auftrag-pruefung.js');
 const { tabelleZulaessig } = require('./database.js');
 const { zellenNachFeldern } = require('../../shared/database/record-block.js');
@@ -69,6 +70,9 @@ const CSV_AUSGABE_CODES = Object.freeze({
   // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
   // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
   teilPasstNicht: 'csvTeilPasstNicht',
+  // 4T-003494: Der geteilten Tabelle fehlt eine Datei, mit `datei`. Ohne die
+  // Abweisung hielte der Anwender eine unvollständige Ausgabe für vollständig.
+  teilFehlt: 'csvTeilFehlt',
   nichtSchreibbar: 'csvNichtSchreibbar',
 });
 
@@ -186,6 +190,9 @@ function registerDatabaseCsvExportIpc(handle, deps) {
     if (!bestand.ok && bestand.lage.code === LAGEN.teilPasstNicht)
       return abgewiesen(CSV_AUSGABE_CODES.teilPasstNicht, { datei: bestand.lage.datei });
     if (!bestand.ok) return abgewiesen(CSV_AUSGABE_CODES.lesenFehlgeschlagen);
+    const unvollstaendig = teilFehltLage(bestand);
+    if (unvollstaendig !== null)
+      return abgewiesen(CSV_AUSGABE_CODES.teilFehlt, { datei: unvollstaendig.datei });
     const gefasst = csvZeilenAusBestand(bestand, { schutz: params.schutz });
     if (!gefasst.ok) return gefasst;
 

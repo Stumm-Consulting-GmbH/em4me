@@ -11,8 +11,8 @@ Der Linter markiert zehn typische Mängel dezent im Editor (Quellcode-, Geteilt-
 | Bare URL | `Siehe https://example.org dazu.` | `Siehe [Beispiel](https://example.org) dazu.` |
 | Leerer Link-Text | `[](https://example.org)` | `[Beispiel](https://example.org)` |
 | Fehlender Alt-Text | `![](bild.png)` | `![Architektur-Skizze](bild.png)` |
-| Wiki-Link ohne Ziel | `[[Tippfehler-Name]]` | `[[Projektplan]]` (existierende Datei) |
-| Defekter Wiki-Anker | `[[Projektplan#Fehlt]]` | `[[Projektplan#Meilensteine]]` (existierender Anker) |
+| Verweis oder Einbettung ohne Ziel | `[[Tippfehler-Name]]`, `![[fehlt.png]]`, `[Text](fehlt.md)` | `[[Projektplan]]` (existierende Datei) |
+| Defekter Anker | `[[Projektplan#Fehlt]]`, `[Text](Projektplan.md#fehlt)` | `[[Projektplan#Meilensteine]]` (existierender Anker) |
 | Name passt auf mehrere Dateien | `[[Protokoll]]` (`Projekt-A/Protokoll.md` und `Projekt-B/Protokoll.md` im Bereich) | `[[Projekt-A/Protokoll]]` (Pfad im Verweis) |
 | Mehrdeutiger Datensatz-Name | `[[Personen#^Anna Muster]]` (zwei Datensätze mit dieser Anzeige-Form) | `[[Personen#^r-00042]]` (Kennung des gemeinten Datensatzes) |
 | Block-Anker verdeckt einen Datensatz | `[[Personen#^Bert]]` (Block-Anker `^Bert` in der Tabellen-Datei) | `[[Personen#^r-00002]]` (Kennung des Datensatzes) |

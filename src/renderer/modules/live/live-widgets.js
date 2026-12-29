@@ -28,8 +28,10 @@ import { computeCalloutScan } from './live-scans.js';
 import { computeLiveHeadingNumbers } from './live-heading-numbers.js';
 import { runLezerPass } from './live-pass-lezer.js';
 import { runInlinePasses } from './live-pass-inline.js';
-import { runCalloutPasses } from './live-pass-callouts.js';
+import { boxIstText, boxKlappEffekt, liveBoxKlappField } from './live-box-klappen.js';
+import { ohneTitelAuszeichnung, runCalloutPasses } from './live-pass-callouts.js';
 import { runLateInlinePasses } from './live-pass-inline-late.js';
+import { runSchriftbildPass } from './live-pass-schriftbild.js';
 import { liveBasePathFacet, liveBlockWidgetsField } from './live-block-field.js';
 // 4T-002351 (Epic 3E-000184): Kopfzeile mit Prüf-Anzeige über dem workflow-Block.
 import { workflowKopf } from '../workflows/workflow-kopf.js';
@@ -97,9 +99,13 @@ export function buildLivePreviewDecorationsImpl(view) {
   // und fallen damit auf die normale Blockquote-Decoration zurueck.
   // 4T-000293: bei deaktivierter Callout-Erweiterung ist der Scan leer —
   // Callout-Bloecke werden zu normalen Blockquotes (Paritaet zum Render).
-  const { calloutLines, calloutInfos } = isExtensionActive('callouts')
+  const { calloutLines, calloutInfos: boxKandidaten } = isExtensionActive('callouts')
     ? computeCalloutScan(state.doc)
     : { calloutLines: new Set(), calloutInfos: [] };
+  // 4T-003250: Eine Box im Code, im privaten Kommentar oder im Kopf-Block ist Text.
+  const calloutInfos = boxKandidaten.filter(
+    (info) => !boxIstText(state, info.headerLineNo, info.praefix),
+  );
   // 4T-000084: KaTeX-Block-Ranges nur fuer den Konflikt-Check im Inline-
   // Math-Pass. Die eigentliche Block-Decoration kommt aus dem separaten
   // liveMathBlockField (StateField), weil ViewPlugins keine block:true-
@@ -129,6 +135,8 @@ export function buildLivePreviewDecorationsImpl(view) {
     mathBlockRanges,
     commentRanges,
     headingNumberByLine,
+    geteilteKnoten: new Set(),
+    titelZonen: [],
     from: 0,
     to: 0,
     text: '',
@@ -145,20 +153,30 @@ export function buildLivePreviewDecorationsImpl(view) {
     ctx.wikiSpans = [];
     ctx.attrSpans = [];
     ctx.criticSpans = [];
-    // Die Reihenfolge der vier Pässe ist semantiktragend und entspricht
-    // exakt der Reihenfolge der früheren Kernfunktion: Lezer-Baum, erster
-    // Inline-Block, Block-Pässe, zweiter Inline-Block.
+    // Die Reihenfolge der Pässe ist semantiktragend und entspricht der
+    // früheren Kernfunktion: Lezer-Baum, erster und zweiter Inline-Block.
     runLezerPass(ctx);
     runInlinePasses(ctx);
-    runCalloutPasses(ctx);
     runLateInlinePasses(ctx);
+    // Zuletzt, weil er die Bausteine der übrigen Durchläufe liest (4T-003254).
+    runSchriftbildPass(ctx);
+  }
+  // 4T-003250: Die Boxen laufen einmal über den ganzen Ausschnitt. Ein Block-Widget
+  // (Tabelle, Code) teilt ihn in mehrere Sichtbereiche; je Sichtbereich gelaufen,
+  // stünden Symbol und Titel einer Box mehrfach da. Ihre Bausteine stehen für
+  // sich, weil der Titel von den übrigen Durchläufen frei bleibt.
+  const boxRanges = [];
+  if (view.visibleRanges.length > 0) {
+    ctx.from = view.visibleRanges[0].from;
+    ctx.to = view.visibleRanges.at(-1).to;
+    runCalloutPasses({ ...ctx, ranges: boxRanges });
   }
   // KaTeX-Block-Decorations werden separat ueber liveMathBlockField
   // bereitgestellt. CodeMirror 6 verbietet im ViewPlugin sowohl
   // block:true-Decorations als auch jeden Replace, dessen Range einen
   // Zeilenumbruch ueberspannt ("Decorations that replace line breaks may
   // not be specified via plugins"). Beides geht nur ueber StateField.
-  return Decoration.set(ranges, true);
+  return Decoration.set([...ohneTitelAuszeichnung(ctx), ...boxRanges], true);
 }
 
 export const livePreviewPlugin = ViewPlugin.fromClass(
@@ -182,7 +200,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
       // 4T-000087: Explizite Re-Build-Trigger (z.B. nach Sprach-Wechsel).
       for (const tr of update.transactions) {
         for (const e of tr.effects) {
-          if (e.is(liveRebuildEffect)) {
+          if (e.is(liveRebuildEffect) || e.is(boxKlappEffekt)) {
             this.decorations = buildLivePreviewDecorations(update.view);
             return;
           }
@@ -192,6 +210,8 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
   },
   {
     decorations: (v) => v.decorations,
+    // 4T-003250: Der Box-Durchlauf liest den Klapp-Zustand; beide gehören zusammen.
+    provide: () => liveBoxKlappField,
   },
 );
 

@@ -15,6 +15,7 @@
 'use strict';
 
 const path = require('node:path');
+const { KEIN_UTF8 } = require('../documents/text-bytes');
 const selbstSchreib = require('../documents/self-write');
 const { urteileDefinitionVorab } = require('../documents/schreib-reihe');
 const { isInFolder, planeTeilung, fremdeTeilDatei } = require('../documents/document-parts-io');
@@ -66,6 +67,12 @@ function erzeugeSpeicherWege(deps) {
     if (!stand.ok && stand.code === 'part-missing') {
       const fehlend = stand.fehlenderTeil !== undefined ? [stand.fehlenderTeil] : [];
       return { antwort: { ok: false, reason: 'partsMissing', fehlend } };
+    }
+    // 4T-003456 (Story 4S-001314): Die Datei oder einer ihrer Teile liesse sich
+    // nicht unveraendert zurueckschreiben. Das gilt auch ohne `expected` und fuer
+    // ein erzwungenes Speichern; keine Antwort des Anwenders erlaubt es.
+    if (stand.reason === KEIN_UTF8) {
+      return { antwort: bausteinAntwort(owner, { ...stand, pfad: stand.pfad || absolute }) };
     }
     // Laesst sich der Stand nicht lesen, obwohl er geprueft werden soll,
     // wird nicht blind geschrieben (eine fehlende Datei ist Neuanlage).
@@ -168,6 +175,11 @@ function erzeugeSpeicherWege(deps) {
         path.basename(ausgang.pfad || ''),
       );
       return { ok: false, code: ausgang.code, error: satz, satz, pfad: ausgang.pfad };
+    }
+    // 4T-003456: ohne `reason`, damit jeder Aufrufer den Fehler-Dialog mit dem
+    // Satz zum Code zeigt (speicher-fehler-inhalt.js).
+    if (ausgang.code === KEIN_UTF8) {
+      return { ok: false, code: KEIN_UTF8, error: KEIN_UTF8, pfad: ausgang.pfad };
     }
     // Der Teile-Schreiber meldet ein Ziel außerhalb des Ordners nur in `error`
     // (`writeDocumentParts` in document-parts-io.js); hier wird es zum Code.

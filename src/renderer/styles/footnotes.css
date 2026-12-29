@@ -201,7 +201,8 @@
 
    Aussenabstand und nicht Innenabstand, weil einzelne Zeilen-Arten (Zitat,
    Hinweisblock) einen eigenen Innenabstand fuehren; eine zweite Regel auf
-   derselben Eigenschaft haette sie ueberschrieben.
+   derselben Eigenschaft haette sie ueberschrieben. Diese Zeilen-Arten haben
+   deshalb weiter unten eigene Regeln (4T-003518).
 
    Nicht genommen wurde die Kurzform `text-indent: <laenge> hanging`. Sie
    beschreibt genau diesen Fall in einer Eigenschaft, bleibt in der
@@ -275,6 +276,48 @@
 .cm-editor .cm-line.cm-haengender-einzug:has(.cm-live-task-state),
 .cm-editor .cm-line.cm-live-aufgabe-folgezeile.cm-live-aufgabe-folgezeile-status {
   --kaestchen-ausgleich: calc(3ch - 0.85rem - 2px);
+}
+/* 4T-003518: Zeilen mit eigenem linken Balken tragen den Einzug als
+   Innenabstand. Sonst zöge der negative Erst-Zeilen-Einzug den Text über den
+   Balken, und der erste Buchstabe wäre verdeckt. 0.6em ist der Innenabstand
+   dieser Zeilen ohne Einzug.
+
+   Liste in einer Box mit drei Doppelpunkten: Der Balken gehört zur Box und
+   bleibt an ihrer Kante, eingerückt ist allein der Text. */
+.cm-editor .cm-line.cm-haengender-einzug.cm-live-doppelpunkt-box {
+  margin-left: calc(var(--box-tiefe, 0) * 1em);
+  padding-left: calc(0.6em + var(--haengender-einzug) - var(--kaestchen-ausgleich, 0px));
+}
+/* Hinweis-Box oder Zitat in einer Liste: Die ganze Box rückt ein, jede Zeile
+   gleich weit, auch eine Aufgabe in der Box. Liegt sie in einer Box mit drei
+   Doppelpunkten, kommt deren Schachtelungs-Einzug dazu. */
+.cm-editor
+  .cm-line.cm-haengender-einzug:is(.cm-live-callout, .cm-live-blockquote):not(
+    .cm-live-doppelpunkt-box
+  ) {
+  margin-left: calc(var(--haengender-einzug) + var(--box-tiefe, 0) * 1em);
+  padding-left: calc(0.6em + var(--haengender-einzug));
+  text-indent: calc(-1 * var(--haengender-einzug));
+}
+/* Ist die Einrückung samt `>` am Zeilen-Anfang verborgen, gibt es keine Marke,
+   hinter der die Fortsetzung stünde: Alle Bildschirm-Zeilen beginnen an
+   derselben Stelle, ein Zitat in einer Box mit drei Doppelpunkten unter dem
+   Text des Listenpunkts. Listen-Zeilen behalten ihre sichtbare Marke. */
+.cm-editor
+  .cm-line.cm-haengender-einzug.cm-live-blockquote.cm-live-doppelpunkt-box:not(
+    .cm-live-list-bullet,
+    .cm-live-list-number
+  ):has(> .cm-live-marker-hidden:first-child) {
+  text-indent: 0;
+}
+.cm-editor
+  .cm-line.cm-haengender-einzug:is(.cm-live-callout, .cm-live-blockquote):not(
+    .cm-live-doppelpunkt-box,
+    .cm-live-list-bullet,
+    .cm-live-list-number
+  ):has(> .cm-live-marker-hidden:first-child, > .cm-live-callout-icon:first-child) {
+  padding-left: 0.6em;
+  text-indent: 0;
 }
 /* Blockquote im Live-Modus: linker Akzent-Balken plus Einrueckung und
    gedaempfte Schrift. Akzent-Farbe ueber --syntax-quote (gleiche Quelle wie
@@ -354,10 +397,45 @@
   border-left: 4px solid var(--callout-accent);
   background: var(--callout-bg);
   padding-left: 0.6em;
+  /* 4T-003250: Der Text der Box ist im Quelltext Zitat-Text; hier steht er
+     aufrecht in der Textfarbe (mdHighlightStyle in live-deco.js). */
+  --zitat-farbe: var(--fg);
+  --zitat-schrift: normal;
 }
 .cm-editor .cm-line.cm-live-callout-header {
+  --zitat-farbe: var(--callout-accent);
   font-weight: 600;
   color: var(--callout-accent);
+}
+/* 4T-003250: Der eigene Titel erscheint roh; die Einfärbung des Quelltexts
+   (fett, Link, durchgestrichen) entfällt darin. */
+.cm-editor
+  .cm-line.cm-live-callout-header
+  span:not([class*='cm-live-']):not([class*='cm-live-'] *) {
+  color: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+/* 4T-003250: Klapp-Zeichen, Form wie in der gerenderten Ansicht. */
+.cm-editor .cm-live-callout-klapp {
+  display: inline-block;
+  padding: 0 0.5em;
+  cursor: pointer;
+}
+.cm-editor .cm-live-callout-klapp::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-right: 2px solid var(--callout-accent);
+  border-bottom: 2px solid var(--callout-accent);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.cm-editor .cm-live-callout-klapp.cm-live-callout-klapp-offen::after {
+  transform: rotate(45deg);
 }
 .cm-editor .cm-live-callout-icon {
   display: inline-flex;

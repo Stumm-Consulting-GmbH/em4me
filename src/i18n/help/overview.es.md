@@ -31,7 +31,7 @@ Bienvenido al manual de EM4me. Esta página de resumen es el punto de entrada; c
 
 - [Listas de tareas](tasks.md) — listas de tareas con estados estándar y ampliados.
 - [Recordatorios](reminders.md) — momentos de aviso en tareas con ⏰: diálogo de notificación y de recuperación en todas las ventanas con su origen, lista de recordatorios; el aviso solo funciona con la aplicación en ejecución.
-- [Eventos](events.md) — citas, cumpleaños y aniversarios en el documento: bloque de eventos con diferencias de tiempo escalonadas, hitos, filtros y cuatro vistas, agregación mediante frontmatter, vínculos.
+- [Eventos](events.md) — citas, cumpleaños y aniversarios en el documento: bloque de eventos con diferencias de tiempo escalonadas, hitos, filtros y seis vistas, agregación mediante frontmatter, vínculos.
 - [Sistemas de calendario](custom-calendars.md) — cronologías libremente definibles por área: bloques con calendarios paralelos, niveles con cinco tipos de relación, épocas, conversión, plantillas incluidas, sintaxis de valores en el documento y selector.
 
 ## Metadatos, datos y consultas

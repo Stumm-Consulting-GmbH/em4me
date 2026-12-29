@@ -15,19 +15,23 @@
 // 2. Die Länge jeder Meldung gegen die Anzeige: Die Zeilen-Zahl kommt aus der
 //    Stil-Regel (einzeilig, solange sie nicht umbricht), die Breite aus der
 //    kleinsten Fensterbreite. Geprüft wird jeder Schlüssel, den der Quelltext
-//    wörtlich an `showStatusbarHint` gibt, in allen fünf Sprachen; Platzhalter
+//    wörtlich an `showStatusbarHint` gibt, in allen fünf Sprachen, dazu jeder
+//    mit dem festen Anfang eines dort zusammengesetzten Schlüssels; Platzhalter
 //    zählen mit 20 Zeichen. Meldungen mit frei zusammengesetztem Text (Option
 //    `text`) erfasst der Wächter nicht; für sie bleibt der Hinweistext.
 // 3. Das Verhalten: Ist eine Meldung trotz Umbruch gekürzt, steht sie
 //    vollständig im Hinweistext beim Überfahren, und sie bleibt stehen,
 //    solange der Zeiger auf ihr liegt.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './api-stub.js';
 
-const { showStatusbarHint } = await import('../../../src/renderer/modules/views/views.js');
+const { showStatusbarHint, zeigeBegleitdateiHinweis } =
+  await import('../../../src/renderer/modules/views/views.js');
+
+const { loadTranslations } = await import('../../../src/renderer/i18n.js');
 
 const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SPRACHEN = ['de', 'en', 'fr', 'es', 'it'];
@@ -77,6 +81,9 @@ function meldungsSchluessel() {
     if (!f.endsWith('.js') || f.endsWith('.bundle.js')) continue;
     const text = fs.readFileSync(f, 'utf8');
     for (const m of text.matchAll(/showStatusbarHint\(\s*'([^']+)'/g)) keys.add(m[1]);
+    for (const m of text.matchAll(/showStatusbarHint\(\s*`([^`$]+)\$\{/g)) {
+      for (const key of Object.keys(TAFELN.de)) if (key.startsWith(m[1])) keys.add(key);
+    }
   }
   return keys;
 }
@@ -127,6 +134,10 @@ describe('Statusleisten-Meldung: Länge gegen die Anzeige', () => {
   it('findet die Meldungen im Quelltext', () => {
     expect(keys.size).toBeGreaterThan(50);
     expect(keys.has('outgoing.outsideDocumentFolder')).toBe(true);
+    for (const grund of ['defekt', 'gesperrt', 'sonstig']) {
+      expect(keys.has(`history.defectHint.${grund}`)).toBe(true);
+      expect(keys.has(`statusbar.backupFailed.${grund}`)).toBe(true);
+    }
   });
 
   for (const code of SPRACHEN) {
@@ -180,5 +191,115 @@ describe('Statusleisten-Meldung: Hinweistext und Zeiger', () => {
     el.dispatchEvent(new window.MouseEvent('mouseleave'));
     vi.advanceTimersByTime(1000);
     expect(el.classList.contains('visible')).toBe(false);
+  });
+});
+
+// 4T-003504 (AK7): Der Hinweis auf eine Begleitdatei, die nicht mehr
+// geschrieben wird, kommt während des Speicherns an; «Gespeichert» folgt sofort
+// danach im selben Feld und verdeckte ihn.
+describe('Ein Hinweis mit «halten» bleibt seine Dauer stehen', () => {
+  const feld = () => document.getElementById('statusbar-hint');
+  const sichtbar = () => feld().classList.contains('visible');
+  const zeige = (text, opts) => showStatusbarHint(null, { text, ...opts });
+
+  // Der Zustand der Meldung lebt im Modul; eine kurze Fehler-Meldung räumt ihn.
+  const raeume = () => {
+    vi.useFakeTimers();
+    for (const mass of ['scrollHeight', 'clientHeight']) delete feld()[mass];
+    zeige('', { duration: 1, error: true });
+    vi.advanceTimersByTime(1);
+  };
+  beforeEach(raeume);
+  afterEach(() => {
+    raeume();
+    vi.useRealTimers();
+  });
+
+  it('Eine gewöhnliche Meldung wartet und erscheint danach', () => {
+    vi.useFakeTimers();
+    zeige('ausgesetzt', { duration: 5000, error: true, halten: true });
+    zeige('erste', { duration: 1000 });
+    zeige('Gespeichert', { duration: 1000 });
+    expect(feld().textContent).toBe('ausgesetzt');
+    vi.advanceTimersByTime(4999);
+    expect(feld().textContent).toBe('ausgesetzt');
+    expect(sichtbar()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(feld().textContent).toBe('Gespeichert');
+    expect(feld().classList.contains('error')).toBe(false);
+    expect(sichtbar()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(sichtbar()).toBe(false);
+  });
+
+  it('Eine Fehler-Meldung ersetzt ihn sofort, danach wartet nichts mehr', () => {
+    vi.useFakeTimers();
+    zeige('ausgesetzt', { duration: 5000, error: true, halten: true });
+    zeige('Gespeichert', { duration: 1000 });
+    zeige('anderer Fehler', { duration: 2000, error: true });
+    expect(feld().textContent).toBe('anderer Fehler');
+    zeige('normal', { duration: 1000 });
+    expect(feld().textContent).toBe('normal');
+    vi.advanceTimersByTime(1000);
+    expect(sichtbar()).toBe(false);
+  });
+
+  it('Ohne «halten» ersetzt jede Meldung die vorige wie bisher', () => {
+    vi.useFakeTimers();
+    zeige('Fehler', { duration: 5000, error: true });
+    zeige('normal', { duration: 1000 });
+    expect(feld().textContent).toBe('normal');
+    vi.advanceTimersByTime(1000);
+    expect(sichtbar()).toBe(false);
+  });
+
+  it('Wer vor Ablauf ersetzt wird, erfährt es einmal; nach Ablauf nicht mehr', () => {
+    const verdraengt = vi.fn();
+    zeige('Ausweg', { duration: 12000, error: true, verdraengt });
+    vi.advanceTimersByTime(3000);
+    zeige('Gespeichert', { duration: 1000 });
+    expect(verdraengt).toHaveBeenCalledTimes(1);
+    zeige('Ausweg', { duration: 12000, error: true, verdraengt });
+    vi.advanceTimersByTime(12000);
+    zeige('Gespeichert', { duration: 1000 });
+    expect(verdraengt).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 4T-003504: Die Stelle, die den Grund in den Text übersetzt.
+describe('Hinweis «Begleitdatei wird nicht mehr geschrieben»', () => {
+  const feld = () => document.getElementById('statusbar-hint');
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  for (const code of SPRACHEN) {
+    it.each([
+      ['defekt', 'defekt'],
+      ['gesperrt', 'gesperrt'],
+      ['sonstig', 'sonstig'],
+      ['unbekannt', 'sonstig'],
+      [undefined, 'sonstig'],
+    ])(`Grund «%s» zeigt den Satz «%s» und bleibt stehen (${code})`, async (grund, satz) => {
+      vi.useFakeTimers();
+      vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => TAFELN[code] }));
+      await loadTranslations(code);
+      zeigeBegleitdateiHinweis({ path: 'C:\\Doku.md', grund });
+      const erwartet = TAFELN[code][`history.defectHint.${satz}`];
+      expect(erwartet).toBeTruthy();
+      showStatusbarHint('statusbar.saved');
+      vi.advanceTimersByTime(4999);
+      expect(feld().textContent).toBe(erwartet);
+      expect(feld().classList.contains('error')).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(feld().textContent).toBe(TAFELN[code]['statusbar.saved']);
+      vi.advanceTimersByTime(1000);
+    });
+  }
+
+  it('Die Meldung des Hauptprozesses führt zu genau diesem Hinweis', () => {
+    const quelle = fs.readFileSync(path.join(wurzel, 'src/renderer/modules/app-init.js'), 'utf8');
+    expect(quelle).toMatch(/api\.onMddDefect\(\((\w+)\) => \{\s*zeigeBegleitdateiHinweis\(\1\);/);
   });
 });

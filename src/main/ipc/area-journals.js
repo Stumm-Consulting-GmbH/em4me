@@ -21,6 +21,7 @@ const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 const { ergaenzeJournalProperties } = require('../../shared/journal-nachpflege');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { inDerReihe, mitErneutemVersuch, ersetzeVerglichen } = require('../documents/schreib-reihe');
+const { KEIN_UTF8 } = require('../documents/text-bytes');
 const selbstSchreib = require('../documents/self-write');
 // 4T-002949 (Story 4S-001088): Ein Journal-Eintrag aus einer Vorlage mit
 // Tabellen-Definition ergibt eine neue Definition.
@@ -417,6 +418,8 @@ function registerJournalIpc(handle, deps) {
     const abgewiesen = [];
     const zusammenstoesse = [];
     const belegt = [];
+    // 4T-003456: Einträge, die nicht in UTF-8 vorliegen und unverändert blieben.
+    const keinUtf8 = [];
     // 4T-002899: Einträge, die ein Fenster mit ungespeicherten Änderungen hält.
     // Sie zählen weder als geändert noch als Fehler; die Anzeige nennt sie in
     // einem eigenen Satz.
@@ -453,6 +456,7 @@ function registerJournalIpc(handle, deps) {
             abgewiesen.push({ relPath, urteil: urteilFuerAnzeige(ausgang.urteil) });
           } else if (ausgang.reason === 'collision') zusammenstoesse.push(relPath);
           else if (ausgang.reason === 'busy') belegt.push(relPath);
+          else if (ausgang.reason === KEIN_UTF8) keinUtf8.push(relPath);
         }
       } catch {
         fehler++;
@@ -467,6 +471,7 @@ function registerJournalIpc(handle, deps) {
       zusammenstoesse,
       belegt,
       ungespeichert,
+      keinUtf8,
     };
   });
 

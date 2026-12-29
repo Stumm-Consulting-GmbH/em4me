@@ -42,7 +42,10 @@ function createWorkflowKarteiWeiche(deps) {
   // Die Lauf-Marke vor dem ersten Schreiben: Jede Datei des Plans (Tabelle,
   // Beleg-Datei, neue Karte) wird mit ihrem neuen Inhalt gemerkt, damit nichts
   // davon einen Ereignis-Workflow auslöst (Muster `workflow-db-steps.js`).
+  // Als automatisch gekennzeichnet hält der Auftrag an einer Tabelle mit
+  // fehlender Datei immer an (4T-003494).
   const laufOptionen = {
+    automatisch: true,
     vorSchreiben: (dateien) => {
       for (const datei of dateien) merke(datei.pfad, datei.neu);
     },

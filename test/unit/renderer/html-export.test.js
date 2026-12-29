@@ -301,6 +301,41 @@ describe('bereiteInhaltVor — Bedien-Elemente, Bilder, Verweise, Diagramme', ()
     expect(z).toEqual({ verweise: 0, bilder: 0, diagramme: 0, formeln: false });
   });
 
+  it('entfernt Such- und Sortier-Zeile und Filter-Marken des Ereignis-Blocks, die Zähl-Zeile bleibt (4T-003288)', () => {
+    const w = inhalt(
+      [
+        '<div class="perspective-events">',
+        '<div class="pev-toolbar"><input class="pev-filter-text"><select class="pev-sort-select"></select></div>',
+        '<div class="pev-filter-chips"><span class="pev-filter-chip">Ohne</span></div>',
+        '<div class="pev-display"><table><tbody><tr><td>1</td></tr></tbody></table></div>',
+        '<div class="pev-filter-count">1 Eintrag</div>',
+        '</div>',
+      ].join(''),
+    );
+    bereiteInhaltVor(w, { uebersetze });
+    expect(w.querySelector('.pev-toolbar')).toBeNull();
+    expect(w.querySelector('.pev-filter-chips')).toBeNull();
+    expect(w.querySelector('.pev-filter-count').textContent).toBe('1 Eintrag');
+    expect(w.querySelectorAll('.pev-display td')).toHaveLength(1);
+  });
+
+  it('lässt die Verknüpfungs-Zahlen des Ereignis-Blocks mit Hinweistext stehen, Liste und Bearbeitungs-Knöpfe entfallen (4T-003290)', () => {
+    const w = inhalt(
+      [
+        '<div class="perspective-events"><table><tbody><tr><td class="pev-date">2026-01-05',
+        '<div class="pev-links"><button type="button" class="pev-link-num" data-ev-link="predecessor" title="Vorgänger:\n• 2026-02-01: Start">← 1</button></div>',
+        '<div class="pev-edit-links"><button type="button" class="pev-link-edit">← +</button></div>',
+        '<div class="pev-link-popup pev-link-numlist">Liste</div>',
+        '</td></tr></tbody></table></div>',
+      ].join(''),
+    );
+    bereiteInhaltVor(w, { uebersetze });
+    const zahl = w.querySelector('.pev-links .pev-link-num');
+    expect(zahl.textContent).toBe('← 1');
+    expect(zahl.getAttribute('title')).toBe('Vorgänger:\n• 2026-02-01: Start');
+    expect(w.querySelector('.pev-edit-links, .pev-link-edit, .pev-link-popup')).toBeNull();
+  });
+
   it('Aufgaben-Checkboxen bleiben sichtbar und werden gesperrt', () => {
     const w = inhalt(
       '<ul><li class="task-list-item"><input type="checkbox" checked> erledigt</li>' +

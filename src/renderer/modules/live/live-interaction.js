@@ -27,6 +27,7 @@ import {
   scrollToLineAfterOpen,
 } from '../views/anchor-navigation.js';
 import { activateLink } from '../views/link-navigation.js';
+import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 // 4T-002642 (Epic 3E-000397): Der Sprung über den Inhaltsverzeichnis-Block legt
 // einen Eintrag im Verlauf «Zurück» und «Vor» an, wie in der Lese-Ansicht.
 import { merkeSprung } from '../views/navigation-verlauf-bedienung.js';
@@ -39,6 +40,7 @@ import { performStatusToggle } from '../task-states.js';
 import { liveRebuildEffect } from './live-shared.js';
 // 4T-002558 (Epic 3E-000390): Überschriften für den Sprung aus dem Verzeichnis.
 import { tocUeberschriften } from './live-toc.js';
+import { dokumentDefinitionen } from './live-definitionen.js';
 import { findFootnoteDefinitionRange, findFootnoteDefinitionText } from './live-scans.js';
 
 // 4T-000087: i18n-Refresh-Hook. Wenn die App-Sprache zur Laufzeit umgeschaltet
@@ -84,6 +86,16 @@ document.addEventListener('scg:heading-numbering-changed', () => {
   }
 });
 
+// 4T-003294 (Epic 3E-000504): Schalter «Bisheriges Verhalten» der Ereignisse
+// bauen die Ereignis-Widgets neu; ihr Stand steht im Schlüssel des Widgets
+// (live-block-field.js), sonst bliebe das alte Bild stehen.
+document.addEventListener('scg:events-legacy-changed', () => {
+  for (const view of paneEditors) {
+    if (!view) continue;
+    view.dispatch({ effects: liveRebuildEffect.of(null) });
+  }
+});
+
 // 4T-000409 (Epic 3E-000077): Klick-Pfad der Abfrage-Treffer INNERHALB der Live-
 // Block-Widgets. MarkdownBlockWidget.ignoreEvent() laesst CodeMirror alle
 // Events aus dem Widget ignorieren — der fm-Zweig des livePreviewClickHandler
@@ -93,6 +105,33 @@ document.addEventListener('scg:heading-numbering-changed', () => {
 // MarkdownBlockWidget._enhance, live-widget-render.js). Block-Treffer tragen
 // data-fm-anchor ('^id'); nach dem Oeffnen springt die bestehende Anker-
 // Mechanik zum Block.
+//
+// 4T-003242 (Nachbesserung nach der Abnahme vom 2026-12-21): **Die Kopfzeile der
+// Ergebnis-Tabelle führt zum Quelltext der Abfrage.** Aus demselben Grund wie
+// oben setzt der Editor bei einem Klick in das Widget nie selbst die
+// Schreibmarke; der Block klappte deshalb auf keinen Klick auf, allein auf die
+// Pfeiltasten. Die Kopfzeile trägt keinen Treffer und setzt die Marke hier
+// selbst, an den Anfang der ersten Zeile der Abfrage (Muster
+// live-table-klick.js). Die Tabelle einer Dashboard-Kachel und einer Einbettung
+// bleibt außen vor: Ihr Quelltext ist nicht der Block, in dem sie steht.
+function abfrageKopfzelle(container, target) {
+  const zelle = target.closest('table.perspective-query-table > thead th');
+  if (!zelle || !container.contains(zelle)) return null;
+  return zelle.closest('.perspective-dashboard, .wiki-embed-md-body') ? null : zelle;
+}
+
+function zeigeAbfrageQuelltext(container, event) {
+  const editorEl = container.closest('.cm-editor');
+  const view = editorEl ? EditorView.findFromDOM(editorEl) : null;
+  if (!view) return;
+  const { doc } = view.state;
+  const zaun = doc.lineAt(view.posAtDOM(container));
+  const zeile = zaun.number < doc.lines ? doc.line(zaun.number + 1) : zaun;
+  event.preventDefault();
+  view.dispatch({ selection: { anchor: zeile.from }, scrollIntoView: true });
+  view.focus();
+}
+
 export function bindFrontmatterQueryClicks(container) {
   container.addEventListener('mousedown', (event) => {
     if (event.button !== 0) return;
@@ -118,7 +157,11 @@ export function bindFrontmatterQueryClicks(container) {
       return;
     }
     const fmItem = tgt.closest('[data-fm-path]');
-    if (!fmItem || !fmItem.dataset.fmPath) return;
+    if (!fmItem || !fmItem.dataset.fmPath) {
+      // 4T-003242: Ohne Treffer führt allein die Kopfzeile zum Quelltext.
+      if (abfrageKopfzelle(container, tgt)) zeigeAbfrageQuelltext(container, event);
+      return;
+    }
     const editorEl = container.closest('.cm-editor');
     const view = editorEl ? EditorView.findFromDOM(editorEl) : null;
     const paneIdx = view ? paneEditors.indexOf(view) : -1;
@@ -154,36 +197,52 @@ export function bindFrontmatterQueryClicks(container) {
 // nimmt. Den Vorrang vor der Zell-Bearbeitung hält der Zell-Editor selbst
 // (perspective-datatable-editor.js, onRootClick). Grids in einer Einbettung
 // bleiben außen vor; ihre Verweise beziehen sich auf die eingebettete Datei.
-function datentabellenVerweis(target) {
+//
+// 4T-003266 (Epic 3E-000498): Dieselben zwei Zuhörer gelten für die Verweise in
+// den Zellen einer Perspective-Tabelle; der Klick daneben öffnet den Block
+// (live-perspective-klick.js). Eine Zelle kann eine Einbettung tragen, deren
+// Verweise wie in der Lese-Ansicht gegen die eingebettete Datei gelten. Was
+// einen eigenen Klick-Weg hat, bleibt bei ihm: Treffer einer Abfrage und das
+// Inhaltsverzeichnis.
+const EIGENER_KLICK_WEG = '[data-fm-path], [data-fm-record-id], [data-task-action], .toc-block';
+
+function tabellenVerweis(target) {
   if (!(target instanceof Element)) return null;
-  const link = target.closest('.perspective-datatable td.pdt-cell a[href]');
-  return link && !link.closest('.wiki-embed-md-body') ? link : null;
+  const link = target.closest('a[href]');
+  if (!link) return null;
+  if (link.closest('.perspective-datatable'))
+    return link.closest('td.pdt-cell') && !link.closest('.wiki-embed-md-body') ? link : null;
+  return link.closest('table.perspective-table') && !link.closest(EIGENER_KLICK_WEG) ? link : null;
 }
 
-export function bindDatentabellenVerweisKlicks(container) {
+export function bindTabellenVerweisKlicks(container) {
   container.addEventListener('mousedown', (event) => {
-    if (event.button === 0 && datentabellenVerweis(event.target)) event.preventDefault();
+    if (event.button === 0 && tabellenVerweis(event.target)) event.preventDefault();
   });
   container.addEventListener('click', (event) => {
     if (event.button !== 0) return;
-    const link = datentabellenVerweis(event.target);
+    const link = tabellenVerweis(event.target);
     if (!link) return;
     const editorEl = container.closest('.cm-editor');
     const view = editorEl ? EditorView.findFromDOM(editorEl) : null;
     const paneIdx = view ? paneEditors.indexOf(view) : -1;
     if (paneIdx < 0) return;
     event.preventDefault();
-    activateLink(paneIdx, link.getAttribute('href'), link.classList.contains('wikilink'));
+    const basis = link.closest('.wiki-embed-md-body')?.dataset.embedBase || null;
+    // 4T-003267: die Roh-Kennung des Ankers reist mit (`data-anker`).
+    const istWiki = link.classList.contains('wikilink');
+    const anker = link.getAttribute('data-anker');
+    if (anker) activateLink(paneIdx, link.getAttribute('href'), istWiki, basis, { anker });
+    else activateLink(paneIdx, link.getAttribute('href'), istWiki, basis);
   });
 }
 
 // 4T-002558 (Epic 3E-000390): Klick-Pfad der Einträge des Inhaltsverzeichnis-
 // Blocks im Live-Widget, nach dem Muster der Datentabellen-Verweise darüber:
 // `mousedown` hält die Auswahl auf, die den Block sonst aufklappte, `click`
-// springt. Die Zeile kommt aus dem Platz des Eintrags in der Liste aller
-// Überschriften (data-toc-index, dieselbe Ermittlung wie für das Verzeichnis);
-// fehlt er, sucht der Anker-Weg der Verweise (findHeadingLineForSlug). Ein
-// Verzeichnis in einer Einbettung bleibt außen vor, es zeigt fremde Überschriften.
+// springt. Die Zeile sucht der Anker-Weg der Verweise (findHeadingLineForSlug);
+// ohne Treffer gilt der Platz des Eintrags in der Liste aller Überschriften
+// (data-toc-index). Ein Verzeichnis in einer Einbettung bleibt außen vor, es zeigt fremde Überschriften.
 function tocEintrag(target) {
   if (!(target instanceof Element)) return null;
   const link = target.closest('.toc-block a[href]');
@@ -205,9 +264,11 @@ export function bindTocKlicks(container) {
     event.preventDefault();
     const index = parseInt(link.dataset.tocIndex || '', 10);
     const anker = (link.getAttribute('href') || '').slice(1);
-    const liste = tocUeberschriften(view.state);
+    // 4T-003247 (Epic 3E-000498): Der Anker entscheidet. Der Platz ist nur der
+    // Rückfall ohne Anker (doppelte eigene Kennung), weil Editor-Baum und
+    // Pipeline nicht immer gleich viele Überschriften lesen.
     const zeile =
-      index >= 0 && index < liste.length ? liste[index].zeile : findHeadingLineForSlug(view, anker);
+      findHeadingLineForSlug(view, anker) || tocUeberschriften(view.state)[index]?.zeile;
     // 4T-002642: Vor dem Sprung die Stelle eintragen, danach der Besuch mit der
     // Ziel-Zeile; derselbe Sprung zu einer Überschrift wie über den Anker der
     // Lese-Ansicht. Eingehängt hier am Aufrufer, nicht in scrollEditorToLine.
@@ -273,7 +334,8 @@ export const livePreviewClickHandler = EditorView.domEventHandlers({
     // gar nicht erst an diese Handler gibt. Der Klick-Pfad laeuft jetzt ueber
     // bindFrontmatterQueryClicks (oben) direkt am Widget-Container.
     const linkEl = tgt.closest('[data-live-link-href]');
-    if (linkEl) {
+    // 4T-003253: Ein leeres Ziel führt nirgendhin; der Klick setzt die Marke.
+    if (linkEl && linkEl.getAttribute('data-live-link-href')) {
       const href = linkEl.getAttribute('data-live-link-href');
       const isWiki = linkEl.getAttribute('data-live-link-wikilink') === 'true';
       const paneIdx = paneEditors.indexOf(view);
@@ -281,7 +343,10 @@ export const livePreviewClickHandler = EditorView.domEventHandlers({
       event.preventDefault();
       // activateLink ist async, wir warten nicht — Handler darf synchron
       // true zurueckgeben, damit CodeMirror den Default-mousedown ueberspringt.
-      activateLink(paneIdx, href, isWiki);
+      // 4T-003267: die Roh-Kennung des Ankers reist mit (`data-anker`).
+      const anker = linkEl.getAttribute('data-anker');
+      if (anker) activateLink(paneIdx, href, isWiki, null, { anker });
+      else activateLink(paneIdx, href, isWiki);
       return true;
     }
     const refEl = tgt.closest('[data-live-footnote-id]');
@@ -336,15 +401,20 @@ export const livePreviewClickHandler = EditorView.domEventHandlers({
 // 4T-000082: Hover-Tooltip fuer Footnote-Verweise. Zeigt die Definition aus
 // dem Doc-Body als kleinen Tooltip; nutzt CodeMirrors hoverTooltip-API
 // (gleiche Infrastruktur wie der Linter-Tooltip aus 4T-000020).
-export const liveFootnoteHoverTooltip = hoverTooltip((view, pos) => {
-  const domAt = view.domAtPos(pos);
-  let el = domAt && domAt.node;
-  if (el && el.nodeType === 3) el = el.parentElement;
-  if (!(el instanceof Element)) return null;
-  const refEl = el.closest('[data-live-footnote-id]');
-  if (!refEl) return null;
-  const id = refEl.getAttribute('data-live-footnote-id');
-  const defText = findFootnoteDefinitionText(view.state.doc, id);
+// 4T-003251: Gesucht wird die Fußnote an der Stelle, nicht das Element; eine
+// ersetzte Stelle hat im Editor kein eigenes. Auf der Zeile der Schreibmarke
+// steht der Quelltext und damit kein Hinweis.
+export const liveFootnoteHoverTooltip = hoverTooltip((view, pos, side) => {
+  if (!isExtensionActive('footnotes')) return null;
+  const verweis = dokumentDefinitionen(view.state).fussnoten.find(
+    ({ from, to }) =>
+      (from < pos || (from === pos && side > 0)) && (pos < to || (pos === to && side < 0)),
+  );
+  if (!verweis) return null;
+  const zeile = view.state.doc.lineAt(verweis.from);
+  if (view.state.selection.ranges.some((r) => r.from <= zeile.to && r.to >= zeile.from))
+    return null;
+  const defText = verweis.inhalt ?? findFootnoteDefinitionText(view.state.doc, verweis.id);
   if (!defText) return null;
   return {
     pos,

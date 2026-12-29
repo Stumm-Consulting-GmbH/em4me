@@ -6,6 +6,7 @@
   "templates.noFolder": "No hay carpeta de plantillas configurada.",
   "templates.folderMissing": "La carpeta de plantillas configurada no se puede leer.",
   "templates.readFailed": "No se pudo leer la plantilla.",
+  "templates.notUtf8": "La plantilla no está en UTF-8 y no se puede utilizar. Guárdela como UTF-8 en otro programa.",
   "templates.newFile.title": "Nuevo archivo desde plantilla",
   "templates.newFile.description": "Nombre del nuevo archivo; '/' crea una subpágina.",
   "templates.newFile.placeholder": "Nombre de archivo",

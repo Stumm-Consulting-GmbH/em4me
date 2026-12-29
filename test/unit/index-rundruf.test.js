@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -235,10 +236,7 @@ describe('Verzeichnis-Beobachter meldet Dateien und Art (4T-002023)', () => {
     const alt = path.join(w, 'Alt.md');
     fs.writeFileSync(alt, '# Alt\n', 'utf8');
     let stand = backlinks.backlinksFor(alt, 'rundruf');
-    for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-      stand = backlinks.backlinksFor(alt, 'rundruf');
-    }
+    stand = await bisIndexSteht(stand, () => backlinks.backlinksFor(alt, 'rundruf'));
     expect(stand.status).toBe('ready');
     const eintrag = store.indexes.get(store.rootForActiveFile(alt));
     if (eintrag.watcher) await eintrag.watcher.close();

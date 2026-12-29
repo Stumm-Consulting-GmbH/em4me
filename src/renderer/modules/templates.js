@@ -346,7 +346,9 @@ export async function resolveFilledTemplate(relPath, contextBase, sourceKey) {
     read = null;
   }
   if (!read || !read.ok) {
-    showStatusbarHint('templates.readFailed', { duration: 3000, error: true });
+    // 4T-003456: Der Grund steht dabei, wenn die Vorlage nicht in UTF-8 vorliegt.
+    const satz = read?.error === 'keinUtf8' ? 'templates.notUtf8' : 'templates.readFailed';
+    showStatusbarHint(satz, { duration: 3000, error: true });
     return null;
   }
   const analysis = analyzeTemplate(read.content);

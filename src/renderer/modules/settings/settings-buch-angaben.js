@@ -160,6 +160,7 @@ export function angabenFehlerText(ergebnis) {
   const code = ergebnis && ergebnis.error;
   if (code === 'busy') return t('save.writeBusy');
   if (code === 'collision') return t('save.writeCollision');
+  if (code === 'keinUtf8') return t('save.notUtf8'); // 4T-003456
   return t('settings.bookInfo.writeFailed');
 }
 

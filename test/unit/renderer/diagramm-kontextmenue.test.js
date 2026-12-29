@@ -461,3 +461,39 @@ describe('Einträge des Menüs (chart-menu.js)', () => {
     expect(gerufen).toEqual(['chart.insert']);
   });
 });
+
+// 4T-003397 (Story 4S-000164 bzw. 4S-001024): Ein Block,
+// der im Quelltext mit einer Leerzeile endet, wird in der gerenderten Hälfte
+// wiedergefunden (gleiche Ursache wie beim Zell-Editor der Datentabelle und bei
+// den Ereignissen: Zahl der Zeilenenden am Schluss).
+describe('Block mit Leerzeile am Schluss (gerenderte Hälfte)', () => {
+  const MIT_LEERZEILE = DOK.replace('| März | 120 | 70 |\n', '| März | 120 | 70 |\n\n').replace(
+    'values: Einnahmen\n',
+    'values: Einnahmen\n\n',
+  );
+
+  it('Rechtsklick auf die Datentabelle: ein Eintrag «einfügen»', () => {
+    const { view, tab } = baueSpalte({ viewMode: 'split', doc: MIT_LEERZEILE });
+    const { menue } = rechtsklick(gerendert.zelle());
+    expect(menue.defaultPrevented).toBe(true);
+    expect(menueEintraege().map((e) => e.dataset.menuId)).toEqual(['chart-insert']);
+    expect(lageFuer(view, tab)).toMatchObject({ inDatentabelle: true, zeile: 3 });
+  });
+
+  it('Live-Modus: Rechtsklick auf Datentabelle und Diagramm, je ein Eintrag', () => {
+    const { view, tab } = baueSpalte({ doc: MIT_LEERZEILE });
+    rechtsklick(live.zelle());
+    expect(menueEintraege().map((e) => e.dataset.menuId)).toEqual(['chart-insert']);
+    expect(lageFuer(view, tab)).toMatchObject({ inDatentabelle: true, zeile: 3 });
+    hideContextMenu();
+    rechtsklick(live.diagramm());
+    expect(menueEintraege().map((e) => e.dataset.menuId)).toEqual(['chart-edit']);
+  });
+
+  it('Rechtsklick auf das Diagramm: ein Eintrag «bearbeiten»', () => {
+    const { view, tab } = baueSpalte({ viewMode: 'split', doc: MIT_LEERZEILE });
+    rechtsklick(gerendert.diagramm());
+    expect(menueEintraege().map((e) => e.dataset.menuId)).toEqual(['chart-edit']);
+    expect(lageFuer(view, tab)).toMatchObject({ diagrammGewaehlt: true, zeile: 12 });
+  });
+});

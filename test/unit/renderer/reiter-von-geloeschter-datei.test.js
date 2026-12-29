@@ -34,13 +34,6 @@ vi.mock('../../../src/renderer/modules/tabs/tabs.js', () => ({
   activatePane: () => aufrufe.push('activatePane'),
   activateTab: () => aufrufe.push('activateTab'),
   bestaetigeAufgabeDesInhalts: async () => true,
-  findTabAcrossPanes: (pfad) => {
-    for (let p = 0; p < zustand.panes.length; p++) {
-      const i = zustand.panes[p].tabs.findIndex((tab) => tab.path === pfad);
-      if (i >= 0) return { paneIdx: p, tabIdx: i };
-    }
-    return null;
-  },
 }));
 
 vi.mock('../../../src/renderer/modules/views/pane-render.js', () => ({

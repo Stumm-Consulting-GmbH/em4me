@@ -69,6 +69,7 @@ const {
   urteileDefinitionVorab,
   mitBegleitdatei,
 } = require('../documents/schreib-reihe');
+const { KEIN_UTF8 } = require('../documents/text-bytes');
 const { isInsideArea } = require('./area-path');
 const { readPartLine } = require('../../shared/document-parts.js');
 // 4T-001526 (Epic 3E-000169): Die Ersetzungs-Regel selbst liegt seit dem
@@ -611,6 +612,8 @@ function planeErsetzung(lauf, ziel, offsets, bezug, stand) {
 //                         Aussage wie bei einer Änderung seit der Vorschau; der
 //                         Anwender kann in beiden Fällen nur neu suchen.
 //   busy                  Grund \`belegt\`; die übrigen Dateien laufen weiter.
+//   keinUtf8              Grund `keinUtf8` (4T-003456): Die Datei liegt nicht in
+//                         UTF-8 vor, ohne Sicherung und ohne Schreiben.
 //   definitionAbgewiesen  Grund aus dem Urteil des Definitions-Schutzes
 //                         (4T-002906), ohne Sicherung und ohne Schreiben.
 //   sicherung             der Vor-Stand ließ sich nicht sichern.
@@ -619,6 +622,7 @@ function zeileFuerAusgang(ausgang) {
   const reason = ausgang && ausgang.reason;
   if (reason === 'collision') return { art: 'veraendert' };
   if (reason === 'busy') return { art: 'fehler', grund: 'belegt' };
+  if (reason === KEIN_UTF8) return { art: 'fehler', grund: KEIN_UTF8 };
   if (reason === 'definitionAbgewiesen') {
     return {
       art: 'fehler',

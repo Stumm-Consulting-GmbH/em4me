@@ -39,73 +39,28 @@
   white-space: nowrap;
   border: none;
   border-radius: 0.5em;
-  background: #f5f5f5;
-  color: #616161;
+  background: var(--ev-badge-bg);
+  color: var(--ev-badge-fg);
   font: inherit;
   font-size: 0.8em;
   padding: 0 0.45em;
   cursor: pointer;
   text-align: left;
 }
-[data-theme='dark'] .markdown-body .pev-event-chip {
-  background: #303030;
-  color: #bdbdbd;
+/* 4T-003289: Farben aus ereignis-farben.css, je Darstellung ihre Rolle: Monat
+   und Dashboard wie die Kennzeichnung, Woche, Zeitachse und Gantt-Diagramm mit
+   eigenen Werten. */
+.markdown-body .pev-cal-week .pev-event-chip {
+  background: var(--ev-week-bg);
+  color: var(--ev-week-fg);
 }
-.markdown-body .pev-event-chip[data-ev-cat='geburtstag'] {
-  background: #e8f5e9;
-  color: #1b5e20;
+.markdown-body .pev-timeline .pev-event-chip,
+.markdown-body .pev-gantt .pev-event-chip {
+  background: var(--ev-bar-bg);
+  color: var(--ev-bar-fg);
 }
-.markdown-body .pev-event-chip[data-ev-cat='todestag'] {
-  background: #eceff1;
-  color: #37474f;
-}
-.markdown-body .pev-event-chip[data-ev-cat='jahrestag'] {
-  background: #e3f2fd;
-  color: #0d47a1;
-}
-.markdown-body .pev-event-chip[data-ev-cat='jubilaeum'] {
-  background: #f3e5f5;
-  color: #6a1b9a;
-}
-.markdown-body .pev-event-chip[data-ev-cat='projekt'] {
-  background: #fff3e0;
-  color: #e65100;
-}
-.markdown-body .pev-event-chip[data-ev-cat='termin'] {
-  background: #e0f2f1;
-  color: #00695c;
-}
-.markdown-body .pev-event-chip[data-ev-cat='erinnerung'] {
-  background: #fffde7;
-  color: #8d6e0a;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='geburtstag'] {
-  background: #1e3a22;
-  color: #a5d6a7;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='todestag'] {
-  background: #2e3438;
-  color: #b0bec5;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='jahrestag'] {
-  background: #1a2c42;
-  color: #90caf9;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='jubilaeum'] {
-  background: #332038;
-  color: #ce93d8;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='projekt'] {
-  background: #3d2c17;
-  color: #ffcc80;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='termin'] {
-  background: #15332f;
-  color: #80cbc4;
-}
-[data-theme='dark'] .markdown-body .pev-event-chip[data-ev-cat='erinnerung'] {
-  background: #3a3413;
-  color: #fff59d;
+.markdown-body .pev-dash-cat .pev-badge::before {
+  background: var(--ev-stat);
 }
 /* Dashboard */
 .markdown-body .pev-dashboard {
@@ -150,6 +105,119 @@
   gap: 0.3em;
 }
 .markdown-body .pev-dash-count {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+/* Übersicht mit vier Kacheln (4T-003286). Die bisherige Übersicht darüber
+   bleibt für Schalter 5 «Bisheriges Verhalten» stehen. */
+.markdown-body .pev-dash-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 0.8em;
+  align-items: start;
+}
+.markdown-body .pev-dash-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6em 0.8em;
+  min-width: 0;
+}
+.markdown-body .pev-dash-card > .pev-dash-title {
+  margin-bottom: 0.4em;
+}
+.markdown-body .pev-dash-group {
+  margin-top: 0.5em;
+  color: var(--fg-muted);
+  font-size: 0.8em;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.markdown-body .pev-dash-title + .pev-dash-group {
+  margin-top: 0;
+}
+.markdown-body .pev-dash-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  width: 100%;
+  padding: 0.15em 0.3em;
+  border: 0;
+  border-left: 3px solid var(--ev-dot, var(--border));
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.markdown-body .pev-dash-row + .pev-dash-row {
+  margin-top: 0.15em;
+}
+.markdown-body .pev-dash-row:hover {
+  background: var(--bg-alt);
+}
+.markdown-body .pev-dash-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.markdown-body .pev-dash-sym {
+  flex: none;
+}
+.markdown-body .pev-dash-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.markdown-body .pev-dash-age,
+.markdown-body .pev-dash-day,
+.markdown-body .pev-dash-label {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.markdown-body .pev-dash-label {
+  color: var(--fg);
+}
+.markdown-body .pev-dash-total {
+  font-weight: bold;
+  margin-bottom: 0.3em;
+}
+.markdown-body .pev-dash-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.1em 0;
+}
+.markdown-body .pev-dash-stat-name {
+  flex: 0 0 9em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.markdown-body .pev-dash-bar {
+  flex: 1 1 auto;
+  height: 0.6em;
+  border-radius: 0.3em;
+  background: var(--bg-alt);
+  overflow: hidden;
+}
+.markdown-body .pev-dash-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0.3em;
+  background: var(--ev-stat, var(--fg-muted));
+}
+.markdown-body .pev-dash-stat .pev-dash-count {
+  flex: 0 0 2.5em;
+  text-align: right;
+}
+.markdown-body .pev-dash-fact {
+  margin-top: 0.3em;
   color: var(--fg-muted);
   font-size: 0.9em;
 }
@@ -205,14 +273,74 @@
 .markdown-body .pev-cal-day.pev-cal-out {
   opacity: 0.45;
 }
+/* 4T-003287: Wochenende und heute, nur an Tagen des laufenden Monats. */
+.markdown-body .pev-cal-day.pev-cal-weekend {
+  background: var(--bg-alt);
+}
 .markdown-body .pev-cal-day.pev-cal-today {
+  border: 2px solid var(--accent);
+  padding: 1px 2px;
+}
+.markdown-body .pev-cal-week .pev-cal-day.pev-cal-today {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+.markdown-body .pev-cal-day[data-ev-dayopen] {
+  cursor: pointer;
+}
+.markdown-body .pev-cal-day[data-ev-dayopen]:hover {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .markdown-body .pev-cal-num {
   color: var(--fg-muted);
   font-size: 0.85em;
   text-align: right;
+}
+.markdown-body .pev-cal-today .pev-cal-num {
+  align-self: flex-end;
+  min-width: 1.6em;
+  border-radius: 0.8em;
+  background: var(--accent);
+  /* --bg wie an der Heute-Marke der Zeitachse weiter unten. */
+  color: var(--bg);
+  font-weight: bold;
+  text-align: center;
+}
+/* Tagesbeschriftung der Woche: öffnet das Tagesfenster. */
+.markdown-body button.pev-cal-dayopen {
+  align-self: flex-end;
+  border: 1px solid transparent;
+  border-radius: 0.8em;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0 0.4em;
+  cursor: pointer;
+}
+.markdown-body .pev-cal-today button.pev-cal-dayopen {
+  background: var(--accent);
+  color: var(--bg);
+}
+.markdown-body button.pev-cal-dayopen:hover {
+  border-color: var(--accent);
+}
+/* Punkte im Monat, Farbe aus der Kategorie (ereignis-farben.css). */
+.markdown-body .pev-cal-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.markdown-body .pev-cal-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ev-dot);
+}
+.markdown-body .pev-cal-dot-more {
+  color: var(--fg-muted);
+  font-size: 0.8em;
+  line-height: 1;
 }
 .markdown-body .pev-cal-more {
   color: var(--fg-muted);
@@ -261,6 +389,108 @@
 .markdown-body .pev-tl-date {
   color: var(--fg-muted);
   font-size: 0.9em;
+  white-space: nowrap;
+}
+/* 4T-003285: Zeitachse. Monatsspalten und Zeit-Fläche teilen sich dieselbe
+   Breite; Punkte und Balken sitzen prozentual darauf (Inline-Position). Jede
+   Spur ist eine Zeile fester Höhe, die Heute-Linie liegt über allen Spuren. */
+.markdown-body .pev-ta-zoom {
+  margin-left: auto;
+  padding: 0 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.markdown-body .pev-ta-chart {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.markdown-body .pev-ta-months {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.markdown-body .pev-ta-col {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.15em 0.3em;
+  border-left: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 0.85em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.markdown-body .pev-ta-col:first-child {
+  border-left: none;
+}
+.markdown-body .pev-ta-col.pev-ta-current {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  color: var(--fg);
+  font-weight: bold;
+}
+.markdown-body .pev-ta-chart > .pev-dash-empty {
+  padding: 0.8em;
+  text-align: center;
+}
+.markdown-body .pev-ta-body {
+  position: relative;
+  padding: 1.3em 0 0.4em;
+}
+.markdown-body .pev-ta-track {
+  position: relative;
+  height: 1.7em;
+}
+.markdown-body .pev-ta-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ev-tl-dot);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.markdown-body .pev-ta-marker:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.markdown-body .pev-timeaxis .pev-event-chip.pev-chip-ta-bar {
+  position: absolute;
+  top: 0.15em;
+  bottom: 0.15em;
+  max-width: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.markdown-body .pev-ta-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.markdown-body .pev-ta-today-label {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 0.3em;
+  border-radius: 3px;
+  background: var(--accent);
+  /* --bg statt --accent-fg: Die Schrift auf der Akzent-Fläche muss auch auf
+     einer Folie stimmen, und dort setzt presentation.css nur die Variablen des
+     Inhalts (Wächter presentation-darstellung.test.js). */
+  color: var(--bg);
+  font-size: 0.75em;
+  line-height: 1.4;
   white-space: nowrap;
 }
 /* 4T-000722 (Epic 3E-000150): Gantt-Ansicht. Label-Spalte und Zeit-Fläche
@@ -348,6 +578,17 @@
   min-width: 2px;
   transform: translateY(-50%);
   border-radius: 0.25em;
+}
+/* 4T-003293: Der offene Balken (Eintrag ohne Ende vor heute) endet an der
+   Heute-Linie ohne Abrundung rechts und läuft dort samt Rahmen ins
+   Transparente aus; so unterscheidet er sich auf einen Blick vom Balken mit
+   Ende. Die Kategorie-Farbe bleibt. Reine Stilregel, also im HTML-Export
+   gleich. */
+.markdown-body .pev-event-chip.pev-chip-gantt-bar.pev-chip-gantt-open {
+  border-right: 0;
+  border-radius: 0.25em 0 0 0.25em;
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 1.5em);
+  mask-image: linear-gradient(to left, transparent, #000 1.5em);
 }
 .markdown-body .pev-event-chip.pev-chip-gantt-point {
   width: 0.75em;
@@ -507,4 +748,114 @@ button.pev-link-jump:hover {
 }
 .markdown-body tr.pev-jump-flash td {
   animation: pev-jump-flash 1.5s ease-out;
+}
+/* 4T-003287: Tagesfenster (events-day-dialog.js), ein Modal außerhalb des
+   Ereignis-Blocks; Rahmen und Schließ-Verhalten von bookmark-modal. */
+.pev-day-dialog {
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.pev-day-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1em;
+}
+.pev-day-title {
+  margin: 0 0 0.6em;
+}
+.pev-day-x {
+  border: none;
+  background: none;
+  color: var(--fg-muted);
+  font-size: 1.4em;
+  line-height: 1;
+  cursor: pointer;
+}
+.pev-day-x:hover {
+  color: var(--fg);
+}
+.pev-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+.pev-day-entry {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.5em 0.6em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.pev-day-entry-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+.pev-day-badge {
+  border-radius: 3px;
+  padding: 0 0.4em;
+  font-size: 0.85em;
+}
+.pev-day-text {
+  font-weight: bold;
+}
+.pev-day-notes {
+  white-space: pre-wrap;
+}
+.pev-day-span,
+.pev-day-origin,
+.pev-day-yearly,
+.pev-day-empty {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+.pev-day-edit {
+  align-self: flex-start;
+}
+
+/* 4T-003288 (Story 4S-000373): immer sichtbare Zeile mit Suche und
+   Sortier-Auswahl, Zeile der Filter-Marken, Kopf des Panels und der
+   hervorgehobene Filter-Umschalter, angelehnt an die .pev-filter-Stile in
+   abfragen-und-ereignisse.css. Der Block nimmt den Fokus für die Kürzel der
+   Filter-Leiste auf, ohne Fokus-Rahmen. */
+.markdown-body .perspective-events:focus {
+  outline: none;
+}
+.markdown-body .pev-toolbar,
+.markdown-body .pev-filter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0.2em 0;
+  font-size: 0.9em;
+}
+.markdown-body .pev-toolbar .pev-filter-text {
+  flex: 1 1 12em;
+  width: auto;
+}
+.markdown-body .pev-sort-select,
+.markdown-body .pev-sort-dir {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 1px 6px;
+}
+.markdown-body .pev-sort-dir:disabled,
+.markdown-body .pev-sort-select:disabled,
+.markdown-body .pev-filter-chips-label {
+  color: var(--fg-muted);
+}
+.markdown-body .pev-filter-head .pev-filter-title {
+  flex: 1;
+  font-weight: bold;
+}
+.markdown-body .perspective-events .pev-filter-toggle.has-filters {
+  opacity: 1;
+  color: var(--accent);
+  border-color: var(--accent);
 }

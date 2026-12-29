@@ -30,7 +30,7 @@ import { activateLink } from '../views/link-navigation.js';
 import { BLOCK_PROP_TYPES, keyDatalistId } from './block-props-context.js';
 // 4T-002129: zusammengesetzte Kurzhinweise, die dem Sprachwechsel folgen.
 import { setzeSprachSatz } from '../panels/panel-sprache.js';
-import { extractRowValue, scheduleSaveBlockProps } from './block-props-save.js';
+import { extractRowValue, leereFelder, scheduleSaveBlockProps } from './block-props-save.js';
 // 4T-001156 (Epic 3E-000219): dieselben Bau-Funktionen wie im Dokument-Panel —
 // die Parität der neuen Typen hängt damit an einer Quelle statt an zwei
 // gleichlautenden Kopien (Konzept 7.3).
@@ -78,7 +78,7 @@ export function refreshKeyDatalist(paneIdx, els, data) {
 // --- Eigenschafts-Felder (Properties-Editor-Muster) --------------------------
 
 export function buildFields(paneIdx, els, values, readOnly) {
-  els.blockPropsFields.innerHTML = '';
+  leereFelder(paneIdx, els);
   const data = values && typeof values === 'object' ? values : {};
   for (const key of Object.keys(data)) {
     // 4T-000449: definierte Felder (Datei-Auflösung, Blöcke erben sie) nutzen

@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const { createWorkflowFileSteps } = require('../../src/main/workflows/workflow-file-steps.js');
@@ -47,7 +48,10 @@ vi.mock('../../src/renderer/modules/app/app-state.js', () => ({
 }));
 vi.mock('../../src/renderer/modules/editor/editor.js', () => ({ paneEditors: [] }));
 vi.mock('../../src/renderer/modules/dialogs/dialogs.js', () => ({
-  showLinkPreviewDialog: () => {},
+  showLinkPreviewDialog: (opts) => {
+    gezeigt.vorschau = opts;
+    return true;
+  },
   showLinkReportDialog: (opts) => {
     gezeigt.bericht.push(opts);
   },
@@ -176,13 +180,8 @@ function welt() {
     // Wartet, bis der Index des Bereichs steht (Gegenprobe).
     async indexFertig() {
       backlinks.rootForActiveFile(abs('Notiz.md'), 'test', root);
-      const frist = Date.now() + 5000;
-      while (
-        backlinks.backlinksFor(abs('Notiz.md'), 'test', root).status === 'indexing' &&
-        Date.now() < frist
-      ) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      const frage = () => backlinks.backlinksFor(abs('Notiz.md'), 'test', root);
+      await bisIndexSteht(frage(), frage);
       expect(indexAblage.resolveRootInfo(abs('Notiz.md'), root).root).toBe(root);
     },
   };
@@ -255,6 +254,59 @@ describe('Bild umbenennen bei Index im Aufbau: Bericht, Buch und Workflow nennen
     expect(gezeigt.hinweise).toEqual([
       expect.objectContaining({ key: null, text: 'linkUpdate.report.ohneIndex 2 ‹Notiz.md›' }),
     ]);
+  });
+
+  // 4T-003456: ebenso ein Dokument, das nicht in UTF-8 vorliegt.
+  it('das Journal behält die Angabe `keinUtf8` über Prüfen, Schreiben und Lesen', () => {
+    const zeile = { line: 5, command: 'move', path: 'P/neu.md' };
+    const keinUtf8 = { anzahl: 2, name: 'Alt.md' };
+    const run = normalizeRun({ status: 'ok', journal: [{ ...zeile, keinUtf8 }] });
+    const container = mddStore.recordWorkflowRun({}, run, 0);
+    const [gelesen] = mddStore.getWorkflowRun(container).lastRun.journal;
+    expect(gelesen).toMatchObject({ keinUtf8 });
+    const falsch = { ...zeile, keinUtf8: { anzahl: 0, name: 'Alt.md' } };
+    expect(normalizeRun({ status: 'ok', journal: [falsch] }).journal[0]).toEqual(zeile);
+  });
+
+  it('das Verschieben im Buch meldet ein Dokument ohne UTF-8', async () => {
+    const { moveChapterFile } = await import('../../src/renderer/modules/books/book-repair.js');
+    const failed = [{ path: ohneIndex.erstes, error: 'keinUtf8', code: 'keinUtf8' }];
+    buchKanal.antwort = { ok: true, linkUpdate: { updated: [], failed } };
+    expect(await moveChapterFile('P/plan.png')).toBe(true);
+    expect(gezeigt.hinweise).toEqual([
+      expect.objectContaining({ key: null, text: 'linkUpdate.report.keinUtf8' }),
+    ]);
+  });
+
+  // 4T-003456: Vorschau und Bericht nennen die Datei mit Name und Grund.
+  it('die Vorschau nennt eine Datei ohne UTF-8 mit Grund', async () => {
+    const { api } = await import('../../src/renderer/modules/app/api.js');
+    api.renameLinkUpdatePreview = async () => ({
+      ok: true,
+      items: [
+        { path: ohneIndex.erstes, count: 1, keinUtf8: true },
+        { path: '/B/Zwei.md', count: 1 },
+      ],
+    });
+    const { runLinkUpdatePreview } =
+      await import('../../src/renderer/modules/views/link-update.js');
+    expect(await runLinkUpdatePreview('/B/Alt.md', 'Neu')).toBe(true);
+    expect(gezeigt.vorschau.sections[0].rows).toEqual([
+      { text: 'Notiz.md', detail: 'linkUpdate.hits · linkUpdate.notUtf8' },
+      { text: 'Zwei.md', detail: 'linkUpdate.hits' },
+    ]);
+  });
+
+  it('der Bericht nennt eine Datei ohne UTF-8 unter «Nicht anpassbar» mit Grund', async () => {
+    const { showLinkUpdateReport } =
+      await import('../../src/renderer/modules/views/link-update.js');
+    const failed = [{ path: ohneIndex.erstes, error: 'keinUtf8', code: 'keinUtf8' }];
+    const result = { ok: true, renamed: ['/B/Neu.md'], linkUpdate: { updated: [], failed } };
+    await showLinkUpdateReport(result, { ohneNachzug: true });
+    const abschnitt = gezeigt.bericht[0].sections.find(
+      (s) => s.title === 'linkUpdate.report.failed',
+    );
+    expect(abschnitt.rows).toEqual([{ text: 'Notiz.md', detail: 'save.notUtf8' }]);
   });
 
   it('der Workflow nennt es in der Statusleiste und im Journal des Laufs', async () => {

@@ -180,6 +180,20 @@ describe('Begleitdatei des Buches: Platz, Vergleich und erneuter Versuch (4T-002
     expect(fs.readFileSync(settingsPath, 'utf8')).toBe(vorher);
   });
 
+  it('Begleitdatei nicht in UTF-8: «keinUtf8», ihre Bytes bleiben (4T-003456)', async () => {
+    const bookDir = buch(ordner(), 'Reise', ['a.md']);
+    const settingsPath = path.join(bookDir, BOOK_SETTINGS_FILENAME);
+    const text = fs.readFileSync(settingsPath, 'utf8').replace('Reise.md', 'Öl.md');
+    const bytes = Buffer.from(text, 'latin1');
+    fs.writeFileSync(settingsPath, bytes);
+
+    expect(await books.applyTreeOp(bookDir, { type: 'remove', path: 'a.md' })).toEqual({
+      ok: false,
+      error: 'keinUtf8',
+    });
+    expect(fs.readFileSync(settingsPath).equals(bytes)).toBe(true);
+  });
+
   it('neues Kapitel: die Datei entsteht einmal, das Einhängen läuft am frischen Stand erneut', async () => {
     const bookDir = buch(ordner(), 'Reise', ['a.md']);
     const settingsPath = path.join(bookDir, BOOK_SETTINGS_FILENAME);

@@ -72,9 +72,11 @@ const istText = (wert) => typeof wert === 'string' && wert !== '';
 export function meldungText(antwort) {
   const a = antwort && typeof antwort === 'object' ? antwort : {};
   // A4: Ein Behälter in Fluss-Schreibweise lässt sich nicht sicher kürzen.
+  // 4T-003456: Eine Datei, die nicht in UTF-8 vorliegt, trüge Ersatzzeichen.
+  const eigene = { behaelterInline: 'zusammenstellenInline', keinUtf8: 'zusammenstellenKeinUtf8' };
   const code =
-    a.code === 'zusammenstellenAbgewiesen' && a.grund === 'behaelterInline'
-      ? 'zusammenstellenInline'
+    a.code === 'zusammenstellenAbgewiesen' && Object.hasOwn(eigene, String(a.grund))
+      ? eigene[a.grund]
       : a.code;
   const allgemein = t(`${P}error.unavailable`);
   const key = `${P}error.${code}`;

@@ -230,7 +230,7 @@ Verglichen wird wie in jeder Abfrage: eine Zahl als Zahl, ein Datum und eine Uhr
 
 **Beim Speichern durch die Anwendung wirken die Regeln hart.** Geprüft wird der Datensatz, wie er nach der Änderung dastünde, mit allen seinen Feldern und nicht nur den geänderten. Verletzt er eine Regel, wird die Änderung abgewiesen. Die Meldung nennt bei einer Feld-Regel das Feld, den Wert und die Regel, bei einer Regel unter `checks` den Datensatz und die Regel, und sie hängt den Meldungstext an, wenn die Regel einen hat. Das Löschen prüft keine Regel.
 
-**Beim Lesen wirken sie weich.** Ein Wert, der eine Feld-Regel verletzt, wird in der Anzeige gekennzeichnet wie ein Wert, der nicht zu seinem Typ passt; die Zelle zeigt ihren Text unverändert, der Datensatz bleibt sichtbar, und an der Datei ändert sich nichts. Ebenso gekennzeichnet ist eine leere Zelle eines Feldes mit `required`. Regeln unter `checks` wirken beim Lesen nicht, weil sie keine einzelne Zelle haben, die sich kennzeichnen ließe.
+**Beim Lesen wirken sie weich.** Ein Wert, der eine Feld-Regel verletzt, wird in der Anzeige gekennzeichnet wie ein Wert, der nicht zu seinem Typ passt; die Zelle zeigt ihren Text unverändert, der Datensatz bleibt sichtbar, und an der Datei ändert sich nichts. Ebenso gekennzeichnet ist eine leere Zelle eines Feldes mit `required`. In Abfragen, Summen und anderen verdichteten Werten gilt ein solcher Wert als fehlend, der Datensatz bleibt in der Trefferliste. Alle regelwidrigen Werte nennt die Konsistenz-Prüfung. Regeln unter `checks` wirken beim Lesen nicht, weil sie keine einzelne Zelle haben, die sich kennzeichnen ließe.
 
 ## Bedingte Bearbeitbarkeit
 
@@ -657,7 +657,7 @@ Wer den Steckbrief so ändert, dass die eigene Rolle nicht an allen Tabellen `de
 
 ### Mehrere Steckbriefe
 
-Eine Datenbank hat genau einen Steckbrief. Liegen im Bereich mehrere Dateien mit dem Behälter `db-database`, etwa nach dem Kopieren eines Steckbriefs, lässt sich nicht bestimmen, welche Rollen gelten. Die Anwendung weist dann jede Änderung ab, die eine Berechtigung verlangt: Datensätze anlegen, ändern und löschen, eine geänderte Definition speichern und eine Tabellen-Datei oder einen Steckbrief entfernen. Lesen und Suchen bleiben möglich. Die Übersicht der Datenbank nennt unter den Fehlerlagen alle Steckbriefe mit ihren Dateien und den Weg heraus, und die Zeile «Eigene Rolle» fehlt, solange es mehr als einen gibt.
+Eine Datenbank hat genau einen Steckbrief. Liegen im Bereich mehrere Dateien mit dem Behälter `db-database`, etwa nach dem Kopieren eines Steckbriefs, lässt sich nicht bestimmen, welche Rollen gelten. Die Anwendung weist dann jede Änderung ab, die eine Berechtigung verlangt: Datensätze anlegen, ändern und löschen, eine geänderte Definition speichern und eine Tabellen-Datei oder einen Steckbrief entfernen. Lesen und Suchen bleiben möglich. Die Übersicht der Datenbank nennt unter den Fehlerlagen alle Steckbriefe mit ihren Dateien und den Weg heraus, und die Zeile «Eigene Rolle» fehlt, solange es mehr als einen gibt. Auch die Maske eines Datensatzes und die Listen-Maske nennen diesen Grund und den Weg heraus.
 
 Zur Auflösung entfernen Sie die überzähligen Steckbriefe, bis genau einer bleibt; dessen Rollen gelten dann sofort wieder, ohne Neustart. Einen von mehreren Steckbriefen entfernen, verschieben oder umbenennen lässt die Anwendung nur zu, wenn Ihre Rolle in jedem von ihnen `define` an allen Tabellen hat. Fehlt das Recht in einem davon, nennt die Meldung die Rolle, das Recht und die Tabelle, und der überzählige Steckbrief lässt sich nur außerhalb der Anwendung entfernen, etwa im Dateimanager.
 
@@ -821,6 +821,8 @@ Ob ein Datensatz geändert werden darf, sagt die Angabe `editable` seiner Tabell
 
 Mit `create` in `allow` steht neben der Zähl-Zeile die Schaltfläche **«Neue Zeile»**. Sie setzt oben auf die gezeigte Seite eine leere Zeile, die in der Spalte «Datensatz» «Neu» zeigt, und beginnt dort die Bearbeitung. Der neue Datensatz bekommt seine Kennung wie in der Maske schon jetzt; in die Datei kommt er erst mit **«Speichern»**, und danach steht er dort, wo die Sortierung der Abfrage ihn einordnet, unter Umständen auf einer anderen Seite. **«Abbrechen»** entfernt die Zeile wieder.
 
+Über einer Kartei-Tabelle legt «Neue Zeile» eine Karteikarte an. Was Sie in der Spalte des Schlüssels eintragen, wird zugleich der Name ihrer Datei. Datei und Kennung entstehen erst mit «Speichern», und «Abbrechen» hinterlässt beides nicht. Bleibt der Schlüssel leer, ist er schon vergeben, taugt er nicht als Dateiname oder liegt unter dem Namen schon eine Datei, wird nichts angelegt; die Meldung steht an der Zeile, und Ihre Eingaben bleiben stehen. Hat die Tabelle keinen einteiligen Schlüssel oder ist er keine bearbeitbare Spalte der Liste, erscheint keine neue Zeile, und die Statuszeile verweist auf «Neue Karteikarte» in der Übersicht. Im Positions-Bereich einer Maske gilt dasselbe; ob der Name frei und zulässig ist, prüft die Anwendung dort beim Speichern der Maske.
+
 Mit `delete` in `allow` trägt jede änderbare Zeile **«Löschen»**. Die Anwendung sperrt den Datensatz und fragt unter der Zeile zurück wie die Maske: **«Ja, löschen»** löscht, und die Liste zeigt danach den Bestand ohne ihn; **«Nein»** lässt alles stehen. Ein Datensatz, auf den noch eine Verweis-Spalte zeigt, lässt sich auch hier nicht löschen: Die Meldung steht unter der Zeile, und die Zeile bleibt.
 
 Ohne `update` fehlen «Bearbeiten» und der Doppelklick, und ein Klick auf jede Zelle öffnet die Maske; «Neue Zeile» und «Löschen» bleiben, soweit `allow` sie erlaubt.
@@ -856,9 +858,13 @@ Vier Zusagen gelten dabei, und drei davon sagen, was **nicht** geschieht:
 - Geschnitten wird nur **zwischen zwei Datensätzen**, nie mitten in einem.
 - Ein Datensatz **wandert nie** in eine andere Datei. Neue Datensätze kommen hinten dazu, umverteilt wird nichts — damit bricht kein Verweis auf einen Datensatz.
 - Eine **vorgefundene Aufteilung wird nie umgebaut**, auch wenn sie mit einer anderen Schwelle entstanden ist.
-- Jede Folge-Datei nennt in ihrem Frontmatter die **Feld-Namen**, damit sie auch für sich allein lesbar bleibt. Diese Liste ist eine Lesehilfe und kein Vertrag: Widerspricht sie der Definition der ersten Datei, gilt die Definition, und der nächste Schreibvorgang bringt die Liste in Ordnung.
+- Jede Folge-Datei nennt in ihrem Frontmatter die **Feld-Namen**, damit sie auch für sich allein lesbar bleibt. Diese Liste ist eine Lesehilfe und kein Vertrag: Widerspricht sie der Definition der ersten Datei, gilt die Definition, und der nächste Schreibvorgang bringt die Liste in Ordnung. In einer von Hand angelegten Ersatz-Datei darf sie fehlen.
 
 Liegt neben einer aufgeteilten Tabelle eine Datei, die nur wie eine Folge-Datei heißt und keine passende Zuordnungs-Zeile im Dateikopf trägt, weist die Anwendung jedes Ändern und Ausgeben der Tabelle ab, nennt die Datei und schreibt nichts; ansehen lässt sich die Tabelle weiter. Gehört die Datei nicht dazu, benennen oder verschieben Sie sie; gehört sie dazu, stellen Sie ihre Zuordnungs-Zeile wieder her. Sind es mehrere, nennt die Meldung die nächste nach der Berichtigung.
+
+Fehlt von einer aufgeteilten Tabelle eine Datei, etwa weil ein Netz-Ordner noch nicht vollständig abgeglichen ist, hält die Anwendung vor dem Schreiben an und nennt die Datei. Das gilt für neue Datensätze, für einen geänderten Schlüssel-Wert, für das Hinzufügen, Verschieben und Löschen von Feldern, für die Aktualisierung aus einem Paket, für den Wechsel der Ablage-Form, für das Einlesen und Ausgeben und für das Löschen eines Datensatzes, auf den die fehlende Datei verweisen könnte. Vorhandene Datensätze lassen sich weiter ansehen und ändern; ein Workflow hält in jedem Fall an. Eine fehlende letzte Datei erkennt die Anwendung nur am Verzeichnis der Dateien in der Begleitdatei `.mdd` der Tabelle.
+
+Holen Sie die Datei zuerst zurück, aus dem Papierkorb oder aus einer Datensicherung, und legen Sie sie in den Ordner der Tabelle; danach gelingt derselbe Schritt. Erst wenn sie endgültig verloren ist, sind es auch ihre Datensätze. Kopieren Sie dann den Ordner der Tabelle als Sicherung und legen Sie eine Textdatei mit dem genannten Namen an, die nur den Dateikopf mit der Zuordnungs-Zeile enthält. Für die zweite Datei der Tabelle `Bücher.md` lautet die Zeile `doc-part: v1|2|Bücher`, eingefasst von je einer Zeile `---`; bei einer anderen Datei steht an der Stelle der `2` die Nummer aus ihrem Namen. Das gilt für die letzte Datei wie für jede andere. Danach gelingt derselbe Schritt, und neue Datensätze kommen wieder in die letzte Datei.
 
 Die Mechanik dahinter ist dieselbe wie bei der [Teilung großer Dokumente](document-parts.md); für Tabellen-Dateien gelten nur eine andere Schwelle und eine andere Schnittstelle.
 
@@ -986,7 +992,7 @@ Die Sicht selbst ist eine gewöhnliche Abfrage-Datei (Abschnitt «Abfrage-Dateie
 TABLE RECORDS seiten FROM "Bücher" WHERE autor = this.name SORT seiten DESC
 ```
 
-In der **Lese-Ansicht** steht jede Sicht unter dem Dateikopf und vor dem freien Text, als Block mit der Marke «Sicht» und dem Namen der Abfrage-Datei in der Kopfzeile; ein Klick auf den Namen öffnet die Abfrage-Datei. Der Block ist eine Ansicht: Er lässt sich nicht bearbeiten, und in die Datei der Karteikarte wird nichts geschrieben. Die Live-Ansicht zeigt keine Sicht. Das Ergebnis frischt wie jede Abfrage auf, wenn sich die Daten ändern; eine Änderung an der Abfrage-Datei selbst erscheint, wenn die Karteikarte das nächste Mal gezeichnet wird.
+In der **Lese-Ansicht** steht jede Sicht unter dem Dateikopf und vor dem freien Text, als Block mit der Marke «Sicht» und dem Namen der Abfrage-Datei in der Kopfzeile; ein Klick auf den Namen öffnet die Abfrage-Datei. Der Block ist eine Ansicht: Er lässt sich nicht bearbeiten, und in die Datei der Karteikarte wird nichts geschrieben. Die Live-Ansicht zeigt keine Sicht. Das Ergebnis frischt wie jede Abfrage auf, wenn sich die Daten ändern; eine gespeicherte Änderung an der Abfrage-Datei selbst und eine weitere Sicht in der Definition der Tabelle erscheinen an der geöffneten Karteikarte ohne weiteren Handgriff.
 
 **Einzeln geöffnet** meint `this.` die Abfrage-Datei selbst, wie bei jeder Abfrage-Datei; die Abfrage oben findet dort nichts, weil die Datei kein Feld `name` trägt. Ebenso bei einer Einbettung: Bettet eine Karteikarte die Datei mit `![[Bücher dieses Autors]]` ein, meint `this.` die Abfrage-Datei und nicht die Karteikarte. Den Bezug auf die Karteikarte gibt allein die Angabe `views`.
 
@@ -1001,7 +1007,7 @@ Die Maske gilt für eine Kartei-Tabelle wie für jede andere: die Standard-Maske
 Zwei Handgriffe führen zwischen Dokument und Maske hin und her:
 
 - In der Maske einer Karteikarte steht im Kopf **«Karteikarte öffnen»** an der Stelle von «Im Tabellen-Dokument zeigen» und öffnet ihr Dokument in der aktiven Spalte. Wie der ersetzte Handgriff steht er nur beim Lesen und nicht bei einer Neuanlage.
-- Das Kommando **«In der Maske öffnen»** in der Kommando-Palette öffnet die Maske der Karteikarte, die das aktive Dokument ist. An jedem anderen Dokument ist es nicht wählbar, ebenso solange der Bereich nach dem Öffnen noch eingelesen wird.
+- Das Kommando **«In der Maske öffnen»** in der Kommando-Palette öffnet die Maske der Karteikarte, die das aktive Dokument ist. An jedem anderen Dokument ist es nicht wählbar, ebenso solange der Bereich nach dem Öffnen noch eingelesen wird. Ist das Dokument eine Karteikarte, nennt der Eintrag in dieser Zeit den Grund, und ein belegtes Tastenkürzel meldet ihn in der Statuszeile.
 
 ### Grenzen der Kartei-Form
 
@@ -1205,6 +1211,7 @@ Vorschau und Bericht nennen jede dieser Abweichungen mit Zeile, Wert und Dateina
 - Eine Datei in einem anderen Ein-Byte-Zeichensatz als Windows-1252 wird trotzdem als Windows-1252 gelesen, und Umlaute können falsch ankommen. Speichern Sie eine solche Datei vorher als UTF-8.
 - Das Einlesen nimmt das Hochkomma vor `=`, `+`, `-`, `@`, einem Tabulator oder einem Wagenrücklauf in jeder Datei ab. Ein Text aus einer fremden Datei, der absichtlich mit einem Hochkomma und einem dieser Zeichen beginnt, verliert deshalb sein Hochkomma.
 - Zeilenumbrüche innerhalb eines Werts speichert die Anwendung einheitlich: Ein Wagenrücklauf aus der Datei, allein oder vor einem Zeilenvorschub, wird zum gewöhnlichen Zeilenumbruch.
+- Ein Zeilenumbruch ganz am Ende eines Werts bleibt in der letzten Spalte einer Tabelle in Tabellen-Form nicht erhalten: Er lässt sich dort nicht von der Leerzeile zwischen zwei Datensätzen unterscheiden. In jeder anderen Spalte und innerhalb eines Texts bleibt jeder Zeilenumbruch erhalten.
 
 ## Von der Datentabelle zur Datenbank-Tabelle
 

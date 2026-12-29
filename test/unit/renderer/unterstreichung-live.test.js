@@ -416,13 +416,16 @@ describe('Unterstreichung: Grenzen der Live-Ansicht', () => {
     }
   });
 
-  // Die Live-Ansicht zeichnet eine Hinweis-Box nur am Zeilenanfang oder wenig
-  // eingerückt (computeCalloutScan); unmittelbar hinter dem Listen-Zeichen
-  // bleibt ihr Titel gewöhnlicher Text eines Zitats.
-  it('unterstreicht den Titel einer Hinweis-Box, die sie selbst nicht erkennt', () => {
-    const text = '- > [!note] ++Titel++';
-    expect(gerendert(text)).not.toContain('[[');
-    expect(insBereiche(text)).toEqual(['Titel']);
+  // Seit 4T-003249 erkennt die Live-Ansicht eine Hinweis-Box auch unmittelbar
+  // hinter dem Listen-Zeichen, seit 4T-003250 ist ihr Titel reiner Text wie in der gerenderten
+  // Ansicht. Ohne Box-Kennung bleibt die Zeile ein Zitat (Gegenprobe).
+  it('unterstreicht den Titel einer Hinweis-Box im Listen-Eintrag nicht', () => {
+    const box = '- > [!note] ++Titel++';
+    expect(gerendert(box)).not.toContain('[[');
+    expect(insBereiche(box)).toEqual([]);
+    const zitat = '- > Text ++Titel++';
+    expect(gerendert(zitat)).toContain('[[');
+    expect(insBereiche(zitat)).toEqual(['Titel']);
   });
 
   it('trägt die Spanne über einen Zeilenwechsel in die Zeilen des Editors', () => {
@@ -491,6 +494,8 @@ describe('Nachbar-Konstrukte der Unterstreichung bleiben unverändert', () => {
       'cm-live-sub:2',
       'cm-live-sup:2',
       'cm-live-spoiler:zu',
+      // 4T-003254: Verdeckter Text bleibt es auch über einen Zeilenwechsel.
+      'cm-live-spoiler:a\nb',
     ]);
   });
 });

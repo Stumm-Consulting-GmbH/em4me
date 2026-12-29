@@ -317,8 +317,18 @@ test.describe('HB-08: Generierte Tastenkürzel-Seite', () => {
       await openManualPage(page, 'shortcuts');
       await expect(page.locator(SEL.activeTab0).locator('.tab-title')).toHaveText('Tastenkürzel');
       const body = page.locator(SEL.markdownBody0);
-      // Bekanntes Default-Binding der Suche (lokalisiert 'Strg+F').
-      await expect(body.locator('table code', { hasText: 'Strg+F' })).toHaveCount(1);
+      // Bekanntes Default-Binding der Suche (lokalisiert 'Strg+F'). Gezielt
+      // die Zeile der allgemeinen Suche: Seit 4T-003291 steht 'Strg+F' ein
+      // zweites Mal auf der Seite, als festes Kürzel im Ereignis-Block.
+      const zeileZu = (beschreibung) =>
+        body.locator('table tbody tr').filter({
+          has: page.locator('td:last-child', { hasText: beschreibung }),
+        });
+      const suche = zeileZu(/^Suche öffnen$/);
+      const ereignisSuche = zeileZu(/^Suche des Ereignis-Blocks fokussieren/);
+      await expect(suche).toHaveCount(1);
+      await expect(suche.locator('code')).toHaveText(['Strg+F']);
+      await expect(ereignisSuche.locator('code')).toHaveText(['Strg+F']);
 
       // Binding ueber die Einstellungs-Seite aendern (Muster HK-01):
       // search.open auf Strg+Alt+F — die offene Handbuch-Seite generiert
@@ -342,8 +352,10 @@ test.describe('HB-08: Generierte Tastenkürzel-Seite', () => {
       await page.locator('#btn-settings-ok').click();
       await expect(settingsPage).toBeHidden();
 
-      await expect(body.locator('table code', { hasText: 'Strg+Alt+F' })).toHaveCount(1);
-      await expect(body.locator('table code', { hasText: 'Strg+F' })).toHaveCount(0);
+      await expect(suche.locator('code')).toHaveText(['Strg+Alt+F']);
+      // Das feste Kürzel im Ereignis-Block folgt der Belegung nicht.
+      await expect(ereignisSuche.locator('code')).toHaveText(['Strg+F']);
+      await expect(body.locator('table code', { hasText: /^Strg\+F$/ })).toHaveCount(1);
     } finally {
       await closeApp(app, userData, { force: true });
     }

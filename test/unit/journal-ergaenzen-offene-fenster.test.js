@@ -174,6 +174,7 @@ describe('Einzeln beim Öffnen: Eintrag in einem Fenster offen (4T-002899, AK2)'
       relPath: REL,
       properties: ANGABEN,
       ungespeichert: [ziel],
+      keinUtf8: [],
     });
     expect(res).toEqual({ ok: true, geaendert: false, ungespeichert: true });
     expect(lies(ziel)).toBe(EINTRAG);
@@ -269,6 +270,7 @@ describe('Gesammelt über das Kommando (4T-002899, AK4 und AK8)', () => {
       zusammenstoesse: [],
       belegt: [],
       ungespeichert: [REL],
+      keinUtf8: [],
     });
     expect(lies(offen)).toBe(EINTRAG);
     expect(lies(unveraendertOffen)).toContain('journal: Tagebuch');
@@ -285,6 +287,7 @@ describe('Gesammelt über das Kommando (4T-002899, AK4 und AK8)', () => {
         { relPath: 'Journal/2026-12-18.md', properties: ANGABEN },
       ],
       ungespeichert: [offen],
+      keinUtf8: [],
     });
     expect(res.geaendert).toBe(1);
     expect(res.fehler).toBe(0);
@@ -308,6 +311,7 @@ describe('Gesammelt über das Kommando (4T-002899, AK4 und AK8)', () => {
       zusammenstoesse: [],
       belegt: [],
       ungespeichert: [],
+      keinUtf8: [],
     });
     expect(lies(ziel)).toContain('journal: Tagebuch');
   });

@@ -205,5 +205,8 @@
   "help.shortcut.databaseExportCsv": "Elegir una tabla de la base de datos y exportar sus registros como archivo CSV",
   "help.shortcut.databaseImportCsv": "Elegir una tabla de la base de datos e importar en ella un archivo CSV tras una vista previa",
   "help.shortcut.databaseExportPaket": "Exportar la base de datos del área con los datos, documentos e imágenes elegidos como archivo de paquete",
-  "help.shortcut.databaseImportPaket": "Importar un paquete de base de datos en un área sin base de datos tras una vista previa"
+  "help.shortcut.databaseImportPaket": "Importar un paquete de base de datos en un área sin base de datos tras una vista previa",
+  "help.shortcut.eventsSearch": "Llevar el foco a la búsqueda del bloque de eventos (foco en el bloque de eventos)",
+  "help.shortcut.eventsFilter": "Abrir los filtros avanzados del bloque de eventos (foco en el bloque de eventos)",
+  "help.shortcut.eventsReset": "Restablecer todos los filtros del bloque de eventos junto con la búsqueda (foco en el bloque de eventos, en el campo de búsqueda o con los filtros abiertos)"
 }

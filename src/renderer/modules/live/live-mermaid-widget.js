@@ -12,12 +12,8 @@ import { api } from '../app/api.js';
 // 4T-002404: Die Dateikopf-Zeile hat ein eigenes Modul (Größen-Budget von
 // render-mermaid.js); das Widget ruft sie ohne Pfad, also ohne Markierung.
 import { applyFrontmatterLine } from '../frontmatter-line.js';
-import {
-  cleanupMermaidLeftovers,
-  ensureMermaidConfigured,
-  loadMermaid,
-  mermaidHash,
-} from '../render-mermaid.js';
+import { istBildOhneMasse } from '../../../shared/mermaid-fence.js';
+import { loadMermaid, mermaidHash, zeichneInMessFlaeche } from '../render-mermaid.js';
 import { liveBlockCacheGet, liveBlockCacheSet } from './live-shared.js';
 // 4T-001722 (Epic 3E-000303): Höhen-Meldung an den Editor für Widgets, die
 // ihre Höhe nach dem Einhängen selbst ändern.
@@ -38,8 +34,8 @@ import { beobachteWidgetHoehe, loeseWidgetHoehenBeobachtung } from './live-widge
 //    den Render (beobachtet: Diagramme vermischten sich oder lieferten
 //    "Syntax error" trotz korrekter Quelle).
 // 6) KEIN body-weiter DOM-Cleanup in destroy() — das wuerde laufende
-//    Renders anderer Widgets killen. Cleanup laeuft periodisch via
-//    cleanupMermaidLeftovers (bestehende Render-Pane-Helper).
+//    Renders anderer Widgets killen. Den Cleanup macht die Mess-Flaeche
+//    nach jedem Lauf (zeichneInMessFlaeche).
 
 // Render-Queue: pro Widget einen Promise, der nach dem Vorgaenger
 // startet. So sind gleichzeitige Mermaid-Aufrufe ausgeschlossen.
@@ -59,6 +55,18 @@ export function enqueueMermaidRun(fn) {
     () => undefined,
   );
   return run;
+}
+
+// 4T-003239: Breite der Mess-Fläche in Pixeln. Gantt-Diagramme richten ihre
+// Zeichnung nach der Breite ihrer Umgebung; mit der Breite des Zielblocks wird
+// ihre Schrift in einer schmalen Spalte nicht verkleinert. Ohne Ziel oder bei
+// ausgeblendeter Ansicht gilt ein fester Wert.
+const MESS_BREITE_OHNE_ZIEL = 1200;
+export function messBreite(ziel) {
+  if (!ziel || !ziel.clientWidth) return MESS_BREITE_OHNE_ZIEL;
+  const stil = getComputedStyle(ziel);
+  const rand = (parseFloat(stil.paddingLeft) || 0) + (parseFloat(stil.paddingRight) || 0);
+  return ziel.clientWidth > rand ? ziel.clientWidth - rand : MESS_BREITE_OHNE_ZIEL;
 }
 
 export class MermaidBlockWidget extends WidgetType {
@@ -106,37 +114,29 @@ export class MermaidBlockWidget extends WidgetType {
       return;
     }
     if (this._destroyed) return;
-    ensureMermaidConfigured(mermaid, this.theme);
-    const inner = document.createElement('div');
-    inner.className = 'mermaid';
-    inner.textContent = this.source;
+    // 4T-003239: Gezeichnet wird in der Mess-Flaeche, nicht im Widget; die
+    // Live-Ansicht kann beim Zeichnen schon ausgeblendet sein. Der Platzhalter
+    // steht, bis das Bild fertig ist.
+    // fehlerWerfen zwingt mermaid bei Syntax-Fehlern zum throw — sonst
+    // zeichnet mermaid sein eigenes Bomb-SVG, und das landet faelschlich im
+    // Cache statt der Meldung im Widget.
+    let svg;
     try {
-      wrapper.replaceChild(inner, placeholder);
-    } catch (_) {
-      return; // Wrapper schon abgehaengt
-    }
-    // suppressErrors:false zwingt mermaid bei Syntax-Fehlern zum throw —
-    // sonst rendert mermaid sein eigenes Bomb-SVG in den Container, das
-    // landet faelschlich im Cache und der `translate(undefined,NaN)`-Bug
-    // aus dem Bomb-Render-Pfad floodet die Console.
-    try {
-      await mermaid.run({ nodes: [inner], suppressErrors: false });
+      const auftrag = { source: this.source, theme: this.theme, block: wrapper };
+      const [svgHtml] = await zeichneInMessFlaeche(mermaid, [auftrag], { fehlerWerfen: true });
+      const huelle = document.createElement('div');
+      huelle.innerHTML = svgHtml;
+      svg = huelle.querySelector('svg');
+      // Theoretisch unerreichbar mit fehlerWerfen, aber als Sicherheitsnetz
+      // behalten. R1-10 (4T-000185): lokalisiert.
+      if (!svg) throw new Error(t('live.mermaid.noSvg'));
     } catch (err) {
-      if (this._destroyed) return;
-      this._renderError(wrapper, inner, err);
-      cleanupMermaidLeftovers();
+      if (!this._destroyed) this._renderError(wrapper, placeholder, err);
       return;
     }
-    cleanupMermaidLeftovers();
     if (this._destroyed) return;
-    const svg = inner.querySelector('svg');
-    if (svg) {
-      liveBlockCacheSet(cacheKey, svg);
-    } else {
-      // Theoretisch unerreichbar mit suppressErrors:false, aber als
-      // Sicherheitsnetz behalten. R1-10 (4T-000185): lokalisiert.
-      this._renderError(wrapper, inner, new Error(t('live.mermaid.noSvg')));
-    }
+    placeholder.replaceWith(svg);
+    if (!istBildOhneMasse(svg.outerHTML)) liveBlockCacheSet(cacheKey, svg);
   }
   _renderError(wrapper, replaceTarget, err) {
     const box = document.createElement('div');
@@ -160,9 +160,8 @@ export class MermaidBlockWidget extends WidgetType {
   destroy() {
     this._destroyed = true;
     // KEIN body-weiter Cleanup hier — wuerde laufende Renders anderer
-    // Widgets killen. cleanupMermaidLeftovers laeuft nach jedem
-    // mermaid.run-Aufruf in _renderAsync und nach Render-Pane-Renders
-    // (bestehender Code), das reicht.
+    // Widgets killen. zeichneInMessFlaeche raeumt nach jedem Lauf auf, das
+    // reicht.
   }
   ignoreEvent() {
     return true;

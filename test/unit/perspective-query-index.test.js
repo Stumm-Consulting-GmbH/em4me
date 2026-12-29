@@ -29,6 +29,7 @@ import {
 import { validateResultSet } from '../../src/shared/query/result-set.js';
 import { stateResponse } from '../../src/main/index/query-result-set.js';
 import { cellSegments, columnHeader, displayName } from '../../src/shared/query/result-display.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // --- Setup/Teardown (Muster aus backlinks.test.js) ----------------------------
 
@@ -51,10 +52,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   return result;
 }
 
@@ -164,8 +162,26 @@ describe('perspective-query — Index-Integration (file.*-Felder)', () => {
 
   it('file.size und file.ctime sind gefüllt', async () => {
     expect(names(frontmatterQueryFor(start, 'WHERE file.size > 0'))).toHaveLength(4);
-    // Alle Dateien wurden gerade angelegt: ctime existiert und liegt vor now.
-    expect(names(frontmatterQueryFor(start, 'WHERE file.ctime <= date(now)'))).toHaveLength(4);
+    // 4T-002568 (Fehlerklasse L10): Kein Vergleich gegen date(now). Die
+    // Anlage-Zeit kommt von der Uhr des Dateisystems, date(now) von der
+    // Prozess-Uhr (Date.now() je Abfrage); zwischen Anlegen und Abfrage liegen
+    // nur 11 bis 26 ms, und eine nachlaufende Prozess-Uhr warf die zuletzt
+    // angelegten Dateien heraus («2 statt 4»). Geprüft wird deshalb nur gegen
+    // Datei-Zeiten, wie im Präzedenzfall in release-vorbereitung.test.js.
+    // Die untere Grenze liegt vor jeder echten Anlage-Zeit; der 2020-Stempel
+    // auf Alpha setzt nur Zugriffs- und Änderungszeit, nicht die Anlage-Zeit.
+    expect(names(frontmatterQueryFor(start, 'WHERE file.ctime >= date(2021-01-01)'))).toHaveLength(
+      4,
+    );
+    // Jede Zeile trägt genau die Anlage-Zeit der Platte, in derselben Formel
+    // wie die Erfassung in src/main/index/scan.js (birthtimeMs, ersatzweise
+    // ctimeMs, wo das Dateisystem keine Anlage-Zeit führt).
+    const tabelle = zeilen(frontmatterQueryFor(start, 'TABLE file.ctime'));
+    expect(tabelle).toHaveLength(4);
+    for (const zeile of tabelle) {
+      const st = fs.statSync(zeile.origin.path);
+      expect(zeile.values[0]).toEqual({ kind: 'date', ms: st.birthtimeMs || st.ctimeMs });
+    }
   });
 
   it('Zahl-Vergleich über Frontmatter-Properties ist numerisch', async () => {

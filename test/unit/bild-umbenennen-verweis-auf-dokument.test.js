@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const { createWorkflowFileSteps } = require('../../src/main/workflows/workflow-file-steps.js');
@@ -211,13 +212,8 @@ function welt(dateien, optionen = {}) {
     async geoeffnet(dokument, ziel) {
       backlinks.rootForActiveFile(abs(dokument), 'test', bereich);
       gehalten.push(indexAblage.resolveRootInfo(abs(dokument), bereich).root);
-      const frist = Date.now() + 5000;
-      while (
-        backlinks.backlinksFor(abs(dokument), 'test', bereich).status === 'indexing' &&
-        Date.now() < frist
-      ) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      const frage = () => backlinks.backlinksFor(abs(dokument), 'test', bereich);
+      await bisIndexSteht(frage(), frage);
       const res = await sucheVerweisZiel({
         basePath: abs(dokument),
         ziel,

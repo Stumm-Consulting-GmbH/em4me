@@ -11,7 +11,7 @@
 // Die Paritäts-Fälle am Ende halten die Zähl-Weise des Klick-Wegs gegen den
 // Parser der Tabelle: Wer dort eine Zell-Regel ändert, ohne sie hier
 // nachzuziehen, bekommt einen roten Fall statt einer falschen Schreibmarke.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import './api-stub.js';
 import { baumVollstaendig } from './syntax-baum-helfer.js';
 import { EditorState } from '@codemirror/state';
@@ -23,6 +23,16 @@ import { TabelleImZitat } from '../../../src/renderer/modules/editor/tabelle-im-
 import { renderMarkdown } from '../../../src/shared/markdown/markdown.js';
 import { parsePerspectiveTableBlock } from '../../../src/shared/markdown/perspective-table.js';
 
+// Aufgefangen statt ausgeführt: Der Fall prüft, dass der Klick beim Weg der
+// Verweise ankommt und mit welchem Ziel.
+const aufrufe = [];
+vi.mock('../../../src/renderer/modules/views/link-navigation.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  activateLink: (...args) => {
+    aufrufe.push(args);
+  },
+}));
+
 window.api.renderMarkdown = (text) => renderMarkdown(text, 'de');
 
 const { liveBlockWidgetsField } =
@@ -31,6 +41,7 @@ const { zellStellen } =
   await import('../../../src/renderer/modules/live/live-perspective-klick.js');
 const { liveWidgetAuswahlFilter } =
   await import('../../../src/renderer/modules/live/live-interaction.js');
+const { paneEditors } = await import('../../../src/renderer/modules/editor/editor.js');
 
 const Z = '`'.repeat(3);
 const Z4 = '`'.repeat(4);
@@ -41,6 +52,8 @@ let view;
 
 beforeEach(() => {
   view = null;
+  aufrufe.length = 0;
+  paneEditors.length = 0;
 });
 
 afterEach(() => {
@@ -66,6 +79,7 @@ function oeffne(zeilen, { nurLesen = false } = {}) {
     }),
   });
   baumVollstaendig(view);
+  paneEditors[0] = view;
   return view;
 }
 
@@ -223,30 +237,98 @@ describe('Bedienbares behält seine Wirkung (AK4)', () => {
     expect(markenZeile()).toBe('| Birne');
   });
 
-  it('Schaltfläche, Verweis und Bild in einer Zelle öffnen nicht', () => {
-    oeffne(
-      block(
-        '|-',
-        '| [Verweis](https://example.org)',
-        '| ![Bild](bild.png)',
-        '|-',
-        '|',
-        `${Z}js`,
-        'let a = 1;',
-        Z,
-      ),
-    );
+  it('Schaltfläche und Bild in einer Zelle öffnen nicht', () => {
+    oeffne(block('|-', '| Text', '| ![Bild](bild.png)', '|-', '|', `${Z}js`, 'let a = 1;', Z));
     const vorher = view.state.selection.main.head;
-    for (const auswahl of ['a[href]', 'img', 'button.code-copy-button']) {
+    for (const auswahl of ['img', 'button.code-copy-button']) {
       const ziel = tabelle().querySelector(auswahl);
       expect(ziel, auswahl).not.toBeNull();
-      // Nur der Mausdruck: Er entscheidet über das Öffnen, und jsdom folgt
-      // einem Verweis-Klick mit einer Navigation, die es nicht kann.
+      // Nur der Mausdruck: Er entscheidet über das Öffnen.
       const druck = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
       ziel.dispatchEvent(druck);
       expect(druck.defaultPrevented, auswahl).toBe(false);
       erwarteGeschlossen(vorher);
     }
+  });
+});
+
+// 4T-003266: Ein Verweis in einer Zelle wirkt wie ein Verweis im übrigen Text.
+describe('Verweis in einer Zelle öffnet sein Ziel', () => {
+  const VERWEISE = block(
+    '|-',
+    '| Vor [[Ziel#Teil|Alias]] nach',
+    '| [Netz](https://example.org)',
+    '|-',
+    '| #projekt',
+    '| [**Fett**](b.md)',
+  );
+
+  // jsdom folgt einem nicht verhinderten Verweis-Klick mit einer Navigation,
+  // die es nicht kann; der letzte Zuhörer hält vorher fest, was ankam.
+  let verhindert;
+  const letzter = (e) => {
+    verhindert = e.defaultPrevented;
+    e.preventDefault();
+  };
+  beforeEach(() => {
+    verhindert = null;
+    document.addEventListener('click', letzter);
+  });
+  afterEach(() => document.removeEventListener('click', letzter));
+
+  // 4T-003267: Weicht die geschriebene Form des Ankers von der Adresse ab,
+  // reist sie als fünftes Argument mit (`data-anker`).
+  for (const [name, auswahl, href, wiki, ...anker] of [
+    ['Wiki-Verweis', 'a.wikilink', 'Ziel.md#teil', true, { anker: 'Teil' }],
+    ['Web-Adresse', 'a[href^="https:"]', 'https://example.org', false],
+    ['Schlagwort', 'a.tag-link', '#tag:projekt', false],
+    ['Auszeichnung im Verweis', 'a[href="b.md"] strong', 'b.md', false],
+  ]) {
+    it(name, () => {
+      oeffne(VERWEISE);
+      const vorher = view.state.selection.main.head;
+      const druck = klick(tabelle().querySelector(auswahl));
+      expect(aufrufe).toEqual([[0, href, wiki, null, ...anker]]);
+      expect(druck.defaultPrevented).toBe(true);
+      expect(verhindert).toBe(true);
+      erwarteGeschlossen(vorher);
+    });
+  }
+
+  it('in einer Einbettung gilt der Ordner der eingebetteten Datei', () => {
+    oeffne(VERWEISE);
+    const link = tabelle().querySelector('a.wikilink');
+    const huelle = document.createElement('div');
+    huelle.className = 'wiki-embed-md-body';
+    huelle.dataset.embedBase = 'C:/Bereich/Unter/Emb.md';
+    link.replaceWith(huelle);
+    huelle.appendChild(link);
+    klick(link);
+    expect(aufrufe).toEqual([
+      [0, 'Ziel.md#teil', true, 'C:/Bereich/Unter/Emb.md', { anker: 'Teil' }],
+    ]);
+  });
+
+  it('ein Treffer einer Abfrage bleibt bei seinem eigenen Weg', () => {
+    oeffne(VERWEISE);
+    const link = tabelle().querySelector('a.wikilink');
+    link.dataset.fmPath = '';
+    klick(link);
+    expect(aufrufe).toEqual([]);
+  });
+
+  it('der Klick neben den Verweis öffnet den Block in der Zeile der Zelle', () => {
+    oeffne(VERWEISE);
+    klick(zelle('Vor Alias nach'));
+    expect(aufrufe).toEqual([]);
+    expect(istOffen()).toBe(true);
+    expect(markenZeile()).toBe('| Vor [[Ziel#Teil|Alias]] nach');
+  });
+
+  it('die rechte Maustaste folgt dem Verweis nicht', () => {
+    oeffne(VERWEISE);
+    expect(klick(tabelle().querySelector('a.wikilink'), 2).defaultPrevented).toBe(false);
+    expect(aufrufe).toEqual([]);
   });
 });
 

@@ -108,6 +108,7 @@ const { checkFileName } = require('../../shared/workflows/workflow-paths.js');
 const { isInsideArea, isSamePath } = require('../area/area-path');
 const { pufferBesitzer } = require('../ipc/puffer-fenster.js');
 const { BEGLEIT_CODES } = require('../documents/companion-files');
+const { KEIN_UTF8, istBearbeitbar } = require('../documents/text-bytes');
 const { merkeLaufBewegung, merkeLaufStand } = require('../documents/self-write');
 const { ordnerAnlegenGemerkt, leereAngelegteEntfernen } = require('../documents/rename-cascade');
 const { resolveAreaPath } = require('./workflow-area-path.js');
@@ -140,9 +141,10 @@ async function statOderNull(abs) {
 function kaskadenFehlschlag(res) {
   if (res.code === 'exists') return fehlschlag('targetExists', { path: res.conflictPath });
   // Nachtrag vom 2026-12-23 (Antwort 122): vor der ersten Bewegung angehalten.
-  if (res.code === 'partForeign') {
+  // 4T-003456: Ebenso bei einem Teil, der nicht in UTF-8 vorliegt.
+  if (res.code === 'partForeign' || res.code === 'partNotUtf8') {
     const teile = res.ausgelassen.map((a) => path.basename(a.pfad)).join(', ');
-    return fehlschlag('partForeign', { teile });
+    return fehlschlag(res.code, { teile });
   }
   const code = BEGLEIT_CODES.includes(res.code) ? res.code : 'partial';
   return fehlschlag(code, {
@@ -340,15 +342,46 @@ function createWorkflowFileSteps(deps) {
     return { ok: true, effect: { kind: 'folderCreated', paths: [ziel.abs], via: 'disk' } };
   }
 
+  // Nachzug der Verweise nach einer Ordner-Bewegung, für die übergebenen Paare.
+  // Auch Bilder ziehen nach, wie bei der einzelnen Datei (`runCascade`). Die
+  // Dokumente stehen hinten, weil der Rewrite-Kern je Namen ohne Endung das
+  // letzte Paar behält: `[[Plan]]` soll Plan.md meinen, nicht plan.png. Eine
+  // Auskunft des Öffnens (4T-003231) braucht der Weg nicht, weil kein Dateiname
+  // wechselt. Ein Fehler lässt den Schritt nicht scheitern; die Antwort ist dann
+  // `null`.
+  async function ordnerVerweiseNachziehen(ctx, uebrigePaare, mdPaare, nach) {
+    const paare = [...uebrigePaare, ...mdPaare];
+    if (paare.length === 0) return null;
+    try {
+      // Die Auskunft über gleichnamige Dateien gehört in die Rundmeldung an die
+      // Fenster, nicht in die Wirkung des Schritts (4T-003143).
+      const { auskunft, ...ergebnis } = await applyLinkUpdatesForRename(ctx.owner, paare, nach);
+      broadcast('linkUpdate:applied', {
+        renames: renamesFromPairs(paare),
+        updated: ergebnis.updated,
+        failed: ergebnis.failed,
+        ...auskunft,
+      });
+      return ergebnis;
+    } catch (err) {
+      console.error(
+        '[workflow] Verweis-Nachzug fehlgeschlagen:',
+        err && err.message ? err.message : err,
+      );
+      return null;
+    }
+  }
+
   // Ein Ordner wandert als Ganzes: je Datei `renameSingleFile` (Markdown zuerst,
   // damit die Begleitdateien mit ihrem Dokument reisen), danach ein Verweis-
-  // Nachzug über alle Markdown-Paare und das Entfernen leerer Quell-Ordner.
+  // Nachzug über alle Paare und das Entfernen leerer Quell-Ordner.
   async function ordnerBewegen(ctx, von, nach, kind) {
     if (await statOderNull(nach)) return fehlschlag('targetExists', { path: nach });
     const { dateien, ordner } = await ordnerInhalt(von);
     const ziel = (p) => path.join(nach, path.relative(von, p));
     const reihe = [...dateien.filter(isMarkdownPath), ...dateien.filter((d) => !isMarkdownPath(d))];
     const mdPaare = [];
+    const uebrigePaare = [];
     const bookDirs = [];
     let bewegt = 0;
     // 4T-003141 (AK14): Die selbst angelegten Ziel-Ordner werden gemerkt und
@@ -371,6 +404,14 @@ function createWorkflowFileSteps(deps) {
         if (res.code === 'exists' && bewegt === 0) {
           return fehlschlag('targetExists', { path: res.conflictPath });
         }
+        // 4T-003232: Auch nach einem Teil-Abbruch ziehen die Verweise nach, für
+        // genau die schon bewegten Dateien; sonst zeigten sie ins Leere. Ist die
+        // Rücknahme einer Begleit-Datei gescheitert, liegt auch die Datei dieses
+        // Durchgangs schon am neuen Ort (documents/link-update.js).
+        if (res.code === 'companion-rollback') {
+          (isMarkdownPath(datei) ? mdPaare : uebrigePaare).push({ from: datei, to: ziel(datei) });
+        }
+        await ordnerVerweiseNachziehen(ctx, uebrigePaare, mdPaare, nach);
         const code = BEGLEIT_CODES.includes(res.code) ? res.code : 'partial';
         return fehlschlag(code, {
           renamedCount: bewegt,
@@ -379,26 +420,11 @@ function createWorkflowFileSteps(deps) {
         });
       }
       if (res.bookDir) bookDirs.push(res.bookDir);
-      if (isMarkdownPath(datei)) mdPaare.push({ from: datei, to: ziel(datei) });
+      (isMarkdownPath(datei) ? mdPaare : uebrigePaare).push({ from: datei, to: ziel(datei) });
       bewegt++;
     }
     await sendBookStateForDirs(bookDirs);
-    let linkUpdate = null;
-    if (mdPaare.length > 0) {
-      try {
-        linkUpdate = await applyLinkUpdatesForRename(ctx.owner, mdPaare, nach);
-        broadcast('linkUpdate:applied', {
-          renames: renamesFromPairs(mdPaare),
-          updated: linkUpdate.updated,
-          failed: linkUpdate.failed,
-        });
-      } catch (err) {
-        console.error(
-          '[workflow] Verweis-Nachzug fehlgeschlagen:',
-          err && err.message ? err.message : err,
-        );
-      }
-    }
+    const linkUpdate = await ordnerVerweiseNachziehen(ctx, uebrigePaare, mdPaare, nach);
     const geblieben = [];
     for (const dir of [...ordner].reverse().concat(von)) {
       try {
@@ -595,6 +621,11 @@ function createWorkflowFileSteps(deps) {
       // 4T-003400 (Nachtrag Fehler-Release 2): Die Weiche kopiert allein die
       // Platte; mit fremdem Stand hält der Schritt an, statt ihn zu verlieren.
       if (fremdText !== null) return fehlschlag('copyOtherBufferCard', { path: step.args[0] });
+      // 4T-003456: Die Karte entsteht aus ihrem Text; ohne UTF-8 trüge er
+      // Ersatzzeichen.
+      if (!istBearbeitbar(await fs.readFile(quelle.abs))) {
+        return fehlschlag(KEIN_UTF8, { path: step.args[0] });
+      }
       const kopiert = await kartei.kopiere(karte, ctx.root, ziel.abs, step.args[1]);
       if (kopiert.belegt) return fehlschlag('targetExists', { path: step.args[1] });
       if (!kopiert.ok) return kopiert;

@@ -22,8 +22,8 @@
 'use strict';
 
 import { COMMANDS, COMMAND_CATEGORIES, mergeBindings } from '../../shared/commands/commands.js';
-// 4T-000993: Anzeige-String eines Bindings aus der Binding-Schicht.
-import { bindingToDisplayString } from '../../shared/commands/command-bindings.js';
+// 4T-003275: Anzeige-Text eines Bindings mit übersetzten Tastennamen.
+import { localizeBinding } from '../../shared/manual/manual-generated.js';
 // 4T-001636 (Epic 3E-000295): Verfuegbarkeits-Modell — der Katalog der
 // benannten Bedingungen und der Kontext-Vertrag, den beide Prozess-Seiten
 // befuellen. Die Palette entscheidet seither nicht mehr selbst.
@@ -166,6 +166,41 @@ export function isCommandAvailable(cmd, ctx) {
   return isAvailable(cmd.availability, ctx);
 }
 
+// 4T-003241: Der Grund der Nicht-Verfügbarkeit. Ein Kommando, das aus einem
+// vorübergehenden Grund nicht wählbar ist, den der Anwender nicht sehen kann,
+// nennt ihn als i18n-Schlüssel: die Palette zeigt ihn in der Zeile, die
+// zentrale Ausführung in der Statusleiste. Bewusst eine Tafel je Kennung neben
+// dem Katalog und kein Feld des Kontext-Vertrags: Die Verfügbarkeit selbst
+// bleibt für alle Kommandos, was sie war, und der Haupt-Prozess braucht den
+// Grund nicht. Das Modul des Kommandos meldet sich an (Muster
+// `setzeDatensatzWeiche`), statt dass die Palette es und die Statusleiste
+// importiert: Beides schlösse einen Kreis über die Reiter-Verwaltung. Heute
+// meldet allein «In der Maske öffnen» einen Grund an (`karteikarte-ansichten.js`).
+const nichtVerfuegbarGruende = new Map();
+
+/**
+ * Meldet für ein Kommando an, wie sein Grund der Nicht-Verfügbarkeit erfragt
+ * und in der Statusleiste gemeldet wird.
+ *
+ * @param {string} commandId Kennung des Kommandos.
+ * @param {{grund: (tab: object|null) => string|null, melde: (schluessel: string) => void}} eintrag
+ *   `grund` liefert den i18n-Schlüssel oder null, `melde` zeigt ihn an.
+ */
+export function meldeNichtVerfuegbarGrundAn(commandId, eintrag) {
+  nichtVerfuegbarGruende.set(commandId, eintrag);
+}
+
+/**
+ * Der Grund, aus dem ein nicht verfügbares Kommando gerade nicht wählbar ist.
+ *
+ * @param {string} commandId Kennung des Kommandos.
+ * @returns {string|null} i18n-Schlüssel oder null (kein benannter Grund).
+ */
+export function unavailableReasonKey(commandId) {
+  const eintrag = nichtVerfuegbarGruende.get(commandId);
+  return eintrag ? eintrag.grund(activeTab()) : null;
+}
+
 // --- Eintrags-Aufbau ----------------------------------------------------------
 
 // Baut die Palette-Eintraege beim Oeffnen: Registry-Reihenfolge innerhalb
@@ -186,13 +221,18 @@ export function buildPaletteEntries() {
       // editorScoped ohne hinterlegte CM-Funktion waere nicht ausfuehrbar.
       if (cmd.editorScoped && !EDITOR_COMMAND_FUNCTIONS[cmd.id]) continue;
       const binding = (effective[cmd.id] || [])[0] || '';
+      const available = isCommandAvailable(cmd, ctx);
+      const grund = available ? null : unavailableReasonKey(cmd.id);
       entries.push({
         id: cmd.id,
         label: t(cmd.labelKey),
         group: t(categoryKey),
         editorScoped: !!cmd.editorScoped,
-        shortcut: binding ? bindingToDisplayString(binding) : '',
-        available: isCommandAvailable(cmd, ctx),
+        shortcut: localizeBinding(binding, t),
+        available,
+        // 4T-003241: nur gesetzt, wenn ein Grund benannt ist; die Zeilen der
+        // übrigen Kommandos bleiben, wie sie waren.
+        ...(grund ? { reason: t(grund) } : {}),
       });
     }
   }
@@ -239,7 +279,13 @@ export function executeCommandById(commandId) {
   if (!cmd) return false;
   const disabled = disabledCommandIdSet(getDisabledExtensionIds());
   if (disabled.has(cmd.id)) return false;
-  if (!isCommandAvailable(cmd, rendererAvailabilityContext())) return false;
+  if (!isCommandAvailable(cmd, rendererAvailabilityContext())) {
+    // 4T-003241: Schaltfläche, Kontextmenü und Makro-Schritt bleiben nicht
+    // stumm, wenn der Grund benannt ist; ohne Grund wie bisher still.
+    const grund = unavailableReasonKey(cmd.id);
+    if (grund) nichtVerfuegbarGruende.get(cmd.id).melde(grund);
+    return false;
+  }
   if (cmd.editorScoped) {
     const run = EDITOR_COMMAND_FUNCTIONS[cmd.id];
     const view = paneEditors[state.activePaneIndex];
@@ -406,6 +452,15 @@ export function showCommandPalette() {
         keySpan.className = 'command-palette-shortcut';
         keySpan.textContent = entry.shortcut;
         btn.appendChild(keySpan);
+      }
+      // 4T-003241: Der Grund steht als eigene Zeile im Eintrag und gehört
+      // damit auch für Vorlese-Programme zu ihm (Inhalt der Schaltfläche).
+      if (entry.reason) {
+        btn.classList.add('mit-grund');
+        const grundSpan = document.createElement('span');
+        grundSpan.className = 'command-palette-reason';
+        grundSpan.textContent = entry.reason;
+        btn.appendChild(grundSpan);
       }
     },
   }).then((entry) => (entry ? entry.id : null));

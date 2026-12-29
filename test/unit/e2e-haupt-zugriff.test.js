@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const {
+  fensterGriff,
   hauptSenden,
   hauptLesen,
   LESE_HOECHSTZAHL,
@@ -94,6 +95,43 @@ describe('hauptSenden: Befehl ohne gebrauchte Rückgabe', () => {
     expect(griff.evaluate).toHaveBeenCalledTimes(1);
     expect(griff.evaluate).toHaveBeenCalledWith(rumpf, undefined);
     expect(spurZeilen()).toHaveLength(1);
+  });
+});
+
+// 4T-003423: Der Abruf des Griffs ist selbst eine Abfrage an den Hauptprozess.
+describe('fensterGriff: Griff auf das Fenster einer Seite', () => {
+  function appMitGriff(antworten) {
+    const { evaluate } = appMit(antworten);
+    return { browserWindow: evaluate };
+  }
+
+  it('liefert den Griff zur übergebenen Seite', async () => {
+    spurBeobachten();
+    const griff = { evaluate: () => 1 };
+    const app = appMitGriff([griff]);
+    const seite = { name: 'seite' };
+    expect(await fensterGriff(app, seite)).toBe(griff);
+    expect(app.browserWindow).toHaveBeenCalledTimes(1);
+    expect(app.browserWindow).toHaveBeenCalledWith(seite);
+    expect(spurZeilen()).toEqual([]);
+  });
+
+  it('ruft bei verlorener Rückmeldung erneut ab, für dieselbe Seite', async () => {
+    spurBeobachten();
+    const griff = { evaluate: () => 1 };
+    const app = appMitGriff([new Error(VERLOREN), griff]);
+    const seite = { name: 'seite' };
+    expect(await fensterGriff(app, seite)).toBe(griff);
+    expect(app.browserWindow.mock.calls).toEqual([[seite], [seite]]);
+    expect(spurZeilen()).toHaveLength(1);
+  });
+
+  it('wirft jeden anderen Fehler unverändert weiter', async () => {
+    spurBeobachten();
+    const fremd = new Error('Target page, context or browser has been closed');
+    const app = appMitGriff([fremd]);
+    await expect(fensterGriff(app, {})).rejects.toBe(fremd);
+    expect(app.browserWindow).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -123,6 +123,7 @@ Nella **vista divisa** e in **modalità live** la griglia è modificabile dirett
 - **Righe**: il pulsante sotto la tabella aggiunge una riga alla fine dei dati; il simbolo × a inizio riga la elimina.
 - Le celle delle colonne calcolate non sono modificabili; le immissioni nelle loro colonne di origine le aggiornano immediatamente.
 - Una tabella con errori di struttura (vedi sotto) non è modificabile nella griglia finché l'errore non viene corretto nel sorgente. Lo stesso vale per una tabella con un commento privato fuori da una cella, ad esempio in una riga a sé nel blocco o alla fine della riga `columns:` ([Costrutti in linea](inline.md), sezione «Commenti»); viene visualizzata normalmente, ma è modificabile solo nel sorgente. La barra di stato indica il motivo: con un errore di struttura dopo un clic in una cella, con un commento privato dopo un clic in una cella, `Invio` o `F2` su una cella, oppure un clic sui pulsanti delle righe.
+- Una tabella in una citazione, in un callout (`> [!note]`), in un elemento dell'elenco o in una lista di definizioni non è modificabile nella griglia: una modifica viene rifiutata con il messaggio «Tabella dati non trovata in modo univoco nel sorgente, modifica annullata». Una tabella simile si modifica nel sorgente. In un blocco contenitore (`::: note`, anche come riquadro neutro) e in un blocco multicolonna resta modificabile.
 
 ## Ordinare e filtrare (vista)
 

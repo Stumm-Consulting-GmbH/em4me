@@ -25,6 +25,7 @@ const { isInsideArea, kopierNameKandidat } = require('../area/area-path');
 // bereits exportiert am Modul-Rand liegt; eine dritte eigene Fassung derselben
 // Bildung waere eine Quelle zu viel.
 const { mddPathFor } = require('../documents/document-parts-io');
+const { KEIN_UTF8, istBearbeitbar } = require('../documents/text-bytes');
 const mddStore = require('../documents/mdd-store');
 // 4T-001731: Erkennung eines geteilten Dokuments (siehe GETEILTE DOKUMENTE).
 const { readPartLine } = require('../../shared/document-parts');
@@ -265,13 +266,13 @@ function registerAreaCopyIpc(handle, deps) {
     }
     if (!isMarkdownPath(filePath)) return { ok: false, error: 'not a document' };
     const quelle = path.resolve(filePath);
-    let inhalt;
+    let bytes;
     try {
       // Ein Ordner wird hier abgewiesen (E4 des Epics): readFile auf ein
       // Verzeichnis meldet EISDIR. Der Lese-Versuch ersetzt damit die
       // Typ-Abfrage und liefert zugleich den Inhalt fuer die Teil-Erkennung —
       // ein Statten davor waere ein zweiter Zugriff auf dieselbe Frage.
-      inhalt = await fs.readFile(quelle, 'utf8');
+      bytes = await fs.readFile(quelle);
     } catch (err) {
       if (err && (err.code === 'EISDIR' || err.code === 'ERR_FS_EISDIR')) {
         return { ok: false, error: 'is-directory' };
@@ -279,12 +280,16 @@ function registerAreaCopyIpc(handle, deps) {
       if (err && err.code === 'ENOENT') return { ok: false, error: 'missing-source' };
       return { ok: false, error: err && err.message ? err.message : String(err) };
     }
+    const inhalt = bytes.toString('utf8');
     if (readPartLine(inhalt)) return { ok: false, error: 'split-document' };
 
     // 4T-002405 (Epic 3E-000266, F5 A): Eine Karteikarte entsteht als
     // Anlege-Auftrag der Schnittstelle (`kartei-weichen.js`), unter dem Namen
     // derselben Namensfindung; jede andere Datei wird kopiert wie bisher.
     const kartei = karteiWeichen ? await karteiWeichen.kopierHandlung(quelle, area.rootPath) : null;
+    // 4T-003456: Eine Karteikarte entsteht aus ihrem Text, nicht aus den Bytes;
+    // ohne UTF-8 trüge die neue Karte Ersatzzeichen.
+    if (kartei && !istBearbeitbar(bytes)) return { ok: false, error: KEIN_UTF8 };
     let definitionsAbweisung = null;
     const kopiereDatei = async (ziel) => {
       if (await istBelegt(ziel)) throw Object.assign(new Error('belegt'), { code: 'EEXIST' });

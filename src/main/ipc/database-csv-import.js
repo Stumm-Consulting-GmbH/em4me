@@ -34,6 +34,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { findeZielTabelle } = require('../database/datensatz-liste.js');
 const { leseTabellenBestand } = require('../database/record-auftrag-bestand.js');
+const { teilFehltLage } = require('../database/record-auftrag-teile.js');
 const { tabelleZulaessig } = require('./database.js');
 // 4T-002688 (Teil B, Punkt 4): unmittelbar aus dem Baustein der Region, nicht
 // über das Modul des Ausgebens.
@@ -68,6 +69,8 @@ const CSV_EINLESEN_CODES = Object.freeze({
   // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
   // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
   teilPasstNicht: 'csvTeilPasstNicht',
+  // 4T-003494: Der geteilten Tabelle fehlt eine Datei, mit `datei`.
+  teilFehlt: 'csvTeilFehlt',
   dateiUnlesbar: 'csvDateiUnlesbar',
   dateiZuGross: 'csvDateiZuGross',
   standGeaendert: 'csvStandGeaendert',
@@ -105,6 +108,7 @@ const LAGEN_VOR_DEM_SCHREIBEN = new Set([
   LAGEN.vorgangFehlt,
   LAGEN.lesenFehlgeschlagen,
   LAGEN.teilPasstNicht,
+  LAGEN.teilFehlt,
   LAGEN.schreibenFehlgeschlagen,
   LAGEN.belegFehlgeschlagen,
   LAGEN.unerwartet,
@@ -117,7 +121,8 @@ function istText(wert) {
 // 4T-002688: Die Angaben, die der Text einer Lage braucht, als Namen und nie als
 // Pfade: `tabelle` (die Tabelle des Vorgangs) und, bei `auftragHaengt`,
 // `tabellen` (die Tabellen der hängenden früheren Aufträge, ohne Doppel), bei
-// `auftragTeilPasstNicht` `datei`, die dort ein Name ohne Ordner ist.
+// `auftragTeilPasstNicht` und `auftragTeilFehlt` `datei`, dort ein Name ohne
+// Ordner.
 function angabenDerLage(ergebnis, v) {
   const tabellen = [];
   for (const lage of Array.isArray(ergebnis.lagen) ? ergebnis.lagen : []) {
@@ -127,7 +132,9 @@ function angabenDerLage(ergebnis, v) {
       if (name !== null && !tabellen.includes(name)) tabellen.push(name);
     }
   }
-  const teil = (ergebnis.lagen || []).find((lage) => lage && lage.code === LAGEN.teilPasstNicht);
+  const teil = (ergebnis.lagen || []).find(
+    (lage) => lage && (lage.code === LAGEN.teilPasstNicht || lage.code === LAGEN.teilFehlt),
+  );
   return {
     tabelle: tabellenName(v.tabelle),
     ...(tabellen.length > 0 ? { tabellen } : {}),
@@ -252,6 +259,11 @@ function registerDatabaseCsvImportIpc(handle, deps) {
       return { fehler: abgewiesen(CSV_EINLESEN_CODES.teilPasstNicht, { datei }) };
     }
     if (!bestand.ok) return { fehler: abgewiesen(CSV_EINLESEN_CODES.lesenFehlgeschlagen) };
+    const unvollstaendig = teilFehltLage(bestand);
+    if (unvollstaendig !== null) {
+      const { datei } = unvollstaendig;
+      return { fehler: abgewiesen(CSV_EINLESEN_CODES.teilFehlt, { datei }) };
+    }
     if (hatKennungsFeld(bestand.fields))
       return { fehler: abgewiesen(CSV_EINLESEN_CODES.kennungsSpalteBelegt) };
     // 4T-003066: das Merkmal «ungespeichert», nicht das bloße Vorliegen eines Puffers.

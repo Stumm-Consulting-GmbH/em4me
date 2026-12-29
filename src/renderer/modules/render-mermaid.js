@@ -7,11 +7,11 @@ import { refreshSearchIfVisible } from './search/search.js';
 
 import { applyTranslations, intlLocale, t } from '../i18n.js';
 
-import { enqueueMermaidRun } from './live/live-mermaid-widget.js';
+import { enqueueMermaidRun, messBreite } from './live/live-mermaid-widget.js';
 import { api } from './app/api.js';
 // 4T-000293 (Epic 3E-000052): Mermaid ist eine schaltbare Render-Erweiterung —
 // deaktiviert bleibt der ```mermaid-Block ein regulaerer Code-Block.
-import { istFehlerSvg } from '../../shared/mermaid-fence.js';
+import { istBildOhneMasse, istFehlerSvg } from '../../shared/mermaid-fence.js';
 import { isExtensionActive } from './extensions/extension-lifecycle.js';
 import { activeTab, state } from './app/app-state.js';
 // 4T-000324 (Epic 3E-000058): Aussen-Link-Warnung der Bereichs-Apps als Teil
@@ -165,6 +165,9 @@ export function eigeneSvgKennungen(svgHtml) {
 }
 
 export function mermaidCacheSet(key, svgHtml) {
+  // 4T-003239: Ein Bild ohne Maße bliebe sonst stehen, bis sich Quelltext oder
+  // Theme ändern, und ginge in jede Ansicht und jede Ausgabe.
+  if (istBildOhneMasse(svgHtml)) return;
   if (mermaidRenderCache.size >= MERMAID_CACHE_MAX_SIZE) {
     const oldest = mermaidRenderCache.keys().next().value;
     if (oldest !== undefined) mermaidRenderCache.delete(oldest);
@@ -564,9 +567,8 @@ export async function applyMermaidIfPresent(container, { theme: hellDunkel } = {
 
   // Mermaid v11: <pre><code class="language-mermaid"> wird zunaechst durch
   // unseren Wrapper-Container ersetzt, der entweder den Cache-Treffer enthaelt
-  // oder einen <div class="mermaid"> mit dem Quelltext. mermaid.run() rendert
-  // dann in-place; das ist der API-empfohlene Pfad in v11 und stabiler als
-  // mermaid.render(), das in v11 zum Legacy-Pfad gehoert.
+  // oder einen <div class="mermaid"> mit dem Quelltext als Platzhalter.
+  // Gezeichnet wird in der Mess-Flaeche (zeichneInMessFlaeche), nie im Block.
   const pending = [];
   for (const codeEl of codeBlocks) {
     const source = codeEl.textContent;
@@ -590,7 +592,7 @@ export async function applyMermaidIfPresent(container, { theme: hellDunkel } = {
     inner.textContent = source;
     block.appendChild(inner);
     preEl.replaceWith(block);
-    pending.push({ block, inner, source, cacheKey, theme });
+    pending.push({ block, source, cacheKey, theme });
   }
   await zeichneOffeneBloecke(mermaid, pending, 'mermaid.run() schlug fehl:');
 }
@@ -599,37 +601,35 @@ export async function applyMermaidIfPresent(container, { theme: hellDunkel } = {
 // die Nachbearbeitung (Cache-Fuellung, Leftover-Cleanup) laeuft im
 // Queue-Glied, damit kein paralleler Lauf die Arbeits-DOM-Knoten
 // wegraeumt oder defekte SVGs in den Cache hebt.
-// 4T-002323: Anzeige und Theme-Wechsel teilen diese Strecke. Je Theme ein
-// Lauf, konfiguriert erst im Queue-Glied: Folie und Lese-Ansicht koennen
-// verschiedene Themes haben, und eine Konfiguration vor dem Einreihen gaelte
-// beim Lauf nicht mehr, wenn dazwischen ein anderer Aufruf konfiguriert hat.
+// 4T-002323: Anzeige und Theme-Wechsel teilen diese Strecke. Konfiguriert wird
+// erst im Queue-Glied: Folie und Lese-Ansicht koennen verschiedene Themes
+// haben, und eine Konfiguration vor dem Einreihen gaelte beim Lauf nicht mehr,
+// wenn dazwischen ein anderer Aufruf konfiguriert hat.
+// 4T-003239: Der Block bekommt nur das fertige Bild. Ob er beim Zeichnen
+// sichtbar ist, spielt damit keine Rolle mehr; der Speicher wird im Glied
+// erneut gefragt, weil ein Glied davor dasselbe Bild gezeichnet haben kann.
 async function zeichneOffeneBloecke(mermaid, pending, warnung) {
   if (pending.length === 0) return;
+  const setzeBild = (block, svgHtml) => {
+    setzeInhalt(block, eigeneSvgKennungen(svgHtml));
+    block.classList.remove('mermaid-error');
+  };
   await enqueueMermaidRun(async () => {
-    for (const theme of new Set(pending.map((p) => p.theme))) {
-      ensureMermaidConfigured(mermaid, theme);
-      const nodes = pending.filter((p) => p.theme === theme).map((p) => p.inner);
-      try {
-        await mermaid.run({ nodes, suppressErrors: true });
-      } catch (err) {
-        console.warn(warnung, err);
-      }
-    }
-    // Nachbearbeitung: Bomb-SVG durch eigene Fehlerdarstellung ersetzen, sonst
-    // SVG aus dem inneren <div class="mermaid"> auf den Wrapper-Block heben und
-    // den Cache fuellen.
-    for (const item of pending) {
-      const svgHtml = item.inner.innerHTML;
-      const isError = !svgHtml || /aria-roledescription="error"/.test(svgHtml);
-      if (isError) {
+    const offen = pending.filter((item) => {
+      const cached = mermaidRenderCache.get(item.cacheKey);
+      if (cached) setzeBild(item.block, cached);
+      return !cached;
+    });
+    const beiBild = (item, svgHtml) => {
+      // Bomb-SVG durch die eigene Fehlerdarstellung ersetzen.
+      if (istFehlerSvg(svgHtml)) {
         renderMermaidErrorBlock(item.block, item.source, t('mermaid.syntaxError'));
-      } else {
-        setzeInhalt(item.block, eigeneSvgKennungen(svgHtml));
-        item.block.classList.remove('mermaid-error');
-        mermaidCacheSet(item.cacheKey, svgHtml);
+        return;
       }
-    }
-    cleanupMermaidLeftovers();
+      setzeBild(item.block, svgHtml);
+      mermaidCacheSet(item.cacheKey, svgHtml);
+    };
+    await zeichneInMessFlaeche(mermaid, offen, { beiBild, warnung });
   });
 }
 
@@ -1087,30 +1087,78 @@ export function waitForMermaidIdle() {
 // und in der Quelltext-Ansicht gibt es keinen einzigen solchen Knoten.
 export const MERMAID_EXPORT_THEME = 'default';
 
-// Verborgener Zeichen-Platz. Mermaid MISST die Textbreiten und braucht dafuer
-// einen im Dokument haengenden Knoten; display:none oder ein Fragment liefern
-// Breite 0 und damit zerlaufene Diagramme.
-function baueVerborgenenPlatz() {
+// Die Mess-Flaeche aller Zeichen-Wege. Mermaid MISST die Textbreiten und
+// braucht dafuer einen im Dokument haengenden Knoten; display:none oder ein
+// Fragment liefern Breite 0 und damit zerlaufene Diagramme.
+function baueMessFlaeche() {
   const platz = document.createElement('div');
   platz.setAttribute('aria-hidden', 'true');
   platz.style.position = 'fixed';
   platz.style.left = '-10000px';
   platz.style.top = '0';
-  platz.style.width = '1200px';
   platz.style.pointerEvents = 'none';
+  // Die Druck-Regel «body.printing > *:not(main)» verbirgt sonst auch diese
+  // Fläche, und die Druck-Vorbereitung zeichnet, während sie gilt.
+  platz.style.setProperty('display', 'block', 'important');
   document.body.appendChild(platz);
   return platz;
 }
 
+// 4T-003239: Zeichnet die Aufträge `{ source, theme, block }` nacheinander in der
+// Mess-Fläche und liefert je Auftrag den SVG-Text, leer ohne Bild. Das Ziel des
+// Bildes ist nie der Ort des Zeichnens, denn die Ansicht kann währenddessen
+// ausgeblendet werden. Nur innerhalb eines Glieds von enqueueMermaidRun
+// aufrufen. Gleiche Paare werden einmal gezeichnet. `block` ist das Ziel des
+// Bildes und gibt nur die Breite vor; der Export hat keines.
+//
+// `beiBild(auftrag, svgText)` meldet jedes Bild, sobald es fertig ist. Ein
+// Auftrag, der wirft, hält die übrigen nicht auf; mit `fehlerWerfen` reicht die
+// Funktion den Fehler weiter, und Mermaid zeichnet kein Fehler-Bild.
+export async function zeichneInMessFlaeche(
+  mermaid,
+  auftraege,
+  { fehlerWerfen = false, beiBild = () => {}, warnung = 'mermaid.run() schlug fehl:' } = {},
+) {
+  const bilder = new Map();
+  const platz = baueMessFlaeche();
+  try {
+    for (const auftrag of auftraege) {
+      const paar = `${auftrag.theme}:${auftrag.source}`;
+      if (!bilder.has(paar)) {
+        const knoten = document.createElement('div');
+        knoten.className = 'mermaid';
+        knoten.textContent = auftrag.source;
+        platz.style.width = `${messBreite(auftrag.block)}px`;
+        platz.replaceChildren(knoten);
+        try {
+          ensureMermaidConfigured(mermaid, auftrag.theme);
+          await mermaid.run({ nodes: [knoten], suppressErrors: !fehlerWerfen });
+        } catch (err) {
+          if (fehlerWerfen) throw err;
+          console.warn(warnung, err);
+        }
+        // Ohne SVG steht im Knoten noch der Quelltext; der ist kein Bild.
+        bilder.set(paar, knoten.querySelector('svg') ? knoten.innerHTML : '');
+      }
+      beiBild(auftrag, bilder.get(paar));
+    }
+    return auftraege.map((a) => bilder.get(`${a.theme}:${a.source}`));
+  } finally {
+    platz.remove();
+    cleanupMermaidLeftovers();
+  }
+}
+
 // Zeichnet die genannten Quelltexte im Hell-Theme und liefert
 // Map<Quelltext, SVG-String>. Ein Quelltext, dessen Bild sich als Fehler
-// erkennt, fehlt in der Map — sein Fence bleibt dann stehen (E4). Doppelte
-// Quelltexte werden einmal gezeichnet: zwei gleiche Diagramme, ein Bild.
+// erkennt oder keine Maße hat (4T-003239), fehlt in der Map — sein Fence bleibt
+// dann stehen (E4). Doppelte Quelltexte werden einmal gezeichnet: zwei gleiche
+// Diagramme, ein Bild.
 export async function renderMermaidSvgsForExport(quelltexte) {
   const ergebnis = new Map();
   const offen = [];
   for (const quelle of quelltexte) {
-    if (ergebnis.has(quelle) || offen.some((o) => o.quelle === quelle)) continue;
+    if (ergebnis.has(quelle) || offen.some((o) => o.source === quelle)) continue;
     const cacheKey = mermaidCacheKey(MERMAID_EXPORT_THEME, quelle);
     // Der Cache-Schluessel traegt das Theme; ein Treffer ist damit garantiert
     // ein HELLES Bild und nie das dunkle derselben Quelle.
@@ -1119,7 +1167,7 @@ export async function renderMermaidSvgsForExport(quelltexte) {
       ergebnis.set(quelle, treffer);
       continue;
     }
-    offen.push({ quelle, cacheKey });
+    offen.push({ source: quelle, theme: MERMAID_EXPORT_THEME, cacheKey });
   }
   if (offen.length === 0) return ergebnis;
   let mermaid;
@@ -1130,40 +1178,23 @@ export async function renderMermaidSvgsForExport(quelltexte) {
     console.warn('Mermaid konnte fuer den Export nicht geladen werden:', err);
     return ergebnis;
   }
-  const platz = baueVerborgenenPlatz();
-  try {
-    for (const eintrag of offen) {
-      const knoten = document.createElement('div');
-      knoten.className = 'mermaid';
-      knoten.textContent = eintrag.quelle;
-      platz.appendChild(knoten);
-      eintrag.knoten = knoten;
-    }
-    // Ueber dieselbe Warteschlange wie Anzeige und Theme-Wechsel, sonst kaeme
-    // die Theme-Umschaltung mitten in einen laufenden Anzeige-Render.
-    await enqueueMermaidRun(async () => {
-      resetMermaidConfiguredTheme();
-      ensureMermaidConfigured(mermaid, MERMAID_EXPORT_THEME);
-      try {
-        await mermaid.run({ nodes: offen.map((o) => o.knoten), suppressErrors: true });
-      } catch (err) {
-        console.warn('mermaid.run() schlug im Export fehl:', err);
-      }
-      for (const eintrag of offen) {
-        const svgHtml = eintrag.knoten.innerHTML;
-        if (istFehlerSvg(svgHtml)) continue;
-        ergebnis.set(eintrag.quelle, svgHtml);
-        mermaidCacheSet(eintrag.cacheKey, svgHtml);
-      }
-      // Die Anzeige soll nach dem Export wieder im Theme der Anwendung
-      // zeichnen. mermaidConfiguredTheme ist ein Modul-Singleton; ohne dieses
-      // Ruecksetzen hielte der naechste Anzeige-Render die Hell-Konfiguration
-      // fuer die aktuelle und zeichnete in falscher Palette.
-      resetMermaidConfiguredTheme();
-    });
-  } finally {
-    platz.remove();
-  }
+  // Ueber dieselbe Warteschlange wie Anzeige und Theme-Wechsel, sonst kaeme
+  // die Theme-Umschaltung mitten in einen laufenden Anzeige-Render.
+  await enqueueMermaidRun(async () => {
+    resetMermaidConfiguredTheme();
+    const beiBild = ({ source, cacheKey }, svgHtml) => {
+      if (istFehlerSvg(svgHtml) || istBildOhneMasse(svgHtml)) return;
+      ergebnis.set(source, svgHtml);
+      mermaidCacheSet(cacheKey, svgHtml);
+    };
+    const warnung = 'mermaid.run() schlug im Export fehl:';
+    await zeichneInMessFlaeche(mermaid, offen, { beiBild, warnung });
+    // Die Anzeige soll nach dem Export wieder im Theme der Anwendung
+    // zeichnen. mermaidConfiguredTheme ist ein Modul-Singleton; ohne dieses
+    // Ruecksetzen hielte der naechste Anzeige-Render die Hell-Konfiguration
+    // fuer die aktuelle und zeichnete in falscher Palette.
+    resetMermaidConfiguredTheme();
+  });
   return ergebnis;
 }
 export async function rerenderAllMermaidBlocks() {
@@ -1198,14 +1229,14 @@ export async function rerenderAllMermaidBlocks() {
       continue;
     }
     // Wrapper-Block zuruecksetzen und einen frischen <div class="mermaid">
-    // mit dem Quelltext einsetzen, den mermaid.run() ersetzt.
+    // mit dem Quelltext als Platzhalter einsetzen, den das Bild ersetzt.
     setzeInhalt(block, '');
     block.classList.remove('mermaid-error');
     const inner = document.createElement('div');
     inner.className = 'mermaid';
     inner.textContent = source;
     block.appendChild(inner);
-    pending.push({ block, inner, source, cacheKey, theme });
+    pending.push({ block, source, cacheKey, theme });
   }
   // R1-03 (4T-000174): ebenfalls ueber die gemeinsame Queue serialisieren.
   await zeichneOffeneBloecke(mermaid, pending, 'mermaid.run() schlug bei Theme-Wechsel fehl:');

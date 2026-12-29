@@ -131,7 +131,7 @@ async function buildIndexAsync(rootPath, entry) {
   let cache = null;
   if (entry.isArea) {
     entry.cachePath = path.join(rootPath, MDDA_CACHE_FILENAME);
-    cache = await loadAreaCache(entry.cachePath, rootPath, entry.ohneKommentare);
+    cache = await loadAreaCache(entry.cachePath, rootPath, entry.ohneKommentare, entry.ankerRegel);
     if (!stillCurrent()) return;
   }
 

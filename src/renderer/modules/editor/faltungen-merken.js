@@ -30,7 +30,7 @@ import {
   forceParsing,
   unfoldEffect,
 } from '@codemirror/language';
-import { Prec } from '@codemirror/state';
+import { MapMode, Prec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 import { pathCompareKey } from '../../../shared/platform.js';
@@ -39,15 +39,16 @@ import { extractHeadingText } from './ueberschriften.js';
 // Frist für den Syntax-Baum eines geänderten Dokuments mit gemerkter Faltung.
 const ZERLEGEN_MS = 200;
 
-// Ein Stand ist `{ doc, bereiche, schluessel }`: der Text, für den er gilt, die
-// gefalteten Bereiche und die Schlüssel der gefalteten Überschriften.
+// Ein Stand ist `{ doc, bereiche, schluessel, stellen }`: der Text, für den er
+// gilt, die gefalteten Bereiche, die Schlüssel der gefalteten Überschriften und
+// die Stellen der zuletzt gezeichneten Einträge der Liste.
 const jeReiter = new WeakMap();
 const jePfad = new Map();
 
-// Je Spalte, was ihr Editor gerade zeigt: `{ tab, view, offen, geloest }`.
+// Je Spalte, was ihr Editor gerade zeigt: `{ tab, view, offen, geloest, stellen }`.
 // `offen` sind gemerkte Schlüssel, zu denen der Text keine Überschrift hat;
 // `geloest` trägt Pfad und Liste der alten Datei, wenn der Reiter eine andere
-// bekommen hat.
+// bekommen hat; `stellen` siehe `fuehreListeNach`.
 const geladen = [];
 
 // Zugeklappte Einträge der Liste als Set der Schlüssel, je Reiter und je Pfad.
@@ -112,7 +113,7 @@ function merkeJePfad(tabelle, pfad, stand, leer) {
   else tabelle.set(pathCompareKey(pfad), stand);
 }
 
-function nimmAuf({ tab, view, offen, geloest }, ueberschriftenVon) {
+function nimmAuf({ tab, view, offen, geloest, stellen }, ueberschriftenVon) {
   const { doc } = view.state;
   const bereiche = gefalteteBereiche(view.state);
   const schluessel = new Set(offen);
@@ -123,7 +124,7 @@ function nimmAuf({ tab, view, offen, geloest }, ueberschriftenVon) {
       else schluessel.delete(u.schluessel);
     }
   }
-  const stand = { doc, bereiche, schluessel };
+  const stand = { doc, bereiche, schluessel, stellen };
   if (!geloest) jeReiter.set(tab, stand);
   // Der Pfad von jetzt, nicht der beim Laden: Die Datei kann umbenannt sein.
   const { pfad, liste } = geloest || { pfad: tab.path, liste: listeJeReiter.get(tab) };
@@ -173,7 +174,67 @@ export function stelleFaltungenHer(paneIdx, view, tab, ueberschriftenVon) {
   for (let i = 0; i < geladen.length; i++) {
     if (geladen[i] && geladen[i].tab === tab) geladen[i] = null;
   }
-  geladen[paneIdx] = { tab, view, offen, geloest: null };
+  const stellen = gleicherText ? stand.stellen : [];
+  geladen[paneIdx] = { tab, view, offen, geloest: null, stellen };
+}
+
+// 4T-003271: Beginnt in dieser Zeile eine Faltung? Für eine Überschrift ist das
+// die ihres Kapitels, auch wenn der Syntax-Baum dahinter noch unfertig ist.
+function istGefaltet(state, zeile) {
+  let gefaltet = false;
+  foldedRanges(state).between(zeile.from, zeile.to, (from) => {
+    if (from >= zeile.from) gefaltet = true;
+  });
+  return gefaltet;
+}
+
+/**
+ * 4T-003271: Führt die Liste nach, wenn sich Überschriften geändert haben. Der
+ * Schlüssel enthält ihren Text und das wievielte Vorkommen; nach dem Umbenennen
+ * gilt er weder für sie noch für gleichnamige dahinter. Wiedererkannt wird eine
+ * Überschrift deshalb an ihrer Stelle, die jede Änderung mitführt
+ * (`fuehreStellenMit`). Trägt sie einen anderen Text, gilt der Zustand im Text,
+ * in der Lese-Ansicht (`nurListe`) weiter der in der Liste. Eine unveränderte
+ * behält den der Liste, damit das Falten über die Spur die Liste nicht ändert.
+ * `eintraege` sind die gezeichneten Einträge als `{ zeile, schluessel }`.
+ */
+export function fuehreListeNach(paneIdx, tab, eintraege, nurListe) {
+  const eintrag = geladen[paneIdx];
+  if (!eintrag || eintrag.tab !== tab || eintrag.geloest) return;
+  const { state } = eintrag.view;
+  const { doc } = state;
+  const liste = zugeklappteEintraege(tab, true);
+  const ohneNummer = (schluessel) => schluessel.slice(0, schluessel.lastIndexOf('\u0000'));
+  const bisher = new Map();
+  for (const s of eintrag.stellen) bisher.set(doc.lineAt(s.pos).from, s.schluessel);
+  const neu = eintraege.map(({ zeile, schluessel }) => {
+    const { from } = doc.line(zeile);
+    const alt = bisher.get(from);
+    bisher.delete(from);
+    const umbenannt = alt !== undefined && ohneNummer(alt) !== ohneNummer(schluessel);
+    const zu = umbenannt && !nurListe ? istGefaltet(state, doc.line(zeile)) : liste.has(alt);
+    return { pos: from, schluessel, alt, zu };
+  });
+  const erkannt = neu.filter((e) => e.alt !== undefined);
+  for (const e of erkannt) liste.delete(e.alt);
+  // Rückt eine offene Überschrift auf den Schlüssel einer gelöschten zugeklappten
+  // nach, bleibt sie offen.
+  for (const e of erkannt) {
+    if (e.zu) liste.add(e.schluessel);
+    else liste.delete(e.schluessel);
+  }
+  // Stellen ohne Überschrift bleiben vorn stehen: Die Zeile kann leer sein,
+  // während der Anwender die Überschrift neu schreibt.
+  const verwaist = [...bisher].map(([pos, schluessel]) => ({ pos, schluessel }));
+  eintrag.stellen = [...verwaist, ...neu.map(({ pos, schluessel }) => ({ pos, schluessel }))];
+}
+
+function fuehreStellenMit({ docChanged, changes, view }) {
+  const eintrag = docChanged && geladen.find((e) => e && e.view === view);
+  if (!eintrag) return;
+  eintrag.stellen = eintrag.stellen
+    .map((s) => ({ ...s, pos: changes.mapPos(s.pos, 1, MapMode.TrackDel) }))
+    .filter((s) => s.pos !== null);
 }
 
 /**
@@ -249,8 +310,12 @@ function umschliessendeFaltungen(state) {
   return bereiche;
 }
 
-/** Editor-Erweiterung: Eine Eingabe klappt den Bereich der Schreibmarke auf. */
+/**
+ * Editor-Erweiterung: Eine Eingabe klappt den Bereich der Schreibmarke auf, und
+ * jede Änderung führt die Stellen der Überschriften mit (4T-003271).
+ */
 export const eingabeKlapptAuf = [
+  EditorView.updateListener.of(fuehreStellenMit),
   // Getippter Text kommt über die Seite und trägt deren Stelle. Steht die
   // Schreibmarke in einem zugeklappten Bereich, gilt sie statt dieser Stelle.
   // Vorrang vor den übrigen Eingabe-Behandlern, damit keiner die Stelle der

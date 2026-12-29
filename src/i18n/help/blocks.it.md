@@ -14,7 +14,7 @@ Riquadri di avviso: `> [!tipo]` come prima riga di una citazione, con titolo per
 > [!tip] Titolo personalizzato
 > Contenuto del riquadro, Markdown normale consentito.
 
-Un `+` o `-` dopo il tipo rende il callout richiudibile: `+` parte aperto, `-` compresso — l'apertura e chiusura funziona anche qui nel manuale.
+Un `+` o `-` dopo il tipo rende il callout richiudibile: `+` parte aperto, `-` compresso — l'apertura e chiusura funziona nella vista renderizzata e in modalità live, e anche qui nel manuale.
 
 ```markdown
 > [!note]- Parte compresso

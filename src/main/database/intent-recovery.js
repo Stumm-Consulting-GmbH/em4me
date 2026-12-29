@@ -532,6 +532,11 @@ function erzeugeWiederanlauf(deps) {
     const jetzt = await leseProtokoll(gefunden.pfad, gefunden.vorgang);
     if (jetzt.fort) return ergebnis(L.fertiggeschrieben, { tabellen, bereitsFort: true });
     if (!jetzt.lesbar) return ergebnis(L.abgebrochen, { tabellen, grund: jetzt.grund });
+    // 4T-003562: Ausgeführt wird die Fassung dieses zweiten Lesens, und die kann
+    // eine andere sein als die oben geprüfte. Jeder ihrer Pfade wird deshalb
+    // erneut geprüft, bevor der erste Schreib-Schritt läuft.
+    const falschJetzt = unbrauchbarerPfad(bereichsWurzel, jetzt.inhalt);
+    if (falschJetzt !== null) return ergebnis(L.unvollstaendig, { tabellen, pfad: falschJetzt });
 
     // 4T-002874 (Weg W13): Zu Ende geschrieben wird im Platz der Reihe je Datei
     // über dieselben Dateien wie in der Klammer, genommen nach den Sperren der

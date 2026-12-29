@@ -27,8 +27,9 @@ const {
   rewritePartBase,
   zuordnungsZeile,
 } = require('./document-parts-io');
+const { KEIN_UTF8, istBearbeitbar } = require('./text-bytes');
 const { teileMitAuslassung } = require('./teil-zugehoerigkeit');
-const { baseBasenameOf, isPartBasename } = require('../../shared/document-parts');
+const { baseBasenameOf, isPartBasename, readPartLine } = require('../../shared/document-parts');
 const { pathCompareKey } = require('../../shared/platform.js');
 // 4T-001789 (Epic 3E-000255): Die Fehlschlag-Kennungen des Mitziehens werden
 // durchgereicht statt mit 'partial' ueberschrieben.
@@ -272,6 +273,23 @@ function createRenameCascade(deps) {
     return pairs;
   }
 
+  // 4T-003456: Die Dateien eines geteilten Dokuments, deren Zuordnungs-Zeile
+  // einen neuen Namen brauchte, die aber nicht in UTF-8 vorliegen. Trägt die
+  // Zeile den neuen Namen schon, gibt es nichts zu schreiben.
+  async function teileOhneUtf8(pairs) {
+    const out = [];
+    for (const { from, to } of pairs) {
+      const grundname = (p) => baseBasenameOf(path.parse(p).name);
+      if (!isMarkdownPath(from) || grundname(from) === grundname(to)) continue;
+      const bytes = await fs.readFile(from).catch(() => null);
+      if (!bytes || istBearbeitbar(bytes)) continue;
+      const zeile = readPartLine(bytes.toString('utf8'));
+      if (!zeile || zeile.base === grundname(to)) continue;
+      out.push({ pfad: from, grund: KEIN_UTF8 });
+    }
+    return out;
+  }
+
   /**
    * Fuehrt eine Kaskade aus: Kollisions-Pruefung ueber ALLE Ziele vor der
    * ersten Umbenennung (reine Case-Aenderung auf NTFS bleibt erlaubt), dann je
@@ -313,6 +331,13 @@ function createRenameCascade(deps) {
     const ausgelassen = await zurueckbleibendeTeile(pairs, isMarkdownPath);
     if (ausgelassen.length > 0) {
       return { ok: false, error: 'partForeign', code: 'partForeign', ausgelassen };
+    }
+    // 4T-003456: Eine Kopf-Datei oder ein Teil ohne UTF-8 behielte die alte
+    // Zuordnungs-Zeile, und das Dokument fände nicht mehr zusammen. Der Weg hält
+    // deshalb ebenso an, bevor sich etwas bewegt.
+    const fremd = await teileOhneUtf8(pairs);
+    if (fremd.length > 0) {
+      return { ok: false, error: 'partNotUtf8', code: 'partNotUtf8', ausgelassen: fremd };
     }
     // 4T-003231: Welche Datei ein Wiki-Name ohne Endung öffnet, lässt sich nur
     // vor der Bewegung erfragen; der Nachzug unten bekommt die Antwort mit.
@@ -369,11 +394,15 @@ function createRenameCascade(deps) {
     // wird jetzt nachgezogen — in der Kopf-Datei wie in jedem Teil. Wer keine
     // Zuordnungs-Zeile traegt, wird uebergangen; baseBasenameOf liefert bei
     // einem Teil den Namen seiner Kopf-Datei und sonst den Namen selbst.
+    const teilFehler = [];
     for (const pair of pairs) {
       const neuerBase = baseBasenameOf(path.parse(pair.to).name);
       const res = await rewritePartBase([pair.to], neuerBase, { markSelfWriting });
       if (!res.ok) {
         console.error('[teile] Zuordnungs-Zeile nicht nachgezogen:', res.pfad, res.error);
+        // 4T-003456: Hat sich die Datei seit der Prüfung oben geändert, nennt sie
+        // der Bericht wie eine Datei mit Verweisen (unten).
+        teilFehler.push({ path: res.pfad, error: res.error, code: res.code });
       }
     }
     // 4T-000345 (Epic 3E-000062): eingehende Links auf die umbenannten Dateien
@@ -404,6 +433,11 @@ function createRenameCascade(deps) {
       } catch (err) {
         console.error('[link-update] fehlgeschlagen:', err && err.message ? err.message : err);
       }
+    }
+    if (teilFehler.length > 0) {
+      linkUpdate = linkUpdate || { updated: [], failed: [] };
+      const genannt = new Set(linkUpdate.failed.map((f) => f.path));
+      linkUpdate.failed.push(...teilFehler.filter((f) => !genannt.has(f.path)));
     }
     return { ok: true, renamedCount, renamed: pairs.map((p) => p.to), linkUpdate };
   }

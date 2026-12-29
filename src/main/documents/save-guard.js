@@ -14,6 +14,7 @@
 'use strict';
 
 const { liesFrisch } = require('./frisch-lesen.js');
+const { istBearbeitbar, keinUtf8Ausgang } = require('./text-bytes.js');
 
 // Datei-Stand mit unterscheidbarem Fehler: {ok:true,text} | {ok:false,code,error}.
 // Die Unterscheidung traegt die Entscheidung des Aufrufers — eine fehlende
@@ -22,12 +23,19 @@ const { liesFrisch } = require('./frisch-lesen.js');
 //
 // Normalisiert wie der Lese-Weg der Anwendung (BOM, CRLF), damit der Vergleich
 // unten beide Seiten in derselben Form sieht.
-async function readDiskState(absolute) {
+//
+// 4T-003456 (Story 4S-001314): Gelesen werden die Bytes. Lassen sie sich nicht
+// unveraendert zurueckschreiben (text-bytes.js), endet das Lesen mit dem Code
+// `keinUtf8`; jeder Weg, der vor dem Schreiben hier liest, schreibt dann nicht.
+// `opts.jedeKodierung` laesst die Pruefung aus, allein fuer Verwaltungsdateien,
+// die sich nach einem Schaden selbst wiederherstellen (schreib-reihe.js).
+async function readDiskState(absolute, opts = {}) {
   try {
     // 4T-001964: frisch gelesen, sonst sieht die Pruefung auf einer Netz-Freigabe
     // den Stand vor dem Ersetzen durch einen anderen Rechner (frisch-lesen.js).
-    const raw = await liesFrisch(absolute, 'utf8');
-    return { ok: true, text: normalizeForCompare(raw) };
+    const bytes = await liesFrisch(absolute);
+    if (opts.jedeKodierung !== true && !istBearbeitbar(bytes)) return keinUtf8Ausgang();
+    return { ok: true, text: normalizeForCompare(bytes.toString('utf8')) };
   } catch (err) {
     return {
       ok: false,

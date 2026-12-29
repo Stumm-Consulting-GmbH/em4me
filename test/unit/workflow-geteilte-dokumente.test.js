@@ -158,7 +158,10 @@ function welt({ historie = false, puffer = {} } = {}) {
       bufferOwnerFor: () => null,
     },
     resolveHistoryFor: async () => ({ effective: historie }),
-    recordMddOnSave: async (_owner, p, vorher, nachher) => historien.push({ p, vorher, nachher }),
+    recordMddOnSave: async (_owner, p, vorher, nachher) => {
+      historien.push({ p, vorher, nachher });
+      return { ok: true };
+    },
     bufferRequests: { request: async () => ({ ok: false, code: 'bufferUnavailable' }) },
   });
   const ctx = {
@@ -350,7 +353,7 @@ describe('Folgeteil als Ziel und ungespeicherter Stand im Fenster', () => {
         bufferOwnerFor: (p) => (p === kopf ? besitzer : null),
       },
       resolveHistoryFor: async () => ({ effective: false }),
-      recordMddOnSave: async () => {},
+      recordMddOnSave: async () => ({ ok: true }),
       bufferRequests: {
         request: async (fenster, pfad, edit) => {
           anfragen.push({ fenster, pfad, edit });
@@ -600,6 +603,7 @@ describe('Schreibweg: Reihenfolge, Sicherung und Historie (AK2)', () => {
           gleich: vorher === nachher,
           platte: bestandOhneMdd(p),
         });
+        return { ok: true };
       },
     });
     return { spur, weg };
@@ -659,7 +663,7 @@ describe('Wächter: gleich lesen, gleich schreiben wie file:save (AK2)', () => {
       resolveHistoryFor: async () => ({ effective: false }),
       recordMddExternalOnOpen: async () => {},
       readPreviousTextFor: async () => null,
-      recordMddOnSave: async () => {},
+      recordMddOnSave: async () => ({ ok: true }),
       saveGuard: { istKonflikt: () => false },
       pushRecent: () => {},
       getStore: () => null,

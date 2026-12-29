@@ -103,6 +103,8 @@ function fehlerText(ergebnis) {
       return t('attachments.error.invalidFolder');
     case 'ausserhalb-der-wurzel':
       return t('attachments.error.outsideRoot');
+    case 'keinUtf8': // 4T-003456: ein Teil des Dokuments liegt nicht in UTF-8 vor
+      return t('save.notUtf8');
     default:
       return t('attachments.error.generic');
   }

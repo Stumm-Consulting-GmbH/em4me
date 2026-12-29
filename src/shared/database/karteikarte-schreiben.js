@@ -151,9 +151,15 @@ function angabeZeile(name, schreibweise) {
  *   in der Schreibweise des Dateikopfs (`wertSchreibweise`).
  * @returns {{ok: true, text: string}|{ok: false, code: string}} Ein Dokument ohne
  *   Dateikopf bekommt einen vor seinen ersten Zeichen; jedes übrige Zeichen bleibt.
+ *   4T-003498: Ein Byte-Order-Mark steht vor dem Dateikopf und bleibt dort. Mit ihm
+ *   wurde der Dateikopf nicht erkannt, und ein zweiter entstand davor.
  */
 function ersetzeDateikopfAngaben(text, aenderungen) {
   const quelle = text === null ? '' : String(text);
+  if (quelle.charCodeAt(0) === 0xfeff) {
+    const gebaut = ersetzeDateikopfAngaben(quelle.slice(1), aenderungen);
+    return gebaut.ok ? { ...gebaut, text: quelle[0] + gebaut.text } : gebaut;
+  }
   const eol = zeilenendeVon(quelle);
   const kopf = extractFrontmatter(quelle);
   if (kopf.raw === null) {

@@ -22,7 +22,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { collectDataKinds, buildExchangeSections } = require('../../shared/exchange-collect');
-const { EXCHANGE_KIND, DATA_KIND_IDS } = require('../../shared/exchange-data-kinds');
+const {
+  EXCHANGE_KIND,
+  DATA_KINDS,
+  DATA_KIND_IDS,
+  istLeererOrdner,
+} = require('../../shared/exchange-data-kinds');
 const {
   writeExchangeFile,
   readExchangeFile,
@@ -38,7 +43,8 @@ const {
 
 // 4T-002425 (Story 4S-001137): Pfade, die ohne Verteil-Zweig sofort wirken,
 // weil ihr Leser im Hauptprozess selbst auf die Änderung im Speicher hört
-// (`store.onDidChange`) und die Fenster danach benachrichtigt. Sie stehen
+// (`store.onDidChange`) und die Fenster danach benachrichtigt, oder weil er
+// den Wert bei jedem Aufruf frisch aus dem Speicher liest. Sie stehen
 // bewusst nicht in `VERTEIL_SCHLUESSEL`: Jene Liste nennt die Schlüssel mit
 // eigenem Zweig in `settings-verteilung.js`, und ein Wächter hält beide
 // gleich; ein Zweig, der nichts tut, wäre nur für diese Frage da.
@@ -47,7 +53,10 @@ const {
 //   (`workflows/workflow-folder-service.js`) hört auf den Namensraum
 //   `workflows`, löst den Ordner jedes Fensters neu auf und meldet
 //   `workflow:folderChanged`; Menü und Kommando-Palette ziehen sofort nach.
-const SOFORT_UEBER_SPEICHER = ['workflows.folder'];
+// - `templates` (4T-002439): Ordner und Regeln liest `resolveTemplatesForWindow`
+//   (`area/area-config.js`) je Aufruf; Vorlagen-Wähler und Ordner-Regeln fragen
+//   bei jeder Benutzung neu, kein Fenster hält den Wert vom Start.
+const SOFORT_UEBER_SPEICHER = ['workflows.folder', 'templates'];
 
 // Review-Befunde S2 (Runde 1) und Runde 2 vom 2026-11-22 (Epic 3E-000416):
 // Das Einlesen schreibt in den Speicher und damit an den eigenen Kanälen der
@@ -63,6 +72,8 @@ const SOFORT_UEBER_SPEICHER = ['workflows.folder'];
 //   geschützten Ordner geprüft (`workflow:setFolder`, `templates:setGlobalConfig`,
 //   Umfang `bind`); die Stelle des Ordners im Wert leitet `ordnerIm` aus dem
 //   Schlüssel ab, für jeden Pfad, der ihn erreicht (Hinweis der Runde 3).
+//   Welche Schlüssel das sind, sagt seit 4T-003240 allein das Feld `ordner` der
+//   Datenarten (`exchange-data-kinds.js`).
 // - `mit`: reist ohne Prüfung mit, mit Begründung.
 //   - `templates.rules`: Die Ordner der Regeln werden nur mit dem Pfad einer
 //     neu angelegten Datei verglichen; nichts liest oder schreibt dort
@@ -72,8 +83,12 @@ const SOFORT_UEBER_SPEICHER = ['workflows.folder'];
 //     an `mayDeliver` in `extensions/extension-trust.js` hängt, die die
 //     Bestätigung selbst prüft; die Bestätigung reist nicht mit.
 const BEIM_EINLESEN = Object.freeze({
-  'templates.folder': 'ordner',
-  'workflows.folder': 'ordner',
+  ...Object.fromEntries(
+    DATA_KINDS.flatMap((kind) => kind.ordner || []).map(({ path: pfad, at }) => [
+      [pfad, ...at].join('.'),
+      'ordner',
+    ]),
+  ),
   'templates.rules': 'mit',
   'extensionsExternal.enabled': 'mit',
 });
@@ -294,7 +309,7 @@ function registerExchangeIpc(handle, deps) {
 
   // Wirkt ein geschriebener Pfad sofort, oder erst beim nächsten Start? Die
   // Frage hängt daran, ob der Pfad oder einer seiner Kind-Schlüssel einen
-  // Verteil-Zweig hat oder sein Leser selbst auf den Speicher hört
+  // Verteil-Zweig hat oder sein Leser die Änderung von selbst bemerkt
   // (`SOFORT_UEBER_SPEICHER`). Sie wird beantwortet statt verschwiegen: Der Bericht
   // sagt dem Anwender, dass ein Teil erst nach einem Neustart greift.
   function wirktSofort(pfad) {
@@ -347,9 +362,12 @@ function registerExchangeIpc(handle, deps) {
   // in den Plan ein. Ein leerer Wert heißt «nicht festgelegt» und wird nicht
   // geprüft; ein relativer wird abgewiesen (Grund `invalid-folder`). Ohne
   // Prüf-Funktion gilt der Ordner als abgewiesen (fail closed).
+  // 4T-003240: Nennt die Datei keinen Ordner, steht im Plan der schon
+  // festgelegte eigene. Er kommt nicht aus der Datei und wird nicht geprüft,
+  // sonst nähme ein eigener Alt-Ordner der Datei ihre Regeln weg.
   async function pruefeOrdner(plan, kanal) {
     for (const eintrag of plan.kinds) {
-      if (eintrag.action === 'skip' || eintrag.areaSection) continue;
+      if (eintrag.action === 'skip' || eintrag.areaSection || eintrag.ordnerBleibt) continue;
       const funde = Object.entries(eintrag.values).map(([pfad, wert]) => ordnerIm(pfad, wert));
       const ordnerListe = funde.flatMap((f) => f.ordner);
       if (funde.some((f) => f.ungueltig)) {
@@ -359,7 +377,7 @@ function registerExchangeIpc(handle, deps) {
         continue;
       }
       for (const ordner of ordnerListe) {
-        if (typeof ordner !== 'string' || ordner.trim() === '') continue;
+        if (istLeererOrdner(ordner)) continue;
         // Hinweis aus Runde 2: Wie die eigenen Kanäle nimmt auch das Einlesen
         // nur einen absoluten Ordner an.
         if (!path.isAbsolute(ordner.trim())) {
@@ -444,6 +462,7 @@ function registerExchangeIpc(handle, deps) {
         ersetzt: k.ersetzt.length,
         verworfen: k.verworfen,
         behalten: k.behalten || [],
+        ordnerBleibt: !!k.ordnerBleibt,
       })),
     };
   });
@@ -533,6 +552,7 @@ function registerExchangeIpc(handle, deps) {
       ersetzt: eintrag.ersetzt.length,
       verworfen: eintrag.verworfen,
       behalten: eintrag.behalten || [],
+      ordnerBleibt: !!eintrag.ordnerBleibt,
     };
   }
 }

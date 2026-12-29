@@ -34,9 +34,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Der Pflicht-Zugang setzt diese Marke, bevor er ein Test-Gate startet
-// (`prozessGate` in `gate-lauf.js`). Sie ist bewusst die einzige Stelle, an der
-// beide Zugänge — Einzel-Lauf und Merge-Queue — sie erzeugen, weil die Queue
-// ihre Gates aus demselben Modul bezieht.
+// (`prozessGate` in `gate-lauf.js`). Beide Zugänge zu einem Voll-Lauf —
+// Einzel-Lauf und Merge-Queue — erzeugen sie bewusst nur dort, weil die Queue
+// ihre Gates aus demselben Modul bezieht. Daneben setzt sie allein der Aufruf
+// für einzelne Prüfdateien (`pruefdatei-fahren.js`), der nur vorhandene Dateien
+// annimmt und deshalb keinen Voll-Lauf öffnet.
 const ZUGANGS_MARKE = 'EM4ME_GATE_ZUGANG';
 
 // Unterbefehle und Optionen sind keine Filter. Die Menge deckt beide Werkzeuge

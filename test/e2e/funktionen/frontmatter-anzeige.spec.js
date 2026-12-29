@@ -11,6 +11,13 @@ const { launchApp, closeApp } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
 const { oeffneEinstellungsSeite } = require('../helpers/eingabe');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
+const {
+  SOLL_AUSWAHL,
+  TOLERANZ,
+  installiereWidgetMessung,
+  warteHoeheStabil,
+  messeWidgetLage,
+} = require('../helpers/widget-hoehe-messung');
 
 const FIXTURE = path.resolve(__dirname, '..', '..', 'fixtures', 'funktionen', 'frontmatter.md');
 
@@ -214,99 +221,14 @@ test.describe('FM-03: Frontmatter dauerhaft ausgeklappt', () => {
 // nicht gegen null; die Toleranz von 1,5 px liegt unter dem Fehlbetrag, den der
 // Fehler erzeugte (113,95 px in der Messung), und über der Rundung des Layouts.
 const FM04_MARKER = 'Absatz unter dem Frontmatter-Block.';
-const FM04_SOLL_AUSWAHL = 2.0;
-const FM04_TOLERANZ = 1.5;
+// 4T-001801: Sollwert, Toleranz und Mess-Funktionen liegen seither in der
+// gemeinsamen Mess-Hilfe (test/e2e/helpers/widget-hoehe-messung.js); die Werte
+// sind unverändert.
+const FM04_SOLL_AUSWAHL = SOLL_AUSWAHL;
+const FM04_TOLERANZ = TOLERANZ;
 
-// Legt die Mess-Funktionen im Fenster ab. Kein `eval` und kein `new Function`
-// (die Inhalts-Sicherheits-Regel der Anwendung verbietet beides): Playwright
-// überträgt die Funktion selbst.
-async function installiereFm04Messung(page, paneSelektor) {
-  await page.evaluate((P) => {
-    window.__fmView = () => {
-      const el = document.querySelector(P + ' .cm-content');
-      if (!el || !el.cmTile) return null;
-      let tile = el.cmTile;
-      while (tile.parent) tile = tile.parent;
-      return (tile && tile.view) || null;
-    };
-    window.__fmHoehe = () => {
-      const w = document.querySelector(P + ' .cm-live-frontmatter');
-      return w ? Math.round(w.getBoundingClientRect().height * 100) / 100 : null;
-    };
-    window.__fmMess = (markerText, zeilenNummer) => {
-      const oben = (el) => (el ? Math.round(el.getBoundingClientRect().top * 100) / 100 : null);
-      let zeile = null;
-      for (const l of document.querySelectorAll(P + ' .cm-line')) {
-        if (!zeile && l.textContent.includes(markerText)) zeile = l;
-      }
-      let gutter = null;
-      for (const g of document.querySelectorAll(P + ' .cm-lineNumbers .cm-gutterElement')) {
-        if (g.textContent.trim() === String(zeilenNummer)) {
-          gutter = g;
-          break;
-        }
-      }
-      const auswahl = [];
-      for (const s of document.querySelectorAll(
-        P + ' .cm-selectionLayer .cm-selectionBackground',
-      )) {
-        auswahl.push(oben(s));
-      }
-      const marke = document.querySelector(P + ' .cm-cursorLayer .cm-cursor');
-      const view = window.__fmView();
-      const zeileTop = oben(zeile);
-      const abstand = (wert) =>
-        wert === null || zeileTop === null ? null : Math.round((wert - zeileTop) * 100) / 100;
-      return {
-        zeileTop,
-        auswahlAnzahl: auswahl.length,
-        auswahlAbstand: auswahl.length ? abstand(Math.min(...auswahl)) : null,
-        markeAbstand: abstand(oben(marke)),
-        nummerAbstand: abstand(oben(gutter)),
-        widgetHoehe: window.__fmHoehe(),
-        inhaltsHoehe: view ? Math.round(view.contentHeight * 100) / 100 : null,
-      };
-    };
-    // Zeitreihe je Bild des Übergangs. Liefert Höhe und Abstände zusammen,
-    // damit sich hinterher unterscheiden lässt, ob ein Abstand während einer
-    // Bewegung oder im Stillstand gemessen wurde.
-    window.__fmReihe = (markerText, zeilenNummer, dauerMs) =>
-      new Promise((fertig) => {
-        const proben = [];
-        const start = performance.now();
-        const bild = () => {
-          const jetzt = performance.now();
-          const p = window.__fmMess(markerText, zeilenNummer);
-          p.dt = Math.round(jetzt - start);
-          proben.push(p);
-          if (jetzt - start < dauerMs) requestAnimationFrame(bild);
-          else fertig(proben);
-        };
-        requestAnimationFrame(bild);
-      });
-  }, paneSelektor);
-}
-
-// Wartet ohne Schlaf-Pause auf zwei gleiche Widget-Höhen in Folge. `bedingung`
-// grenzt die erwartete Richtung ein, damit die Wartezeit vor einem verzögerten
-// Übergang nicht schon als Stillstand durchgeht (die Gestaltungs-Regel setzt
-// beim Zuklappen 0,3 s Verzögerung, in denen die Höhe unverändert steht).
-async function warteHoeheStabil(page, bedingung = () => true) {
-  let vorige = null;
-  let letzte = null;
-  await expect
-    .poll(
-      async () => {
-        const h = await page.evaluate(() => window.__fmHoehe());
-        const stabil = vorige !== null && h !== null && Math.abs(h - vorige) < 0.01 && bedingung(h);
-        vorige = h;
-        letzte = h;
-        return stabil;
-      },
-      { timeout: 15000, intervals: new Array(60).fill(50) },
-    )
-    .toBe(true);
-  return letzte;
+function installiereFm04Messung(page, paneSelektor) {
+  return installiereWidgetMessung(page, paneSelektor, '.cm-live-frontmatter');
 }
 
 // Live-Modus mit Zeilennummern, Schreibmarke im Editor und einer Auswahl über
@@ -348,7 +270,7 @@ async function ruesteFm04Auf(app, page) {
 }
 
 function messeFm04(page, zeilenNummer) {
-  return page.evaluate(([m, n]) => window.__fmMess(m, n), [FM04_MARKER, zeilenNummer]);
+  return messeWidgetLage(page, FM04_MARKER, zeilenNummer);
 }
 
 // Prüft den ruhenden Zustand: alles, was auf Zeilen zeigt, liegt an seiner Zeile.

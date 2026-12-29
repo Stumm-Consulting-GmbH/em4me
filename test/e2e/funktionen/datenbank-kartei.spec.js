@@ -457,6 +457,13 @@ async function warteAufZahl(uebersicht, page, erwartet) {
     .toBe(true);
 }
 
+// 4T-002529: Nach einem eigenen Handgriff der Übersicht steht die neue Zahl von
+// selbst da; «Aktualisieren» wird hier bewusst nicht gedrückt.
+async function erwarteZahlVonSelbst(uebersicht, page, erwartet) {
+  const zahl = zeileVon(uebersicht, page, 'Autoren').locator('.db-overview-card-count');
+  await expect(zahl).toContainText(String(erwartet), { timeout: 20000 });
+}
+
 test.describe('DB-KAR-04: Karteikarten anlegen und ändern (4T-002389)', () => {
   test('«Neue Karteikarte» legt die Datei an, eine Änderung schreibt allein ihr Feld, eine Dublette wird abgewiesen', async () => {
     const { wurzel, autoren, ada } = baueBereichZumAnlegen();
@@ -479,7 +486,7 @@ test.describe('DB-KAR-04: Karteikarten anlegen und ändern (4T-002389)', () => {
       await expect
         .poll(() => fs.readFileSync(autoren, 'utf8').includes('lastId: 2'), { timeout: 10000 })
         .toBe(true);
-      await warteAufZahl(uebersicht, page, 2);
+      await erwarteZahlVonSelbst(uebersicht, page, 2);
 
       // AK3: Die Einzel-Maske liest die Karteikarte über ihren Kanal; geändert
       // wird über den Auftrags-Kanal, den die Maske beim Speichern benutzt.
@@ -590,7 +597,7 @@ test.describe('DB-KAR-05: Karteikarten aufnehmen und löschen (4T-002389)', () =
         .poll(() => fs.readFileSync(notiz, 'utf8'), { timeout: 10000 })
         .toContain('db-record: r-00003');
       await expect(befund).toHaveCount(0, { timeout: 20000 });
-      await warteAufZahl(uebersicht, page, 3);
+      await erwarteZahlVonSelbst(uebersicht, page, 3);
 
       // AK5: Löschen über den Auftrags-Kanal. Karteikarte und Beleg-Datei sind
       // aus dem Bereichs-Ordner fort, die Belege samt Lösch-Beleg stehen an der Tabelle.

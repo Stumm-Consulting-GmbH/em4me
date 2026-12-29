@@ -230,7 +230,7 @@ Se compara como en cualquier consulta: un número como número, una fecha y una 
 
 **En el guardado por la aplicación, las reglas actúan de forma estricta.** Se comprueba el registro tal como quedaría después del cambio, con todos sus campos y no solo los modificados. Si incumple una regla, el cambio se rechaza. En una regla de campo el aviso nombra el campo, el valor y la regla, en una regla bajo `checks` el registro y la regla, y añade el aviso propio de la regla si lo tiene. La eliminación no comprueba ninguna regla.
 
-**Al leer, actúan de forma indulgente.** Un valor que incumple una regla de campo se señala en la visualización como un valor que no encaja con su tipo; la celda muestra su texto sin cambios, el registro sigue visible y en el archivo no cambia nada. Del mismo modo se señala una celda vacía de un campo con `required`. Las reglas bajo `checks` no actúan al leer, porque no tienen una celda concreta que se pueda señalar.
+**Al leer, actúan de forma indulgente.** Un valor que incumple una regla de campo se señala en la visualización como un valor que no encaja con su tipo; la celda muestra su texto sin cambios, el registro sigue visible y en el archivo no cambia nada. Del mismo modo se señala una celda vacía de un campo con `required`. En consultas, sumas y otros valores agregados, un valor así cuenta como ausente; el registro sigue en la lista de coincidencias. La comprobación de coherencia nombra todos los valores que incumplen una regla. Las reglas bajo `checks` no actúan al leer, porque no tienen una celda concreta que se pueda señalar.
 
 ## Edición condicionada
 
@@ -657,7 +657,7 @@ Quien cambia la ficha de modo que el rol propio no tenga `define` en todas las t
 
 ### Varias fichas
 
-Una base de datos tiene exactamente una ficha. Si en el área hay varios archivos con el contenedor `db-database`, por ejemplo tras copiar una ficha, no se puede determinar qué roles rigen. La aplicación rechaza entonces todo cambio que exija un permiso: crear, modificar y eliminar registros, guardar una definición modificada y eliminar un archivo de tabla o una ficha. Leer y buscar siguen siendo posibles. El resumen de la base de datos nombra entre las incidencias todas las fichas con sus archivos y la salida, y la línea «Rol propio» falta mientras haya más de una.
+Una base de datos tiene exactamente una ficha. Si en el área hay varios archivos con el contenedor `db-database`, por ejemplo tras copiar una ficha, no se puede determinar qué roles rigen. La aplicación rechaza entonces todo cambio que exija un permiso: crear, modificar y eliminar registros, guardar una definición modificada y eliminar un archivo de tabla o una ficha. Leer y buscar siguen siendo posibles. El resumen de la base de datos nombra entre las incidencias todas las fichas con sus archivos y la salida, y la línea «Rol propio» falta mientras haya más de una. También el formulario de un registro y el formulario de lista nombran este motivo y la salida.
 
 Para resolverlo, elimine las fichas sobrantes hasta que quede exactamente una; sus roles rigen entonces de nuevo de inmediato, sin reiniciar. La aplicación solo permite eliminar, mover o renombrar una de varias fichas si su rol tiene `define` en todas las tablas en cada una de ellas. Si falta el permiso en una de ellas, el aviso nombra el rol, el permiso y la tabla, y la ficha sobrante solo se puede eliminar fuera de la aplicación, por ejemplo en el gestor de archivos.
 
@@ -821,6 +821,8 @@ Si un registro puede modificarse lo indica la indicación `editable` de su tabla
 
 Con `create` en `allow`, junto a la línea de recuento está el botón **«Nueva fila»**. Coloca una fila vacía arriba de la página mostrada, que muestra «Nuevo» en la columna «Registro», e inicia allí la edición. El registro nuevo recibe su identificador ya ahora, como en el formulario; al archivo llega solo con **«Guardar»**, y después figura donde lo sitúa la ordenación de la consulta, posiblemente en otra página. **«Cancelar»** vuelve a quitar la fila.
 
+Sobre una tabla en forma de fichero, «Nueva fila» crea una ficha. Lo que introduzca en la columna de la clave pasa a ser también el nombre de su archivo. El archivo y el identificador nacen solo con «Guardar», y «Cancelar» no deja ninguno de los dos. Si la clave está vacía, ya está asignada o no sirve como nombre de archivo, o si ya existe un archivo con ese nombre, no se crea nada; el aviso figura en la fila, y sus entradas se conservan. Si la tabla no tiene una clave de un solo campo, o si la clave no es una columna editable de la lista, no aparece ninguna fila nueva, y la barra de estado remite a «Nueva ficha» en el resumen. Lo mismo rige en la sección de posiciones de un formulario; allí la aplicación comprueba al guardar el formulario si el nombre está libre y es admisible.
+
 Con `delete` en `allow`, cada fila modificable lleva **«Eliminar»**. La aplicación bloquea el registro y pregunta debajo de la fila, como el formulario: **«Sí, eliminar»** elimina, y la lista muestra después los registros sin él; **«No»** lo deja todo como está. Un registro al que todavía apunta una columna de referencia tampoco se puede eliminar aquí: el aviso figura debajo de la fila, y la fila se queda.
 
 Sin `update` faltan «Editar» y el doble clic, y un clic en cualquier celda abre el formulario; «Nueva fila» y «Eliminar» se mantienen en la medida en que `allow` los permite.
@@ -856,9 +858,13 @@ Se aplican cuatro garantías, y tres de ellas dicen lo que **no** ocurre:
 - El corte se hace únicamente **entre dos registros**, nunca dentro de uno.
 - Un registro **nunca cambia** de archivo. Los registros nuevos se añaden al final, no se redistribuye nada — así no se rompe ningún enlace a un registro.
 - Un **reparto existente nunca se reconstruye**, aunque se haya creado con otro umbral.
-- Cada archivo siguiente indica los **nombres de los campos** en su frontmatter para seguir siendo legible por sí solo. Esa lista es una ayuda de lectura y no un contrato: si contradice la definición del primer archivo, prevalece la definición, y el siguiente guardado pone la lista en orden.
+- Cada archivo siguiente indica los **nombres de los campos** en su frontmatter para seguir siendo legible por sí solo. Esa lista es una ayuda de lectura y no un contrato: si contradice la definición del primer archivo, prevalece la definición, y el siguiente guardado pone la lista en orden. En un archivo de sustitución creado a mano puede faltar.
 
 Si junto a una tabla repartida hay un archivo que solo se llama como un archivo siguiente y no lleva en su frontmatter una línea de pertenencia adecuada, la aplicación rechaza todo cambio y toda exportación de la tabla, nombra el archivo y no escribe nada; la tabla se puede seguir viendo. Si el archivo no pertenece a la tabla, cambie su nombre o muévalo; si pertenece, restablezca su línea de pertenencia. Si hay varios, el mensaje nombra el siguiente después de la corrección.
+
+Si falta un archivo de una tabla repartida, por ejemplo porque una carpeta de red aún no se ha sincronizado por completo, la aplicación se detiene antes de escribir y nombra el archivo. Esto se aplica a los registros nuevos, a un valor de clave modificado, a añadir, mover y eliminar campos, a la actualización desde un paquete, al cambio de la forma de almacenamiento, a la importación y la exportación, y a la eliminación de un registro al que el archivo que falta podría remitir. Los registros existentes se pueden seguir viendo y modificando; un flujo de trabajo se detiene en todos los casos. La aplicación reconoce que falta el último archivo solo por la lista de archivos del archivo acompañante `.mdd` de la tabla.
+
+Recupere primero el archivo, de la papelera o de una copia de seguridad, y colóquelo en la carpeta de la tabla; después, el mismo paso funcionará. Solo si se ha perdido definitivamente se han perdido también sus registros. En ese caso, copie la carpeta de la tabla como copia de seguridad y cree un archivo de texto con el nombre indicado que contenga solo el frontmatter con la línea de pertenencia. Para el segundo archivo de la tabla `Libros.md` la línea es `doc-part: v1|2|Libros`, entre una línea `---` antes y otra después; para otro archivo, en lugar del `2` figura el número de su nombre. Esto vale para el último archivo igual que para cualquier otro. Después, el mismo paso funcionará, y los registros nuevos vuelven a entrar en el último archivo.
 
 El mecanismo subyacente es el mismo que en la [división de documentos grandes](document-parts.md); para los archivos de tabla solo difieren el umbral y el punto de corte.
 
@@ -986,7 +992,7 @@ La vista misma es un archivo de consulta corriente (sección «Archivos de consu
 TABLE RECORDS paginas FROM "Libros" WHERE autor = this.nombre SORT paginas DESC
 ```
 
-En la **vista de lectura**, cada vista figura bajo la cabecera y antes del texto libre, como bloque con la marca «Vista» y el nombre del archivo de consulta en su línea de título; un clic en el nombre abre el archivo de consulta. El bloque es una vista: no se puede editar, y no se escribe nada en el archivo de la ficha. El modo En vivo no muestra ninguna vista. El resultado se actualiza como cualquier consulta cuando cambian los datos; un cambio en el propio archivo de consulta aparece la próxima vez que se dibuja la ficha.
+En la **vista de lectura**, cada vista figura bajo la cabecera y antes del texto libre, como bloque con la marca «Vista» y el nombre del archivo de consulta en su línea de título; un clic en el nombre abre el archivo de consulta. El bloque es una vista: no se puede editar, y no se escribe nada en el archivo de la ficha. El modo En vivo no muestra ninguna vista. El resultado se actualiza como cualquier consulta cuando cambian los datos; un cambio guardado en el propio archivo de consulta y una vista más en la definición de la tabla aparecen en la ficha abierta sin ningún paso adicional.
 
 **Abierto por sí solo**, `this.` designa el propio archivo de consulta, como en cualquier archivo de consulta; la consulta de arriba no encuentra nada allí, porque el archivo no lleva ningún campo `nombre`. Lo mismo ocurre con una incrustación: si una ficha incrusta el archivo con `![[Libros de este autor]]`, `this.` designa el archivo de consulta y no la ficha. Solo la indicación `views` hace de la ficha la referencia.
 
@@ -1001,7 +1007,7 @@ El formulario rige para una tabla en forma de fichero como para cualquier otra: 
 Dos acciones llevan del documento al formulario y de vuelta:
 
 - En el formulario de una ficha figura en la cabecera **«Abrir la ficha»** en lugar de «Mostrar en el documento de tabla» y abre su documento en la columna activa. Como la acción a la que sustituye, solo se ofrece al leer y no en un registro nuevo.
-- El comando **«Abrir en el formulario»** de la paleta de comandos abre el formulario de la ficha que es el documento activo. En cualquier otro documento no se puede elegir, como tampoco mientras el área todavía se está leyendo tras abrirla.
+- El comando **«Abrir en el formulario»** de la paleta de comandos abre el formulario de la ficha que es el documento activo. En cualquier otro documento no se puede elegir, como tampoco mientras el área todavía se está leyendo tras abrirla. Si el documento es una ficha, la entrada indica el motivo durante ese tiempo, y un atajo de teclado asignado lo comunica en la barra de estado.
 
 ### Límites de la forma de fichero
 
@@ -1205,6 +1211,7 @@ La vista previa y el informe indican cada una de estas desviaciones con la líne
 - Un archivo en un juego de caracteres de un byte distinto de Windows-1252 se lee igualmente como Windows-1252, y las letras acentuadas pueden llegar mal. Guarde antes ese archivo como UTF-8.
 - La importación quita en cada archivo el apóstrofo delante de `=`, `+`, `-`, `@`, un tabulador o un retorno de carro. Un texto de un archivo ajeno que empieza a propósito por un apóstrofo y uno de esos caracteres pierde por eso su apóstrofo.
 - La aplicación guarda de forma uniforme los saltos de línea dentro de un valor: un retorno de carro del archivo, solo o delante de un avance de línea, pasa a ser un salto de línea normal.
+- Un salto de línea al final mismo de un valor no se conserva en la última columna de una tabla en forma de tabla: allí no se distingue de la línea en blanco entre dos registros. En cualquier otra columna y dentro de un texto se conserva cada salto de línea.
 
 ## De la tabla de datos a la tabla de base de datos
 

@@ -92,6 +92,9 @@ export function erzeugePositionsBereich(n) {
   const inhalte = new Map();
   const bearbeitungen = new Set();
   let runde = 0;
+  // 4T-002530: Die Anweisung einer neuen Karteikarte trägt keine Kennung; ihre
+  // frühere Fassung findet sich über die Zeile, aus der sie stammt.
+  const ohneKennung = new WeakMap();
 
   // Eine Position ins Gesammelte der Seite; eine spätere Anweisung derselben
   // Kennung ersetzt die frühere, beim Anlegen steht der Verweis auf den Kopf.
@@ -103,7 +106,14 @@ export function erzeugePositionsBereich(n) {
     if (anweisung.art === ART_ANLEGEN)
       anweisung.werte = { ...(anweisung.werte || {}), [feld]: seite.kennung };
     if (!Array.isArray(seite.positionen)) seite.positionen = [];
-    const gleich = (a) => a.tabelle === anweisung.tabelle && a.id === anweisung.id;
+    // 4T-002530: Ohne Kennung ersetzt eine Anweisung allein die frühere
+    // derselben Zeile; zwei neue Karteikarten ersetzen einander nie.
+    const kennungFehlt = typeof anweisung.id !== 'string';
+    const frueher = kennungFehlt && params.zeile ? ohneKennung.get(params.zeile) : undefined;
+    if (kennungFehlt && params.zeile) ohneKennung.set(params.zeile, anweisung);
+    const gleich = kennungFehlt
+      ? (a) => a === frueher
+      : (a) => a.tabelle === anweisung.tabelle && a.id === anweisung.id;
     const stelle = seite.positionen.findIndex(gleich);
     if (stelle >= 0) seite.positionen[stelle] = anweisung;
     else seite.positionen.push(anweisung);

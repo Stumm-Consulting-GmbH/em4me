@@ -64,13 +64,14 @@ import { updateHistoryStatus } from './history-status.js';
 import { invalidatePaneRenderCache, reloadFile, renderPaneContent } from './pane-render.js';
 import { renderTabbar } from './tabbar.js';
 import { schliesseDubletten, stelleBeobachtungUm } from './reiter-pfadwechsel.js';
-import { gibReiterFrei, teileHinweis } from '../app/teil-zustand.js';
+import { gibReiterFrei, leseStandVon, teileHinweis } from '../app/teil-zustand.js';
 import {
   BEREICH_FEHLT,
+  klaereVorDemSchreiben,
+  loeseAusgang,
   ausnahmeAlsAntwort,
   istStillerAbbruch,
   findeReiterOrt,
-  frageBereichFehlt,
   meldeSpeicherFehlschlag,
   speichereGegenStand,
   uebernimmAusserhalb,
@@ -288,6 +289,7 @@ verdrahteSpeicherFehler({
   renderTabbar: (p) => renderTabbar(p),
   updateWindowTitle: () => updateWindowTitle(),
   persistState: () => persistState(),
+  reloadFile: (p, o) => reloadFile(p, o),
 });
 
 export async function saveTab(paneIdx, tabIdx) {
@@ -308,8 +310,9 @@ export async function saveTab(paneIdx, tabIdx) {
     // Zwei Wege führen in den Nur-Lese-Zustand, und sie brauchen verschiedene
     // Hinweise: ein fehlender Teil (4T-001292) verlangt eine Handlung am
     // Dateisystem, die abgelehnte Teilung (4T-001291) nicht.
-    if (Array.isArray(tab.fehlendeTeile) && tab.fehlendeTeile.length > 0) {
-      meldeFehlendeTeile(tab.fehlendeTeile, tab.ausgelasseneTeile);
+    // 4T-003456: ebenso eine Datei, die nicht in UTF-8 vorliegt.
+    if (tab.keinUtf8 || (Array.isArray(tab.fehlendeTeile) && tab.fehlendeTeile.length > 0)) {
+      meldeLeseZustand(tab);
     } else {
       showStatusbarHint('statusbar.splitReadOnly', { duration: 8000 });
     }
@@ -330,10 +333,9 @@ export async function saveTab(paneIdx, tabIdx) {
     if (tab.readOnly) return false;
     return schreibeReiter(ort.paneIdx, ort.tabIdx, tab);
   });
-  // 4T-003204: Der Dialog kommt erst nach der Freigabe der Reihe, weil
-  // «Speichern unter…» und «Erneut versuchen» sich wieder in sie einreihen.
-  if (ergebnis !== BEREICH_FEHLT) return ergebnis;
-  return frageBereichFehlt(tab, { saveTab, saveTabAs });
+  // 4T-003204, 4T-003504: Dialog und «Speichern unter…» kommen erst nach der
+  // Freigabe der Reihe, weil sie sich wieder in sie einreihen.
+  return loeseAusgang(ergebnis, tab, { saveTab, saveTabAs });
 }
 
 // Der eigentliche Schreibvorgang von saveTab, in der Reihe seines Pfads.
@@ -366,13 +368,6 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // Anwender während der Runde neu geladen, etwa bei offener Teilungs-Frage.
     const standBeimStart = tab.originalContent;
     let res = await speichereGegenStand(tab, geschrieben);
-    // 4T-002876 (Epic 3E-000451, Plan-Punkt 7): «Eigene Version behalten» gilt
-    // nur gegen den Stand, der beim Erscheinen des Dialogs vorlag
-    // (`res.vorgefunden`). Ist danach etwas dazugekommen, meldet der
-    // Hauptprozess erneut einen Zusammenstoß, und der Dialog erscheint noch
-    // einmal, nun mit dem Grund (`erneut`). Jede Runde verlangt eine Antwort
-    // des Anwenders; eine Schleife ohne ihn gibt es nicht.
-    let erneut = false;
     // 4T-003060: Hat der Reiter seit dem Start der Runde einen neuen Stand vom
     // Datenträger übernommen, gilt der Zusammenstoß dem Text von vor dem
     // Neuladen. Der Anwender hat sich mit dem Neuladen bereits entschieden;
@@ -380,22 +375,12 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // das Neuladen ihn hinterlassen hat. Nur vor dem ersten Dialog: Nach
     // «Eigene Version behalten» schreibt die Runde gegen den gezeigten Stand.
     if (res && res.reason === 'conflict' && tab.originalContent !== standBeimStart) return false;
-    while (res && res.reason === 'conflict') {
-      const choice = await withDialog(() => api.confirmConflict({ detail: tab.path, erneut }));
-      if (choice !== 'keepOurs') {
-        // Neu laden: der eigene Puffer weicht dem fremden Stand. Der Dialog
-        // ist bereits beantwortet, deshalb ohne zweite Rueckfrage.
-        await reloadFile(tab.path, { alreadyConfirmed: true });
-        return false;
-      }
-      // Eigene Fassung behalten: schreiben und die ueberschriebene fremde
-      // Fassung in der Historie sichern. Geschrieben ist dann der Text dieses
-      // Aufrufs. Fehlt der vorgefundene Stand, weist der Hauptprozess ab
-      // (`force-ohne-stand`), und der Fehler-Dialog zeigt den allgemeinen Satz.
-      geschrieben = tab.content;
-      res = await api.saveFile(tab.path, geschrieben, { expected: res.vorgefunden, force: true });
-      erneut = true;
-    }
+    // 4T-002876, 4T-003504: Zusammenstoß mit einem fremden Stand und eine
+    // Sicherung, die nicht gelingt, klärt `klaereVorDemSchreiben` mit dem
+    // Anwender; «Speichern unter…» von dort folgt nach der Freigabe der Reihe.
+    const klar = await klaereVorDemSchreiben(tab, res, geschrieben);
+    if ('ende' in klar) return klar.ende;
+    ({ res, geschrieben } = klar);
     // 4T-001291 (Epic 3E-000224): Das Dokument müsste geteilt werden, und der
     // Anwender hat in der Ankündigung «nur lesen» gewählt. Geschrieben wurde
     // nichts; der Reiter merkt sich das, damit die Frage nicht bei jedem
@@ -413,7 +398,7 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
       tab.readOnly = true;
       tab.fehlendeTeile = res.fehlend || null;
       tab.ausgelasseneTeile = res.ausgelassen || null;
-      meldeFehlendeTeile(res.fehlend, res.ausgelassen);
+      meldeLeseZustand(tab);
       return false;
     }
     // 4T-003204: Der Ordner des Bereichs fehlt; der Dialog dazu kommt in
@@ -465,6 +450,8 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
     // haengt am Ergebnis des Schreibens, nicht an der Absicht, damit er nicht
     // erscheint, wenn es gar nichts zu ueberschreiben gab.
     if (res.gesichert) showStatusbarHint('statusbar.saveConflictKept', { duration: 6000 });
+    // 4T-003504: Ein neuer Fehlschlag der Sicherung im Hintergrund meldet wieder.
+    tab.sicherungGemeldet = false;
     // 4T-001923: Die Erwartung des nächsten Speicherns ist der geschriebene
     // Stand. Nur so findet ein gereihtes zweites Speichern die Datei so vor,
     // wie es sie erwartet, statt einen Konflikt gegen das erste zu melden.
@@ -518,8 +505,9 @@ async function schreibeReiter(paneIdx, tabIdx, tab) {
 // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 122): Liegt an
 // der Stelle eine Datei, die nicht dazugehört, nennt der Hinweis sie. Er steht
 // länger, weil er einen Dateinamen und eine einzutragende Zeile trägt.
-export function meldeFehlendeTeile(fehlend, ausgelassen) {
-  showStatusbarHint(null, teileHinweis({ fehlend, ausgelassen }, t, api.basename));
+// 4T-003456: Bei einer Datei ohne UTF-8 nennt er die Kodierung.
+export function meldeLeseZustand(tab) {
+  showStatusbarHint(null, teileHinweis(leseStandVon(tab), t, api.basename));
 }
 
 // Speichern unter: OS-Dialog im Main, schreibt, aktualisiert Tab und
@@ -547,11 +535,14 @@ export async function saveTabAs(paneIdx, tabIdx, opts) {
   // einem laufenden Speichern desselben Dokuments; sonst änderte es Pfad und
   // Erwartung des Reiters, während jenes noch schreibt.
   if (!tab.path) return speichereReiterUnter(paneIdx, tabIdx, tab, opts);
-  return reiheSpeichern(tab.path, true, () => {
+  const ergebnis = await reiheSpeichern(tab.path, true, () => {
     const ort = findeReiterOrt(tab);
     if (!ort) return false;
     return speichereReiterUnter(ort.paneIdx, ort.tabIdx, tab, opts);
   });
+  // 4T-003504: Ist das Ziel eine Datei des eigenen Dokuments, kann das Schreiben
+  // mit einem inneren Ausgang enden; er wird wie in saveTab aufgelöst.
+  return loeseAusgang(ergebnis, tab, { saveTab, saveTabAs });
 }
 
 // Der eigentliche Vorgang von saveTabAs, bei einem Dokument mit Pfad in der

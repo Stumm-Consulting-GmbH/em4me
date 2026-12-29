@@ -311,6 +311,19 @@ describe('perspective-datatable — Aggregat-Rechnung (4T-000418)', () => {
     }
   });
 
+  // 4T-003264: Die Werte standen gespreizt in einem einzigen Aufruf; ab rund
+  // 125 000 Werten brach er mit «Maximum call stack size exceeded» ab.
+  it('min/max über 200 000 Zeilen (4T-003264)', () => {
+    const model = parseOk('columns: N:number\naggregate: N:min+max\n| 1 |');
+    const zeilen = Array.from({ length: 200_000 }, (_, i) => [{ value: (i % 1000) - 500 }]);
+    zeilen[123_456] = [{ value: -7000 }];
+    zeilen[199_999] = [{ value: 9000 }];
+    expect(computeAggregates(model, zeilen)[0]).toEqual([
+      { func: 'min', value: -7000 },
+      { func: 'max', value: 9000 },
+    ]);
+  });
+
   it('min/max auf date und time chronologisch, count zählt nicht-leere Zellen', () => {
     const model = parseOk(
       'columns: D:date, T:time, X:text, B:boolean\n' +

@@ -64,15 +64,21 @@ export const BEDIEN_ELEMENTE = [
   // Hinweis des Titelbilds auf ein fehlendes Bild (4T-002630)
   '.titelbild-hinweis',
   // Ereignis-Block: Ansichts-Umschalter, Filter-Leiste und ihr Schalter,
-  // Erfassungs-Zeile, Aktions-Spalte und Kalender-Blaetterknoepfe
+  // Such- und Sortier-Zeile, Zeile der Filter-Marken (4T-003288),
+  // Erfassungs-Zeile, Bedien-Tipp, Aktions-Spalte und Kalender-Blaetterknoepfe
   '.pev-switcher',
   '.pev-filter-toggle',
+  '.pev-toolbar',
+  '.pev-filter-chips',
   '.pev-filter-bar',
   '.pev-add-form',
+  '.pev-tip',
   '.pev-col-actions',
   '.pev-actions',
   '.pev-cal-nav',
   '.pev-link-popup',
+  // die vier Verknüpfungs-Knöpfe einer offenen Bearbeitungszeile
+  '.pev-edit-links',
   // Datentabellen-Block: Filter-Zeile und ihr Schalter, Loesch-Spalte und
   // Zeile-hinzufuegen-Knopf
   '.pdt-filter-toggle',

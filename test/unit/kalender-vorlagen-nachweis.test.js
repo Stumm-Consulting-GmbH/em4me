@@ -13,6 +13,12 @@
 // 0,6 bis 1,2 s je Fall, rund 4,3 s für die ganze Datei. Ein
 // Fall je Vorlage statt eines gemeinsamen Durchlaufs hält jeden Fall weit unter
 // dem voreingestellten Zeitlimit, ohne ein eigenes Limit zu brauchen.
+// 4T-003380: Im Linux-Sammellauf lagen die Fälle gegen die Schnittstelle bei
+// 54 bis 70 Prozent der Grenze von 5 s. Seither prüft jede Vorlage den
+// Zeitraum in drei lückenlosen Teil-Zeiträumen (TEILE) als eigene Fälle; ein
+// eigener Fall belegt, dass die Teile zusammen genau den ganzen Zeitraum
+// abdecken. Der Formatierer bleibt unverändert, damit die Schnittstelle auf
+// allen Plattformen denselben Ausgabe-Satz liefert.
 import { describe, it, expect } from 'vitest';
 import de from '../../src/i18n/de.json';
 import { convertInBlock, epochOf, cycleAt } from '../../src/shared/calendar/calendar-core.js';
@@ -155,24 +161,35 @@ function jdnJulianisch(Y, M, D) {
 const ERSTER = Date.UTC(1900, 0, 1);
 const LETZTER = Date.UTC(2100, 11, 31);
 const TAG_MS = 86400000;
-function* alleTage() {
-  for (let ms = ERSTER; ms <= LETZTER; ms += TAG_MS) {
+function* tageVon(erster, letzter) {
+  for (let ms = erster; ms <= letzter; ms += TAG_MS) {
     const d = new Date(ms);
     yield { datum: d, g: [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()] };
   }
 }
-const TAGE_GESAMT = (LETZTER - ERSTER) / TAG_MS + 1;
+const alleTage = () => tageVon(ERSTER, LETZTER);
+const tageZwischen = (erster, letzter) => (letzter - erster) / TAG_MS + 1;
+const TAGE_GESAMT = tageZwischen(ERSTER, LETZTER);
+
+// 4T-003380: Teil-Zeiträume des Voll-Durchlaufs gegen die Schnittstelle, je
+// Teil ein eigener Fall. Der Wächter-Fall unten belegt, dass sie zusammen
+// genau den Zeitraum ERSTER bis LETZTER lückenlos und ohne Überlappung decken.
+const TEILE = [
+  { name: '1900 bis 1966', erster: Date.UTC(1900, 0, 1), letzter: Date.UTC(1966, 11, 31) },
+  { name: '1967 bis 2033', erster: Date.UTC(1967, 0, 1), letzter: Date.UTC(2033, 11, 31) },
+  { name: '2034 bis 2100', erster: Date.UTC(2034, 0, 1), letzter: Date.UTC(2100, 11, 31) },
+];
 
 const kurz = (s) => [s.epoche, s.jahr, s.monat, s.tag, s.wochentag];
 
-// Voll-Durchlauf gegen die Schnittstelle: 0 Abweichungen erwartet; bei
-// Abweichung nennt die Meldung die ersten betroffenen Tage.
-function vollDurchlaufSchnittstelle(id, kalenderSchnittstelle) {
+// Durchlauf eines Teil-Zeitraums gegen die Schnittstelle: 0 Abweichungen
+// erwartet; bei Abweichung nennt die Meldung die ersten betroffenen Tage.
+function durchlaufSchnittstelle(id, kalenderSchnittstelle, teil) {
   const { block, kalender } = blockMit(id);
   const lies = schnittstelle(kalenderSchnittstelle);
   let tage = 0;
   const abweichungen = [];
-  for (const { datum, g } of alleTage()) {
+  for (const { datum, g } of tageVon(teil.erster, teil.letzter)) {
     tage++;
     const modell = kurz(vorlagenStand(block, kalender, g));
     const soll = kurz(lies(datum));
@@ -182,26 +199,40 @@ function vollDurchlaufSchnittstelle(id, kalenderSchnittstelle) {
       );
     }
   }
-  expect(tage).toBe(TAGE_GESAMT);
+  expect(tage).toBe(tageZwischen(teil.erster, teil.letzter));
   expect(abweichungen.length, abweichungen.slice(0, 10).join('\n')).toBe(0);
 }
 
+// Vorlagen mit der Schnittstelle als Gegenseite: Titel, Vorlage, Kalender der
+// Schnittstelle.
+const VORLAGEN_SCHNITTSTELLE = [
+  ['Indischer Nationalkalender', 'indian', 'indian'],
+  ['Buddhistische Jahreszählung', 'buddhist', 'buddhist'],
+  ['Äthiopischer Kalender', 'ethiopic', 'ethiopic'],
+  ['Koptischer Kalender', 'coptic', 'coptic'],
+  ['Minguo-Kalender', 'minguo', 'roc'],
+];
+
 describe('Quelle 1: Voll-Durchlauf 1900 bis 2100 gegen die Schnittstelle (4T-001998)', () => {
-  it('AK2: Indischer Nationalkalender (Kalender «indian»), 0 Abweichungen', () => {
-    vollDurchlaufSchnittstelle('indian', 'indian');
+  it('4T-003380: die Teil-Zeiträume decken 1900-01-01 bis 2100-12-31 lückenlos und ohne Überlappung', () => {
+    expect(TEILE[0].erster).toBe(ERSTER);
+    expect(TEILE[TEILE.length - 1].letzter).toBe(LETZTER);
+    for (const [i, teil] of TEILE.entries()) {
+      expect(teil.letzter, teil.name).toBeGreaterThanOrEqual(teil.erster);
+      // Jeder weitere Teil beginnt genau am Folgetag des vorigen Teils.
+      if (i > 0) expect(teil.erster, teil.name).toBe(TEILE[i - 1].letzter + TAG_MS);
+    }
+    const summe = TEILE.reduce((n, t) => n + tageZwischen(t.erster, t.letzter), 0);
+    expect(summe).toBe(TAGE_GESAMT);
+    expect(TAGE_GESAMT).toBe(73414);
   });
-  it('AK2: Buddhistische Jahreszählung (Kalender «buddhist»), 0 Abweichungen', () => {
-    vollDurchlaufSchnittstelle('buddhist', 'buddhist');
-  });
-  it('AK2: Äthiopischer Kalender (Kalender «ethiopic»), 0 Abweichungen', () => {
-    vollDurchlaufSchnittstelle('ethiopic', 'ethiopic');
-  });
-  it('AK2: Koptischer Kalender (Kalender «coptic»), 0 Abweichungen', () => {
-    vollDurchlaufSchnittstelle('coptic', 'coptic');
-  });
-  it('AK2: Minguo-Kalender (Kalender «roc»), 0 Abweichungen', () => {
-    vollDurchlaufSchnittstelle('minguo', 'roc');
-  });
+  for (const [name, id, kalenderSchnittstelle] of VORLAGEN_SCHNITTSTELLE) {
+    for (const teil of TEILE) {
+      it(`AK2: ${name} (Kalender «${kalenderSchnittstelle}»), Teil ${teil.name}, 0 Abweichungen`, () => {
+        durchlaufSchnittstelle(id, kalenderSchnittstelle, teil);
+      });
+    }
+  }
 });
 
 describe('Quelle 1: Voll-Durchlauf 1900 bis 2100 gegen die Formel der julianischen Tages-Nummer (4T-001998)', () => {

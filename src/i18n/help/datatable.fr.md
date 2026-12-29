@@ -123,6 +123,7 @@ Dans la **vue partagée** et en **mode direct**, la grille est directement modif
 - **Lignes** : le bouton sous la table ajoute une ligne à la fin des données ; le symbole × en début de ligne la supprime.
 - Les cellules des colonnes calculées ne sont pas modifiables ; les saisies dans leurs colonnes d'entrée les mettent à jour immédiatement.
 - Une table avec des erreurs de structure (voir plus bas) n'est pas modifiable dans la grille tant que l'erreur n'est pas corrigée dans la source. Il en va de même pour une table contenant un commentaire privé en dehors d'une cellule, par exemple sur une ligne à part dans le bloc ou à la fin de la ligne `columns:` ([Constructions en ligne](inline.md), section « Commentaires ») ; elle s'affiche normalement, mais n'est modifiable que dans la source. La barre d'état indique la raison : pour une erreur de structure après un clic dans une cellule, pour un commentaire privé après un clic dans une cellule, `Entrée` ou `F2` sur une cellule, ou un clic sur les boutons des lignes.
+- Une table placée dans une citation, dans un callout (`> [!note]`), dans un élément de liste ou dans une liste de définitions n'est pas modifiable dans la grille : une modification est refusée avec le message « Table de données introuvable sans ambiguïté dans la source, modification annulée ». Une telle table se modifie dans la source. Dans un bloc conteneur (`::: note`, aussi en boîte neutre) et dans un bloc multicolonne, elle reste modifiable.
 
 ## Trier et filtrer (vue)
 

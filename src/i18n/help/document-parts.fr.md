@@ -72,7 +72,17 @@ Dans le gestionnaire de fichiers de votre système, vous voyez toujours les part
 
 Si une partie manque à l'ouverture, parce qu'elle a été supprimée, déplacée ou pas encore synchronisée, le document s'ouvre **en lecture seule** et nomme la position manquante. L'enregistrement est bloqué tant que la lacune subsiste : écrire à partir du texte incomplet perdrait définitivement la partie absente.
 
-Deux voies en sortent. Remettez le fichier manquant en place et le document sera de nouveau complet et modifiable à la prochaine ouverture, sans que vous ayez à réinitialiser quoi que ce soit. Ou supprimez le fichier compagnon `.mdd` du document si vous voulez continuer sans cette partie : il contient la liste des parties qui rend la lacune visible.
+Récupérez d'abord le fichier manquant, depuis la corbeille ou une sauvegarde, et remettez-le dans le dossier du document. À la prochaine ouverture, le document sera complet et modifiable, sans que vous ayez à réinitialiser quoi que ce soit.
+
+Ce n'est que si le fichier est définitivement perdu qu'un fichier de remplacement vide est utile. Copiez auparavant tous les fichiers du document à titre de sauvegarde, y compris le fichier compagnon `.mdd`. Créez ensuite un fichier texte portant le nom de la partie manquante et ne contenant que le frontmatter avec la ligne d'appartenance. Pour la deuxième partie de `Carnet de voyage.md`, il s'appelle `Carnet de voyage•part-00002.md` et a ce contenu :
+
+```yaml
+---
+doc-part: v1|2|Carnet de voyage
+---
+```
+
+Pour une autre partie, son numéro remplace le `2` : dans le nom du fichier toujours sur cinq chiffres, donc `part-00012` pour la douzième partie, et dans la ligne comme simple nombre, donc `12`. À la prochaine ouverture, le document sera de nouveau modifiable ; seul le texte de la partie perdue y manquera. Laissez le fichier compagnon à sa place : il contient aussi l'historique, la note et les propriétés de bloc du document.
 
 Si le dossier contient un fichier qui porte le nom d'une partie mais n'a pas de ligne d'appartenance correspondante, l'application le laisse de côté et le nomme à l'ouverture. S'il s'agit du dernier fichier, le document reste modifiable ; s'il manque ainsi une partie au milieu, il s'ouvre en lecture seule. Si le fichier n'appartient pas au document, renommez-le ou déplacez-le ; s'il en fait partie, rétablissez la ligne d'appartenance dans son en-tête ; le message donne la ligne exacte.
 

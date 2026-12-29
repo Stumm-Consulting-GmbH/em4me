@@ -25,9 +25,9 @@ import {
   activatePane,
   activateTab,
   bestaetigeAufgabeDesInhalts,
-  findTabAcrossPanes,
   weiseTextLueckeAb,
 } from './tabs.js';
+import { findTabAcrossPanes } from './reiter-suche.js';
 import { uebernimmLeseZustand } from '../app/teil-zustand.js'; // 4T-003450
 import { applyAllLayouts } from '../views/pane-render.js';
 import { persistState, showStatusbarHint } from '../views/views.js';
@@ -63,7 +63,7 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
   if (!tab || !zielPfad) return false;
   if (tab.path === zielPfad) return true;
 
-  const offen = findTabAcrossPanes(zielPfad);
+  const offen = findTabAcrossPanes(state.panes, zielPfad);
   if (offen) {
     activatePane(offen.paneIdx);
     activateTab(offen.paneIdx, offen.tabIdx);
@@ -99,8 +99,11 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
   // 4T-002641/4T-002642 (Review 3E-000397): Noch zeigt die Spalte die alte
   // Datei. Ihre Stelle wird unter dem alten Pfad gemerkt und im Verlauf
   // eingetragen; nichts davon wandert unter den neuen Pfad.
+  // Ist der Reiter verdeckt (der Anwender hat während des Lesens gewechselt),
+  // verlässt die Aktivierung unten den Ort der aktiven Spalte; sie steht in
+  // `ohneVerlauf`, also wird er hier eingetragen.
   const gezeigt = state.panes[stelle.paneIdx].activeIndex === stelle.tabIdx;
-  if (gezeigt) merkeErsetzenVorher(stelle.paneIdx);
+  merkeErsetzenVorher(gezeigt ? stelle.paneIdx : state.activePaneIndex);
   loeseReiterVonDatei(stelle.paneIdx, tab);
 
   const alterPfad = tab.path;
@@ -121,7 +124,7 @@ export async function ersetzeTabDurchDatei(paneIdx, tabIdx, zielPfad) {
   // Die alte Datei verliert ihre Beobachtung und ihr Puffer-Overlay, sofern
   // kein anderer Reiter sie noch zeigt — dieselbe Regel wie beim Schließen.
   // Die Beobachtung der neuen Datei legt das Lesen oben bereits an.
-  if (alterPfad && !findTabAcrossPanes(alterPfad)) {
+  if (alterPfad && !findTabAcrossPanes(state.panes, alterPfad)) {
     void api.unwatchFile(alterPfad);
     void clearIndexOverlayFor(alterPfad);
   }
@@ -170,7 +173,7 @@ export function loeseReiterVonGeloeschterDatei(tab) {
   tab.missing = false;
   // Dieselbe Regel wie beim Schließen: Beobachtung und Puffer-Overlay der
   // gelöschten Datei fallen weg, sobald kein Reiter sie mehr zeigt.
-  if (!findTabAcrossPanes(alterPfad)) {
+  if (!findTabAcrossPanes(state.panes, alterPfad)) {
     void api.unwatchFile(alterPfad);
     void clearIndexOverlayFor(alterPfad);
   }
@@ -195,7 +198,7 @@ export function reiterFuerPfad(pfad) {
   if (aktiv && aktiv.activeIndex >= 0 && aktiv.tabs[aktiv.activeIndex]?.path === pfad) {
     return { paneIdx: state.activePaneIndex, tabIdx: aktiv.activeIndex };
   }
-  return findTabAcrossPanes(pfad);
+  return findTabAcrossPanes(state.panes, pfad);
 }
 
 // Aktuelle Position eines Reiter-Objekts. Über die Objekt-Referenz und nicht

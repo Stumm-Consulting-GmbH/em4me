@@ -23,6 +23,7 @@ import {
 import { createTaskStatusTypeResolver } from '../../src/shared/markdown/plugins.js';
 import { cellSegments, displayName } from '../../src/shared/query/result-display.js';
 import { assembleParts } from '../../src/shared/document-assembly.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -42,10 +43,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   return result;
 }
 

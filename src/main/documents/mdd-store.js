@@ -210,7 +210,18 @@ const MDDA_CACHE_FILENAME = 'Area_Cache.mdda';
 // aufgelöst. Die Form ist unverändert, aber ein Alt-Cache trägt das Ziel mit dem
 // Namen der Teil-Datei, und der Warmstart übernähme es für unveränderte Dateien;
 // der Rückverweis auf die Unterseite fehlte dann weiter.
-const MDDA_CACHE_SCHEMA_VERSION = 14;
+// Version 15 (4T-003267, Epic 3E-000500): Die Sprungziele der Überschriften
+// (`headings`) entstehen wie in der Anzeige, also mit eigener Kennung, ohne
+// Auszeichnungs-Zeichen und mit ihrer Zählung. Die Form ist unverändert, aber
+// der Warmstart übernähme für unveränderte Dateien die alten Sprungziele; ein
+// richtiger Verweis gälte dort weiter als gebrochen. Der Container trägt
+// zusätzlich `ankerRegel`, die abgeschalteten unter den Erweiterungen, die sie
+// ändern können (index/cache.js).
+// Ebenfalls Version 15 (4T-003273, Epic 3E-000500, dieselbe Veröffentlichung):
+// Eine Datei, die nur so heißt wie ein Folgeteil, löst relative Unterseiten-Ziele
+// gegen ihren eigenen Namen auf. Die Form ist unverändert, ein Alt-Cache trägt
+// für sie noch das Ziel gegen den gekürzten Namen.
+const MDDA_CACHE_SCHEMA_VERSION = 15;
 
 // Format: { schemaVersion, linkIndex: { files: { <relPath>: { mtimeMs, size,
 // hash, parsed } } } }. `parsed` traegt das Datei-Parse-Ergebnis (hits,
@@ -671,16 +682,15 @@ function journalEintrag(e) {
 // 4T-003402 (Nachtrag Fehler-Release 2): Eine Journal-Zeile behält die Angabe
 // `ohneIndex` ({ anzahl, name }), wenn der Verweis-Nachzug Verweise ohne Endung
 // stehen ließ, weil der Bereichs-Index noch aufgebaut wurde; nur wohlgeformt,
-// sonst entfällt sie beim Schreiben und Lesen.
+// sonst entfällt sie. 4T-003456: ebenso `keinUtf8`, Dokumente ohne UTF-8.
 function journalEintragMitOhneIndex(e) {
-  const zeile = journalEintrag(e);
-  const o = e.ohneIndex;
-  const gueltig =
-    isPlainObject(o) &&
-    Number.isSafeInteger(o.anzahl) &&
-    o.anzahl > 0 &&
-    typeof o.name === 'string';
-  return gueltig ? { ...zeile, ohneIndex: { anzahl: o.anzahl, name: o.name } } : zeile;
+  const zeile = { ...journalEintrag(e) };
+  for (const feld of ['ohneIndex', 'keinUtf8']) {
+    const o = e[feld];
+    if (!isPlainObject(o) || !Number.isSafeInteger(o.anzahl) || o.anzahl < 1) continue;
+    if (typeof o.name === 'string') zeile[feld] = { anzahl: o.anzahl, name: o.name };
+  }
+  return zeile;
 }
 
 function leseJournal(roh) {

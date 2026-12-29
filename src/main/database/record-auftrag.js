@@ -71,12 +71,14 @@ const { pruefeStaende } = require('./record-auftrag-stand.js');
 // 4T-001824 (Epic 3E-000254, B4): welche Lage des Wiederanlaufs noch hängt.
 const { haengtNoch } = require('./intent-recovery.js');
 // 4T-001924 (Epic 3E-000254, B2): die Teilung einer wachsenden Tabelle.
+// 4T-003494: das Anhalten beim Eröffnen einer Neuanlage.
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { teileWachsendeTabellen } = require('./record-auftrag-teilung.js');
 const { leseRechteAntwort } = require('./record-regeln.js');
 // 4T-002309 (Epic 3E-000263): dieselbe Antwort auf «erlaubt?» wie die Regel der Naht.
 const { istErlaubt, nameDerAngabe, rechteMeldung } = require('./record-regel-berechtigung.js');
 // 4T-002389 (Epic 3E-000265): das Löschen einer Karteikarte im Schreib-Plan.
-const { bindeKarteiLoeschungen } = require('./record-auftrag-kartei.js');
+const { bindeKarteiLoeschungen, schluesselFeld } = require('./record-auftrag-kartei.js');
 // 4T-002635 (Epic 3E-000268, S4, S15): die Prüf-Schritte, gemeinsam mit dem Prüf-Lauf.
 const {
   abgewiesen,
@@ -515,10 +517,12 @@ function erzeugeSchreibSchnittstelle(deps) {
   // lesen, prüfen, Vorgangs-Kennung ziehen, Schreib-Plan bilden. Sie liefert
   // immer ein Ergebnis und wirft nie über die Klammer hinaus; ein unerwarteter
   // Bruch bekommt seinen eigenen Code, statt als Sperr-Konflikt zu erscheinen.
-  async function bereiteVor(bereichsWurzel, anweisungen) {
+  async function bereiteVor(bereichsWurzel, anweisungen, automatisch) {
     // Definitions-Sperre, Bestand FRISCH unter der Sperre (B3), Kennungen,
     // Ziel-Dateien, vorgefundener Stand, Pflicht am Ergebnis und Prüf-Naht.
-    const geprueft = await pruefung.pruefeVorbereitung(bereichsWurzel, anweisungen);
+    const geprueft = await pruefung.pruefeVorbereitung(bereichsWurzel, anweisungen, {
+      automatisch,
+    });
     if (!geprueft.ok) return geprueft;
     const { bestaende, schritte, staende } = geprueft;
 
@@ -548,7 +552,7 @@ function erzeugeSchreibSchnittstelle(deps) {
     // 4T-001924 (B2): Reißt das letzte Segment einer Tabelle die Schwelle, teilt
     // derselbe Auftrag sie; die zusätzlichen Dateien stehen im Plan und damit
     // unter der Klammer. Ein Fehlschlag des Teilers schreibt nichts.
-    const geteilt = teileWachsendeTabellen(geplant.plan, bestaende);
+    const geteilt = await teileWachsendeTabellen(geplant.plan, bestaende, fsp);
     if (!geteilt.ok) return abgewiesen(geteilt.lagen);
     const plan = geteilt.plan;
     // 4T-002389 (Schritt 4): Belege vor dem Löschen an die Tabelle, Karteikarte in den Papierkorb.
@@ -597,10 +601,14 @@ function erzeugeSchreibSchnittstelle(deps) {
    *   werte?: object, erwartet?: object, erzwingen?: boolean}>}} auftrag Flache
    *   Liste von Anweisungen (B1); `erwartet` ist beim Ändern und Löschen Pflicht
    *   (4T-001822).
-   * @param {{vorSchreiben?: (dateien: Array<{pfad: string, neu: string}>) => void}} [optionen]
+   * @param {{vorSchreiben?: (dateien: Array<{pfad: string, neu: string}>) => void,
+   *   automatisch?: boolean}} [optionen]
    *   4T-002545: Naht der Lauf-Marke der Workflows. `vorSchreiben` bekommt nach
    *   gelungener Vorbereitung und vor dem ersten Schreiben die Dateien des Plans
    *   mit Pfad und neuem Inhalt; ohne die Option ist das Verhalten unverändert.
+   *   4T-003494: `automatisch` nennt den Auftrag eines Workflows. Er hält an,
+   *   sobald einer berührten Tabelle eine Datei fehlt, auch wo dieselbe
+   *   Änderung dem Anwender möglich bleibt.
    * @returns {Promise<object>} Bei Erfolg `{ok: true, vorgang, ergebnisse,
    *   dateien, belege, verdichtung}`, dazu `sperrenNichtZurueck: {grund}`, wenn
    *   die Sperren nach dem Schreiben nicht zurückgegeben werden konnten
@@ -624,7 +632,8 @@ function erzeugeSchreibSchnittstelle(deps) {
 
     const vorbereiten = async () => {
       try {
-        const vorbereitet = await bereiteVor(bereichsWurzel, anweisungen);
+        const automatisch = !!optionen && optionen.automatisch === true;
+        const vorbereitet = await bereiteVor(bereichsWurzel, anweisungen, automatisch);
         // 4T-002545: die Lauf-Marke vor dem ersten Schreiben, unter den Sperren.
         const vorSchreiben = optionen && optionen.vorSchreiben;
         if (vorbereitet.ok && typeof vorSchreiben === 'function')
@@ -781,10 +790,21 @@ function erzeugeSchreibSchnittstelle(deps) {
           // Datensätzen, vergäbe sonst eine vorhandene Kennung ein zweites Mal.
           const gelesen = await leseTabellenBestand(fsp, aufgeloest.pfad, tabelle.trim());
           if (!gelesen.ok) return abgewiesen([gelesen.lage]);
+          // 4T-003494: Eine Kennung wird nur gezogen, wenn der Datensatz danach
+          // auch gespeichert werden kann.
+          const fehlt = teilFehltLage(gelesen);
+          if (fehlt !== null) return abgewiesen([fehlt]);
           // 4T-002386, 4T-002389: Eine Karteikarte bekommt ihre Kennung mit ihrer
           // Datei («Neue Karteikarte»); eine Kennung ohne Datei bliebe ungenutzt.
+          // 4T-002530: Die Abweisung nennt das Feld des einteiligen Schlüssels
+          // (sonst null). «Neue Zeile» einer Listen-Maske zeigt damit eine leere
+          // Zeile und sendet beim Speichern den Schlüssel als Namen der
+          // Karteikarte; hier entsteht weiterhin weder Datei noch Kennung.
           if (istKarteiForm(gelesen.definition))
-            return abgewiesenMit(LAGEN.karteiTabelle, { tabelle: tabelle.trim() });
+            return abgewiesenMit(LAGEN.karteiTabelle, {
+              tabelle: tabelle.trim(),
+              schluessel: schluesselFeld(gelesen.definition),
+            });
           const kopfText = gelesen.dateien[0].text;
           const kennungen = gelesen.dateien.flatMap((datei) => [...datei.records.keys()]);
           const gezogen = naechsteKennung(wirksamerHochwasserstand(gelesen.lastId, kennungen));

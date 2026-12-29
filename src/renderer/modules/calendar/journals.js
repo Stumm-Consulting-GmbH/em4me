@@ -113,7 +113,9 @@ async function buildEntryContent(journal, period, relPath) {
       read = null;
     }
     if (!read || !read.ok) {
-      showStatusbarHint('journal.templateFailed', { duration: 3500, error: true });
+      // 4T-003456: Der Grund steht dabei, wenn die Vorlage nicht in UTF-8 vorliegt.
+      const satz = read?.error === 'keinUtf8' ? 'templates.notUtf8' : 'journal.templateFailed';
+      showStatusbarHint(satz, { duration: 3500, error: true });
       return null;
     }
     const analysis = analyzeTemplate(read.content);
@@ -257,6 +259,9 @@ export function uebertragMeldung(antwort, journal, vonHand) {
       if (a.code === 'busy') return meldung('save.writeBusy', {}, true, 6000);
       if (a.code === 'collision') return meldung('save.writeCollision', {}, true, 6000);
       return meldung('journal.carryOver.changed', {}, true, 6000);
+    // 4T-003456: Der genannte Eintrag liegt nicht in UTF-8 vor.
+    case 'keinUtf8':
+      return meldung('save.notUtf8File', { name: a.eintrag }, true, 8000);
     case 'zu-gross':
       return meldung('journal.carryOver.tooLarge', {}, true);
     case 'zu-viele-dateien':
@@ -498,6 +503,7 @@ export async function trageJournalEigenschaftenNach() {
     meldung,
     ...ungespeichertSaetze(ergebnis.ungespeichert),
     ...abweisungsSaetze(ergebnis.abgewiesen),
+    ...keinUtf8Saetze(ergebnis.keinUtf8),
   ].join(' ');
   showStatusbarHint('journal.nachtragen.fertig', {
     duration: 6000,
@@ -530,6 +536,13 @@ export function abweisungsSaetze(abgewiesen) {
   return abgewiesen
     .slice(0, 3)
     .map((eintrag) => `${abweisungsText(eintrag.urteil || {}, t)} (${eintrag.relPath})`);
+}
+
+// 4T-003456 (Story 4S-001314, AK5): Ein Eintrag, der nicht in UTF-8 vorliegt,
+// bleibt unverändert und wird genannt; wie oben höchstens drei.
+export function keinUtf8Saetze(pfade) {
+  if (!Array.isArray(pfade)) return [];
+  return pfade.slice(0, 3).map((pfad) => t('save.notUtf8File').replace('{name}', () => pfad));
 }
 
 // --- Kommandos ---------------------------------------------------------------------

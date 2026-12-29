@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { backlinksFor, releaseRoot, rootForActiveFile } from '../../src/main/backlinks.js';
 import { registerDatabaseIpc } from '../../src/main/ipc/database.js';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -88,10 +89,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, areaRoot) {
   let result = backlinksFor(activeFile, undefined, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, undefined, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, undefined, areaRoot));
   return result;
 }
 

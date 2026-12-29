@@ -26,6 +26,7 @@ const {
   DATA_KINDS,
   dataKindById,
   entrySelectionOf,
+  istLeererOrdner,
   holeTief,
   setzeTief,
 } = require('./exchange-data-kinds.js');
@@ -49,6 +50,19 @@ function istVorhanden(wert) {
   if (wert === undefined || wert === null) return false;
   if (Array.isArray(wert)) return wert.length > 0;
   if (typeof wert === 'object') return Object.keys(wert).length > 0;
+  return true;
+}
+
+// 4T-003240: Wie `istVorhanden`, aber eine Ordner-Angabe ohne Ordner ist kein
+// Inhalt. Steht neben ihr etwas (gefüllte Vorlagen-Regeln), reist der Wert
+// unverändert mit; das Einlesen lässt den Ordner des Ziels dann stehen.
+function istVorhandenFuer(kind, pfad, wert) {
+  if (!istVorhanden(wert)) return false;
+  for (const { path, at } of kind.ordner || []) {
+    if (path !== pfad || !istLeererOrdner(holeTief(wert, at))) continue;
+    if (at.length === 0) return false;
+    return Object.entries(wert).some(([k, v]) => k !== at[0] && istVorhanden(v));
+  }
   return true;
 }
 
@@ -160,7 +174,7 @@ async function collectDataKinds(quellen, kinds = DATA_KINDS) {
         // entfernt zu werden.
         if (isExtensionDataPath(pfad)) continue;
         const wert = ohneErweiterungsDaten(kopiere(readPath(pfad)));
-        if (istVorhanden(wert)) values[pfad] = wert;
+        if (istVorhandenFuer(kind, pfad, wert)) values[pfad] = wert;
       }
     }
     const hasValues = Object.keys(values).length > 0;

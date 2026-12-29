@@ -123,6 +123,7 @@ En la **vista dividida** y en el **modo en vivo** la cuadrícula es directamente
 - **Filas**: el botón bajo la tabla añade una fila al final de los datos; el símbolo × al inicio de la fila la elimina.
 - Las celdas de columnas calculadas no son editables; las entradas en sus columnas de origen las actualizan de inmediato.
 - Una tabla con errores de estructura (véase más abajo) no es editable en la cuadrícula hasta corregir el error en el código fuente. Lo mismo vale para una tabla con un comentario privado fuera de una celda, por ejemplo en una línea propia dentro del bloque o al final de la línea `columns:` ([Construcciones en línea](inline.md), sección «Comentarios»); se muestra con normalidad, pero solo es editable en el código fuente. La barra de estado indica el motivo: con un error de estructura, tras un clic en una celda; con un comentario privado, tras un clic en una celda, `Intro` o `F2` sobre una celda, o un clic en los botones de las filas.
+- Una tabla dentro de una cita, de un callout (`> [!note]`), de un elemento de lista o de una lista de definición no es editable en la cuadrícula: un cambio se rechaza con el mensaje «No se encontró la tabla de datos de forma inequívoca en el código fuente, cambio descartado». Una tabla así se modifica en el código fuente. En un bloque contenedor (`::: note`, también como caja neutra) y en un bloque multicolumna sigue siendo editable.
 
 ## Ordenar y filtrar (vista)
 

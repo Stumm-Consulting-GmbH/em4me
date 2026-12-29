@@ -11,7 +11,7 @@
 //   öffnen sie auch, wenn die Zelle einen Verweis trägt. Geprüft in der geteilten
 //   Ansicht, weil dort die Zuordnung zur Fence ohne laufende Anzeige gelingt; der
 //   Vorrang ist für beide Ansichten dieselbe Zeile.
-// - **Klick-Pfad der Live-Ansicht** (bindDatentabellenVerweisKlicks): Er ruft
+// - **Klick-Pfad der Live-Ansicht** (bindTabellenVerweisKlicks): Er ruft
 //   activateLink mit Ziel und Art und verhindert die Voreinstellung; ein Klick
 //   außerhalb eines Verweises ruft nichts.
 //
@@ -32,7 +32,7 @@ vi.mock('../../../src/renderer/modules/views/link-navigation.js', async (importO
 
 const { bindPerspectiveDatatableEditor } =
   await import('../../../src/renderer/modules/query/perspective-datatable-editor.js');
-const { bindDatentabellenVerweisKlicks } =
+const { bindTabellenVerweisKlicks } =
   await import('../../../src/renderer/modules/live/live-interaction.js');
 const { state } = await import('../../../src/renderer/modules/app/app-state.js');
 const { paneEditors } = await import('../../../src/renderer/modules/editor/editor.js');
@@ -96,7 +96,7 @@ function liveAnsicht() {
   behaelter.innerHTML = renderMarkdown(QUELLE, 'de');
   view.dom.appendChild(behaelter);
   bindPerspectiveDatatableEditor(behaelter);
-  bindDatentabellenVerweisKlicks(behaelter);
+  bindTabellenVerweisKlicks(behaelter);
   wurzel = host;
   return { behaelter, view };
 }
@@ -191,18 +191,20 @@ describe('Editor-Vorrang in der bearbeitbaren Datentabelle (F2 a)', () => {
   });
 });
 
-describe('Klick-Pfad der Live-Ansicht (bindDatentabellenVerweisKlicks)', () => {
+describe('Klick-Pfad der Live-Ansicht (bindTabellenVerweisKlicks)', () => {
+  // 4T-003266: Der vierte Wert ist der Ordner einer eingebetteten Datei; außerhalb
+  // einer Einbettung ist er leer.
   it('der Klick auf einen Wiki-Verweis ruft activateLink mit Ziel und Art', () => {
     const { behaelter } = liveAnsicht();
     klick(zelle(behaelter, 0, 0).querySelector('a.wikilink'));
-    expect(aufrufe).toEqual([[0, 'Ziel.md', true]]);
+    expect(aufrufe).toEqual([[0, 'Ziel.md', true, null]]);
     expect(schonVerhindert).toEqual([true]);
   });
 
   it('der Klick auf ein Schlagwort ruft activateLink mit dem Schlagwort-Ziel', () => {
     const { behaelter } = liveAnsicht();
     klick(zelle(behaelter, 1, 0).querySelector('a.tag-link'));
-    expect(aufrufe).toEqual([[0, '#tag:projekt', false]]);
+    expect(aufrufe).toEqual([[0, '#tag:projekt', false, null]]);
   });
 
   it('mousedown auf dem Verweis hält die Auswahl auf, daneben nicht', () => {

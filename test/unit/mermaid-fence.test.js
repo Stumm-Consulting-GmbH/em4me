@@ -11,6 +11,7 @@ import {
   collectMermaidSources,
   hasMermaidFence,
   istFehlerSvg,
+  istBildOhneMasse,
   mermaidSvgBlock,
   replaceMermaidFences,
 } from '../../src/shared/mermaid-fence.js';
@@ -180,5 +181,32 @@ describe('istFehlerSvg', () => {
 
   it('laesst ein gutes Bild durch', () => {
     expect(istFehlerSvg('<svg aria-roledescription="flowchart-v2"><g/></svg>')).toBe(false);
+  });
+});
+
+// 4T-003239: Ein Bild aus einer verborgenen Fläche trägt NaN oder undefined in
+// seinen Maß-Attributen; eine Beschriftung mit diesen Wörtern ist gültig.
+describe('istBildOhneMasse', () => {
+  it.each([
+    '<svg><g class="root" transform="translate(undefined, NaN)"></g></svg>',
+    '<svg viewBox="0 0 NaN 40"></svg>',
+    '<svg><path class="a" marker-end="url(#x)" d="M0,0L10,NaN"></path></svg>',
+    '<svg><g><rect x="NaN" y="1"></rect></g></svg>',
+    '<svg><text y="undefined">a</text></svg>',
+    '<svg><foreignObject\n width="10" height="NaN"></foreignObject></svg>',
+    '<svg><polygon points="0,0 NaN,1"></polygon></svg>',
+  ])('erkennt %s', (svg) => {
+    expect(istBildOhneMasse(svg)).toBe(true);
+  });
+
+  it.each([
+    '<svg viewBox="0 0 80 40"><text x="1" y="2">NaN</text></svg>',
+    '<svg><text x="1">width="NaN" und d="undefined"</text></svg>',
+    '<svg><g id="NaN" data-id="undefined" title="x=NaN"></g></svg>',
+    '<svg><a title="siehe width=&quot;NaN&quot;"></a></svg>',
+    '',
+    null,
+  ])('lässt %s durch', (svg) => {
+    expect(istBildOhneMasse(svg)).toBe(false);
   });
 });

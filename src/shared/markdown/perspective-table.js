@@ -433,24 +433,22 @@ function renderPerspectiveTableCellForPortable(content) {
   }
   // 4T-001918 (B4): Aufgaben-Kästchen schreibt die portable Pipeline selbst
   // als Zeichen (kaestchenAlsZeichenPlugin in plugins/tasks.js).
-  return ohneLeerzeileImCode(getMdPortable().render(withInnerHtml));
+  return ohneLeerzeile(getMdPortable().render(withInnerHtml));
 }
 
-// 4T-001919: Die Tabelle steht im portablen Dokument als HTML-Block, und der
-// endet nach CommonMark an der ersten Leerzeile. markdown-it schreibt eine
-// Leerzeile eines Code-Blocks wörtlich in sein `<pre><code>`; die Tabelle
-// brach dort mitten in der Zelle ab. Deshalb wird in jedem `<pre><code>` das
-// Zeilenende einer leeren Zeile (nur Leerzeichen und Tabulatoren) als
-// Zeichen-Referenz `&#10;` geschrieben. Die Zeile ist damit nicht mehr leer,
-// der Code-Text bleibt Zeichen für Zeichen derselbe, weil jedes HTML-Programm
-// die Referenz als Zeilenumbruch liest. Zeilen außerhalb von `<pre><code>`
-// bleiben unberührt; ein `</code></pre>` kann im Code-Text nicht stehen, weil
-// markdown-it dort `<` maskiert.
-const PRE_CODE = /<pre\b[^>]*><code\b[^>]*>[\s\S]*?<\/code><\/pre>/g;
+// 4T-001919, 4T-002572: Die Tabelle steht im portablen Dokument als HTML-Block,
+// und der endet nach CommonMark an der ersten Leerzeile; die Tabelle bricht
+// dort mitten in der Zelle ab. markdown-it trennt Blöcke nie durch eine
+// Leerzeile, sie kommt allein aus wörtlich übernommenem Inhalt: Code-Block,
+// Formel-Block in seiner Roh-Schreibweise, rohes `<pre>`. Deshalb wird in der
+// ganzen fertigen Zelle das Zeilenende einer leeren Zeile (nur Leerzeichen und
+// Tabulatoren) als Zeichen-Referenz `&#10;` geschrieben, statt je Element-Art.
+// Die Zeile ist damit nicht mehr leer, der Text bleibt Zeichen für Zeichen
+// derselbe, weil jedes HTML-Programm die Referenz als Zeilenumbruch liest.
 const ENDE_LEERER_ZEILE = /(?<=\n[ \t]*)\n/g;
 
-function ohneLeerzeileImCode(html) {
-  return html.replace(PRE_CODE, (block) => block.replace(ENDE_LEERER_ZEILE, '&#10;'));
+function ohneLeerzeile(html) {
+  return html.replace(ENDE_LEERER_ZEILE, '&#10;');
 }
 
 module.exports = {

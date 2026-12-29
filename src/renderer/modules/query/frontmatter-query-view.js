@@ -132,6 +132,9 @@ const SYNTAX_ERROR_KEYS = {
   havingUngrouped: 'query.syntax.havingUngrouped',
   // 4T-002511 (Epic 3E-000402): ein Platzhalter außerhalb von WHERE und HAVING.
   placeholderPosition: 'query.syntax.placeholderPosition',
+  // 4T-002580: Abfrage der Ereignis-Auswertung, die keine Dateien liefert (Grenze
+  // des Haupt-Prozesses, `eventsForQuery` in src/main/index/query-data.js).
+  eventsFilesOnly: 'query.syntax.eventsFilesOnly',
 };
 
 // 4T-000405 (Epic 3E-000076): Hinweis-Codes des Zustands (seit 4T-002034 aus
@@ -178,7 +181,9 @@ const UNSUITABLE_REASON_KEYS = {
   kennzahlOhneZahl: 'dashboard.hint.kennzahlOhneZahl',
 };
 
-function syntaxErrorText(err, translate) {
+// 4T-002580: Auch die Ereignis-Auswertung zeigt ihren Abfrage-Fehler hierüber,
+// damit derselbe Fehler an beiden Orten denselben Satz trägt.
+export function syntaxErrorText(err, translate) {
   const tr = typeof translate === 'function' ? translate : t;
   const code = (err && err.code) || 'syntax';
   const key = SYNTAX_ERROR_KEYS[code] || SYNTAX_ERROR_KEYS.syntax;
@@ -538,9 +543,9 @@ function hatSchluessel(key) {
 // `canvas/canvas-pane.js`): Ein statischer Bezug auf `views.js` bildete einen
 // Ordner-übergreifenden Zyklus. Ein Fehlschlag bleibt folgenlos, der Hinweis
 // ist Beiwerk.
-function zeigeHinweis(key) {
+function zeigeHinweis(key, mehr) {
   import('../views/views.js')
-    .then((modul) => modul.showStatusbarHint(key, { duration: 3000 }))
+    .then((modul) => modul.showStatusbarHint(key, { duration: 3000, ...mehr }))
     .catch(() => {});
 }
 

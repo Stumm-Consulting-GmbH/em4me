@@ -307,13 +307,15 @@ const FUNCTIONS = new Map([
       },
     },
   ],
+  // 4T-003264: min und max ohne Spreizen; eine Liste mit weit über 100 000 Werten
+  // überschritt als Argument-Liste eines einzigen Aufrufs den Aufruf-Stapel.
   [
     'min',
     {
       arity: [1, 1],
       fn: ([v]) => {
         const nums = numericList(v);
-        return nums ? Math.min(...nums) : null;
+        return nums ? nums.reduce((a, b) => Math.min(a, b)) : null;
       },
     },
   ],
@@ -323,7 +325,7 @@ const FUNCTIONS = new Map([
       arity: [1, 1],
       fn: ([v]) => {
         const nums = numericList(v);
-        return nums ? Math.max(...nums) : null;
+        return nums ? nums.reduce((a, b) => Math.max(a, b)) : null;
       },
     },
   ],

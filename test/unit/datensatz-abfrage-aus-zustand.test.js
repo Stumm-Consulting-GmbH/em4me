@@ -32,6 +32,7 @@ import {
 } from '../../src/main/backlinks.js';
 import { validateResultSet } from '../../src/shared/query/result-set.js';
 import { recordsQueryFor, HINT_DATABASE_OFF } from '../../src/main/index/query-records.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { clearAllBufferOverlays } = require_('../../src/main/index/overlay.js');
@@ -100,10 +101,7 @@ function write(root, rel, content) {
 
 async function warteAufIndex(activeFile) {
   let result = backlinksFor(activeFile, BESITZER);
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    result = backlinksFor(activeFile, BESITZER);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, BESITZER));
   expect(result.status).toBe('ready');
   return result;
 }

@@ -39,8 +39,13 @@ import {
   scrollToLineAfterOpen,
   normalizedAnchorId,
   ankerAusMarkdownVerweis,
+  sprungZielAusMarkdownVerweis,
+  ueberschriftenZiel,
 } from './anchor-navigation.js';
+// 4T-003267: Reihenfolge der Anker-Kandidaten aus ihrer einen Quelle.
+import { ankerKandidaten } from '../../../shared/markdown/slug.js';
 import { invalidatePaneRenderCache, renderPaneContent } from './pane-render.js';
+import { FREMDE_ZEILEN } from './scroll-sync.js';
 import { showStatusbarHint } from './views.js';
 // 4T-001870 (Epic 3E-000322): vergrößerte Darstellung eines Bildes.
 import {
@@ -78,7 +83,7 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
   if (!href) return;
   const abfangen = optionen && typeof optionen.abfangen === 'function' ? optionen.abfangen : null;
   // Öffnet ein aufgelöstes Markdown-Ziel, sofern der Aufrufer es nicht übernimmt.
-  const oeffneZiel = async (ziel, anker) => {
+  const oeffneZiel = async (ziel, anker, sprung) => {
     // Die Hilfe trägt die Datensatz-Auflösung nur für Wiki-Verweise, wie der
     // Weg darunter: Ein Markdown-Link mit Anker bleibt überall ein Dokument.
     const hilfe = { anker, datensatz: isWikilink ? () => datensatzZiel(ziel, anker) : null };
@@ -86,11 +91,21 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
     if (isWikilink && anker && openRecordHit(await datensatzZiel(ziel, anker))) return;
     // 4T-002641: Mit Anker geht das Ziel der gemerkten Lese-Stelle vor.
     const realPane = await openInPane(paneIdx, [ziel], { inheritGroup: true, zielFolgt: !!anker });
-    if (anker) scrollToAnchorAfterOpen(realPane, anker);
+    if (anker) scrollToAnchorAfterOpen(realPane, sprung);
   };
   // 4T-002935 (Gruppe 8): Anker-Teil je Verweis-Art, siehe
   // `ankerAusMarkdownVerweis`.
   const ankerOf = (fragment) => (isWikilink ? fragment : ankerAusMarkdownVerweis(fragment));
+  // 4T-003267: Wohin gesprungen wird. Ein Überschriften-Anker wird erst
+  // wörtlich, dann als Slug gesucht (`ueberschriftenZiel`). Beim Wiki-Verweis kommt
+  // die Roh-Kennung aus `data-anker` (`optionen.anker`); der Wert stammt aus dem
+  // Dokument und zählt nur, wenn er zur Adresse gehört. Ein Anker hinter '^'
+  // und ein Aufrufer ohne Roh-Kennung behalten den einen Wert der Adresse.
+  const rohAnker = optionen && typeof optionen.anker === 'string' ? optionen.anker : '';
+  const sprungOf = (fragment) => {
+    if (!isWikilink) return sprungZielAusMarkdownVerweis(fragment);
+    return ankerKandidaten(rohAnker).includes(fragment) ? ueberschriftenZiel(rohAnker) : fragment;
+  };
   activatePane(paneIdx);
 
   if (/^https?:\/\//i.test(href)) {
@@ -117,15 +132,16 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
     // Editor angesprungen statt ins unsichtbare Render-DOM zu scrollen.
     // 4T-002935 (Gruppe 8): Der Markdown-Verweis trägt den Anker roh, der
     // Wiki-Verweis schon so, wie Lese-Fläche und Text ihn kennen.
-    navigateToAnchorInPane(paneIdx, ankerOf(href.slice(1)));
+    navigateToAnchorInPane(paneIdx, sprungOf(href.slice(1)));
     return;
   }
   // 4T-002935 (Review Runde 2, Zweitblick Nr. 1): Ein Laufwerks-Pfad wie
   // `D:/a.md` oder `D:\a.md` (in der Ansicht `D:%5Ca.md`) ist kein Schema,
   // sondern ein Datei-Pfad. Er geht an die gemeinsame Ziel-Suche, die ihn
   // gegen die Grenze prüft und außerhalb mit Grund und Ausweg meldet, statt
-  // dass der Klick hier still endet.
-  if (/^[a-z]+:/i.test(href) && !LAUFWERKS_PFAD_RE.test(href)) {
+  // dass der Klick hier still endet. Dasselbe gilt ohne Trenner (`D:a.md`):
+  // Ein einzelner Buchstabe ist nie ein Schema, wie in area.js.
+  if (/^[a-z]{2,}:/i.test(href)) {
     if (href.startsWith('mailto:')) api.openExternal(href);
     return;
   }
@@ -134,6 +150,7 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
   const hashIdx = href.indexOf('#');
   const pathPart = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
   const anchorPart = hashIdx >= 0 ? ankerOf(href.slice(hashIdx + 1)) : '';
+  const sprung = anchorPart ? sprungOf(href.slice(hashIdx + 1)) : '';
   const pane = state.panes[paneIdx];
   if (!pane || pane.activeIndex < 0) return;
   const baseTab = pane.tabs[pane.activeIndex];
@@ -155,7 +172,7 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
       ausserhalbErlaubt: true,
       zielFolgt: !!anchorPart,
     });
-    if (anchorPart) scrollToAnchorAfterOpen(zielPane, anchorPart);
+    if (anchorPart) scrollToAnchorAfterOpen(zielPane, sprung);
     return;
   }
   // 4T-000213: Handbuch-Tabs sind pfadlos — relative Links werden gegen die
@@ -186,14 +203,11 @@ export async function activateLink(paneIdx, href, isWikilink, baseOverride, opti
   // dokument-relativem Pfad (4T-000336), Unterseite (4T-000337), Index (B-13)
   // und Zweitname (4T-000050), die an fünf Stellen anders entschied.
   await folgeVerweis(paneIdx, basePath, pathPart, isWikilink ? 'name' : 'pfad', (ziel) =>
-    oeffneZiel(ziel, anchorPart),
+    oeffneZiel(ziel, anchorPart, sprung),
   );
 }
 
 const MD_ENDUNG_RE = /\.(md|markdown|mdown|mkd)$/i;
-// Laufwerks-Buchstabe mit Doppelpunkt und Trenner, auch als kodierter
-// Backslash; ein Schema hat nie nur einen Buchstaben.
-const LAUFWERKS_PFAD_RE = /^[a-z]:(?:[\\/]|%5c)/i;
 
 /**
  * 4T-002935 (Epic 3E-000454): Ein Verweis-Ziel über die gemeinsame Ziel-Suche
@@ -424,7 +438,10 @@ export async function handleRenderedClick(e, paneIdx) {
   const embedBody = a.closest('.wiki-embed-md-body');
   const baseOverride =
     embedBody && embedBody.dataset.embedBase ? embedBody.dataset.embedBase : null;
-  await activateLink(paneIdx, href, a.classList.contains('wikilink'), baseOverride);
+  // 4T-003267: die Roh-Kennung des Ankers reist mit (`data-anker`).
+  await activateLink(paneIdx, href, a.classList.contains('wikilink'), baseOverride, {
+    anker: a.getAttribute('data-anker'),
+  });
 }
 
 // K-11 (4T-000186): Klick auf eine Task-Checkbox im Render-Pane. Das <li>
@@ -434,9 +451,10 @@ export async function handleRenderedClick(e, paneIdx) {
 // Checkbox-Visual toggelt der Browser selbst — DOM und Quelle bleiben
 // damit auch ohne Re-Render des Reading-Panes synchron.
 export function toggleTaskFromRendered(paneIdx, checkboxEl) {
-  // Checkboxen in Markdown-Embeds bleiben passiv: deren data-source-line
-  // bezieht sich auf die Embed-Datei, nicht auf das aktive Doc.
-  if (checkboxEl.closest('.wiki-embed-md-body')) return;
+  // Checkboxen in Markdown-Embeds und in der Ausgabe eines Skript-Blocks
+  // bleiben passiv: Ihre data-source-line zählt nicht die Zeilen des aktiven
+  // Dokuments, der Klick schriebe in eine fremde Zeile.
+  if (checkboxEl.closest(FREMDE_ZEILEN)) return;
   // 4T-000213: im read-only Handbuch-Tab bleibt der Status-Klick inert
   // (EditorState.readOnly blockiert programmatische Dispatches nicht).
   const paneForGuard = state.panes[paneIdx];

@@ -245,7 +245,7 @@ describe('Portable-Export-Snapshots', () => {
     expect(out).toMatchSnapshot();
     expect(out).toContain('spalten: kaputt');
     expect(out).toContain('query: FROM "Personen"');
-    expect(out).toContain('Zeitdifferenz');
+    expect(out).toContain('Differenz zu heute oder zum Ende');
   });
 
   // 4T-001548 (Epic 3E-000251, E29.2): Der Datensatz-Block wird zur statischen

@@ -104,6 +104,14 @@ describe('Verzeichnis der Entwürfe über den Baustein (4T-002954, W21)', () => 
     expect(fs.existsSync(a.inhalt(erster))).toBe(true);
   });
 
+  it('4T-003456: ein beschädigtes Verzeichnis ohne UTF-8 sperrt das Sichern nicht', async () => {
+    const a = ablage();
+    fs.mkdirSync(a.ordner, { recursive: true });
+    fs.writeFileSync(a.verzeichnis, Buffer.from([0x5b, 0xff, 0x00, 0xe4]));
+    await a.cache.appendDrafts([{ content: 'Neu' }], null, null, null);
+    expect((await a.cache.readAllDrafts()).map((d) => d.content)).toEqual(['Neu']);
+  });
+
   it('Umhängen am frischen Stand: der eingeschobene Eintrag bleibt', async () => {
     const a = ablage();
     await a.cache.appendDrafts([{ content: 'Im Arbeitsbereich' }], null, 'ws-1', null);

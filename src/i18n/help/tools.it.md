@@ -11,8 +11,8 @@ Il linter segnala con discrezione dieci difetti tipici nell'editor (viste Sorgen
 | URL nudo | `Vedi https://example.org al riguardo.` | `Vedi [l'esempio](https://example.org) al riguardo.` |
 | Testo del collegamento vuoto | `[](https://example.org)` | `[Esempio](https://example.org)` |
 | Testo alternativo mancante | `![](immagine.png)` | `![Schizzo dell'architettura](immagine.png)` |
-| Wiki link senza destinazione | `[[Nome-errato]]` | `[[Piano di progetto]]` (file esistente) |
-| Ancora wiki rotta | `[[Piano di progetto#Manca]]` | `[[Piano di progetto#Milestone]]` (ancora esistente) |
+| Collegamento o incorporamento senza destinazione | `[[Nome-errato]]`, `![[manca.png]]`, `[Testo](manca.md)` | `[[Piano di progetto]]` (file esistente) |
+| Ancora rotta | `[[Piano di progetto#Manca]]`, `[Testo](<Piano di progetto.md#manca>)` | `[[Piano di progetto#Milestone]]` (ancora esistente) |
 | Il nome corrisponde a più file | `[[Verbale]]` (`Progetto-A/Verbale.md` e `Progetto-B/Verbale.md` nell'area) | `[[Progetto-A/Verbale]]` (percorso nel collegamento) |
 | Nome di record ambiguo | `[[Personen#^Anna Muster]]` (due record con questa forma di visualizzazione) | `[[Personen#^r-00042]]` (identificatore del record inteso) |
 | Un'ancora di blocco nasconde un record | `[[Personen#^Bert]]` (ancora di blocco `^Bert` nel file di tabella) | `[[Personen#^r-00002]]` (identificatore del record) |

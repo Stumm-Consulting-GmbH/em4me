@@ -72,6 +72,14 @@ export function begleitFehlerMeldung(code, felder = {}) {
       dauerMs: FREMDE_TEILE_DAUER_MS,
     };
   }
+  // 4T-003456: Kopf-Datei oder Teil liegt nicht in UTF-8 vor; nichts ist bewegt.
+  if (code === 'partNotUtf8') {
+    const ausgelassen = Array.isArray(felder.ausgelassen) ? felder.ausgelassen : [];
+    return {
+      text: t('rename.partNotUtf8').replace('{dateien}', () => namenListe(ausgelassen, nurName)),
+      dauerMs: FREMDE_TEILE_DAUER_MS,
+    };
+  }
   return null;
 }
 

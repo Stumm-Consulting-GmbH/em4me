@@ -57,8 +57,46 @@ export function renderSidebarForPane(paneIdx) {
   const els = getPaneEls(paneIdx);
   if (!els || !els.sidebarLeft || !els.sidebarRight) return;
   const layout = getSidebarLayout();
+  const fokus = merkeSidebarFokus(els);
   for (const side of SIDEBAR_SIDES) {
     renderSidebarSide(paneIdx, els, layout, side);
+  }
+  gibSidebarFokusZurueck(fokus);
+}
+
+// 4T-002322 (Epic 3E-000499): Fokus-Erhalt für jedes Feld der Seitenleiste.
+// Flächen, die schon richtig stehen, hängt das Slot-Mounting nicht mehr um;
+// wandert die Fläche mit dem Feld wirklich (Panel verschoben), nimmt ihr das
+// Umhängen den Fokus, und er kommt samt Schreibmarke hier zurück. Gemerkt wird
+// allein ein Fokus in der Seitenleiste dieser Spalte, fremder bleibt unberührt.
+function merkeSidebarFokus(els) {
+  const feld = document.activeElement;
+  if (!feld || !(els.sidebarLeft.contains(feld) || els.sidebarRight.contains(feld))) return null;
+  return {
+    feld,
+    start: feld.selectionStart,
+    ende: feld.selectionEnd,
+    richtung: feld.selectionDirection || 'none',
+  };
+}
+
+function gibSidebarFokusZurueck(fokus) {
+  if (!fokus || !fokus.feld.isConnected) return;
+  const { feld } = fokus;
+  // Ein Feld, das der Anwender nicht mehr sieht (Panel ausgeblendet, verdeckter
+  // Reiter, eingeklappte Spalte), behält den Fokus nicht: Getipptes landete
+  // sonst unsichtbar. blur() lässt Felder, die beim Verlassen speichern, das tun.
+  if (feld.closest('[hidden], .tab-hidden, .pane-sidebar.collapsed')) {
+    feld.blur();
+    return;
+  }
+  const aktiv = document.activeElement;
+  if (aktiv && aktiv !== document.body) return; // Nicht verloren oder neu vergeben.
+  feld.focus();
+  try {
+    feld.setSelectionRange(fokus.start, fokus.ende, fokus.richtung);
+  } catch {
+    // Schreibmarke nicht setzbar (Knopf, Auswahlliste, Notiz-Editor): Der Fokus genügt.
   }
 }
 
@@ -85,6 +123,14 @@ function renderSidebarSide(paneIdx, els, layout, side) {
   container
     .querySelectorAll('.sidebar-collapse-toggle, .sidebar-collapse-strip')
     .forEach((el) => el.remove());
+  // 4T-002322: Die Marke läuft über die verbliebenen Kinder (nur noch Flächen).
+  // Was schon an seiner Stelle steht, bleibt hängen; jedes Umhängen nähme einem
+  // Feld darin den Fokus.
+  let marke = container.firstElementChild;
+  const setze = (el) => {
+    if (el === marke) marke = marke.nextElementSibling;
+    else container.insertBefore(el, marke);
+  };
   let anyVisible = false;
   // 4T-000698 (Epic 3E-000141): Kopf des obersten sichtbaren Slots — dort zieht
   // das Toggle-Icon ein. Bei einer Reiter-Gruppe die Reiterleiste, sonst der
@@ -128,7 +174,7 @@ function renderSidebarSide(paneIdx, els, layout, side) {
     // 4T-000475: Vor jedem sichtbaren Block außer dem ersten einen Höhen-Griff
     // einschieben, der die Höhe des vorherigen sichtbaren Blocks steuert.
     if (slotVisible && prevGoverningId) {
-      container.appendChild(buildPanelResizer(paneIdx, prevGoverningId, prevRef));
+      setze(buildPanelResizer(paneIdx, prevGoverningId, prevRef));
     }
     // 4T-000698: Referenz auf die Reiterleiste dieses Slots (Kopf einer Gruppe),
     // damit sie unten als oberster sichtbarer Kopf verfügbar ist.
@@ -139,12 +185,12 @@ function renderSidebarSide(paneIdx, els, layout, side) {
       // frühere panel-gebundene border-top von Outgoing/Backlinks/Bookmarks,
       // die bei freier Reihenfolge an falscher Stelle säße).
       slotTabbar.classList.toggle('sidebar-sep', anyVisible);
-      container.appendChild(slotTabbar);
+      setze(slotTabbar);
     }
     for (const e of entries) {
-      // appendChild hängt um bzw. sortiert ein — die Iterations-Reihenfolge
-      // (Slots, darin Panels) ergibt die endgültige DOM-Reihenfolge.
-      container.appendChild(e.sectionEl);
+      // Die Iterations-Reihenfolge (Slots, darin Panels) ergibt die endgültige
+      // DOM-Reihenfolge; umgehängt wird nur, was an anderer Stelle steht.
+      setze(e.sectionEl);
       e.sectionEl.classList.toggle('in-tab-group', isGroup);
       e.sectionEl.classList.toggle('tab-hidden', isGroup && e.id !== effectiveActive);
       // 4T-000639: Kopf-Darstellung je Durchlauf nachziehen. In Gruppen ist

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { backlinksFor, rootForActiveFile, workflowFilesFor } from '../../src/main/backlinks.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -31,10 +32,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile, 'test:workflow-files', null);
   openRoots.add(rootForActiveFile(activeFile, null));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, 'test:workflow-files', null);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, 'test:workflow-files', null));
   return result;
 }
 

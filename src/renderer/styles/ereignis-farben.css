@@ -1,0 +1,449 @@
+/* 4T-003289: Farben der Ereignisse als Variablen, hell und dunkel, neu und
+   bisherig (Attribut data-ev-colors am Block, Schalter «Bisheriges Verhalten»).
+   ERZEUGT aus der Farb-Tafel src/shared/events/events-colors.js, nicht von Hand
+   ändern. Neu erzeugen (Git Bash):
+   node -p "require('./src/shared/events/events-colors.js').eventColorsCss().trimEnd()" \
+     > src/renderer/styles/ereignis-farben.css
+   Die Reihenfolge trägt: Die bisherigen Farben stehen nach den neuen. */
+.markdown-body .perspective-events {
+  --ev-badge-fg: #6b7280;
+  --ev-badge-bg: #f3f4f6;
+  --ev-dot: #6b7280;
+  --ev-week-bg: #f3f4f6;
+  --ev-week-fg: #374151;
+  --ev-bar-bg: #e5e7eb;
+  --ev-bar-fg: #374151;
+  --ev-tl-dot: #6b7280;
+  --ev-stat: #9ca3af;
+  --ev-span-fg: #1d4ed8;
+  --ev-span-border: #c7d2fe;
+  --ev-span-bg: #eef2ff;
+  --ev-ms-fg: #065f46;
+  --ev-ms-border: #86efac;
+  --ev-ms-bg: #ecfdf5;
+  --ev-ms-row: rgba(16, 185, 129, 0.07);
+}
+.markdown-body .perspective-events [data-ev-cat='geburtstag'] {
+  --ev-badge-fg: #be185d;
+  --ev-badge-bg: #fce7f3;
+  --ev-dot: #be185d;
+  --ev-week-bg: #fce7f3;
+  --ev-week-fg: #9d174d;
+  --ev-bar-bg: #fbcfe8;
+  --ev-bar-fg: #9d174d;
+  --ev-tl-dot: #db2777;
+  --ev-stat: #ec4899;
+}
+.markdown-body .perspective-events [data-ev-cat='todestag'] {
+  --ev-badge-fg: #1f2937;
+  --ev-badge-bg: #e5e7eb;
+  --ev-dot: #1f2937;
+  --ev-week-bg: #f3f4f6;
+  --ev-week-fg: #1f2937;
+  --ev-bar-bg: #d1d5db;
+  --ev-bar-fg: #1f2937;
+  --ev-tl-dot: #1f2937;
+  --ev-stat: #6b7280;
+}
+.markdown-body .perspective-events [data-ev-cat='jahrestag'] {
+  --ev-badge-fg: #dc2626;
+  --ev-badge-bg: #fee2e2;
+  --ev-dot: #dc2626;
+  --ev-week-bg: #fee2e2;
+  --ev-week-fg: #991b1b;
+  --ev-bar-bg: #fecaca;
+  --ev-bar-fg: #991b1b;
+  --ev-tl-dot: #dc2626;
+  --ev-stat: #ef4444;
+}
+.markdown-body .perspective-events [data-ev-cat='jubilaeum'] {
+  --ev-badge-fg: #7c3aed;
+  --ev-badge-bg: #ede9fe;
+  --ev-dot: #7c3aed;
+  --ev-week-bg: #ede9fe;
+  --ev-week-fg: #5b21b6;
+  --ev-bar-bg: #ddd6fe;
+  --ev-bar-fg: #5b21b6;
+  --ev-tl-dot: #7c3aed;
+  --ev-stat: #8b5cf6;
+}
+.markdown-body .perspective-events [data-ev-cat='projekt'] {
+  --ev-badge-fg: #0369a1;
+  --ev-badge-bg: #e0f2fe;
+  --ev-dot: #0369a1;
+  --ev-week-bg: #e0f2fe;
+  --ev-week-fg: #075985;
+  --ev-bar-bg: #bae6fd;
+  --ev-bar-fg: #075985;
+  --ev-tl-dot: #0284c7;
+  --ev-stat: #3b82f6;
+}
+.markdown-body .perspective-events [data-ev-cat='termin'] {
+  --ev-badge-fg: #b45309;
+  --ev-badge-bg: #fef3c7;
+  --ev-dot: #b45309;
+  --ev-week-bg: #fef3c7;
+  --ev-week-fg: #92400e;
+  --ev-bar-bg: #fde68a;
+  --ev-bar-fg: #92400e;
+  --ev-tl-dot: #d97706;
+  --ev-stat: #f97316;
+}
+.markdown-body .perspective-events [data-ev-cat='erinnerung'] {
+  --ev-badge-fg: #047857;
+  --ev-badge-bg: #d1fae5;
+  --ev-dot: #047857;
+  --ev-week-bg: #d1fae5;
+  --ev-week-fg: #065f46;
+  --ev-bar-bg: #a7f3d0;
+  --ev-bar-fg: #065f46;
+  --ev-tl-dot: #059669;
+  --ev-stat: #22c55e;
+}
+.markdown-body .perspective-events [data-ev-cat='sonstiges'] {
+  --ev-badge-fg: #475569;
+  --ev-badge-bg: #f1f5f9;
+  --ev-dot: #475569;
+  --ev-week-bg: #f1f5f9;
+  --ev-week-fg: #475569;
+  --ev-bar-bg: #e2e8f0;
+  --ev-bar-fg: #475569;
+  --ev-tl-dot: #475569;
+  --ev-stat: #64748b;
+}
+[data-theme='dark'] .markdown-body .perspective-events {
+  --ev-badge-fg: #9ca3af;
+  --ev-badge-bg: #1f2937;
+  --ev-dot: #9ca3af;
+  --ev-week-bg: #1f2937;
+  --ev-week-fg: #9ca3af;
+  --ev-bar-bg: #374151;
+  --ev-bar-fg: #9ca3af;
+  --ev-tl-dot: #9ca3af;
+  --ev-stat: #9ca3af;
+  --ev-span-fg: #93c5fd;
+  --ev-span-border: #1e3a8a;
+  --ev-span-bg: #0b1733;
+  --ev-ms-fg: #10b981;
+  --ev-ms-border: #065f46;
+  --ev-ms-bg: #062d22;
+  --ev-ms-row: rgba(16, 185, 129, 0.07);
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='geburtstag'] {
+  --ev-badge-fg: #f472b6;
+  --ev-badge-bg: #4c1d4c;
+  --ev-dot: #f472b6;
+  --ev-week-bg: #4c1d4c;
+  --ev-week-fg: #f472b6;
+  --ev-bar-bg: #831843;
+  --ev-bar-fg: #f9a8d4;
+  --ev-tl-dot: #f472b6;
+  --ev-stat: #ec4899;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='todestag'] {
+  --ev-badge-fg: #d1d5db;
+  --ev-badge-bg: #374151;
+  --ev-dot: #d1d5db;
+  --ev-week-bg: #374151;
+  --ev-week-fg: #d1d5db;
+  --ev-bar-bg: #374151;
+  --ev-bar-fg: #d1d5db;
+  --ev-tl-dot: #d1d5db;
+  --ev-stat: #6b7280;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='jahrestag'] {
+  --ev-badge-fg: #f87171;
+  --ev-badge-bg: #7f1d1d;
+  --ev-dot: #f87171;
+  --ev-week-bg: #7f1d1d;
+  --ev-week-fg: #f87171;
+  --ev-bar-bg: #7f1d1d;
+  --ev-bar-fg: #fca5a5;
+  --ev-tl-dot: #f87171;
+  --ev-stat: #ef4444;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='jubilaeum'] {
+  --ev-badge-fg: #a78bfa;
+  --ev-badge-bg: #3b2d6b;
+  --ev-dot: #a78bfa;
+  --ev-week-bg: #3b2d6b;
+  --ev-week-fg: #a78bfa;
+  --ev-bar-bg: #4c1d95;
+  --ev-bar-fg: #c4b5fd;
+  --ev-tl-dot: #a78bfa;
+  --ev-stat: #8b5cf6;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='projekt'] {
+  --ev-badge-fg: #38bdf8;
+  --ev-badge-bg: #0c3d5a;
+  --ev-dot: #38bdf8;
+  --ev-week-bg: #0c3d5a;
+  --ev-week-fg: #38bdf8;
+  --ev-bar-bg: #0c4a6e;
+  --ev-bar-fg: #7dd3fc;
+  --ev-tl-dot: #38bdf8;
+  --ev-stat: #3b82f6;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='termin'] {
+  --ev-badge-fg: #fbbf24;
+  --ev-badge-bg: #4a3412;
+  --ev-dot: #fbbf24;
+  --ev-week-bg: #4a3412;
+  --ev-week-fg: #fbbf24;
+  --ev-bar-bg: #78350f;
+  --ev-bar-fg: #fcd34d;
+  --ev-tl-dot: #fbbf24;
+  --ev-stat: #f97316;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='erinnerung'] {
+  --ev-badge-fg: #34d399;
+  --ev-badge-bg: #0a3d2e;
+  --ev-dot: #34d399;
+  --ev-week-bg: #0a3d2e;
+  --ev-week-fg: #34d399;
+  --ev-bar-bg: #064e3b;
+  --ev-bar-fg: #6ee7b7;
+  --ev-tl-dot: #34d399;
+  --ev-stat: #22c55e;
+}
+[data-theme='dark'] .markdown-body .perspective-events [data-ev-cat='sonstiges'] {
+  --ev-badge-fg: #94a3b8;
+  --ev-badge-bg: #1e293b;
+  --ev-dot: #94a3b8;
+  --ev-week-bg: #1e293b;
+  --ev-week-fg: #94a3b8;
+  --ev-bar-bg: #334155;
+  --ev-bar-fg: #94a3b8;
+  --ev-tl-dot: #94a3b8;
+  --ev-stat: #64748b;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] {
+  --ev-badge-fg: #616161;
+  --ev-badge-bg: #f5f5f5;
+  --ev-dot: #616161;
+  --ev-week-bg: #f5f5f5;
+  --ev-week-fg: #616161;
+  --ev-bar-bg: #f5f5f5;
+  --ev-bar-fg: #616161;
+  --ev-tl-dot: #616161;
+  --ev-stat: #616161;
+  --ev-ms-fg: #7a5c00;
+  --ev-ms-border: transparent;
+  --ev-ms-bg: #fff3cd;
+  --ev-ms-row: rgba(255, 200, 0, 0.07);
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='geburtstag'] {
+  --ev-badge-fg: #1b5e20;
+  --ev-badge-bg: #e8f5e9;
+  --ev-dot: #1b5e20;
+  --ev-week-bg: #e8f5e9;
+  --ev-week-fg: #1b5e20;
+  --ev-bar-bg: #e8f5e9;
+  --ev-bar-fg: #1b5e20;
+  --ev-tl-dot: #1b5e20;
+  --ev-stat: #1b5e20;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='todestag'] {
+  --ev-badge-fg: #37474f;
+  --ev-badge-bg: #eceff1;
+  --ev-dot: #37474f;
+  --ev-week-bg: #eceff1;
+  --ev-week-fg: #37474f;
+  --ev-bar-bg: #eceff1;
+  --ev-bar-fg: #37474f;
+  --ev-tl-dot: #37474f;
+  --ev-stat: #37474f;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='jahrestag'] {
+  --ev-badge-fg: #0d47a1;
+  --ev-badge-bg: #e3f2fd;
+  --ev-dot: #0d47a1;
+  --ev-week-bg: #e3f2fd;
+  --ev-week-fg: #0d47a1;
+  --ev-bar-bg: #e3f2fd;
+  --ev-bar-fg: #0d47a1;
+  --ev-tl-dot: #0d47a1;
+  --ev-stat: #0d47a1;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='jubilaeum'] {
+  --ev-badge-fg: #6a1b9a;
+  --ev-badge-bg: #f3e5f5;
+  --ev-dot: #6a1b9a;
+  --ev-week-bg: #f3e5f5;
+  --ev-week-fg: #6a1b9a;
+  --ev-bar-bg: #f3e5f5;
+  --ev-bar-fg: #6a1b9a;
+  --ev-tl-dot: #6a1b9a;
+  --ev-stat: #6a1b9a;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='projekt'] {
+  --ev-badge-fg: #e65100;
+  --ev-badge-bg: #fff3e0;
+  --ev-dot: #e65100;
+  --ev-week-bg: #fff3e0;
+  --ev-week-fg: #e65100;
+  --ev-bar-bg: #fff3e0;
+  --ev-bar-fg: #e65100;
+  --ev-tl-dot: #e65100;
+  --ev-stat: #e65100;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='termin'] {
+  --ev-badge-fg: #00695c;
+  --ev-badge-bg: #e0f2f1;
+  --ev-dot: #00695c;
+  --ev-week-bg: #e0f2f1;
+  --ev-week-fg: #00695c;
+  --ev-bar-bg: #e0f2f1;
+  --ev-bar-fg: #00695c;
+  --ev-tl-dot: #00695c;
+  --ev-stat: #00695c;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='erinnerung'] {
+  --ev-badge-fg: #8d6e0a;
+  --ev-badge-bg: #fffde7;
+  --ev-dot: #8d6e0a;
+  --ev-week-bg: #fffde7;
+  --ev-week-fg: #8d6e0a;
+  --ev-bar-bg: #fffde7;
+  --ev-bar-fg: #8d6e0a;
+  --ev-tl-dot: #8d6e0a;
+  --ev-stat: #8d6e0a;
+}
+.markdown-body .perspective-events[data-ev-colors='legacy'] [data-ev-cat='sonstiges'] {
+  --ev-badge-fg: #616161;
+  --ev-badge-bg: #f5f5f5;
+  --ev-dot: #616161;
+  --ev-week-bg: #f5f5f5;
+  --ev-week-fg: #616161;
+  --ev-bar-bg: #f5f5f5;
+  --ev-bar-fg: #616161;
+  --ev-tl-dot: #616161;
+  --ev-stat: #616161;
+}
+[data-theme='dark'] .markdown-body .perspective-events[data-ev-colors='legacy'] {
+  --ev-badge-fg: #bdbdbd;
+  --ev-badge-bg: #303030;
+  --ev-dot: #bdbdbd;
+  --ev-week-bg: #303030;
+  --ev-week-fg: #bdbdbd;
+  --ev-bar-bg: #303030;
+  --ev-bar-fg: #bdbdbd;
+  --ev-tl-dot: #bdbdbd;
+  --ev-stat: #bdbdbd;
+  --ev-ms-fg: #ffe082;
+  --ev-ms-border: transparent;
+  --ev-ms-bg: #3a3413;
+  --ev-ms-row: rgba(255, 200, 0, 0.07);
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='geburtstag'] {
+  --ev-badge-fg: #a5d6a7;
+  --ev-badge-bg: #1e3a22;
+  --ev-dot: #a5d6a7;
+  --ev-week-bg: #1e3a22;
+  --ev-week-fg: #a5d6a7;
+  --ev-bar-bg: #1e3a22;
+  --ev-bar-fg: #a5d6a7;
+  --ev-tl-dot: #a5d6a7;
+  --ev-stat: #a5d6a7;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='todestag'] {
+  --ev-badge-fg: #b0bec5;
+  --ev-badge-bg: #2e3438;
+  --ev-dot: #b0bec5;
+  --ev-week-bg: #2e3438;
+  --ev-week-fg: #b0bec5;
+  --ev-bar-bg: #2e3438;
+  --ev-bar-fg: #b0bec5;
+  --ev-tl-dot: #b0bec5;
+  --ev-stat: #b0bec5;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='jahrestag'] {
+  --ev-badge-fg: #90caf9;
+  --ev-badge-bg: #1a2c42;
+  --ev-dot: #90caf9;
+  --ev-week-bg: #1a2c42;
+  --ev-week-fg: #90caf9;
+  --ev-bar-bg: #1a2c42;
+  --ev-bar-fg: #90caf9;
+  --ev-tl-dot: #90caf9;
+  --ev-stat: #90caf9;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='jubilaeum'] {
+  --ev-badge-fg: #ce93d8;
+  --ev-badge-bg: #332038;
+  --ev-dot: #ce93d8;
+  --ev-week-bg: #332038;
+  --ev-week-fg: #ce93d8;
+  --ev-bar-bg: #332038;
+  --ev-bar-fg: #ce93d8;
+  --ev-tl-dot: #ce93d8;
+  --ev-stat: #ce93d8;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='projekt'] {
+  --ev-badge-fg: #ffcc80;
+  --ev-badge-bg: #3d2c17;
+  --ev-dot: #ffcc80;
+  --ev-week-bg: #3d2c17;
+  --ev-week-fg: #ffcc80;
+  --ev-bar-bg: #3d2c17;
+  --ev-bar-fg: #ffcc80;
+  --ev-tl-dot: #ffcc80;
+  --ev-stat: #ffcc80;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='termin'] {
+  --ev-badge-fg: #80cbc4;
+  --ev-badge-bg: #15332f;
+  --ev-dot: #80cbc4;
+  --ev-week-bg: #15332f;
+  --ev-week-fg: #80cbc4;
+  --ev-bar-bg: #15332f;
+  --ev-bar-fg: #80cbc4;
+  --ev-tl-dot: #80cbc4;
+  --ev-stat: #80cbc4;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='erinnerung'] {
+  --ev-badge-fg: #fff59d;
+  --ev-badge-bg: #3a3413;
+  --ev-dot: #fff59d;
+  --ev-week-bg: #3a3413;
+  --ev-week-fg: #fff59d;
+  --ev-bar-bg: #3a3413;
+  --ev-bar-fg: #fff59d;
+  --ev-tl-dot: #fff59d;
+  --ev-stat: #fff59d;
+}
+[data-theme='dark']
+  .markdown-body
+  .perspective-events[data-ev-colors='legacy']
+  [data-ev-cat='sonstiges'] {
+  --ev-badge-fg: #bdbdbd;
+  --ev-badge-bg: #303030;
+  --ev-dot: #bdbdbd;
+  --ev-week-bg: #303030;
+  --ev-week-fg: #bdbdbd;
+  --ev-bar-bg: #303030;
+  --ev-bar-fg: #bdbdbd;
+  --ev-tl-dot: #bdbdbd;
+  --ev-stat: #bdbdbd;
+}

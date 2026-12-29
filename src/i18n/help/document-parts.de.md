@@ -72,7 +72,17 @@ Im Dateimanager Ihres Betriebssystems sehen Sie die Teile weiterhin — sie sind
 
 Fehlt beim Öffnen ein Teil, weil er gelöscht, verschoben oder noch nicht synchronisiert wurde, öffnet das Dokument **nur lesend** und nennt die fehlende Position. Speichern ist gesperrt, solange die Lücke besteht: Ein Schreiben aus dem unvollständigen Text würde den fehlenden Teil endgültig verlieren.
 
-Zwei Wege führen heraus. Legen Sie die fehlende Datei zurück, dann ist das Dokument beim nächsten Öffnen wieder vollständig und beschreibbar, ohne dass Sie etwas zurücksetzen müssen. Oder löschen Sie die Begleitdatei `.mdd` des Dokuments, wenn Sie ohne den Teil weiterarbeiten wollen — dort steht das Verzeichnis der Teile, das die Lücke überhaupt sichtbar macht.
+Holen Sie die fehlende Datei zuerst zurück, aus dem Papierkorb oder aus einer Datensicherung, und legen Sie sie wieder in den Ordner des Dokuments. Beim nächsten Öffnen ist das Dokument vollständig und beschreibbar, ohne dass Sie etwas zurücksetzen müssen.
+
+Erst wenn die Datei endgültig verloren ist, hilft eine leere Ersatz-Datei. Kopieren Sie vorher alle Dateien des Dokuments als Sicherung, auch die Begleitdatei `.mdd`. Legen Sie dann eine Textdatei mit dem Namen des fehlenden Teils an, die nur den Dateikopf mit der Zuordnungs-Zeile enthält. Für den zweiten Teil von `Reisebericht.md` heißt sie `Reisebericht•part-00002.md` und hat diesen Inhalt:
+
+```yaml
+---
+doc-part: v1|2|Reisebericht
+---
+```
+
+Bei einem anderen Teil steht seine Nummer an der Stelle der `2`: im Dateinamen immer fünfstellig, beim zwölften Teil also `part-00012`, in der Zeile als einfache Zahl, also `12`. Beim nächsten Öffnen ist das Dokument wieder beschreibbar, nur der Text des verlorenen Teils fehlt darin. Lassen Sie die Begleitdatei an ihrem Ort: Sie enthält auch die Historie, die Notiz und die Block-Eigenschaften des Dokuments.
 
 Liegt im Ordner eine Datei, die wie ein Teil heißt, aber keine passende Zuordnungs-Zeile trägt, lässt die Anwendung sie aus und nennt sie beim Öffnen. Ist es die letzte Datei, bleibt das Dokument bearbeitbar; fehlt dadurch ein Teil in der Mitte, öffnet es nur lesend. Gehört die Datei nicht dazu, benennen oder verschieben Sie sie; gehört sie dazu, stellen Sie in ihrem Kopf die Zuordnungs-Zeile wieder her, die Meldung nennt die Zeile im Wortlaut.
 

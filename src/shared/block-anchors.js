@@ -144,6 +144,32 @@ function zitatPraefixWie(zeile, vorlage) {
   return roh.slice(0, roh.length - rest.length + Math.min(einzug, v.einrueckung));
 }
 
+// 4T-003249 (Epic 3E-000498): Das Präfix einer Folgezeile wie oben, wenn vor dem
+// Block auch Listen-Zeichen oder reiner Leerraum stehen (`- `, `> - `, ` `).
+// Ein Listen-Zeichen steht nur in der ersten Zeile, in den folgenden steht an
+// seiner Stelle Leerraum. `null`, wenn die Vorlage anderen Text enthält oder
+// leer ist: Dann steht der Block in keinem umschließenden.
+const BEHAELTER_VORLAGE_RE = /^(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)]))*[ \t]*$/;
+
+function behaelterPraefixWie(zeile, vorlage) {
+  const v = String(vorlage ?? '');
+  if (v === '' || !BEHAELTER_VORLAGE_RE.test(v)) return null;
+  const teile = v.split('>');
+  const einzug = teile.pop();
+  const roh = String(zeile ?? '');
+  let pos = 0;
+  for (let i = 0; i < teile.length; i++) {
+    const davor = i > 0 ? teile[i].replace(/^ /, '') : teile[i];
+    const leer = /^[ \t]*/.exec(roh.slice(pos))[0].length;
+    if (roh[pos + leer] !== '>' || leer > davor.length + 3) break;
+    pos += leer + 1;
+    if (roh[pos] === ' ') pos++;
+  }
+  const rest = teile.length > 0 ? einzug.replace(/^ /, '') : einzug;
+  const leer = /^[ \t]*/.exec(roh.slice(pos))[0].length;
+  return roh.slice(0, pos + Math.min(leer, rest.length));
+}
+
 // 4T-002072, Nachbesserung F1: Die Code-Blöcke eines Textes für den Schreibort
 // und die Cursor-Folge, auch in einem Zitat oder tiefer als drei Leerzeichen
 // eingerückt (Listen-Inhalt). Die Erkennung ist die Zaun-Regel aus
@@ -755,6 +781,7 @@ module.exports = {
   ankerZeileAlleinImZitat,
   zitatTiefe,
   zitatPraefixWie,
+  behaelterPraefixWie,
   namensAngabe,
   extractBlockAnchors,
   blockAnchorForLine,

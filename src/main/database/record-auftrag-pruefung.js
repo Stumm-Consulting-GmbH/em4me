@@ -94,6 +94,10 @@ const LAGEN = Object.freeze({
   // Dateikopf aber nicht; ausgeführt wird nichts. Die Lage nennt `tabelle`,
   // `datei` (Name ohne Ordner) und `grund` (`AUSLASS_GRUENDE`).
   teilPasstNicht: 'auftragTeilPasstNicht',
+  // 4T-003494 (von der Steuerung entschieden am 2026-12-26, Antwort 75): Einer
+  // geteilten Tabelle fehlt erkennbar eine Datei; ausgeführt wird nichts. Die
+  // Lage nennt `tabelle` und `datei` (Name ohne Ordner).
+  teilFehlt: 'auftragTeilFehlt',
   schreibenFehlgeschlagen: 'auftragSchreibenFehlgeschlagen',
   belegFehlgeschlagen: 'auftragBelegFehlgeschlagen',
   // 4T-001822 (Epic 3E-000254, B1): Eine Anweisung zum Ändern oder Löschen nennt
@@ -201,6 +205,7 @@ const LAGE_TEXTE = Object.freeze({
   [LAGEN.lesenFehlgeschlagen]: 'Eine Datei der Tabelle ließ sich nicht lesen.',
   [LAGEN.teilPasstNicht]:
     'Eine Datei gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht.',
+  [LAGEN.teilFehlt]: 'Von dieser geteilten Tabelle fehlt eine Datei.',
   [LAGEN.schreibenFehlgeschlagen]: 'Eine Datei der Tabelle ließ sich nicht bilden oder ersetzen.',
   [LAGEN.belegFehlgeschlagen]: 'Ein Änderungsbeleg ließ sich nicht anfügen.',
   [LAGEN.erwartungFehlt]: 'Die Anweisung nennt keinen zuletzt gelesenen Stand.',

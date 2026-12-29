@@ -203,12 +203,15 @@ function normalizeRun(run) {
 // noch aufgebaut wurde; die erste Journal-Zeile des Schritts trägt dann
 // `ohneIndex` ({ anzahl, name }). Übernommen wird nur eine gültige Angabe; eine
 // ungültige fällt weg, ohne den Lauf abzuweisen, weil sie nur ein Hinweis ist.
+// 4T-003456: Ebenso `keinUtf8`, Dokumente ohne UTF-8, deren Verweise blieben.
 function ohneIndexUebernehmen(roh, zeilen) {
   zeilen.forEach((zeile, i) => {
-    const o = istObjekt(roh[i]) ? roh[i].ohneIndex : undefined;
-    if (!istObjekt(o) || !Number.isSafeInteger(o.anzahl) || o.anzahl < 1) return;
-    if (typeof o.name !== 'string' || o.name.length > MAX_PFAD) return;
-    zeile.ohneIndex = { anzahl: o.anzahl, name: o.name };
+    for (const feld of ['ohneIndex', 'keinUtf8']) {
+      const o = istObjekt(roh[i]) ? roh[i][feld] : undefined;
+      if (!istObjekt(o) || !Number.isSafeInteger(o.anzahl) || o.anzahl < 1) continue;
+      if (typeof o.name !== 'string' || o.name.length > MAX_PFAD) continue;
+      zeile[feld] = { anzahl: o.anzahl, name: o.name };
+    }
   });
 }
 

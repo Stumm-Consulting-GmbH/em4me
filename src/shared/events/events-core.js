@@ -8,9 +8,11 @@
 //    Feld-Format der Profil-Auflösung (property-profiles.js). Die
 //    Einspeisung in profiles:resolve/profiles:list liegt in 4T-000517.
 // 2. Rechen-Kern: Zeitdifferenz-Staffelung in vier Stufen, Meilenstein-
-//    Regeln, nächstes Jahres-Vorkommen, Spannen-Differenz. Alle Funktionen
-//    sind rein und nehmen den Stichtag als Parameter (Determinismus,
-//    Testbarkeit); Datums-Werte sind ISO-Strings (JJJJ-MM-TT), die
+//    Regeln, nächstes Jahres-Vorkommen, Spannen-Differenz und, seit
+//    4T-003282, die Zeitdifferenz und die Wiederkehr eines Eintrags als die
+//    eine Quelle aller Anzeigen. Alle Funktionen sind rein und nehmen den
+//    Stichtag und den Stand der Schalter «Bisheriges Verhalten» (`legacy`,
+//    events-legacy.js) als Parameter (Determinismus, Testbarkeit); Datums-Werte sind ISO-Strings (JJJJ-MM-TT), die
 //    Arithmetik läuft über Date.UTC (keine DST-Sprünge).
 // 3. Verknüpfungen: Vorgänger/Nachfolger-Beziehungen mit bidirektionaler
 //    Pflege samt Kennungs-Vergabe.
@@ -29,6 +31,8 @@
 // einzelner Einträge sind weiche Hinweise (validateEventEntries) — der
 // Eintrag bleibt erhalten und sichtbar.
 'use strict';
+
+const { EVENTS_LEGACY_VORGABE } = require('./events-legacy.js');
 
 // --- Internes Profil ---------------------------------------------------------------
 
@@ -62,21 +66,6 @@ const EVENT_CATEGORIES = [
   'erinnerung',
   'sonstiges',
 ];
-
-// Feste Farbzuordnung der Kategorie-Badges (hell/dunkel). Die Referenz-
-// Analyse verlangt eine feste Zuordnung, nennt aber keine konkreten Werte —
-// die Palette ist eine Design-Entscheidung dieses Epics (dokumentiert in
-// 4T-000511) und deckt beide Themes mit ausreichendem Kontrast ab.
-const EVENT_CATEGORY_COLORS = {
-  geburtstag: { light: { bg: '#e8f5e9', fg: '#1b5e20' }, dark: { bg: '#1e3a22', fg: '#a5d6a7' } },
-  todestag: { light: { bg: '#eceff1', fg: '#37474f' }, dark: { bg: '#2e3438', fg: '#b0bec5' } },
-  jahrestag: { light: { bg: '#e3f2fd', fg: '#0d47a1' }, dark: { bg: '#1a2c42', fg: '#90caf9' } },
-  jubilaeum: { light: { bg: '#f3e5f5', fg: '#6a1b9a' }, dark: { bg: '#332038', fg: '#ce93d8' } },
-  projekt: { light: { bg: '#fff3e0', fg: '#e65100' }, dark: { bg: '#3d2c17', fg: '#ffcc80' } },
-  termin: { light: { bg: '#e0f2f1', fg: '#00695c' }, dark: { bg: '#15332f', fg: '#80cbc4' } },
-  erinnerung: { light: { bg: '#fffde7', fg: '#8d6e0a' }, dark: { bg: '#3a3413', fg: '#fff59d' } },
-  sonstiges: { light: { bg: '#f5f5f5', fg: '#616161' }, dark: { bg: '#303030', fg: '#bdbdbd' } },
-};
 
 // Feld-Definitionen im Format der Profil-Auflösung ({ name, type, values,
 // multiple, default }, property-profiles.js). Pflicht-Semantik (event-date,
@@ -290,12 +279,19 @@ function eventMilestones(dateIso, todayIso) {
   return out;
 }
 
+// Jahrestag nach `years` Jahren. 4T-003282: Der 29. Februar fällt in
+// Nicht-Schaltjahren auf den 1. März wie im Vorbild (Referenz-Analyse 7.1,
+// Regel 15); `legacy.leapDay` bringt den 28. Februar zurück.
+function anniversaryParts(parts, years, legacy = EVENTS_LEGACY_VORGABE) {
+  const day = addMonthsClamped(parts, years * 12);
+  return day.d === parts.d || legacy.leapDay ? day : { y: day.y, m: 3, d: 1 };
+}
+
 // Nächstes jährliches Vorkommen eines wiederkehrenden Ereignisses ab dem
-// Stichtag (einschließlich; am Jahrestag selbst ist inDays 0). Der 29.
-// Februar fällt in Nicht-Schaltjahren auf den 28. (Klemmung). Liegt der
+// Stichtag (einschließlich; am Jahrestag selbst ist inDays 0). Liegt der
 // Zeitpunkt in der Zukunft, ist er selbst das nächste Vorkommen. years =
 // Jahres-Zahl des Vorkommens seit dem Ursprung (Countdown-Beschriftung).
-function nextOccurrence(dateIso, todayIso) {
+function nextOccurrence(dateIso, todayIso, legacy = EVENTS_LEGACY_VORGABE) {
   const date = parseIsoDate(dateIso);
   const today = parseIsoDate(todayIso);
   if (!date || !today) return null;
@@ -303,12 +299,79 @@ function nextOccurrence(dateIso, todayIso) {
     return { dateIso: toIso(date), inDays: daysBetweenParts(today, date), years: 0 };
   }
   let years = today.y - date.y;
-  let occ = addMonthsClamped(date, years * 12);
+  let occ = anniversaryParts(date, years, legacy);
   if (daysBetweenParts(today, occ) < 0) {
     years += 1;
-    occ = addMonthsClamped(date, years * 12);
+    occ = anniversaryParts(date, years, legacy);
   }
   return { dateIso: toIso(occ), inDays: daysBetweenParts(today, occ), years };
+}
+
+// --- Anzeige-Werte eines Eintrags (4T-003282) ---------------------------------------
+// Die eine Rechnung hinter Tabelle, Aggregation, Gantt und portablem Export;
+// Maßstab ist die Referenz-Analyse «Ereignisse», Abschnitt 7.1.
+
+// Zeitdifferenz: mit gültigem Ende die Spanne vom Beginn bis zum Ende, sonst
+// der Abstand zum Stichtag (auch bei einem Ende vor dem Beginn, das nur ein
+// weicher Hinweis ist). Die Meilensteine folgen demselben Bezug.
+// `legacy.spanDiff` rechnet wie bisher immer bis zum Stichtag.
+function entryTimeDiff(entry, todayIso, legacy = EVENTS_LEGACY_VORGABE) {
+  const span = legacy.spanDiff ? null : spanDiff(entry.date, entry.end);
+  if (span && span.valid && !span.invalidOrder) {
+    return { isSpan: true, diff: span, milestones: eventMilestones(entry.date, entry.end) };
+  }
+  return {
+    isSpan: false,
+    diff: eventDiff(entry.date, todayIso),
+    milestones: eventMilestones(entry.date, todayIso),
+  };
+}
+
+const TIER_UNITS = [
+  ['days', ['day']],
+  ['weeks', ['week', 'day']],
+  ['months', ['month', 'week', 'day']],
+  ['years', ['year', 'month', 'week', 'day']],
+];
+
+// Anteile der Staffelungs-Zeilen als [{ n, unit }]; die Worte setzt die
+// Darstellung. Null-Anteile entfallen und wortgleiche Zeilen erscheinen einmal;
+// null Tage bleiben als Tages-Zeile stehen. `legacy.zeroParts` zeigt wie bisher
+// jede Staffel mit allen Anteilen, deren Leit-Einheit größer null ist.
+function diffLineParts(diff, legacy = EVENTS_LEGACY_VORGABE) {
+  if (!diff || !diff.valid) return [];
+  const lines = TIER_UNITS.map(([tier, units]) =>
+    units.map((unit) => ({ n: diff.tiers[tier][`${unit}s`], unit })),
+  );
+  if (legacy.zeroParts) return lines.filter((line, i) => i === 0 || line[0].n > 0);
+  const seen = new Set();
+  return lines
+    .map((line, i) => (i === 0 ? line : line.filter((part) => part.n > 0)))
+    .filter((line) => {
+      const key = line.map((part) => `${part.n}${part.unit}`).join(' ');
+      if (line.length === 0 || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+// Wiederkehr eines Eintrags: nächstes Vorkommen, Countdown, Alter und ein
+// Jubiläum in höchstens fünf Jahren. Geprüft wird nur das erste Jubiläum ab dem
+// Alter (Regel 16): Fällt es auf das Vorkommen selbst, steht kein Hinweis.
+const JUBILEE_LOOKAHEAD_YEARS = 5;
+
+function recurrenceInfo(entry, todayIso, legacy = EVENTS_LEGACY_VORGABE) {
+  const occ = entry.recurring ? nextOccurrence(entry.date, todayIso, legacy) : null;
+  if (!occ) return null;
+  const value = JUBILEE_YEARS.find((years) => years >= occ.years);
+  const inYears = value === undefined ? 0 : value - occ.years;
+  const near = inYears > 0 && inYears <= JUBILEE_LOOKAHEAD_YEARS;
+  return {
+    dateIso: occ.dateIso,
+    inDays: occ.inDays,
+    age: occ.years,
+    jubilee: near ? { value, inYears } : null,
+  };
 }
 
 // --- Verknüpfungen (4T-000516) -----------------------------------------------------------
@@ -362,6 +425,41 @@ function toggleEventLink(entries, idx, otherIdx, kind) {
   return true;
 }
 
+// Verknüpfung in genau einer Richtung anlegen (Dialog «festlegen»): kind
+// 'predecessor' macht other zum Vorgänger von entry. Abgelehnt werden der
+// Bezug auf sich selbst und ein in dieser Richtung schon vorhandener Bezug;
+// alles andere (Kreis, beide Richtungen zugleich) bleibt wie im Vorbild
+// zulässig. Beide Seiten entstehen im selben Aufruf. Liefert true bei Anlage.
+function addEventLink(entries, idx, otherIdx, kind) {
+  const entry = entries[idx];
+  const other = entries[otherIdx];
+  if (!entry || !other || idx === otherIdx) return false;
+  const mine = kind === 'predecessor' ? entry.predecessors : entry.successors;
+  if (other.id && mine.includes(other.id)) return false;
+  if (!entry.id) entry.id = nextEventId(entries);
+  if (!other.id) other.id = nextEventId(entries);
+  addToList(mine, other.id);
+  addToList(kind === 'predecessor' ? other.successors : other.predecessors, entry.id);
+  return true;
+}
+
+// Verknüpfung in genau einer Richtung lösen (Dialog «pflegen»): entfernt den
+// Bezug ref aus der eigenen Liste und, sofern das Ziel auffindbar ist, den
+// Gegenbezug dort; ein verwaister Bezug verschwindet nur aus der eigenen
+// Liste. Liefert true bei Änderung.
+function removeEventLink(entries, idx, kind, ref) {
+  const entry = entries[idx];
+  if (!entry || !ref) return false;
+  const mine = kind === 'predecessor' ? entry.predecessors : entry.successors;
+  if (!mine.includes(ref)) return false;
+  removeFromList(mine, ref);
+  const other = entries[eventIndexById(entries, ref)];
+  if (other && entry.id) {
+    removeFromList(kind === 'predecessor' ? other.successors : other.predecessors, entry.id);
+  }
+  return true;
+}
+
 // Bereinigung beim Löschen: alle Bezüge auf die entfernte Kennung
 // verschwinden aus beiden Listen der übrigen Einträge (Workshop-Punkt 6).
 function cleanupEventLinks(entries, removedId) {
@@ -398,7 +496,6 @@ module.exports = {
   EVENT_PROFILE_NAME,
   EVENT_FIELDS,
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_COLORS,
   eventProfileFields,
   eventProfile,
   injectEventProfile,
@@ -411,6 +508,11 @@ module.exports = {
   JUBILEE_YEARS,
   eventMilestones,
   nextOccurrence,
+  anniversaryParts,
+  // Anzeige-Werte eines Eintrags (4T-003282)
+  entryTimeDiff,
+  diffLineParts,
+  recurrenceInfo,
   // 4T-000984: Datums-Bausteine fuer die Schwester-Module des Ordners
   // (Formatierung, UTC-Zeitpunkt, Monatslaenge, Tages-Differenz, Wochen-
   // Anfang) — bewusst exportiert statt dort neu geschrieben.
@@ -423,6 +525,8 @@ module.exports = {
   nextEventId,
   eventIndexById,
   toggleEventLink,
+  addEventLink,
+  removeEventLink,
   cleanupEventLinks,
   eventLinksOf,
 };

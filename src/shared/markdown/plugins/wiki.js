@@ -71,6 +71,47 @@ function wikiAnchorPart(anchorRaw) {
   return slug ? '#' + slug : '';
 }
 
+/**
+ * 4T-003267: Die Roh-Kennung eines Überschriften-Ankers, wenn sie von der
+ * Slug-Form der Adresse abweicht (`[[Datei#MeinId]]`), sonst leer. Der Verweis
+ * trägt sie als `data-anker`, damit der Klick zuerst die wörtliche Kennung
+ * sucht; die Adresse bleibt die Slug-Form, und bisher gültige Verweise bleiben
+ * gültig. Geteilt mit der Live-Ansicht wie `verweisAnkerKennung`.
+ *
+ * @param {string} anchorRaw Anker-Text hinter '#'.
+ * @returns {string}
+ */
+function verweisRohAnker(anchorRaw) {
+  const raw = String(anchorRaw || '');
+  if (!raw || raw.startsWith('^')) return '';
+  return githubLikeSlug(raw) === raw ? '' : raw;
+}
+
+// 4T-003267: Ein reiner Anker-Verweis (`[[#MeinId]]`) bekommt die wörtliche
+// Kennung als Adresse, wenn das Dokument eine Überschrift genau dieser Kennung
+// trägt; so springt er auch im exportierten HTML, wo kein Klick-Weg hilft. Von
+// der Slug-Form weicht nur eine eigene Kennung `{#…}` ab, und die steht schon
+// vor dieser Regel an der Überschrift.
+function woertlicheAnkerAdressen(state) {
+  let kennungen = null;
+  for (const block of state.tokens) {
+    if (block.type !== 'inline' || !block.children) continue;
+    for (const kind of block.children) {
+      if (kind.type !== 'link_open') continue;
+      const roh = kind.attrGet('data-anker');
+      if (!roh || !(kind.attrGet('href') || '').startsWith('#')) continue;
+      if (!(kind.attrGet('class') || '').split(' ').includes('wikilink')) continue;
+      if (!kennungen) {
+        kennungen = new Set();
+        for (const t of state.tokens) {
+          if (t.type === 'heading_open' && t.attrGet('id')) kennungen.add(t.attrGet('id'));
+        }
+      }
+      if (kennungen.has(roh)) kind.attrSet('href', '#' + roh);
+    }
+  }
+}
+
 // Wiki-Link-Plugin: [[Ziel]] und [[Ziel|Label]] -> <a href="Ziel.md">Label</a>.
 // Wenn das Ziel bereits eine Endung hat, wird .md nicht doppelt angehängt.
 // Klick-Handling im Renderer ist identisch zu normalen Markdown-Links.
@@ -128,7 +169,8 @@ function wikiLinksPlugin(mdInstance, options) {
     let anchorRaw = '';
     if (hashIdx >= 0) {
       pathPart = areaTarget.slice(0, hashIdx);
-      anchorRaw = areaTarget.slice(hashIdx + 1);
+      // 4T-003267: ohne Rand-Leerzeichen, wie «Live» und die Prüfung im Bereich.
+      anchorRaw = areaTarget.slice(hashIdx + 1).trim();
     }
 
     // P-07 (4T-000176): gefaehrliche URL-Schemata gar nicht erst als Link
@@ -170,6 +212,9 @@ function wikiLinksPlugin(mdInstance, options) {
       open.attrSet('href', href);
       open.attrSet('class', areaPrefix ? 'wikilink arealink' : 'wikilink');
       if (areaPrefix) open.attrSet('data-area-prefix', areaPrefix);
+      // 4T-003267: als Attribut, der Renderer maskiert den Wert.
+      const rohAnker = verweisRohAnker(anchorRaw);
+      if (rohAnker) open.attrSet('data-anker', rohAnker);
       const text = state.push('text', '', 0);
       text.content = labelRaw;
       state.push('link_close', 'a', -1);
@@ -179,6 +224,7 @@ function wikiLinksPlugin(mdInstance, options) {
     return true;
   }
   mdInstance.inline.ruler.before('link', 'wikilink', tokenize);
+  mdInstance.core.ruler.push('wikilink_anker_woertlich', woertlicheAnkerAdressen);
 }
 
 // 4T-000055 (Epic 3E-000011): Wiki-Embeds `![[Datei]]`.
@@ -457,6 +503,7 @@ function tagsPlugin(mdInstance) {
 
 module.exports = {
   verweisAnkerKennung,
+  verweisRohAnker,
   wikiLinksPlugin,
   wikiEmbedsPlugin,
   tagsPlugin,

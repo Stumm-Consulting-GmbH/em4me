@@ -15,6 +15,9 @@
 // BP-10 (4T-002067): Eine offene Anlege-Eingabe überlebt den Neuaufbau des
 //        Panels samt Name, Fokus und Schreibmarke — bei einer Datei von außen
 //        und beim Echo der eigenen Ordner-Anlage.
+// BP-11 (4T-002322): Eine offene Anlege-Eingabe behält Fokus und Schreibmarke,
+//        wenn ein Panel per Tastenkürzel oder Mausklick umgeschaltet wird; ein
+//        Fokus im Dokument bleibt dort.
 // BP-06 (4T-001349): Die über das Ordner-Menü angelegte Datei durchläuft den
 //        Ordner-Regel-Trigger und bekommt den Vorlagen-Inhalt.
 // BP-07 (4T-001350): Umbenennen über das Kontextmenü einer Datei-Zeile, an
@@ -377,6 +380,114 @@ test.describe('BP-10: Offene Eingabe überlebt den Neuaufbau (4T-002067)', () =>
       expect(fs.existsSync(path.join(dir, 'Nach dem Echo.md'))).toBe(true);
     } finally {
       await closeApp(app, userData);
+      removeDir(dir);
+    }
+  });
+});
+
+// BP-11 (4T-002322, Epic 3E-000499): Das Umschalten eines Panels baut die
+// Seitenleiste neu auf. Ein offenes Eingabefeld darin behält Fokus und
+// Schreibmarke, gleich ob per Tastenkürzel oder per Mausklick umgeschaltet wird.
+// Der Mausklick ist hier der tragende Weg: Dass ein Knopf der Statusleiste den
+// Fokus schon beim Drücken nimmt, zeigt nur ein echter Browser.
+test.describe('BP-11: Offene Eingabe überlebt das Umschalten eines Panels (4T-002322)', () => {
+  async function pruefeFeld(feld, wert, marke) {
+    await expect(feld).toHaveValue(wert);
+    await expect(feld).toBeFocused();
+    expect(await feld.evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([
+      marke,
+      marke,
+    ]);
+  }
+
+  test('Fokus und Schreibmarke bleiben bei Tastenkürzel und Mausklick', async () => {
+    const { app, page, userData } = await launchApp();
+    const dir = makeAreaTree();
+    try {
+      // 4T-002321: Ende der Initialisierung abwarten, Grund bei BP-10.
+      await warteAufRendererBereit(page);
+      await page.evaluate((p) => window.api.openAreaPath(p), dir);
+      const section = page.locator('.pane-group[data-pane="0"] .sidebar-area');
+      const gliederung = page.locator('.pane-group[data-pane="0"] .sidebar-outline');
+      await expect(section.locator('.area-file-row')).toHaveCount(2);
+      // Das Inhaltsverzeichnis zeigt sich nur mit einer offenen Datei.
+      await dateiZeile(section, 'alpha').click();
+      await expect(page.locator(SEL.tabs0)).toHaveCount(1);
+      await expect(gliederung).toBeHidden();
+
+      // Feld für eine neue Datei: Einblenden per Tastenkürzel, Weitertippen.
+      await section.locator('.area-new-file-btn').click();
+      const datei = section.locator('.area-new-file-input');
+      await datei.fill('Mein Entwurf');
+      await datei.evaluate((el) => el.setSelectionRange(4, 4));
+      await page.keyboard.press('Control+Shift+I');
+      await expect(gliederung).toBeVisible();
+      await pruefeFeld(datei, 'Mein Entwurf', 4);
+      await page.keyboard.type('er');
+      await pruefeFeld(datei, 'Meiner Entwurf', 6);
+
+      // Ausblenden und Einblenden per Mausklick auf den Knopf der Statusleiste.
+      await page.locator('#btn-outline').click();
+      await expect(gliederung).toBeHidden();
+      await pruefeFeld(datei, 'Meiner Entwurf', 6);
+      await page.locator('#btn-outline').click();
+      await expect(gliederung).toBeVisible();
+      await pruefeFeld(datei, 'Meiner Entwurf', 6);
+      await datei.press('Escape');
+      await expect(datei).toHaveCount(0);
+
+      // Feld für einen neuen Unterordner: derselbe Erhalt.
+      await section.locator('.area-dir-row').first().click({ button: 'right' });
+      await page.locator('#context-menu [data-menu-id="area-dir-new-folder"]').click();
+      const ordner = section.locator('.area-new-folder-input');
+      await ordner.fill('Kapitel');
+      await ordner.evaluate((el) => el.setSelectionRange(3, 3));
+      await page.locator('#btn-outline').click();
+      await expect(gliederung).toBeHidden();
+      await pruefeFeld(ordner, 'Kapitel', 3);
+
+      // Verschwindet das Panel mit dem Feld selbst, kehrt der Fokus nicht zurück.
+      await page.locator('#btn-area').click();
+      await expect(section).toBeHidden();
+      await expect(ordner).not.toBeFocused();
+      await page.locator('#btn-area').click();
+      await expect(section).toBeVisible();
+      await expect(section.locator('.area-new-folder-input:focus')).toHaveCount(0);
+    } finally {
+      await closeApp(app, userData);
+      removeDir(dir);
+    }
+  });
+
+  test('Ein Fokus im Dokument bleibt beim Umschalten im Dokument', async () => {
+    const { app, page, userData } = await launchApp();
+    const dir = makeAreaTree();
+    try {
+      await warteAufRendererBereit(page);
+      await page.evaluate((p) => window.api.openAreaPath(p), dir);
+      const section = page.locator('.pane-group[data-pane="0"] .sidebar-area');
+      const gliederung = page.locator('.pane-group[data-pane="0"] .sidebar-outline');
+      await dateiZeile(section, 'alpha').click();
+      await expect(page.locator(SEL.tabs0)).toHaveCount(1);
+      await page.locator(SEL.viewBtn('source')).click();
+      await page.locator(SEL.btnEdit).click();
+      const editor = page.locator(SEL.editorContent0);
+      await expect(editor).toHaveAttribute('contenteditable', 'true');
+
+      // Offenes Feld im Panel, der Fokus aber im Dokument.
+      await section.locator('.area-new-file-btn').click();
+      await section.locator('.area-new-file-input').fill('Entwurf');
+      await editor.click();
+      await page.keyboard.press('Control+End');
+      await page.locator('#btn-outline').click();
+      await expect(gliederung).toBeVisible();
+      await expect(editor).toBeFocused();
+      await page.keyboard.type('Zusatz');
+      await expect(editor).toContainText('Zusatz');
+      await expect(section.locator('.area-new-file-input')).toHaveValue('Entwurf');
+    } finally {
+      // force: Der geänderte Reiter stellte beim Schließen sonst die Speichern-Abfrage.
+      await closeApp(app, userData, { force: true });
       removeDir(dir);
     }
   });

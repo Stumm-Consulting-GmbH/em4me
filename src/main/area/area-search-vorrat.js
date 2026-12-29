@@ -7,10 +7,9 @@
 // und WAS davon im Speicher gehalten wird, gehoert zusammen und ist von der
 // Suche selbst unabhaengig — jene fragt den Vorrat nur nach seinen Texten.
 //
-// Der Abbruch bei einer juengeren Anfrage kommt als Rueckfrage herein
-// (`istUeberholt`) statt ueber eine geteilte Generationen-Tabelle: Die Suche
-// fuehrt diesen Zustand, und zwei Heimaten fuer dieselbe Aussage waeren eine zu
-// viel.
+// Der Abbruch kommt als Rückfrage herein (`istUeberholt`): Die Suche führt den
+// laufenden Aufbau je Wurzel und bricht ihn nur bei einer Freigabe ab, nie beim
+// Weitertippen (4T-003245).
 'use strict';
 
 const fs = require('node:fs');

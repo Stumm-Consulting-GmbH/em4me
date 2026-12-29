@@ -490,6 +490,38 @@ describe('Paket zusammenstellen: Abweisungen (4T-002769)', () => {
     expect(FEHLER_CODES).toContain('mehrereSteckbriefe');
   });
 
+  // 4T-003456: Der Text trüge im Paket Ersatzzeichen statt der Umlaute.
+  it('weist eine Text-Datei ab, die nicht in UTF-8 vorliegt, und nennt sie', async () => {
+    const texte = ['Library Database.md', 'Bücherliste.md', 'Library Form.md', 'Loans.md'];
+    for (const pfad of [...texte, 'Personen/Ada.md', 'Notizen/Idee.md']) {
+      const { wurzel } = bibliothek();
+      const datei = path.join(wurzel, pfad);
+      const wahl = {
+        tabellenMitDaten: ['Loans.md', 'Personen/Personen.md'],
+        weitere: ['Notizen/Idee.md'],
+      };
+      fs.appendFileSync(datei, 'Ersatzzeichen \uFFFD\n');
+      expect((await zusammen(wurzel, wahl)).ok, pfad).toBe(true);
+      fs.appendFileSync(datei, Buffer.from('Öl\n', 'latin1'));
+      expect(await zusammen(wurzel, wahl)).toMatchObject({ ok: false, code: 'keinUtf8', pfad });
+      // Scheitert das zweite Lesen, reist die Datei ebenso wenig mit.
+      let gelesen = 0;
+      const sicht = await sichtVon(wurzel);
+      const fsp = {
+        ...NUR_LESEN,
+        readFile: async (p, ...rest) => {
+          if (path.resolve(p) === path.resolve(datei) && ++gelesen === 2) throw new Error('weg');
+          return NUR_LESEN.readFile(p, ...rest);
+        },
+      };
+      expect(await stellePaketZusammen({ fsp, wurzel, sicht, ...wahl })).toMatchObject({
+        ok: false,
+        code: 'lesenFehlgeschlagen',
+        pfad,
+      });
+    }
+  });
+
   it('verlangt einen Dateizugriff mit readFile und stat', async () => {
     const { wurzel } = bibliothek();
     const sicht = await sichtVon(wurzel);

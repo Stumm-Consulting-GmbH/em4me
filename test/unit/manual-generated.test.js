@@ -58,13 +58,16 @@ describe('manual-generated: Funktions-Seite (4T-000716)', () => {
 });
 
 describe('manual-generated: Tastenkuerzel-Seite (4T-000716)', () => {
+  // Zeile der Seite mit einer Beschreibung, leer wenn sie fehlt.
+  const zeile = (md, descKey) => md.split('\n').find((z) => z.includes(descKey)) || '';
+
   it('zeigt das Default-Binding der Suche als lokalisiertes Token', () => {
     const md = generateShortcutsPage({
       t: tId,
       effectiveBindings: mergeBindings(),
       disabledCommandIds: new Set(),
     });
-    expect(md).toContain('`Strg+F`');
+    expect(zeile(md, 'help.shortcut.openSearch')).toContain('`Strg+F`');
   });
 
   it('spiegelt eine Binding-Umbelegung (effectiveBindings-Parameter)', () => {
@@ -73,8 +76,10 @@ describe('manual-generated: Tastenkuerzel-Seite (4T-000716)', () => {
       effectiveBindings: mergeBindings({ 'search.open': 'Ctrl+Alt+F' }),
       disabledCommandIds: new Set(),
     });
-    expect(md).toContain('`Strg+Alt+F`');
-    expect(md).not.toContain('`Strg+F`');
+    expect(zeile(md, 'help.shortcut.openSearch')).toContain('`Strg+Alt+F`');
+    // Nur die Zeile der Anwendungs-Suche: Das feste Strg+F im Ereignis-Block
+    // (4T-003291) folgt einer Umbelegung nicht.
+    expect(zeile(md, 'help.shortcut.openSearch')).not.toContain('`Strg+F`');
   });
 
   it('unterdrueckt ein deaktiviertes Kommando (disabledCommandIds-Parameter)', () => {
@@ -89,7 +94,21 @@ describe('manual-generated: Tastenkuerzel-Seite (4T-000716)', () => {
       disabledCommandIds: new Set(['search.open']),
     });
     expect(ohne.length).toBeLessThan(voll.length);
-    expect(ohne).not.toContain('`Strg+F`');
+    expect(zeile(ohne, 'help.shortcut.openSearch')).toBe('');
+  });
+
+  it('nennt die drei festen Kürzel im Ereignis-Block nur bei eingeschalteter Erweiterung (4T-003291)', () => {
+    const seite = (aus) =>
+      generateShortcutsPage({
+        t: tId,
+        effectiveBindings: mergeBindings(),
+        disabledCommandIds: new Set(aus),
+      });
+    const an = seite([]);
+    expect(zeile(an, 'help.shortcut.eventsSearch')).toContain('`Strg+F`');
+    expect(zeile(an, 'help.shortcut.eventsFilter')).toContain('`Strg+Umschalt+F`');
+    expect(zeile(an, 'help.shortcut.eventsReset')).toContain('`Esc`');
+    expect(seite(['edit.insertEvents'])).not.toContain('help.shortcut.events');
   });
 
   it('buildHelpShortcutRows haengt die statische Rest-Liste hinten an', () => {

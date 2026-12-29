@@ -134,18 +134,26 @@ function createMddHistory(deps) {
   // Stand vor dem Schreiben abrufbar bleibt. Ein noch offenes Paket wird dann
   // nicht fortgeschrieben, denn das Fortschreiben ersetzt dessen Ende, also
   // genau diesen Stand. Alle anderen Speicherungen fassen weiter zusammen.
+  //
+  // 4T-003504: `trotzAussetzen` setzt, wer vor dem Schreiben sichern muss. Der
+  // Versuch läuft dann auch für ein ausgesetztes Dokument, damit eine
+  // inzwischen wieder heile oder freie Begleitdatei die Sicherung trägt; gelingt
+  // er, endet das Aussetzen. Ein Fehlschlag meldet ein schon ausgesetztes
+  // Dokument kein zweites Mal. Das offene Paket übersteht eine solche Sicherung:
+  // Mit demselben Text als altem und neuem Stand schreibt sie es unverändert fort.
   async function recordMddOnSave(
     owner,
     absolute,
     previousText,
     newText,
-    { vorstandErhalten = false } = {},
+    { vorstandErhalten = false, trotzAussetzen = false } = {},
   ) {
     const key = mddKeyOf(absolute);
     // Ausgesetzt heisst: Es wird nichts protokolliert. Fuer das gewoehnliche
     // Speichern ist das der gewollte Schutz der defekten .mdd, fuer einen
     // Aufrufer mit Sicherungs-Pflicht ein Fehlschlag.
-    if (mddSuspendedPaths.has(key)) return { ok: false, grund: 'ausgesetzt' };
+    const warAusgesetzt = mddSuspendedPaths.has(key);
+    if (warAusgesetzt && !trotzAussetzen) return { ok: false, grund: 'ausgesetzt' };
     // 4T-002946 (Weg W19): Lesen, Ändern und verglichenes Schreiben über den
     // gemeinsamen Schreiber, im Platz der Begleitdatei (für ein
     // Markdown-Dokument sein eigener, `mitBegleitdatei`). Was jeder Versuch neu
@@ -174,9 +182,11 @@ function createMddHistory(deps) {
           return { schreiben: result.changed, wert: result.openPacket || null };
         },
       });
-      if (!ausgang.ok) return beiFehlschlag(owner, absolute, key, ausgang);
+      if (!ausgang.ok) return beiFehlschlag(owner, absolute, key, ausgang, warAusgesetzt);
       if (ausgang.wert) mddOpenPackets.set(key, ausgang.wert);
       else mddOpenPackets.delete(key);
+      // 4T-003504: Ein gelungener Versuch beendet das Aussetzen.
+      mddSuspendedPaths.delete(key);
       // Auch ein `changed === false` ist ein Erfolg: Dann steht der Stand
       // bereits im Container, und genau das ist die Zusicherung.
       return { ok: true };
@@ -185,8 +195,10 @@ function createMddHistory(deps) {
       // jedem Speichern erneut fehlzuschlagen. Beim gewoehnlichen Speichern ist
       // das Dokument zu diesem Zeitpunkt bereits geschrieben.
       mddSuspendedPaths.add(key);
-      notifyMddDefect(owner, absolute, err && err.message ? err.message : String(err));
-      return { ok: false, grund: 'fehler' };
+      const text = err && err.message ? err.message : String(err);
+      const ergebnis = ausFehler(err);
+      if (!warAusgesetzt) notifyMddDefect(owner, absolute, text, sicherungsGrund(ergebnis));
+      return ergebnis;
     }
   }
 
@@ -194,20 +206,30 @@ function createMddHistory(deps) {
   // defekte Datei und ein Lese- oder Schreibfehler setzen die Protokollierung
   // aus wie bisher; ein Zusammenstoß nach drei Versuchen und eine belegte
   // Schreib-Sperre sind vorübergehend und setzen nichts aus.
-  function beiFehlschlag(owner, absolute, key, ausgang) {
+  //
+  // 4T-003504: Der Code des Dateisystems geht mit zurück, damit ein Aufrufer mit
+  // Sicherungs-Pflicht dem Anwender den Grund nennen kann (`sicherungsGrund`).
+  function beiFehlschlag(owner, absolute, key, ausgang, warAusgesetzt = false) {
     if (ausgang.reason === 'collision' || ausgang.reason === 'busy') {
       console.warn('[mdd] Begleitdatei nicht geschrieben (' + ausgang.reason + '):', absolute);
       return { ok: false, grund: ausgang.reason };
     }
     mddSuspendedPaths.add(key);
-    notifyMddDefect(owner, absolute, ausgang.error || ausgang.reason || 'unbekannt');
-    return { ok: false, grund: ausgang.reason === 'defekt' ? 'defekt' : 'fehler' };
+    const grund = ausgang.reason === 'defekt' ? 'defekt' : 'fehler';
+    const ergebnis = { ok: false, grund, code: ausgang.code };
+    if (!warAusgesetzt) {
+      const detail = ausgang.error || ausgang.reason || 'unbekannt';
+      notifyMddDefect(owner, absolute, detail, sicherungsGrund(ergebnis));
+    }
+    return ergebnis;
   }
 
-  function notifyMddDefect(owner, absolute, detail) {
+  // 4T-003504: `grund` in der Einteilung von `sicherungsGrund`; die übrigen
+  // Aufrufer melden allein eine beschädigte Begleitdatei.
+  function notifyMddDefect(owner, absolute, detail, grund = 'defekt') {
     console.error('[mdd] Protokollierung ausgesetzt fuer', absolute, '—', detail);
     if (owner && !owner.isDestroyed()) {
-      owner.webContents.send('mdd:defect', { path: absolute });
+      owner.webContents.send('mdd:defect', { path: absolute, grund });
     }
   }
 
@@ -237,7 +259,8 @@ function createMddHistory(deps) {
       beiFehlschlag(owner, absolute, key, ausgang);
     } catch (err) {
       mddSuspendedPaths.add(key);
-      notifyMddDefect(owner, absolute, err && err.message ? err.message : String(err));
+      const text = err && err.message ? err.message : String(err);
+      notifyMddDefect(owner, absolute, text, sicherungsGrund(ausFehler(err)));
     }
   }
 
@@ -256,4 +279,70 @@ function createMddHistory(deps) {
   };
 }
 
-module.exports = { createMddHistory };
+// 4T-003504: Ein geworfener Fehler als Ergebnis. Das Dateisystem gibt immer einen
+// Code mit; ohne Code trägt der Inhalt nicht, etwa eine Historie, der ein Glied
+// fehlt (mdd-store.js), und die Begleitdatei gilt als beschädigt.
+function ausFehler(err) {
+  const code = err && err.code;
+  return { ok: false, grund: code ? 'fehler' : 'defekt', code };
+}
+
+// Codes des Dateisystems, bei denen die Begleitdatei da, aber nicht zu
+// schreiben ist: schreibgeschützt oder von einem anderen Programm gehalten.
+const GESPERRT_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'EROFS']);
+
+/**
+ * 4T-003504: Der Grund einer nicht gelungenen Sicherung in der Einteilung, die
+ * der Anwender zu sehen bekommt.
+ *
+ * @param {object|undefined} ergebnis Ergebnis von `recordMddOnSave`.
+ * @returns {'defekt'|'gesperrt'|'sonstig'}
+ */
+function sicherungsGrund(ergebnis) {
+  const { grund, code } = ergebnis || {};
+  if (grund === 'defekt') return 'defekt';
+  if (grund === 'busy' || grund === 'collision' || GESPERRT_CODES.has(code)) return 'gesperrt';
+  return 'sonstig';
+}
+
+/**
+ * 4T-003504: Sichert vor dem Speichern den Stand, den das Schreiben
+ * unwiederbringlich ersetzt. Nötig ist das in zwei Lagen, auch bei
+ * abgeschalteter Historisierung: beim erzwungenen Überschreiben einer fremden
+ * Fassung und wenn das Schreiben mehr als eine Datei eines geteilten Dokuments
+ * berührt. Gelingt die Sicherung nicht, liefert die Funktion die Antwort des
+ * Speicherns, und der Aufrufer schreibt nicht. Sie steht hier und nicht beim
+ * Speichern, weil `src/main/ipc/files.js` an seinem Zeilen-Budget steht.
+ *
+ * @param {Function} recordMddOnSave Historien-Paket beim Speichern schreiben.
+ * @param {{owner: object, force: boolean, normalized: string, ohneSicherung?: boolean}} auftrag
+ *   `ohneSicherung`: Der Anwender hat im Dialog «Ohne Sicherung speichern» gewählt.
+ * @param {{zielPfad: string, plan: object, previousText: string|null}} lage
+ * @returns {Promise<{gesichert: boolean, antwort?: object}>} `gesichert` ist
+ *   wahr, wenn eine fremde Fassung weggelegt wurde; `antwort` trägt bei einem
+ *   Fehlschlag `reason: 'sicherung'`, den Grund und `fremd` (wahr nur,
+ *   wenn eine fremde Fassung verloren ginge).
+ */
+async function sichereVorDemSchreiben(recordMddOnSave, auftrag, lage) {
+  const { owner, force, normalized, ohneSicherung } = auftrag;
+  const { zielPfad, plan, previousText } = lage;
+  const fremdeFassung = force && previousText !== normalized;
+  const mehrDateien = !!plan.geteilt && plan.teile.filter((t) => t.geaendert).length > 1;
+  if (previousText === null || ohneSicherung || !(fremdeFassung || mehrDateien)) {
+    return { gesichert: false };
+  }
+  const angaben = { vorstandErhalten: force, trotzAussetzen: true };
+  const sicherung = await recordMddOnSave(owner, zielPfad, previousText, previousText, angaben);
+  if (sicherung && sicherung.ok === true) return { gesichert: fremdeFassung };
+  const grund = sicherungsGrund(sicherung);
+  return {
+    gesichert: false,
+    antwort: { ok: false, reason: 'sicherung', grund, fremd: fremdeFassung },
+  };
+}
+
+module.exports = {
+  createMddHistory,
+  sicherungsGrund,
+  sichereVorDemSchreiben,
+};

@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -151,10 +152,7 @@ async function welt({ buecher = BUECHER } = {}) {
   lege(wurzel, 'Kartei.md', abfrage('TABLE RECORDS name\nFROM "Autoren"'));
   const notiz = lege(wurzel, 'Notiz.md', '# Notiz\n');
   let stand = backlinks.backlinksFor(notiz, BESITZER, wurzel);
-  for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    stand = backlinks.backlinksFor(notiz, BESITZER, wurzel);
-  }
+  stand = await bisIndexSteht(stand, () => backlinks.backlinksFor(notiz, BESITZER, wurzel));
   expect(stand.status).toBe('ready');
   const entry = store.indexes.get(wurzel);
   if (entry.watcher) await entry.watcher.close();
@@ -184,7 +182,7 @@ async function welt({ buecher = BUECHER } = {}) {
     windows: new Map(),
     resolveHistoryFor: async () => ({ effective: false }),
     readPreviousTextFor: async () => null,
-    recordMddOnSave: async () => {},
+    recordMddOnSave: async () => ({ ok: true }),
     bufferRequests: { request: async () => ({ ok: false }) },
   };
   const dbSteps = createWorkflowDbSteps({

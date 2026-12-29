@@ -28,6 +28,7 @@ import { collectAreaStats } from '../../src/main/area/area-stats.js';
 // Herkunft seiner Zeile in der Ergebnismenge.
 import { displayName } from '../../src/shared/query/result-display.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const { registerAreasIpc } = require('../../src/main/ipc/areas.js');
@@ -53,10 +54,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey, areaRoot) {
   let result = backlinksFor(activeFile, ownerKey, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey, areaRoot));
   return result;
 }
 

@@ -19,8 +19,9 @@ describe('Zell-Renderer: Verweis-Schreibweisen (F1 b)', () => {
     // den Wert mit einfachem Trenner, beide Formen ergeben denselben Verweis.
     expect(anzeige('[[Ziel|Alias]]')).toBe('<a href="Ziel.md" class="wikilink">Alias</a>');
     expect(anzeige('[[Ziel\\|Alias]]')).toBe('<a href="Ziel.md" class="wikilink">Alias</a>');
+    // 4T-003267: Die geschriebene Form des Ankers reist als `data-anker` mit.
     expect(anzeige('[[Ziel#Kapitel Eins]]')).toBe(
-      '<a href="Ziel.md#kapitel-eins" class="wikilink">Ziel#Kapitel Eins</a>',
+      '<a href="Ziel.md#kapitel-eins" class="wikilink" data-anker="Kapitel Eins">Ziel#Kapitel Eins</a>',
     );
     expect(anzeige('[[Ziel#^block-1]]')).toBe(
       '<a href="Ziel.md#block-1" class="wikilink">Ziel#^block-1</a>',

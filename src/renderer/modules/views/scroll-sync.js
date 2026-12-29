@@ -69,11 +69,21 @@ export function syncScrollFrom(paneIdx, source) {
 // tauscht <pre> gegen den Diagramm-Block) werden im Scan uebersprungen —
 // das entspricht der frischen Query, in der der Ersatz-Knoten mangels
 // data-source-line ebenfalls fehlte.
+//
+// Der Körper einer Einbettung bleibt außen vor: Seine Marken zählen die Zeilen
+// der eingebetteten Datei. Sie brächen die aufsteigende Ordnung, auf der die
+// Suche unten beruht, und lenkten auch Zeilen vor der Einbettung in sie hinein.
+// Für die ganze Einbettung steht der Block des Dokuments, der sie trägt.
+// Dasselbe gilt für die Markdown-Ausgabe eines Skript-Blocks: Sie zählt ihre
+// eigenen Zeilen ab 1 (dieselbe Regel wie in charts/chart-lage.js).
+export const FREMDE_ZEILEN = '.wiki-embed-md-body, .perspective-script-md';
+
 export function getSourceLineEntries(renderEl) {
   const cached = renderEl._scgLineEntries;
   if (cached && cached.length > 0 && cached[0].el.isConnected) return cached;
   const entries = [];
   for (const el of renderEl.querySelectorAll('[data-source-line]')) {
+    if (el.closest(FREMDE_ZEILEN)) continue;
     const line = parseInt(el.dataset.sourceLine, 10);
     if (Number.isFinite(line)) entries.push({ line, el });
   }

@@ -38,22 +38,19 @@
 //
 // Ausgewiesen wird beides: dass die Zahlen den gespeicherten Stand zeigen, und
 // wie viele offene Dokumente gerade ungespeicherte Aenderungen tragen. Die
-// zweite Zahl kommt aus der Puffer-Overlay-Schicht, die fuer genau diese
-// Dokumente einen Eintrag fuehrt und ihn beim Speichern, Verwerfen und
-// Schliessen zuruecknimmt; sie gilt fensteruebergreifend, wie die Schicht.
+// zweite Zahl kommt aus der Puffer-Overlay-Schicht und gilt wie sie
+// fensteruebergreifend.
 //
-// Ihre eine Ungenauigkeit, benannt statt versteckt: Wer tippt und die Aenderung
-// von Hand wieder rueckgaengig macht, zaehlt weiter mit — der Reiter ist dann
-// nicht mehr geaendert, die Schicht traegt seinen Text aber noch. Der Main-
-// Prozess kennt den Aenderungs-Zustand der Reiter nicht; ihn dafuer einzuholen
-// waere ein eigener Kanal fuer eine Randlage, die den Hinweis nicht falsch
-// macht, sondern nur eine Anzeige zu viel liefert.
+// 4T-002401: Die Schicht führt auch unveränderte Stände, denn ein Fenster meldet
+// jedes geöffnete Dokument. Gezählt wird deshalb nach dem Merkmal
+// «ungespeichert» der gemeldeten Stände und nicht nach der bloßen Meldung.
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 const backlinks = require('../backlinks.js');
+const { zaehleUngespeicherteUnter } = require('../index/overlay.js');
 const { MD_EXT_RE } = require('../../shared/markdown/link-scan.js');
 
 // Datei-Typ-Gruppen der Nicht-Markdown-Zaehlung. Alles, was in keine Gruppe
@@ -196,16 +193,6 @@ function mddPfadZu(mdPfad) {
 // Darstellung macht die Seite.
 function standJetzt() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-// 4T-000953: Zahl der offenen Dokumente mit ungespeicherten Aenderungen unter
-// einer Wurzel. Injizierbar aus demselben Grund wie der Index-Leser: Der
-// Unit-Test setzt seine Overlays ueber seine eigene Modul-Instanz.
-function leseUngespeicherte(wurzel, deps = {}) {
-  const lesen =
-    typeof deps.overlaysUnder === 'function' ? deps.overlaysUnder : backlinks.overlaysUnder;
-  const treffer = lesen(wurzel);
-  return treffer ? treffer.size : 0;
 }
 
 // 4T-002782 (Epic 3E-000392, V8): Urteil über die Verweise in verknüpfte
@@ -388,7 +375,7 @@ async function collectAreaStats(areaRoot, env, deps = {}) {
       // 4T-000953 (Befund E-07): Zahl der offenen Dokumente dieses Bereichs mit
       // ungespeicherten Aenderungen — die Grundlage des Stand-Hinweises auf der
       // Seite. Begruendung im Kopf-Kommentar.
-      ungespeicherteDokumente: leseUngespeicherte(index.wurzel, deps),
+      ungespeicherteDokumente: zaehleUngespeicherteUnter(index.wurzel),
     },
     // 4T-002782 (Epic 3E-000392, V7): je Verweis ohne Ziel ein Eintrag
     // {pfad, name, zeile, verweis, grund}, nach Dokument und Zeile sortiert und

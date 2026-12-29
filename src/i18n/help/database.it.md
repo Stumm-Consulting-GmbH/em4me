@@ -230,7 +230,7 @@ Il confronto avviene come in ogni interrogazione: un numero come numero, una dat
 
 **Nel salvataggio da parte dell'applicazione le regole agiscono in modo rigoroso.** Viene verificato il record così come sarebbe dopo la modifica, con tutti i suoi campi e non solo quelli modificati. Se viola una regola, la modifica viene respinta. Per una regola di campo l'avviso indica il campo, il valore e la regola, per una regola sotto `checks` il record e la regola, e aggiunge il messaggio della regola se ne ha uno. L'eliminazione non verifica alcuna regola.
 
-**In lettura agiscono in modo morbido.** Un valore che viola una regola di campo viene contrassegnato nella visualizzazione come un valore che non corrisponde al suo tipo; la cella mostra il suo testo invariato, il record resta visibile e nel file non cambia nulla. Allo stesso modo viene contrassegnata una cella vuota di un campo con `required`. Le regole sotto `checks` non agiscono in lettura, perché non hanno una singola cella che si possa contrassegnare.
+**In lettura agiscono in modo morbido.** Un valore che viola una regola di campo viene contrassegnato nella visualizzazione come un valore che non corrisponde al suo tipo; la cella mostra il suo testo invariato, il record resta visibile e nel file non cambia nulla. Allo stesso modo viene contrassegnata una cella vuota di un campo con `required`. In query, somme e altri valori aggregati un valore simile conta come mancante; il record resta nell'elenco delle corrispondenze. La verifica di coerenza nomina tutti i valori che violano una regola. Le regole sotto `checks` non agiscono in lettura, perché non hanno una singola cella che si possa contrassegnare.
 
 ## Modificabilità condizionata
 
@@ -657,7 +657,7 @@ Chi modifica la scheda in modo che il ruolo proprio non abbia `define` su tutte 
 
 ### Più schede
 
-Una banca dati ha esattamente una scheda. Se nell'area si trovano più file con il contenitore `db-database`, ad esempio dopo la copia di una scheda, non si può stabilire quali ruoli valgano. L'applicazione respinge allora ogni modifica che richieda un permesso: creare, modificare ed eliminare record, salvare una definizione modificata e rimuovere un file di tabella o una scheda. Leggere e cercare restano possibili. La panoramica della banca dati indica tra le anomalie tutte le schede con i loro file e la via d'uscita, e la riga «Ruolo proprio» manca finché ce n'è più d'una.
+Una banca dati ha esattamente una scheda. Se nell'area si trovano più file con il contenitore `db-database`, ad esempio dopo la copia di una scheda, non si può stabilire quali ruoli valgano. L'applicazione respinge allora ogni modifica che richieda un permesso: creare, modificare ed eliminare record, salvare una definizione modificata e rimuovere un file di tabella o una scheda. Leggere e cercare restano possibili. La panoramica della banca dati indica tra le anomalie tutte le schede con i loro file e la via d'uscita, e la riga «Ruolo proprio» manca finché ce n'è più d'una. Anche la maschera di un record e la maschera elenco indicano questo motivo e la via d'uscita.
 
 Per risolvere, rimuovere le schede in eccesso finché ne resta esattamente una; i suoi ruoli tornano allora a valere subito, senza riavvio. L'applicazione consente di rimuovere, spostare o rinominare una di più schede solo se il ruolo proprio ha `define` su tutte le tabelle in ciascuna di esse. Se il permesso manca in una di esse, l'avviso nomina il ruolo, il permesso e la tabella, e la scheda in eccesso si può rimuovere solo fuori dall'applicazione, ad esempio nel gestore file.
 
@@ -821,6 +821,8 @@ Se un record può essere modificato lo dice l'indicazione `editable` della sua t
 
 Con `create` in `allow`, accanto alla riga di conteggio c'è il pulsante **«Nuova riga»**. Mette una riga vuota in cima alla pagina mostrata, che mostra «Nuovo» nella colonna «Record», e vi avvia la modifica. Il nuovo record riceve il suo identificatore già ora, come nella maschera; nel file arriva solo con **«Salva»**, e dopo sta dove lo colloca l'ordinamento della query, eventualmente su un'altra pagina. **«Annulla»** toglie di nuovo la riga.
 
+Su una tabella a schedario, «Nuova riga» crea una scheda. Ciò che inserisce nella colonna della chiave diventa anche il nome del suo file. File e identificatore nascono solo con «Salva», e «Annulla» non lascia né l'uno né l'altro. Se la chiave è vuota, già assegnata o non utilizzabile come nome di file, o se esiste già un file con quel nome, non viene creato nulla; il messaggio compare nella riga, e i Suoi inserimenti restano. Se la tabella non ha una chiave a campo singolo, o se la chiave non è una colonna modificabile dell'elenco, non compare alcuna nuova riga, e la barra di stato rimanda a «Nuova scheda» nella panoramica. Lo stesso vale nella sezione delle posizioni di una maschera; lì l'applicazione verifica al salvataggio della maschera se il nome è libero e ammesso.
+
 Con `delete` in `allow`, ogni riga modificabile porta **«Elimina»**. L'applicazione blocca il record e chiede conferma sotto la riga, come la maschera: **«Sì, elimina»** elimina, e l'elenco mostra poi i record senza di esso; **«No»** lascia tutto com'è. Un record a cui punta ancora una colonna di riferimento non si può eliminare nemmeno qui: il messaggio compare sotto la riga, e la riga resta.
 
 Senza `update` mancano «Modifica» e il doppio clic, e un clic su qualsiasi cella apre la maschera; «Nuova riga» ed «Elimina» restano nella misura in cui `allow` li consente.
@@ -856,9 +858,13 @@ Valgono quattro garanzie, e tre di esse dicono che cosa **non** accade:
 - Il taglio avviene solo **tra due record**, mai all'interno di uno.
 - Un record **non passa mai** a un altro file. I nuovi record vengono aggiunti in coda, nulla viene ridistribuito — così nessun collegamento a un record si spezza.
 - Una **suddivisione esistente non viene mai ricostruita**, anche se è nata con una soglia diversa.
-- Ogni file successivo indica i **nomi dei campi** nel proprio frontmatter per restare leggibile da solo. Quell'elenco è un aiuto alla lettura e non un contratto: se contraddice la definizione del primo file, prevale la definizione, e il salvataggio successivo rimette a posto l'elenco.
+- Ogni file successivo indica i **nomi dei campi** nel proprio frontmatter per restare leggibile da solo. Quell'elenco è un aiuto alla lettura e non un contratto: se contraddice la definizione del primo file, prevale la definizione, e il salvataggio successivo rimette a posto l'elenco. In un file sostitutivo creato a mano può mancare.
 
 Se accanto a una tabella suddivisa si trova un file che ha soltanto il nome di un file successivo e non porta nel frontmatter una riga di appartenenza corrispondente, l'applicazione rifiuta ogni modifica ed esportazione della tabella, nomina il file e non scrive nulla; la tabella si può ancora visualizzare. Se il file non appartiene alla tabella, rinominarlo o spostarlo; se vi appartiene, ripristinare la sua riga di appartenenza. Se sono più di uno, il messaggio nomina il successivo dopo la correzione.
+
+Se manca un file di una tabella suddivisa, per esempio perché una cartella di rete non è ancora del tutto sincronizzata, l'applicazione si ferma prima di scrivere e nomina il file. Ciò vale per i nuovi record, per un valore chiave modificato, per l'aggiunta, lo spostamento e l'eliminazione di campi, per l'aggiornamento da un pacchetto, per il cambio della forma di archiviazione, per l'importazione e l'esportazione e per l'eliminazione di un record a cui il file mancante potrebbe rinviare. I record esistenti si possono ancora visualizzare e modificare; un workflow si ferma in ogni caso. L'applicazione riconosce la mancanza dell'ultimo file solo dall'elenco dei file nel file di accompagnamento `.mdd` della tabella.
+
+Recuperare prima il file, dal cestino o da una copia di sicurezza, e collocarlo nella cartella della tabella; dopo, lo stesso passaggio riesce. Solo se è definitivamente perduto lo sono anche i suoi record. In tal caso copiare la cartella della tabella come copia di sicurezza e creare un file di testo con il nome indicato che contenga solo il frontmatter con la riga di appartenenza. Per il secondo file della tabella `Libri.md` la riga è `doc-part: v1|2|Libri`, racchiusa da una riga `---` prima e una dopo; per un altro file, al posto del `2` sta il numero del suo nome. Ciò vale per l'ultimo file come per ogni altro. Dopo, lo stesso passaggio riesce, e i nuovi record entrano di nuovo nell'ultimo file.
 
 Il meccanismo alla base è lo stesso della [suddivisione di documenti grandi](document-parts.md); per i file di tabella cambiano solo la soglia e il punto di taglio.
 
@@ -986,7 +992,7 @@ La vista stessa è un normale file di query (sezione «File di query»). Può tr
 TABLE RECORDS pagine FROM "Libri" WHERE autore = this.nome SORT pagine DESC
 ```
 
-Nella **vista di lettura** ogni vista sta sotto l'intestazione e prima del testo libero, come blocco con la marca «Vista» e il nome del file di query nella sua riga di titolo; un clic sul nome apre il file di query. Il blocco è una vista: non si può modificare, e nel file della scheda non viene scritto nulla. La modalità Live non mostra alcuna vista. Il risultato si aggiorna come ogni query quando cambiano i dati; una modifica al file di query stesso compare la prossima volta che la scheda viene disegnata.
+Nella **vista di lettura** ogni vista sta sotto l'intestazione e prima del testo libero, come blocco con la marca «Vista» e il nome del file di query nella sua riga di titolo; un clic sul nome apre il file di query. Il blocco è una vista: non si può modificare, e nel file della scheda non viene scritto nulla. La modalità Live non mostra alcuna vista. Il risultato si aggiorna come ogni query quando cambiano i dati; una modifica salvata al file di query stesso e un'ulteriore vista nella definizione della tabella compaiono sulla scheda aperta senza altri passaggi.
 
 **Aperto da solo**, `this.` indica il file di query stesso, come in ogni file di query; la query qui sopra lì non trova nulla, perché il file non porta alcun campo `nome`. Lo stesso vale per un incorporamento: se una scheda incorpora il file con `![[Libri di questo autore]]`, `this.` indica il file di query e non la scheda. Solo l'indicazione `views` fa della scheda il riferimento.
 
@@ -1001,7 +1007,7 @@ La maschera vale per una tabella a schedario come per ogni altra: la maschera pr
 Due azioni portano dal documento alla maschera e ritorno:
 
 - Nella maschera di una scheda compare nell'intestazione **«Apri la scheda»** al posto di «Mostra nel documento di tabella» e apre il suo documento nella colonna attiva. Come l'azione che sostituisce, è offerta solo in lettura e non per un nuovo record.
-- Il comando **«Apri nella maschera»** della palette dei comandi apre la maschera della scheda che è il documento attivo. Su ogni altro documento non è selezionabile, e nemmeno finché l'area viene ancora letta dopo l'apertura.
+- Il comando **«Apri nella maschera»** della palette dei comandi apre la maschera della scheda che è il documento attivo. Su ogni altro documento non è selezionabile, e nemmeno finché l'area viene ancora letta dopo l'apertura. Se il documento è una scheda, la voce indica il motivo in questo periodo, e una scorciatoia da tastiera assegnata lo segnala nella barra di stato.
 
 ### Limiti della forma a schedario
 
@@ -1205,6 +1211,7 @@ Anteprima e rapporto indicano ciascuno di questi scostamenti con riga, valore e 
 - Un file in un set di caratteri a un byte diverso da Windows-1252 viene comunque letto come Windows-1252, e le lettere accentate possono arrivare errate. Salvare prima un file del genere in UTF-8.
 - L'importazione toglie in ogni file l'apostrofo davanti a `=`, `+`, `-`, `@`, una tabulazione o un ritorno carrello. Un testo di un file di altra provenienza che inizia di proposito con un apostrofo e uno di questi caratteri perde quindi il suo apostrofo.
 - L'applicazione salva in modo uniforme gli a capo all'interno di un valore: un ritorno carrello del file, da solo o prima di un avanzamento di riga, diventa un normale a capo.
+- Un a capo alla fine esatta di un valore non viene conservato nell'ultima colonna di una tabella in forma di tabella: lì non si distingue dalla riga vuota tra due record. In ogni altra colonna e all'interno di un testo ogni a capo viene conservato.
 
 ## Dalla tabella dati alla tabella di banca dati
 

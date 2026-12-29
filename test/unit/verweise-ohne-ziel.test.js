@@ -22,7 +22,9 @@ import {
 import { createRequire } from 'node:module';
 import { parseContent } from '../../src/main/index/parse.js';
 import { GRUND, sortiereVerweiseOhneZiel } from '../../src/main/index/verweise-ohne-ziel.js';
+import { writePartLine } from '../../src/shared/document-parts.js';
 import { isFilesystemCaseInsensitive } from '../../src/shared/platform.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // Der Schalter des Datensatz-Bestands muss dieselbe Modul-Instanz treffen, die
 // der Index liest; Muster area-suchraum-datensaetze.test.js.
@@ -49,10 +51,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, areaRoot) {
   let result = backlinksFor(activeFile, 'test:ohne-ziel', areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, 'test:ohne-ziel', areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, 'test:ohne-ziel', areaRoot));
   return result;
 }
 
@@ -579,23 +578,31 @@ describe('Verweise ohne Ziel: Text-Zellen einer Datentabelle (alle Plattformen)'
 
 // Zweitblick zu 4T-002782, Befund 5: Ein geteiltes Dokument prüft der Editor
 // zusammengesetzt unter dem Pfad der Kopf-Datei; die Liste urteilt für jeden
-// Teil so wie er für das ganze Dokument.
+// Teil so wie er für das ganze Dokument. 4T-003273: Zum Dokument gehört ein Teil
+// über seine Zuordnungs-Zeile, deshalb tragen beide Dateien eine.
 describe('Verweise ohne Ziel: geteilte Dokumente wie im Editor (alle Plattformen)', () => {
   it('urteilt im Folgeteil über Anker und Unterseiten-Form wie der Editor-Kern', async () => {
     const root = makeRoot();
+    const teil = (index, text) => writePartLine(text, { index, base: 'Gross' }).text;
     const kopf = write(
       root,
       'Gross.md',
-      ['# Kopf-Abschnitt', '[[#Kopf-Abschnitt]] [[#Teil-Abschnitt]] [[/Unter]]', ''].join('\n'),
+      teil(
+        1,
+        ['# Kopf-Abschnitt', '[[#Kopf-Abschnitt]] [[#Teil-Abschnitt]] [[/Unter]]', ''].join('\n'),
+      ),
     );
     write(
       root,
       'Gross•part-00002.md',
-      [
-        '## Teil-Abschnitt',
-        '[[#Kopf-Abschnitt]] [[#Teil-Abschnitt]] [[/Unter]] [[/Fehlt-Unten]] [u](<#Kopf-Abschnitt>)',
-        '',
-      ].join('\n'),
+      teil(
+        2,
+        [
+          '## Teil-Abschnitt',
+          '[[#Kopf-Abschnitt]] [[#Teil-Abschnitt]] [[/Unter]] [[/Fehlt-Unten]] [u](<#Kopf-Abschnitt>)',
+          '',
+        ].join('\n'),
+      ),
     );
     write(root, 'Gross∕Unter.md', '# Unter\n');
     await indexFor(kopf, root);
@@ -604,14 +611,14 @@ describe('Verweise ohne Ziel: geteilte Dokumente wie im Editor (alle Plattformen
     const editor = existingWikiTargets(kopf, fragen, root);
     expect(editor.status).toBe('ready');
     const editorFehlt = fragen.filter((f) => !editor.existing.includes(f));
-    const teil = liste(root)
+    const ausTeil = liste(root)
       .eintraege.filter((e) => e.pfad.endsWith('part-00002.md'))
       .map((e) => e.verweis.replace(/^\[\[|\]\]$/g, ''))
       .sort();
-    expect(teil).toEqual(editorFehlt.sort());
+    expect(ausTeil).toEqual(editorFehlt.sort());
     // Festgehalten, welche das sind: Die Überschrift im Folgeteil kennt die
     // Prüfung der Kopf-Datei nicht (gemeinsame Grenze von Editor und Liste).
-    expect(teil).toEqual(['#Teil-Abschnitt', '/Fehlt-Unten']);
+    expect(ausTeil).toEqual(['#Teil-Abschnitt', '/Fehlt-Unten']);
   });
 });
 

@@ -21,8 +21,8 @@
 // (query-Direktive) und die Zeilen-Limit-Anzeige sind nicht editierbar.
 //
 // Komfort-Logik der Wiederkehr (Referenz-Verhalten, Workshop-Punkt 1):
-// Kategorie Geburtstag/Todestag/Jahrestag aktiviert die Wiederkehr
-// automatisch; ein gesetztes Ende deaktiviert sie (Checkbox gesperrt).
+// Kategorie Geburtstag/Todestag/Jahrestag aktiviert die Wiederkehr im Anlege-
+// Formular automatisch; ein gesetztes Ende deaktiviert sie (Checkbox gesperrt).
 //
 // 4T-001003 (Epic 3E-000196): Kern der Familie im Ordner events/. Anlage und
 // Zeilen-Bearbeitung, Filter-Leiste, Ansichts-Zustand, Aggregation und das
@@ -45,6 +45,7 @@ import { ereignisRumpf } from '../../../shared/markdown/plugins/comments-block.j
 // (im Event-Handler) erfolgen.
 import { renderPaneContent } from '../views/pane-render.js';
 import { showStatusbarHint } from '../views/views.js';
+import { waehleBlock } from '../views/pane-lookup.js';
 // 4T-000515: Zeilen-Klick der Aggregation öffnet die Quell-Datei.
 import { openInPane } from '../tabs/tabs.js';
 import {
@@ -56,18 +57,32 @@ import {
 // Kontext-Aufloesung, Fence-Zuordnung und Rueckschreiben aus diesem Modul.
 import {
   addFromForm,
-  applyRecurringComfort,
+  applyCategoryComfort,
+  applyEndLock,
   cancelRowEdit,
   commitRowEdit,
   deleteRow,
   duplicateRow,
   getActiveRowEdit,
   pickDateInto,
+  resetForm,
   startRowEdit,
 } from './events-row-edit.js';
-import { cycleSort, toggleFilterBar } from './events-filter-bar.js';
-import { jumpToTableRow, navigateCalendar, switchView } from './events-view-state.js';
-import { openLinkPopup } from './events-links.js';
+import { cycleSort, filterKeyKind, runFilterKey, toggleFilterBar } from './events-filter-bar.js';
+import {
+  applyEventsViewState,
+  displayedEvents,
+  jumpToTableRow,
+  navigateCalendar,
+  navigateTimeline,
+  switchView,
+  zoomTimeline,
+} from './events-view-state.js';
+import { handleLinkClick } from './events-links.js';
+// 4T-003353: letzte Sperre vor dem Schreiben.
+import { anzeigeGewahrt } from './events-schreib-modell.js';
+// 4T-003287: Tagesfenster des Kalenders.
+import { openEventsDayDialog } from './events-day-dialog.js';
 
 // Kategorien mit automatischer Jahres-Wiederkehr (Referenz-Analyse §2).
 export const AUTO_RECURRING = new Set(['geburtstag', 'todestag', 'jahrestag']);
@@ -80,6 +95,7 @@ export function bindPerspectiveEventsEditor(root) {
   if (!root || typeof root.addEventListener !== 'function' || boundRoots.has(root)) return;
   boundRoots.add(root);
   root.addEventListener('click', onRootClick);
+  root.addEventListener('dblclick', onRootDblClick);
   root.addEventListener('keydown', onRootKeydown);
   // Komfort-Logik reagiert auf Kategorie-Wechsel (change) und End-Eingabe
   // (input) in Formular- und Bearbeitungs-Zeile.
@@ -134,10 +150,14 @@ export function resolveContext(el) {
   };
 }
 
+// 4T-003353: Alle Zeilenenden am Schluss fallen weg, nicht nur eines. Das
+// Attribut der Anzeige trägt je Zeile ein Zeilenende, der Rumpf aus dem
+// Dokument keines; endete der Block mit einer Leerzeile, galten beide als
+// verschieden, und jedes Schreiben in diesem Block wurde abgewiesen.
 export function normalizeBody(s) {
   return String(s || '')
     .replace(/\r\n/g, '\n')
-    .replace(/\n$/, '');
+    .replace(/\n+$/, '');
 }
 
 // 4T-002838 (Epic 3E-000447): der Rumpf für Anzeige und Auswertung, ohne
@@ -153,7 +173,7 @@ export function anzeigeRumpf(s) {
 export function locateFence(ctx) {
   const doc = ctx.view.state.doc;
   const fences = findPerspectiveEventsFences(getDocText(doc));
-  const expected = normalizeBody(ctx.container.dataset.evSource);
+  const quelle = String(ctx.container.dataset.evSource || '').replace(/\r\n/g, '\n');
   if (ctx.live) {
     let pos;
     try {
@@ -164,12 +184,33 @@ export function locateFence(ctx) {
     if (typeof pos !== 'number' || pos < 0) return null;
     const line = doc.lineAt(Math.min(pos, doc.length)).number;
     const hit = fences.find((f) => line >= f.openLine && line <= f.closeLine);
-    return hit && normalizeBody(hit.body) === expected ? hit : null;
+    return hit && normalizeBody(hit.body) === normalizeBody(quelle) ? hit : null;
   }
-  const byIndex = Number.isFinite(ctx.evIndex) ? fences[ctx.evIndex] : null;
-  if (byIndex && normalizeBody(byIndex.body) === expected) return byIndex;
-  const matching = fences.filter((f) => normalizeBody(f.body) === expected);
-  return matching.length === 1 ? matching[0] : null;
+  // 4T-003397: Außerhalb des Live-Modus zählt nur ein wortgleicher Block; welcher
+  // und wann keiner, regelt waehleBlock für beide Block-Arten gemeinsam.
+  return waehleBlock(ctx.container, quelle, fences, ctx.evIndex, doc.lines);
+}
+
+// 4T-003290: den Kontext eines eingebetteten Blocks nach einem Schreiben
+// wiederfinden. Außerhalb des Live-Modus zeichnet writeBody den Pane-Inhalt
+// neu, im Live-Modus baut der Editor das Block-Widget neu; in beiden Fällen
+// ist der alte Container danach abgehängt. root ist die vorher gemerkte Wurzel
+// (blockRoot), openLine die Öffnungs-Zeile der Fence, die ein Schreiben in den
+// Rumpf nicht verschiebt.
+export function blockRoot(ctx) {
+  return ctx.live ? ctx.view.dom : ctx.container.closest('.pane-group');
+}
+
+export function relocateContext(ctx, root, openLine) {
+  if (ctx.container.isConnected) return ctx;
+  if (!root) return null;
+  for (const el of root.querySelectorAll('.perspective-events')) {
+    const next = resolveContext(el);
+    if (!next || next.aggregation) continue;
+    const fence = locateFence(next);
+    if (fence && fence.openLine === openLine) return next;
+  }
+  return null;
 }
 
 // --- Rückschreiben -------------------------------------------------------------
@@ -178,6 +219,12 @@ export function writeBody(ctx, fence, model) {
   const newBody = serializePerspectiveEvents(model);
   const doc = ctx.view.state.doc;
   if (fence.bodyStartLine > doc.lines) return false;
+  // 4T-003353: Kein Schreiben darf verschieben, was die Anzeige zeigt und was
+  // ein privater Kommentar verbirgt; sonst bleibt das Dokument, wie es ist.
+  if (!anzeigeGewahrt(model, newBody)) {
+    abortWithHint();
+    return false;
+  }
   const from = doc.line(fence.bodyStartLine).from;
   const to = doc.line(Math.min(fence.bodyEndLine, doc.lines)).to;
   // Leerer Fence-Body: bodyStartLine läge hinter bodyEndLine — dann wird
@@ -236,12 +283,47 @@ export function insertEventsBlock() {
 
 // --- Event-Handler -------------------------------------------------------------------------
 
+// 4T-003286: Klick auf eine Zeile der Übersicht. Wechselt zur Tabelle, springt
+// zur Zeile und öffnet ihre Bearbeitung. Eine Zeile, die der Filter in der
+// Tabelle verbirgt, wird dafür gezeigt; die Übersicht rechnet über alle
+// Einträge, also muss jeder von dort aus erreichbar sein. Wo nicht gepflegt
+// werden kann, und solange eine andere Zeile in Bearbeitung ist, bleibt es beim
+// Sprung.
+function openRowFromDashboard(ctx, rowIdx) {
+  if (!Number.isFinite(rowIdx)) return;
+  jumpToTableRow(ctx, rowIdx);
+  if (!ctx.editable) return;
+  const tr = ctx.container.querySelector(`tr[data-ev-row="${rowIdx}"]`);
+  if (!tr) return;
+  // Eine Bearbeitung, deren Zeile ein Neuaufbau ersetzt hat, zählt nicht mehr als
+  // offen; startRowEdit räumt sie ab.
+  const edit = getActiveRowEdit();
+  const openEdit = edit && edit.tr.isConnected ? edit : null;
+  if (openEdit && openEdit.tr !== tr) return;
+  tr.classList.remove('pev-row-hidden');
+  if (openEdit) return;
+  startRowEdit(ctx, tr);
+  // Zähl-Zeile nachziehen; das Umsortieren der Zeilen nimmt den Fokus mit.
+  applyEventsViewState(ctx);
+  const input = tr.querySelector('.pev-edit-text');
+  if (input) input.focus();
+}
+
+// Nach dem Abbrechen gilt der Filter wieder: Eine Zeile, die nur für die
+// Bearbeitung gezeigt war, wird erneut verborgen.
+function cancelAndReapply() {
+  const edit = getActiveRowEdit();
+  cancelRowEdit();
+  if (edit && edit.tr.isConnected) applyEventsViewState(edit.ctx);
+}
+
 function onRootClick(e) {
   if (!(e.target instanceof Element)) return;
   const editBtn = e.target.closest('.pev-edit-btn');
   const dupBtn = e.target.closest('.pev-dup-btn');
   const delBtn = e.target.closest('.pev-del-btn');
   const addBtn = e.target.closest('.pev-add-btn');
+  const resetBtn = e.target.closest('.pev-reset-btn');
   const saveBtn = e.target.closest('.pev-save-btn');
   const cancelBtn = e.target.closest('.pev-cancel-btn');
   const pickBtn = e.target.closest('.pev-form-pick');
@@ -249,14 +331,18 @@ function onRootClick(e) {
   const filterToggle = e.target.closest('.pev-filter-toggle');
   const viewBtn = e.target.closest('.pev-viewbtn');
   const calNav = e.target.closest('.pev-cal-prev, .pev-cal-next, .pev-cal-today-btn');
+  const taNav = e.target.closest('.pev-ta-prev, .pev-ta-next, .pev-ta-today-btn');
+  const dashRow = e.target.closest('.pev-dash-row[data-ev-edit]');
   const jumpChip = e.target.closest('.pev-event-chip[data-ev-jump]');
   const aggRow = e.target.closest('tr.pev-agg-row[data-ev-source]');
-  const linkBtn = e.target.closest('.pev-link-btn, .pev-link-ind');
+  const linkBtn = e.target.closest('.pev-link-btn, .pev-link-ind, .pev-link-num, .pev-link-edit');
+  const dayOpen = e.target.closest('[data-ev-dayopen]');
   if (
     !editBtn &&
     !dupBtn &&
     !delBtn &&
     !addBtn &&
+    !resetBtn &&
     !saveBtn &&
     !cancelBtn &&
     !pickBtn &&
@@ -264,9 +350,12 @@ function onRootClick(e) {
     !filterToggle &&
     !viewBtn &&
     !calNav &&
+    !taNav &&
+    !dashRow &&
     !jumpChip &&
     !aggRow &&
-    !linkBtn
+    !linkBtn &&
+    !dayOpen
   ) {
     return;
   }
@@ -294,17 +383,38 @@ function onRootClick(e) {
     navigateCalendar(ctx, calNav);
     return;
   }
+  // 4T-003285: «Früher», «Später» und «Heute» der Zeitachse.
+  if (taNav) {
+    e.preventDefault();
+    navigateTimeline(ctx, taNav);
+    return;
+  }
+  // 4T-003286: Zeile einer Kachel der Übersicht.
+  if (dashRow) {
+    e.preventDefault();
+    openRowFromDashboard(ctx, parseInt(dashRow.dataset.evEdit, 10));
+    return;
+  }
   if (jumpChip) {
     e.preventDefault();
     jumpToTableRow(ctx, parseInt(jumpChip.dataset.evJump, 10));
     return;
   }
-  // 4T-000516: Verknüpfungs-Popup (Indikator und 🔗) — Anzeige in allen
-  // Kontexten, die Toggle-Knöpfe erscheinen nur im editierbaren.
+  // 4T-003287: Tag im Monat oder Tagesbeschriftung der Woche; ein Chip darin
+  // springt weiter zur Zeile (oben).
+  if (dayOpen) {
+    e.preventDefault();
+    openEventsDayDialog(ctx, dayOpen.dataset.evDayopen, { displayedEvents, jumpToTableRow });
+    return;
+  }
+  // 4T-003290: Verknüpfungen. Die Zahl unter dem Zeitpunkt öffnet in allen
+  // Kontexten die Liste mit dem Sprung, die vier Knöpfe der Bearbeitungszeile
+  // öffnen die Dialoge; mit Schalter 9 sind es Ketten-Zeichen und 🔗 mit dem
+  // bisherigen Auswahlfenster (4T-000516). Die Verteilung liegt in
+  // events-links.js.
   if (linkBtn) {
     e.preventDefault();
-    const linkTr = linkBtn.closest('tr[data-ev-row]');
-    if (linkTr && !getActiveRowEdit()) openLinkPopup(ctx, linkTr, linkBtn);
+    handleLinkClick(ctx, linkBtn);
     return;
   }
   // 4T-000515: Zeilen-Klick der Aggregation öffnet die Quell-Datei
@@ -343,7 +453,7 @@ function onRootClick(e) {
     return;
   }
   if (cancelBtn) {
-    cancelRowEdit();
+    cancelAndReapply();
     return;
   }
   if (!ctx.editable) {
@@ -358,6 +468,10 @@ function onRootClick(e) {
     if (form) addFromForm(ctx, form);
     return;
   }
+  if (resetBtn) {
+    resetForm(resetBtn.closest('.pev-add-form'));
+    return;
+  }
   const tr = e.target.closest('tr[data-ev-row]');
   if (!tr) return;
   // Während einer offenen Bearbeitung sind Aktionen anderer Zeilen gesperrt.
@@ -368,8 +482,37 @@ function onRootClick(e) {
   else if (delBtn) void deleteRow(ctx, tr);
 }
 
+// 4T-003289: Doppelklick auf eine Zeile öffnet ihre Bearbeitung, solange keine
+// andere offen ist. Ausgenommen sind Bedien-Elemente und Verweise sowie die
+// Aggregation, deren einfacher Klick schon die Quell-Datei öffnet.
+function onRootDblClick(e) {
+  if (!(e.target instanceof Element)) return;
+  const tr = e.target.closest('tr[data-ev-row]');
+  if (!tr || e.target.closest('button, input, select, textarea, a')) return;
+  const openEdit = getActiveRowEdit();
+  if (openEdit && openEdit.tr.isConnected) return;
+  const ctx = resolveContext(e.target);
+  if (!ctx || !ctx.editable || ctx.aggregation) return;
+  e.preventDefault();
+  startRowEdit(ctx, tr);
+}
+
 function onRootKeydown(e) {
   if (!(e.target instanceof Element)) return;
+  // 4T-003288: Strg+F, Strg+Umschalt+F und Esc der Filter-Leiste gelten nur bei
+  // Fokus im Block und vor der Kommando-Tabelle der Anwendung am Fenster; was
+  // die Leiste nicht verbraucht, läuft unverändert weiter.
+  const kind = filterKeyKind(e);
+  const keyCtx = kind ? resolveContext(e.target) : null;
+  // Esc gehört nur einer Bearbeitung, deren Zeile noch in diesem Block steht;
+  // eine abgehängte oder fremde Bearbeitung hält das Zurücksetzen nicht an.
+  const edit = keyCtx ? getActiveRowEdit() : null;
+  const editing = !!edit && edit.tr.isConnected && keyCtx.container.contains(edit.tr);
+  if (keyCtx && runFilterKey(keyCtx, kind, editing)) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
   // Formularzeile: Strg+Enter legt an (Referenz-Kürzel).
   if (e.target.closest('.pev-add-form')) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -381,17 +524,19 @@ function onRootKeydown(e) {
     }
     return;
   }
-  // Bearbeitungs-Zeile: Enter übernimmt (außer im Notizen-Textarea),
-  // Escape bricht ab.
+  // Bearbeitungs-Zeile: Enter übernimmt (außer im Notizen-Textarea und auf
+  // einem Verknüpfungs-Knopf, den Enter auslöst), Escape bricht ab.
   const openEdit = getActiveRowEdit();
   if (openEdit && e.target.closest('tr') === openEdit.tr) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      cancelRowEdit();
+      cancelAndReapply();
       return;
     }
-    if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement)) {
+    const eigeneTaste =
+      e.target instanceof HTMLTextAreaElement || !!e.target.closest('.pev-link-edit');
+    if (e.key === 'Enter' && !eigeneTaste) {
       e.preventDefault();
       e.stopPropagation();
       commitRowEdit();
@@ -401,9 +546,14 @@ function onRootKeydown(e) {
 
 function onRootChange(e) {
   if (!(e.target instanceof Element)) return;
-  if (e.target.matches('.pev-form-category, .pev-edit-category')) {
-    const scope = e.target.closest('.pev-add-form, tr.pev-editing');
-    if (scope) applyRecurringComfort(scope);
+  if (e.target.matches('.pev-form-category')) {
+    const form = e.target.closest('.pev-add-form');
+    if (form) applyCategoryComfort(form);
+  }
+  // 4T-003285: Auswahl des Zeitraums der Zeitachse.
+  if (e.target.matches('.pev-ta-zoom')) {
+    const ctx = resolveContext(e.target);
+    if (ctx) zoomTimeline(ctx, e.target.value);
   }
 }
 
@@ -411,6 +561,6 @@ function onRootInput(e) {
   if (!(e.target instanceof Element)) return;
   if (e.target.matches('.pev-form-end, .pev-edit-end')) {
     const scope = e.target.closest('.pev-add-form, tr.pev-editing');
-    if (scope) applyRecurringComfort(scope);
+    if (scope) applyEndLock(scope);
   }
 }

@@ -519,7 +519,7 @@ describe('Übersichts-Seite der Datenbank: Konsistenz-Prüfung (4T-001944)', () 
 
     const abschnitt = container.querySelector('.db-consistency');
     expect(abschnitt.querySelector('.db-consistency-summary').textContent).toBe(
-      'Geprüft in 7 ms: 1 Tabellen mit 2 Datensätzen, 2 Befunde.',
+      'Geprüft in 7 ms: 1 Tabelle mit 2 Datensätzen, 2 Befunde.',
     );
     expect(abschnitt.querySelector('.db-consistency-count').textContent).toBe('2');
     const zeilen = [...abschnitt.querySelectorAll('.db-consistency-finding')];

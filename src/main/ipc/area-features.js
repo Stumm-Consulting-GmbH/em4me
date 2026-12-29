@@ -10,6 +10,7 @@
 // Normalisierung je Sektion aus den prozess-neutralen Kernen.
 'use strict';
 
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { isInsideArea } = require('../area/area-path');
 // 4T-001407 (Epic 3E-000244): die Journal-Kanaele liegen seit dem Schnitt hier.
@@ -23,6 +24,15 @@ const { verborgeneEintraege } = require('../../shared/calendar/calendar-passthro
 const { normalizeSidebarVariantList } = require('../../shared/sidebar-variants');
 const { normalizeBookmarksTree, collectBookmarkFilePaths } = require('../../shared/bookmark-tree');
 const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
+
+// 4T-003268: Marke eines Bereichs für das Fenster. Der Schreib-Kanal der
+// Sidebar-Varianten bekommt sie als Bedingung zurück («schreibe nur, wenn
+// dieses Fenster noch diesen Bereich zeigt»). Eine Marke und nicht die Wurzel
+// selbst, damit der Kanal weiterhin keinen Pfad aus dem Fenster nimmt; ein Ziel
+// lässt sich aus ihr nicht bilden.
+function bereichsMarke(rootPath) {
+  return crypto.createHash('sha256').update(rootPath, 'utf8').digest('hex');
+}
 
 /**
  * Registriert die Kanaele der bereichsgebundenen Funktionen.
@@ -142,6 +152,8 @@ function registerAreaFeaturesIpc(handle, deps) {
       hasArea: !!area,
       areaName: area ? area.name : null,
       rootPath: area ? area.rootPath : null,
+      // 4T-003268: Gebildet aus der Bindung vor dem Lesen, passend zur Liste.
+      areaToken: area ? bereichsMarke(area.rootPath) : null,
       config: normalizeSidebarVariantList(raw),
     };
   });
@@ -153,9 +165,19 @@ function registerAreaFeaturesIpc(handle, deps) {
   // erhalten. Nach dem Schreiben geht 'sidebarVariants:changed' an alle
   // Fenster (Payload rootPath; die Renderer desselben Bereichs ziehen
   // Verwaltung und Menü nach).
-  handle('sidebarVariants:setAreaConfig', async (event, config) => {
+  //
+  // 4T-003268: `areaToken` nennt den Bereich, für den das Fenster den Befehl
+  // gebildet hat (Marke aus `sidebarVariants:getConfig`). Zeigt das Fenster
+  // inzwischen einen anderen, wird nichts geschrieben; die Liste des alten
+  // Bereichs geriete sonst in den neuen. Die Marke ist nur Bedingung: Das Ziel
+  // ist stets die Bindung des Fensters, und sie wird im selben Zug gelesen und
+  // geprüft, ohne `await` dazwischen.
+  handle('sidebarVariants:setAreaConfig', async (event, config, areaToken) => {
     const area = areaOfWindow(senderWindow(event));
-    if (!area) return { ok: false, error: 'no area' };
+    if (!area) return { ok: false, error: 'no area', code: 'area-changed' };
+    if (typeof areaToken !== 'string' || areaToken !== bereichsMarke(area.rootPath)) {
+      return { ok: false, error: 'area-changed', code: 'area-changed' };
+    }
     try {
       // 4T-002946 (Weg W17): Lesen, Vergleichen und Schreiben über den einen
       // Schreiber; hier steht nur die Änderung am übergebenen Behälter, ohne

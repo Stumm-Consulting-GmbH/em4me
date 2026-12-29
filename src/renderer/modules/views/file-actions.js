@@ -317,8 +317,10 @@ async function applyRename(tab, newBase, updateLinks, showPreview) {
   }
   // 4T-000346: Ergebnis-Bericht — nur bei aktivem Link-Update (PO-Anforderung);
   // ohne Update bleibt das bisherige Verhalten (Statusbar-Hinweise).
-  if (updateLinks && result.linkUpdate) {
-    await withDialog(() => showLinkUpdateReport(result));
+  // 4T-003456: Eine stehen gebliebene Datei nennt der Bericht in jedem Fall.
+  const lu = result.linkUpdate;
+  if (lu && (updateLinks || (lu.failed || []).length > 0)) {
+    await withDialog(() => showLinkUpdateReport(result, { ohneNachzug: !updateLinks }));
   }
 }
 
@@ -482,6 +484,7 @@ const REJOIN_FEHLER = {
   'parts-missing': 'statusbar.rejoinPartsMissing',
   busy: 'save.writeBusy',
   collision: 'save.writeCollision',
+  keinUtf8: 'save.notUtf8', // 4T-003456
 };
 
 function rejoinFehlerSchluessel(code) {

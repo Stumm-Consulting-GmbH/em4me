@@ -39,6 +39,7 @@ import {
 } from '../../src/main/documents/templates.js';
 import mddStore from '../../src/main/documents/mdd-store.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { vergissAlleDefinitionen } = require_('../../src/main/index/datensatz-erfassung.js');
@@ -106,15 +107,11 @@ function write(root, rel, content) {
 }
 
 // Ohne Bereichs-Wurzel indexiert der Ordner der Datei; mit ihr der Bereich, der
-// keine Größen-Grenze kennt (für den Messlauf mit 2000 Dateien, der dafür auch
-// länger auf den Aufbau wartet).
-async function indexFor(activeFile, areaRoot, versuche = 500) {
+// keine Größen-Grenze kennt (für den Messlauf mit 2000 Dateien).
+async function indexFor(activeFile, areaRoot) {
   let result = backlinksFor(activeFile, 'pqt', areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < versuche && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, 'pqt', areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, 'pqt', areaRoot));
   expect(result.status).toBe('ready');
   return rootForActiveFile(activeFile, areaRoot);
 }
@@ -495,7 +492,7 @@ describe.skipIf(!process.env.EM4ME_MESSLAUF)('Messlauf Vorlagen-Ausschluss (4T-0
         write(root, `Dateien/D${i}.md`, `---\nn: ${i}\n---\n# D${i}\n`);
       for (let i = 0; i < 20; i++) write(root, `Vorlagen/V${i}.md`, `---\nn: ${i}\n---\n# V${i}\n`);
       const start = write(root, 'Start.md', '# Start\n');
-      await indexFor(start, root, 6000);
+      await indexFor(start, root);
       const vorlagen = path.join(root, 'Vorlagen');
       const lauf = (abfrage, ordner) => () =>
         frontmatterQueryFor(start, abfrage, root, TASK_ENV, 'de-DE', ordner);

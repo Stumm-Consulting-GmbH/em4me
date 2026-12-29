@@ -236,7 +236,12 @@ function calloutsPlugin(mdInstance, options) {
 // Callout-Optik — Viewer-Variante (data-i18n-Titel) und Portable-Variante
 // (inline-Styles, env.lang-Titel) bleiben fuer beide Konstrukte eine
 // einzige Quelle, keine Kopie (Architekturentscheidung 2 des Epics).
-function calloutBoxOpenHtml({ type, overrideTitle, collapsible, defaultOpen, isPortable, env }) {
+// 4T-003397: Der Kasten aus `::: typ` trägt in der Anzeige die Marke
+// data-callout-container. Einen Block darin findet der Zeilen-Scan der bedienbaren
+// Blöcke, hinter dem Zitat-Zeichen von `> [!typ]` nicht (blockImEinschub im Renderer).
+function calloutBoxOpenHtml(o) {
+  const { type, overrideTitle, collapsible, defaultOpen, isPortable, env } = o;
+  const marke = o.container ? ' data-callout-container' : '';
   const cfg = CALLOUT_TYPES[type];
   const tag = collapsible ? 'details' : 'div';
   const openAttr = collapsible && defaultOpen ? ' open' : '';
@@ -269,7 +274,7 @@ function calloutBoxOpenHtml({ type, overrideTitle, collapsible, defaultOpen, isP
     );
   }
   return (
-    `<${tag} class="callout callout-${type}"${openAttr}>` +
+    `<${tag} class="callout callout-${type}"${marke}${openAttr}>` +
     `<${headerTag} class="callout-header">` +
     `<span class="callout-icon">${cfg.iconSvg}</span>` +
     titleHtml +
@@ -328,6 +333,7 @@ function customContainersPlugin(mdInstance, options) {
             overrideTitle: meta.title || '',
             collapsible: false,
             defaultOpen: false,
+            container: true,
             isPortable,
             env,
           });

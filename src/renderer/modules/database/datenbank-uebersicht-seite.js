@@ -130,7 +130,7 @@ export function oeffneDatenbankUebersicht() {
 export function pruefeKonsistenzAllerTabellen() {
   oeffneDatenbankUebersicht();
   if (!datenbankUebersichtOffen()) return;
-  void starteKonsistenzPruefung(null, zeichne);
+  void starteKonsistenzPruefung(null, zeichneNeu);
 }
 
 /**
@@ -247,6 +247,15 @@ setzeNachPaketEinlesen(() => {
   if (datenbankUebersichtOffen()) void holeUndZeichne({ frisch: true });
 });
 
+// 4T-002529: Nach einem eigenen Handgriff, der Karteikarten anlegt oder
+// aufnimmt, zeigt der gehaltene Stand die alte Zahl; `neuHolen` fragt neu. Die
+// gehaltene Auskunft hat der Handgriff schon verworfen. Änderungen von außen
+// lösen weiter keine Anfrage aus.
+function zeichneNeu({ neuHolen = false } = {}) {
+  if (neuHolen) void holeUndZeichne();
+  else zeichne();
+}
+
 // --- Bausteine ---------------------------------------------------------------
 
 function el(tag, className, text) {
@@ -356,7 +365,7 @@ function zeichne() {
         tabelle: null,
         textKey: 'database.konsistenz.action',
         className: 'db-overview-check',
-        zeichneNeu: zeichne,
+        zeichneNeu,
       }),
       paketExportKnopf(),
     );
@@ -642,7 +651,7 @@ function neuZelle(eintrag) {
       karte.type = 'button';
       karte.addEventListener(
         'click',
-        () => void neueKarteikarte(eintrag.path, { nachher: zeichne }),
+        () => void neueKarteikarte(eintrag.path, { nachher: () => zeichneNeu({ neuHolen: true }) }),
       );
       zelle.appendChild(karte);
     }
@@ -653,7 +662,7 @@ function neuZelle(eintrag) {
       tabelle: eintrag.path,
       textKey: 'database.konsistenz.actionTable',
       className: 'db-overview-check-table',
-      zeichneNeu: zeichne,
+      zeichneNeu,
     }),
   );
   // 4T-001945 (Bauplan B3): die Verwendung dieser Tabelle, auf Anforderung gelesen.

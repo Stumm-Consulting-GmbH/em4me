@@ -445,6 +445,9 @@ async function schreibeStand(ersetzen, gelesen, wert) {
   const text = `${JSON.stringify(behaelter, null, 2)}\n`;
   const ergebnis = await ersetzen(gelesen.pfad, text, {
     erwartet: gelesen.roh === null ? '' : gelesen.roh,
+    // 4T-003456: Eine defekte Zähler-Datei wird aus den Belegen wiedergewonnen
+    // (`gewinneStandWieder`); ihre Bytes dürfen das Ersetzen nicht sperren.
+    stelltSichWiederHer: true,
   });
   if (ergebnis && ergebnis.ok === true) return { ok: true };
   if (ergebnis && ergebnis.reason === 'conflict') {

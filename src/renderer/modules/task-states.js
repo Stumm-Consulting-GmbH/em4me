@@ -37,8 +37,10 @@ export { TASK_STATE_FORBIDDEN_CHARS, TASK_STATE_TYPES };
 export let taskStatesResolved = [];
 
 let activeMap = new Map(); // char -> { color, label }
-let liveTaskMarkerRe = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)(\[[ xX]\])(?=[ \t])/;
-let renderedToggleRe = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
+// 4T-003249 (Epic 3E-000498): Vor dem Listen-Zeichen dürfen Zitat-Zeichen stehen;
+// die Anzeige zeigt und schaltet eine Aufgabe auch im Zitat und in einer Box.
+let liveTaskMarkerRe = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+)(\[[ xX]\])(?=[ \t])/;
+let renderedToggleRe = /^((?:[ \t]*>)*\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
 export function activeTaskStateMap() {
   return activeMap;
@@ -46,6 +48,11 @@ export function activeTaskStateMap() {
 
 export function getLiveTaskMarkerRe() {
   return liveTaskMarkerRe;
+}
+
+// Die Zitat-Zeichen am Anfang einer Zeile, leer außerhalb eines Zitats.
+export function zitatZeichenVor(zeile) {
+  return /^(?:[ \t]*> ?)*/.exec(zeile)[0];
 }
 
 // 4T-000497: renderedToggleRe wird nicht mehr exportiert — der Toggle-Pfad
@@ -66,9 +73,11 @@ function rebuildDerived() {
   }
   const extra = [...activeMap.keys()].map(escapeForCharClass).join('');
   liveTaskMarkerRe = new RegExp(
-    `^([ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+)(\\[[ xX${extra}]\\])(?=[ \\t])`,
+    `^((?:[ \\t]*>)*[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+)(\\[[ xX${extra}]\\])(?=[ \\t])`,
   );
-  renderedToggleRe = new RegExp(`^(\\s*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX${extra}])(\\])`);
+  renderedToggleRe = new RegExp(
+    `^((?:[ \\t]*>)*\\s*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX${extra}])(\\])`,
+  );
 }
 
 // Store-Stand mit dem Default-Set mergen. 4T-002892 (Epic 3E-000454): Die
@@ -147,6 +156,26 @@ export function setStatusToggleAugmenter(fn) {
   statusToggleAugmenter = typeof fn === 'function' ? fn : null;
 }
 
+// 4T-003249: Die Regeln der Aufgaben (Automatik-Daten, Wiederholung) lesen eine
+// Zeile ab ihrem Listen-Zeichen. Sie bekommen sie ohne die Zitat-Zeichen, und
+// jede Zeile, die sie liefern, bekommt sie zurück.
+function augmentiereOhneZitat(lineText, toggle) {
+  const zitat = zitatZeichenVor(lineText);
+  if (zitat === '') return statusToggleAugmenter(lineText, toggle);
+  const roh = statusToggleAugmenter(lineText.slice(zitat.length), {
+    ...toggle,
+    offset: toggle.offset - zitat.length,
+  });
+  if (!roh) return roh;
+  const mit = (text) =>
+    typeof text === 'string' ? zitat + text.replaceAll('\n', `\n${zitat}`) : text;
+  return {
+    ...roh,
+    lineText: mit(roh.lineText),
+    insert: roh.insert ? { ...roh.insert, text: mit(roh.insert.text) } : roh.insert,
+  };
+}
+
 // Gemeinsamer Toggle-Pfad beider Ansichten (Render-Pane views.js,
 // Live-Modus live-widgets.js): schaltet das Status-Zeichen der Zeile auf
 // das Folge-Symbol und liefert den Uebergang fuer Semantik-Hooks
@@ -171,7 +200,7 @@ export function performStatusToggle(view, lineNumber) {
   let augmented = null;
   if (statusToggleAugmenter) {
     try {
-      augmented = statusToggleAugmenter(lineText, toggle);
+      augmented = augmentiereOhneZitat(lineText, toggle);
     } catch (err) {
       console.warn('Status-Toggle-Augmenter fehlgeschlagen:', err);
       augmented = null;

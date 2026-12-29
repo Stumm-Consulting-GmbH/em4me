@@ -404,3 +404,62 @@ describe('Bearbeiten einer Zelle mit privatem Kommentar (4T-002797, Z5 und Z6)',
     expect(hinweise).toEqual([]);
   });
 });
+
+// 4T-003397 (Story 4S-000164 bzw. 4S-001024): Ein Block,
+// der im Quelltext mit Leerzeilen endet, muss wiedergefunden werden. Der
+// Render-Weg reicht den Inhalt samt allen Zeilenenden herein, der Zeilen-Scan
+// des Dokuments liefert ihn ohne das letzte; der Vergleich darf an der Zahl
+// der Zeilenenden am Schluss nicht scheitern. Gegenprobe: Zwei Blöcke, die sich
+// nur in den Leerzeilen am Schluss unterscheiden, bleiben über ihren Platz im
+// Dokument unterschieden.
+describe('Leerzeilen am Schluss des Blocks', () => {
+  const mitLeerzeilen = (zahl) =>
+    QUELLE.replace('| Strom | 60 |  |\n', '| Strom | 60 |  |\n' + '\n'.repeat(zahl));
+
+  for (const zahl of [1, 2]) {
+    it(`${zahl} Leerzeile(n): der Wahrheitswert schreibt in den Block`, () => {
+      const quelle = mitLeerzeilen(zahl);
+      const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle });
+      expect(root.querySelector('.pdt-errors')).toBeNull();
+      klick(zelle(root, 1, 2));
+      expect(editor.dispatch).toHaveBeenCalledTimes(1);
+      const { changes } = editor.dispatch.mock.calls[0][0];
+      // Der Schreiber richtet die Spalten aus und lässt die Leerzeilen weg.
+      expect(changes.insert).toMatch(/\| Strom \| 60 +\| x \|$/);
+      // Geschrieben wird allein zwischen den Zaun-Zeilen des Blocks.
+      const zeilen = quelle.split('\n');
+      const vor = quelle.slice(0, changes.from);
+      const nach = quelle.slice(changes.to);
+      expect(vor).toBe(zeilen[0] + '\n');
+      expect(nach).toBe('\n```\n');
+    });
+  }
+
+  it('zwei Blöcke, die sich nur in der Leerzeile am Schluss unterscheiden: getroffen wird der bediente', () => {
+    const block = QUELLE.replace(/\n$/, '');
+    const quelle = [block, '', 'Dazwischen', '', mitLeerzeilen(1)].join('\n');
+    const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle });
+    const tabellen = root.querySelectorAll('.perspective-datatable');
+    expect(tabellen.length).toBe(2);
+    klick(tabellen[1].querySelector('tr[data-dt-row="1"] td[data-dt-col="2"]'));
+    expect(editor.dispatch).toHaveBeenCalledTimes(1);
+    const { changes } = editor.dispatch.mock.calls[0][0];
+    // Der zweite Block beginnt hinter dem ersten und dem Absatz dazwischen.
+    expect(changes.from).toBeGreaterThan(quelle.indexOf('Dazwischen'));
+    expect(quelle.slice(0, changes.from).endsWith('Dazwischen\n\n```perspective-datatable\n')).toBe(
+      true,
+    );
+    expect(quelle.slice(changes.to)).toBe('\n```\n');
+  });
+
+  it('zwei solche Blöcke: ein Klick im ersten schreibt in den ersten', () => {
+    const block = QUELLE.replace(/\n$/, '');
+    const quelle = [block, '', 'Dazwischen', '', mitLeerzeilen(1)].join('\n');
+    const { root, editor } = geteilteAnsicht({ nurLesen: false, quelle });
+    klick(root.querySelector('.perspective-datatable tr[data-dt-row="1"] td[data-dt-col="2"]'));
+    expect(editor.dispatch).toHaveBeenCalledTimes(1);
+    const { changes } = editor.dispatch.mock.calls[0][0];
+    expect(quelle.slice(0, changes.from)).toBe('```perspective-datatable\n');
+    expect(quelle.slice(changes.to).startsWith('\n```\n\nDazwischen\n')).toBe(true);
+  });
+});

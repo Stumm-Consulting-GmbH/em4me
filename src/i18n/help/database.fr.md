@@ -230,7 +230,7 @@ La comparaison se fait comme dans toute requête : un nombre comme un nombre, un
 
 **Lors de la sauvegarde par l'application, les règles agissent strictement.** Est vérifié l'enregistrement tel qu'il se présenterait après la modification, avec tous ses champs et pas seulement ceux qui ont changé. S'il enfreint une règle, la modification est refusée. Pour une règle de champ, le message nomme le champ, la valeur et la règle, pour une règle sous `checks` l'enregistrement et la règle, et il ajoute le message de la règle si elle en a un. La suppression ne vérifie aucune règle.
 
-**À la lecture, elles agissent avec souplesse.** Une valeur qui enfreint une règle de champ est signalée dans l'affichage comme une valeur qui ne correspond pas à son type ; la cellule montre son texte inchangé, l'enregistrement reste visible et rien ne change dans le fichier. Une cellule vide d'un champ avec `required` est signalée de la même manière. Les règles sous `checks` n'agissent pas à la lecture, car elles n'ont pas de cellule unique qui pourrait être signalée.
+**À la lecture, elles agissent avec souplesse.** Une valeur qui enfreint une règle de champ est signalée dans l'affichage comme une valeur qui ne correspond pas à son type ; la cellule montre son texte inchangé, l'enregistrement reste visible et rien ne change dans le fichier. Une cellule vide d'un champ avec `required` est signalée de la même manière. Dans les requêtes, les sommes et les autres valeurs agrégées, une telle valeur compte comme manquante ; l'enregistrement reste dans la liste des correspondances. Le contrôle de cohérence nomme toutes les valeurs qui enfreignent une règle. Les règles sous `checks` n'agissent pas à la lecture, car elles n'ont pas de cellule unique qui pourrait être signalée.
 
 ## Modification sous condition
 
@@ -657,7 +657,7 @@ Qui modifie la fiche d'identité de sorte que le rôle propre n'a pas `define` s
 
 ### Plusieurs fiches d'identité
 
-Une base de données a exactement une fiche d'identité. Si la zone contient plusieurs fichiers avec le conteneur `db-database`, par exemple après la copie d'une fiche d'identité, il est impossible de déterminer quels rôles s'appliquent. L'application refuse alors toute modification qui exige une autorisation : créer, modifier et supprimer des enregistrements, sauvegarder une définition modifiée et supprimer un fichier de table ou une fiche d'identité. La lecture et la recherche restent possibles. La vue d'ensemble de la base de données nomme parmi les anomalies toutes les fiches d'identité avec leurs fichiers et la manière d'en sortir, et la ligne « Rôle propre » est absente tant qu'il y en a plus d'une.
+Une base de données a exactement une fiche d'identité. Si la zone contient plusieurs fichiers avec le conteneur `db-database`, par exemple après la copie d'une fiche d'identité, il est impossible de déterminer quels rôles s'appliquent. L'application refuse alors toute modification qui exige une autorisation : créer, modifier et supprimer des enregistrements, sauvegarder une définition modifiée et supprimer un fichier de table ou une fiche d'identité. La lecture et la recherche restent possibles. La vue d'ensemble de la base de données nomme parmi les anomalies toutes les fiches d'identité avec leurs fichiers et la manière d'en sortir, et la ligne « Rôle propre » est absente tant qu'il y en a plus d'une. Le formulaire d'un enregistrement et le formulaire de liste nomment eux aussi cette raison et la manière d'en sortir.
 
 Pour résoudre la situation, supprimez les fiches d'identité en trop jusqu'à ce qu'il n'en reste qu'une seule ; ses rôles s'appliquent alors de nouveau immédiatement, sans redémarrage. L'application ne permet de supprimer, déplacer ou renommer l'une de plusieurs fiches d'identité que si votre rôle a `define` sur toutes les tables dans chacune d'elles. Si l'autorisation manque dans l'une d'elles, le message nomme le rôle, l'autorisation et la table, et la fiche d'identité en trop ne peut être supprimée qu'en dehors de l'application, par exemple dans le gestionnaire de fichiers.
 
@@ -821,6 +821,8 @@ Si un enregistrement peut être modifié, c'est l'indication `editable` de sa ta
 
 Avec `create` dans `allow`, le bouton **« Nouvelle ligne »** se trouve à côté de la ligne de décompte. Il place une ligne vide en haut de la page affichée, qui montre « Nouveau » dans la colonne « Enregistrement », et y commence la modification. Le nouvel enregistrement reçoit son identifiant dès maintenant, comme dans le formulaire ; il n'entre dans le fichier qu'avec **« Enregistrer »**, et ensuite il se trouve là où le tri de la requête le range, éventuellement sur une autre page. **« Annuler »** retire la ligne.
 
+Sur une table en fichier de fiches, « Nouvelle ligne » crée une fiche. Ce que vous saisissez dans la colonne de la clé devient aussi le nom de son fichier. Le fichier et l'identifiant ne naissent qu'avec « Enregistrer », et « Annuler » ne laisse ni l'un ni l'autre. Si la clé est vide, déjà attribuée ou inutilisable comme nom de fichier, ou si un fichier de ce nom existe déjà, rien n'est créé ; le message figure à la ligne, et vos saisies restent. Si la table n'a pas de clé à un seul champ, ou si la clé n'est pas une colonne modifiable de la liste, aucune nouvelle ligne n'apparaît, et la barre d'état renvoie à « Nouvelle fiche » dans la vue d'ensemble. Il en va de même dans la section des positions d'un formulaire ; l'application y vérifie à l'enregistrement du formulaire si le nom est libre et autorisé.
+
 Avec `delete` dans `allow`, chaque ligne modifiable porte **« Supprimer »**. L'application verrouille l'enregistrement et pose la question sous la ligne, comme le formulaire : **« Oui, supprimer »** supprime, et la liste montre ensuite l'existant sans lui ; **« Non »** laisse tout en l'état. Un enregistrement vers lequel une colonne de référence pointe encore ne peut pas être supprimé ici non plus : le message figure sous la ligne, et la ligne reste.
 
 Sans `update`, « Modifier » et le double-clic manquent, et un clic sur n'importe quelle cellule ouvre le formulaire ; « Nouvelle ligne » et « Supprimer » restent dans la mesure où `allow` les permet.
@@ -856,9 +858,13 @@ Quatre garanties s'appliquent, et trois d'entre elles disent ce qui **n'arrive p
 - La coupure n'a lieu qu'**entre deux enregistrements**, jamais à l'intérieur d'un seul.
 - Un enregistrement ne **migre jamais** vers un autre fichier. Les nouveaux enregistrements sont ajoutés à la fin, rien n'est redistribué — aucun lien vers un enregistrement ne se rompt donc.
 - Une **répartition existante n'est jamais reconstruite**, même si elle a été créée avec un autre seuil.
-- Chaque fichier suivant indique les **noms des champs** dans son frontmatter afin de rester lisible seul. Cette liste est une aide à la lecture et non un contrat : si elle contredit la définition du premier fichier, c'est la définition qui prévaut, et le prochain enregistrement remet la liste en ordre.
+- Chaque fichier suivant indique les **noms des champs** dans son frontmatter afin de rester lisible seul. Cette liste est une aide à la lecture et non un contrat : si elle contredit la définition du premier fichier, c'est la définition qui prévaut, et le prochain enregistrement remet la liste en ordre. Elle peut manquer dans un fichier de remplacement créé à la main.
 
 Si, à côté d'une table répartie, un fichier porte seulement le nom d'un fichier suivant sans ligne d'appartenance correspondante dans son frontmatter, l'application refuse toute modification et tout export de la table, nomme le fichier et n'écrit rien ; la table reste consultable. Si le fichier n'appartient pas à la table, renommez-le ou déplacez-le ; s'il en fait partie, rétablissez sa ligne d'appartenance. S'il y en a plusieurs, le message nomme le suivant après la correction.
+
+S'il manque un fichier d'une table répartie, par exemple parce qu'un dossier réseau n'est pas encore entièrement synchronisé, l'application s'arrête avant d'écrire et nomme le fichier. Cela vaut pour les nouveaux enregistrements, pour une valeur de clé modifiée, pour l'ajout, le déplacement et la suppression de champs, pour la mise à jour depuis un paquet, pour le changement de la forme de stockage, pour l'import et l'export, et pour la suppression d'un enregistrement auquel le fichier absent pourrait renvoyer. Les enregistrements existants restent consultables et modifiables ; un workflow s'arrête dans tous les cas. L'application ne reconnaît l'absence du dernier fichier qu'à la liste des fichiers dans le fichier compagnon `.mdd` de la table.
+
+Récupérez d'abord le fichier, depuis la corbeille ou une sauvegarde, et placez-le dans le dossier de la table ; la même étape réussit ensuite. Ce n'est que s'il est définitivement perdu que ses enregistrements le sont aussi. Copiez alors le dossier de la table à titre de sauvegarde et créez un fichier texte portant le nom indiqué et ne contenant que le frontmatter avec la ligne d'appartenance. Pour le deuxième fichier de la table `Livres.md`, la ligne est `doc-part: v1|2|Livres`, encadrée par une ligne `---` avant et après ; pour un autre fichier, le numéro de son nom remplace le `2`. Cela vaut pour le dernier fichier comme pour tout autre. La même étape réussit ensuite, et les nouveaux enregistrements entrent de nouveau dans le dernier fichier.
 
 Le mécanisme sous-jacent est le même que pour la [division des grands documents](document-parts.md) ; pour les fichiers de table, seuls le seuil et le point de coupure diffèrent.
 
@@ -986,7 +992,7 @@ La vue elle-même est un fichier de requête ordinaire (section « Fichiers de r
 TABLE RECORDS pages FROM "Livres" WHERE auteur = this.nom SORT pages DESC
 ```
 
-En **mode lecture**, chaque vue figure sous l'en-tête et avant le texte libre, comme bloc avec la marque « Vue » et le nom du fichier de requête dans sa ligne de titre ; un clic sur le nom ouvre le fichier de requête. Le bloc est une vue : il ne se modifie pas, et rien n'est écrit dans le fichier de la fiche. Le mode Direct ne montre aucune vue. Le résultat s'actualise comme toute requête lorsque les données changent ; une modification du fichier de requête lui-même apparaît la prochaine fois que la fiche est dessinée.
+En **mode lecture**, chaque vue figure sous l'en-tête et avant le texte libre, comme bloc avec la marque « Vue » et le nom du fichier de requête dans sa ligne de titre ; un clic sur le nom ouvre le fichier de requête. Le bloc est une vue : il ne se modifie pas, et rien n'est écrit dans le fichier de la fiche. Le mode Direct ne montre aucune vue. Le résultat s'actualise comme toute requête lorsque les données changent ; une modification enregistrée du fichier de requête lui-même et une vue supplémentaire dans la définition de la table apparaissent sur la fiche ouverte sans autre manipulation.
 
 **Ouvert seul**, `this.` désigne le fichier de requête lui-même, comme dans tout fichier de requête ; la requête ci-dessus n'y trouve rien, parce que le fichier ne porte pas de champ `nom`. Il en va de même pour une intégration : si une fiche intègre le fichier avec `![[Livres de cet auteur]]`, `this.` désigne le fichier de requête et non la fiche. Seule l'indication `views` fait de la fiche la référence.
 
@@ -1001,7 +1007,7 @@ Le formulaire vaut pour une table en fichier de fiches comme pour toute autre : 
 Deux actions mènent du document au formulaire et retour :
 
 - Dans le formulaire d'une fiche, **« Ouvrir la fiche »** figure dans l'en-tête à la place de « Afficher dans le document de table » et ouvre son document dans la colonne active. Comme l'action qu'elle remplace, elle n'est proposée qu'en lecture et pas pour un nouvel enregistrement.
-- La commande **« Ouvrir dans le formulaire »** de la palette de commandes ouvre le formulaire de la fiche qui est le document actif. Sur tout autre document, elle ne peut pas être choisie, pas plus que tant que la zone est encore lue après son ouverture.
+- La commande **« Ouvrir dans le formulaire »** de la palette de commandes ouvre le formulaire de la fiche qui est le document actif. Sur tout autre document, elle ne peut pas être choisie, pas plus que tant que la zone est encore lue après son ouverture. Si le document est une fiche, l'entrée indique la raison pendant ce temps, et un raccourci clavier attribué la signale dans la barre d'état.
 
 ### Limites de la forme en fichier de fiches
 
@@ -1205,6 +1211,7 @@ L'aperçu et le rapport citent chacun de ces écarts avec la ligne, la valeur et
 - Un fichier dans un jeu de caractères à un octet autre que Windows-1252 est tout de même lu comme Windows-1252, et les lettres accentuées peuvent arriver faussées. Enregistrez un tel fichier en UTF-8 au préalable.
 - L'importation retire dans chaque fichier l'apostrophe placée devant `=`, `+`, `-`, `@`, une tabulation ou un retour chariot. Un texte d'un fichier d'une autre origine qui commence volontairement par une apostrophe et l'un de ces caractères perd donc son apostrophe.
 - L'application enregistre de manière uniforme les retours à la ligne à l'intérieur d'une valeur : un retour chariot du fichier, seul ou devant un saut de ligne, devient un retour à la ligne ordinaire.
+- Un retour à la ligne tout à la fin d'une valeur n'est pas conservé dans la dernière colonne d'une table en forme de table : il ne s'y distingue pas de la ligne vide entre deux enregistrements. Dans toute autre colonne et à l'intérieur d'un texte, chaque retour à la ligne est conservé.
 
 ## De la table de données à la table de base de données
 

@@ -34,6 +34,7 @@ import { baueWertKontext } from '../../src/shared/database/form-wert.js';
 import { zellWert } from '../../src/shared/database/record-values.js';
 import { validateResultSet } from '../../src/shared/query/result-set.js';
 import { displayName } from '../../src/shared/query/result-display.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const ZONE = 'Europe/Zurich';
 // Der Augenblick des Anlasses: 2026-11-15 08:00 Weltzeit, 09:00 Winterzeit.
@@ -294,10 +295,7 @@ async function bereich(dateien) {
   const abfragen = schreibe(dir, 'Abfragen.md', '# Abfragen\n');
   let result = backlinksFor(abfragen);
   openRoots.add(rootForActiveFile(abfragen));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(abfragen);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(abfragen));
   expect(result.status).toBe('ready');
   return abfragen;
 }

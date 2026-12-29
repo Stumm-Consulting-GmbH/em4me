@@ -10,6 +10,7 @@ import { Table as LezerTable } from '@lezer/markdown';
 import { zustandMitVollemBaum } from './syntax-baum-helfer.js';
 import {
   extractHeadingText,
+  mitDokumentZeilen,
   tocQuelleAus,
   ueberschriftEbene,
   ueberschriftenAusBaum,
@@ -80,6 +81,28 @@ describe('Überschriften aus dem Lezer-Baum (4T-002558)', () => {
     expect(tocQuelleAus([{ quelle: '# A' }, { quelle: 'B\n===' }])).toBe('# A\n\nB\n===');
     expect(tocQuelleAus([{ quelle: '# A' }], ['[r]: x'])).toBe('# A\n\n[r]: x');
     expect(tocQuelleAus([])).toBe('');
+  });
+
+  // 4T-003247 (Epic 3E-000498)
+  it('nimmt mit `kandidaten` HTML-Blöcke auf, in denen eine Überschrift stehen kann', () => {
+    const doc = '<div>\n# Eins\n\n<div>\nText\n\n> Zwei\n> ---\n';
+    const liste = ueberschriftenAusBaum(mdState(doc), { kandidaten: true });
+    expect(liste).toEqual([
+      { ebene: 0, zeile: 1, quelle: '<div>\n# Eins', zeilen: [1, 2] },
+      { ebene: 2, zeile: 7, quelle: 'Zwei\n---', zeilen: [7, 8] },
+    ]);
+    expect(ueberschriftenAusBaum(mdState(doc)).map((u) => u.zeile)).toEqual([7]);
+  });
+
+  it('ordnet Zeilen des Verzeichnis-Texts den Dokument-Zeilen zu, auch hinter Kommentaren', () => {
+    const doc = '<div>\na %%x\ny%% b\n# Eins\n\n# Zwei\n';
+    const kommentare = [{ from: doc.indexOf('%%x'), to: doc.lastIndexOf('%%') + 2 }];
+    const liste = ueberschriftenAusBaum(mdState(doc), { kommentare, kandidaten: true });
+    expect(tocQuelleAus(liste)).toBe('<div>\na  b\n# Eins\n\n# Zwei');
+    expect(mitDokumentZeilen(liste, [{ zeile: 2 }, { zeile: 4 }])).toEqual([
+      { zeile: 4 },
+      { zeile: 6 },
+    ]);
   });
 
   it('extractHeadingText bereinigt Marker, Attribut-Block und schließende Rauten', () => {

@@ -213,6 +213,7 @@ async function ladeGeschriebeneNach(geschrieben) {
 // des Schreib-Bausteins (4T-002871) und keinen eigenen der Strecke.
 export function grundText(grund, eigene = null) {
   if (grund === 'belegt') return t('save.writeBusy');
+  if (grund === 'keinUtf8') return t('save.notUtf8'); // 4T-003456: ebenso
   if (eigene) {
     const eigenerSchluessel = `${eigene}${grund}`;
     const eigenerText = t(eigenerSchluessel);

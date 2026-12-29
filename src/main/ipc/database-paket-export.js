@@ -77,6 +77,8 @@ const PAKET_AUSGABE_CODES = Object.freeze({
   // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
   // eine Datei, die nur dem Namen nach zu einer Tabelle gehört, mit `datei`.
   teilPasstNicht: 'teilPasstNicht',
+  // 4T-003494: Einer Tabelle der Datenbank fehlt eine Datei, mit `datei`.
+  teilFehlt: 'teilFehlt',
   standGeaendert: 'standGeaendert',
   steckbriefUngespeichert: 'steckbriefUngespeichert',
   wahlUnbekannt: 'wahlUnbekannt',
@@ -153,8 +155,8 @@ function ausZusammenstellen(wurzel, ergebnis) {
     const code = PLATZHALTER_ABWEISUNG[ergebnis.code] || PAKET_AUSGABE_CODES.unavailable;
     return abgewiesen(code, { pfad });
   }
-  if (ergebnis.code === 'teilPasstNicht')
-    return abgewiesen(PAKET_AUSGABE_CODES.teilPasstNicht, {
+  if (ergebnis.code === 'teilPasstNicht' || ergebnis.code === 'teilFehlt')
+    return abgewiesen(PAKET_AUSGABE_CODES[ergebnis.code], {
       pfad,
       datei: path.basename(ergebnis.pfad),
     });

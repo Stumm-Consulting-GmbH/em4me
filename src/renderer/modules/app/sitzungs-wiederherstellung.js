@@ -143,7 +143,10 @@ export async function restorePanes(saved) {
   // einem Hinweis, weil die Statusleiste nur einen Platz hat.
   const nameVon = (p) => api.basename(p);
   for (const tab of state.panes.flatMap((pane) => pane.tabs)) {
-    if (!tab.ausgelasseneTeile) continue;
+    // 4T-003456: Ein Dokument ohne UTF-8 nennt der Start ebenso.
+    if (tab.keinUtf8)
+      meldungen.push(t('save.notUtf8File').replace('{name}', () => nameVon(tab.path)));
+    if (!tab.ausgelasseneTeile || tab.keinUtf8) continue;
     const stand = { fehlend: tab.fehlendeTeile, ausgelassen: tab.ausgelasseneTeile };
     meldungen.push(`${nameVon(tab.path)}: ${teileMeldung(stand, t, nameVon)}`);
   }

@@ -205,5 +205,8 @@
   "help.shortcut.databaseExportCsv": "Choose a table of the database and export its records as a CSV file",
   "help.shortcut.databaseImportCsv": "Choose a table of the database and import a CSV file into it after a preview",
   "help.shortcut.databaseExportPaket": "Export the database of the area with chosen data, documents and images as a package file",
-  "help.shortcut.databaseImportPaket": "Import a database package into an area without a database after a preview"
+  "help.shortcut.databaseImportPaket": "Import a database package into an area without a database after a preview",
+  "help.shortcut.eventsSearch": "Focus the search of the event block (focus in the event block)",
+  "help.shortcut.eventsFilter": "Open the advanced filters of the event block (focus in the event block)",
+  "help.shortcut.eventsReset": "Reset all filters of the event block including the search (focus in the event block, in the search field or with the filters open)"
 }

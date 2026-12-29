@@ -1,0 +1,145 @@
+/* Verknüpfungen der Ereignisse nach dem Vorbild: die getrennten Zahlen unter
+   dem Zeitpunkt, die Liste an einer Zahl, die vier Knöpfe der Bearbeitungszeile
+   und die Dialoge «festlegen» und «pflegen». Ketten-Zeichen und Auswahlfenster
+   des bisherigen Verhaltens stehen in ereignis-ansichten.css; die Liste an der
+   Zahl nutzt deren Regeln für .pev-link-popup, .pev-link-list und
+   .pev-link-item mit. Liste und Dialoge hängen am Dokument-Rumpf, ihre Regeln
+   stehen deshalb ohne .markdown-body. */
+
+/* Zahlen unter dem Zeitpunkt: Pfeil nach links für Vorgänger, nach rechts für
+   Nachfolger; ein Klick öffnet die Liste. */
+.markdown-body .pev-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.15em;
+}
+.markdown-body .pev-link-num {
+  border: 1px solid var(--border);
+  border-radius: 0.7em;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 0.75em;
+  padding: 0 0.45em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.markdown-body .pev-link-num:hover,
+.markdown-body .pev-link-num:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+/* Im Balkenplan stehen die Zahlen ohne Bedienung nebeneinander. */
+.markdown-body .pev-gantt-link-count + .pev-gantt-link-count {
+  margin-left: 0.35em;
+}
+
+/* Liste an der Zahl. */
+.pev-link-numlist {
+  min-width: 14em;
+}
+.pev-link-head {
+  font-weight: 600;
+  font-size: 0.9em;
+  color: var(--fg-muted);
+}
+
+/* Die vier Knöpfe der Bearbeitungszeile unter dem Feld des Zeitpunkts. */
+.markdown-body .pev-edit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em;
+  margin-top: 0.3em;
+}
+.markdown-body .pev-link-edit {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0 0.45em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.markdown-body .pev-link-edit:hover,
+.markdown-body .pev-link-edit:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Dialoge «festlegen» und «pflegen». */
+.pev-linkdlg {
+  width: min(600px, 90vw);
+  box-sizing: border-box;
+}
+.pev-linkdlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1em;
+}
+.pev-linkdlg-x {
+  border: none;
+  background: none;
+  color: var(--fg-muted);
+  font-size: 1.4em;
+  line-height: 1;
+  cursor: pointer;
+}
+.pev-linkdlg-x:hover {
+  color: var(--fg);
+}
+.pev-linkdlg-search {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 0.6em;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 4px 6px;
+}
+.pev-linkdlg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  max-height: 50vh;
+  overflow: auto;
+}
+.pev-linkdlg-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.3em 0.5em;
+}
+.pev-linkdlg-row[hidden] {
+  display: none;
+}
+label.pev-linkdlg-row {
+  cursor: pointer;
+}
+.pev-linkdlg-row.selected {
+  border-color: var(--accent);
+}
+.pev-linkdlg-date {
+  flex: 0 0 auto;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.pev-linkdlg-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookmark-modal-content p.pev-linkdlg-empty {
+  margin: 0.4em 0 0;
+  font-style: italic;
+}

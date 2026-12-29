@@ -676,6 +676,25 @@
 .command-palette-list button.unavailable:hover {
   background: transparent;
 }
+/* 4T-003241: Ein nicht wählbarer Eintrag mit benanntem Grund. Der Grund steht
+   als zweite Zeile unter Name und Kürzel und bleibt ungedimmt lesbar; gedimmt
+   werden deshalb hier Name und Kürzel statt der ganzen Schaltfläche. */
+.command-palette-list button.unavailable.mit-grund {
+  opacity: 1;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.command-palette-list button.unavailable.mit-grund > .command-palette-name,
+.command-palette-list button.unavailable.mit-grund > .command-palette-shortcut {
+  opacity: 0.45;
+}
+.command-palette-reason {
+  flex: 1 0 100%;
+  font-size: 0.82em;
+  color: var(--fg-muted);
+  text-align: left;
+  white-space: normal;
+}
 
 /* 4T-000346 (Epic 3E-000062): Link-Update-Checkboxen im Umbenennen-Dialog. */
 .name-input-checkboxes {

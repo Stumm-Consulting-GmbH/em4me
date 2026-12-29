@@ -152,6 +152,18 @@ function commandTooltip(cmd) {
   return kommandoHinweis(t(cmd.labelKey), cmd.id, state.hotkeyOverrides);
 }
 
+// Setzt Hinweistext und Vorlese-Bezeichnung eines Kommando-Knopfes, mit der
+// eigenen Beschriftung des Eintrags davor, wenn er eine trägt. Ein Makro oder
+// Workflow kann seit dem Zeichnen abgemeldet sein; sein Hinweis bleibt stehen.
+function applyCommandHint(node, entry) {
+  const cmd = COMMANDS.find((c) => c.id === entry.commandId);
+  if (!cmd) return;
+  const base = commandTooltip(cmd);
+  const title = entry.label ? `${entry.label} (${base})` : base;
+  node.title = title;
+  node.setAttribute('aria-label', title);
+}
+
 // --- Rendern ---------------------------------------------------------------------
 
 // Sichtbare Einträge der Belegung: Kommandos deaktivierter Erweiterungen
@@ -386,16 +398,12 @@ function renderFormatToolbarForPane(paneIdx) {
         showMermaidMenu(paneIdx, e.currentTarget.getBoundingClientRect());
       });
     } else {
-      const cmd = COMMANDS.find((c) => c.id === entry.commandId);
       node = document.createElement('button');
       node.type = 'button';
       node.className = 'btn-toggle btn-icon format-toolbar-item format-toolbar-button';
       node.dataset.commandId = entry.commandId;
       node.innerHTML = COMMAND_ICONS[entry.icon] || COMMAND_ICONS[DEFAULT_COMMAND_ICON];
-      const base = commandTooltip(cmd);
-      const title = entry.label ? `${entry.label} (${base})` : base;
-      node.title = title;
-      node.setAttribute('aria-label', title);
+      applyCommandHint(node, entry);
       if (entry.commandId === 'insert.table') {
         // 4T-000608: in der Toolbar öffnet der Tabellen-Eintrag den
         // Raster-Picker statt der festen 2×2-Schablone.
@@ -419,6 +427,18 @@ function renderFormatToolbarForPane(paneIdx) {
 
 export function renderFormatToolbars() {
   for (let i = 0; i < renderedEntriesByPane.length; i++) renderFormatToolbarForPane(i);
+}
+
+// 4T-003274 (Epic 3E-000500): Nach einer Umbelegung allein die Hinweise neu
+// setzen. Ein neues Zeichnen ersetzte die Knöpfe und nähme damit einem
+// fokussierten Knopf den Fokus; an Auswahl und Breite ändert ein Kürzel nichts.
+export function refreshFormatToolbarHints() {
+  renderedEntriesByPane.forEach((entries, paneIdx) => {
+    itemElements(paneIdx).forEach((node, i) => {
+      const entry = entries[i];
+      if (entry && entry.type === 'command') applyCommandHint(node, entry);
+    });
+  });
 }
 
 // --- Sichtbarkeit ----------------------------------------------------------------

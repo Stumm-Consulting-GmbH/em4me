@@ -464,3 +464,37 @@ describe('Block-Metadaten-Sektion (4T-000363)', () => {
     expect(Object.keys(getAllBlockData(parsed.container))).toEqual(['gut']);
   });
 });
+
+// 4T-003511: Ohne offenes Paket (Neustart, Umbenennen, abgelaufene Paket-Zeit)
+// rechnet das nächste Speichern den letzten Stand aus der Historie nach. Nach
+// einer Änderung mit sehr vielen Zeilen brach das ab, und die Historie setzte aus.
+describe('Historie nach einer Änderung mit sehr vielen Zeilen (4T-003511)', () => {
+  const gross = Array.from({ length: 400_007 }, (_, i) => `Zeile ${i}`).join('\n');
+  const nachher = gross + '\nnoch eine Zeile';
+  const mitGrossemPaket = () => {
+    const c = emptyContainer();
+    save(c, null, 'vorher', gross, T0);
+    // Einmal geschrieben und gelesen, wie die Begleitdatei nach einem Neustart.
+    return parseContainer(serializeContainer(c)).container;
+  };
+
+  it('das nächste Speichern ohne offenes Paket wird protokolliert', () => {
+    const c = mitGrossemPaket();
+    save(c, null, gross, nachher, T0 + MIN);
+    expect(c.history.packets).toHaveLength(2);
+    expect(c.history.packets[1].trigger).toBe('edit');
+    expect(reconstructRevision(c.history, 1) === nachher).toBe(true);
+  });
+
+  it('der große Stand und der Stand davor lassen sich abrufen', () => {
+    const c = mitGrossemPaket();
+    expect(reconstructRevision(c.history, 0) === gross).toBe(true);
+    expect(reconstructRevision(c.history, -1)).toBe('vorher');
+  });
+
+  it('eine Änderung von außen an diesem Stand wird aufgenommen', () => {
+    const c = mitGrossemPaket();
+    expect(recordExternalIfNeeded(c, nachher, T0 + MIN)).toBe(true);
+    expect(reconstructRevision(c.history, 1) === nachher).toBe(true);
+  });
+});

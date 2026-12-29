@@ -9,6 +9,7 @@
 // auflösen, die der Dialog verhindern soll. Die Kriterien-Nummern sind die des
 // Tasks.
 import { describe, it, expect } from 'vitest';
+import { isDeepStrictEqual } from 'node:util';
 import {
   CHART_FORM_REASONS,
   buildChartOffer,
@@ -421,6 +422,15 @@ describe('chart-form — Gegenprobe am Format-Kern (AK26)', () => {
       const reihen = [null, [], eintraege, eintraege.slice(0, 1), ['Gibt-es-nicht']];
       const befunde = [];
       let staende = 0;
+      // 4T-003380: Viele Eingaben führen auf denselben Stand. Gezählt wird
+      // weiter jeder erzeugte Stand; durch den Format-Kern geht jeder
+      // verschiedene einmal. Das genügt, weil pruefe zustandslos ist: Formular-
+      // Kern und Format-Kern führen keinen Zustand zwischen Aufrufen, das
+      // Ergebnis hängt allein an Tabelle und Stand. Der Schlüssel ist der Stand
+      // als Text; dass er keine verschiedenen Stände zusammenfasst, prüft der
+      // Vergleich jedes übersprungenen Stands mit dem geprüften.
+      const verschiedene = new Map();
+      let zusammengefasst = 0;
       for (const type of [...CHART_TYPES, 'fläche', null]) {
         for (const series of ['columns', 'rows', 'diagonal']) {
           for (const labels of beschriftungen) {
@@ -432,8 +442,14 @@ describe('chart-form — Gegenprobe am Format-Kern (AK26)', () => {
                   normalizeChartForm(o, roh, 'first'),
                 ]) {
                   staende++;
+                  const schluessel = JSON.stringify(form);
+                  if (verschiedene.has(schluessel)) {
+                    if (!isDeepStrictEqual(verschiedene.get(schluessel), form)) zusammengefasst++;
+                    continue;
+                  }
+                  verschiedene.set(schluessel, form);
                   const grund = pruefe(zeilen, form);
-                  if (grund) befunde.push(`${JSON.stringify(form)} -> ${grund}`);
+                  if (grund) befunde.push(`${schluessel} -> ${grund}`);
                 }
               }
             }
@@ -441,6 +457,8 @@ describe('chart-form — Gegenprobe am Format-Kern (AK26)', () => {
         }
       }
       expect(staende).toBeGreaterThan(1000);
+      expect(zusammengefasst).toBe(0);
+      expect(verschiedene.size).toBeGreaterThan(10);
       expect(befunde).toEqual([]);
     });
   }

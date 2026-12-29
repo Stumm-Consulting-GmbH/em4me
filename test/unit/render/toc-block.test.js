@@ -204,6 +204,18 @@ describe('Inhaltsverzeichnis-Block: Weg der Live-Ansicht (4T-002558)', () => {
     expect(liste.map((u) => u.zeile)).toEqual([5, 12, 16, 20, 23, 25, 31]);
   });
 
+  // 4T-003247 (Epic 3E-000498): zwei Formen, die der Lezer-Baum anders liest.
+  it.each([
+    ['Unterstreichung in einem Zitat', '> Erstes\n> ---\n\n## Zweites\n'],
+    ['Überschrift nach einer Zeile mit HTML', '<div>\n# Erstes\n\n## Zweites\n'],
+  ])('Parität: %s', (_name, rest) => {
+    const doc = `\`\`\`toc\n\`\`\`\n\n${rest}`;
+    const { quelle } = tocWidgetKontext(lezerState(doc), (s) => s);
+    const live = verzeichnisse(renderMarkdown('```toc\n```\n', 'de', { tocQuelle: quelle }))[0];
+    expect(live).toHaveLength(2);
+    expect(live).toEqual(verzeichnisse(renderMarkdown(doc, 'de'))[0]);
+  });
+
   it('Parität mit Nummerierung und Tiefe', () => {
     configureHeadingNumbering({ enabled: true, startLevel: 1 });
     const { quelle } = tocWidgetKontext(lezerState(FIXTURE), (s) => s);

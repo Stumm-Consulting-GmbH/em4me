@@ -61,7 +61,7 @@ function scanPerspectiveTable(lines) {
   };
   const maybeOpenFence = (text) => {
     const m = text.trimStart().match(/^([`~]{3,})/);
-    if (m) openFence = m[1][0];
+    if (m) openFence = m[1];
   };
 
   for (let n = headerLine + 1; n < lines.length; n++) {
@@ -69,7 +69,9 @@ function scanPerspectiveTable(lines) {
     const trimmed = line.trimStart();
     if (openFence) {
       const m = trimmed.match(/^([`~]+)\s*$/);
-      if (m && m[1][0] === openFence && m[1].length >= 3) openFence = null;
+      // 4T-003265: wie der Parser (perspective-table.js) schließt nur ein Zaun
+      // desselben Zeichens, der mindestens so lang ist wie der öffnende.
+      if (m && m[1][0] === openFence[0] && m[1].length >= openFence.length) openFence = null;
       continue;
     }
     if (trimmed.startsWith('|}')) {

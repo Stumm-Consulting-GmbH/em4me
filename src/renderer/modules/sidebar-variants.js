@@ -49,6 +49,10 @@ let areaName = null;
 // 4T-003186: Wurzel des Bereichs, aus dem `areaVariants` stammt. Der Name
 // reicht zur Unterscheidung nicht, zwei Bereiche können gleich heißen.
 let areaRootPath = null;
+// 4T-003268: Marke desselben Bereichs vom Hauptprozess. Sie geht mit jedem
+// Schreib-Befehl zurück; der Hauptprozess schreibt nur, wenn das Fenster dann
+// noch diesen Bereich zeigt.
+let areaToken = null;
 
 // 4T-003135 (Epic 3E-000488), 4T-003186 (Epic 3E-000492): Die Schreib-Aktionen
 // einer Liste laufen nacheinander, je Liste in einer eigenen Kette. Seit die
@@ -130,7 +134,16 @@ export function areaGroupLabel() {
 // über onWindowDisplayInfo, Broadcast sidebarVariants:changed, eigener
 // Schreib-Erfolg). Feuert das Änderungs-Event nur bei echter Änderung
 // (JSON-Vergleich, Muster refreshProfileResolution).
-export async function refreshAreaVariants() {
+//
+// 4T-003268: Das Neuladen reiht sich in die Schreib-Kette ein. Neben einem
+// laufenden Schreiben gelesen, konnte seine Antwort den älteren Stand tragen
+// und nach der Schreib-Antwort eintreffen; das Fenster zeigte dann kurz die
+// Liste ohne die eigene Änderung.
+export function refreshAreaVariants() {
+  return inBereichsSchreibKette(ladeBereichsVarianten);
+}
+
+async function ladeBereichsVarianten() {
   if (typeof api.sidebarVariantsGetConfig !== 'function') return;
   let res;
   try {
@@ -149,6 +162,7 @@ export async function refreshAreaVariants() {
   areaHasArea = nextHasArea;
   areaName = nextName;
   areaRootPath = res && res.rootPath ? res.rootPath : null;
+  areaToken = res && typeof res.areaToken === 'string' ? res.areaToken : null;
   areaVariants = nextList;
   if (changed) fireChanged();
 }
@@ -157,23 +171,25 @@ export async function refreshAreaVariants() {
 // nachziehen (der Broadcast erreicht zusätzlich alle übrigen Fenster).
 async function persistAreaVariants(nextList) {
   if (typeof api.sidebarVariantsSetAreaConfig !== 'function') return false;
-  const bereich = areaRootPath;
   let res;
   try {
-    res = await api.sidebarVariantsSetAreaConfig(nextList.map(cloneVariant));
+    // 4T-003268: Die Marke nennt den Bereich, aus dessen Liste `nextList`
+    // gebildet ist.
+    res = await api.sidebarVariantsSetAreaConfig(nextList.map(cloneVariant), areaToken);
   } catch (err) {
     console.warn('Bereichs-Varianten schreiben fehlgeschlagen:', err);
     res = null;
   }
   // 4T-003135: Fehlschlag mit Grund in der Statusleiste statt nur im Protokoll.
+  // 4T-003268: Auch die Abweisung des Hauptprozesses wegen eines
+  // Bereichs-Wechsels (`area-changed`) kommt hier an und nennt ihren Grund.
   if (!schreibenGelungen(res)) {
     meldeSchreibFehlschlag('sidebarVariants.saveFailed', res);
     return false;
   }
-  // 4T-003186: Hat der Bereich während des Schreibens gewechselt, gehört die
-  // Antwort dem alten. Übernommen trüge die nächste Aktion dessen Liste in den
-  // neuen Bereich.
-  if (areaRootPath !== bereich) return true;
+  // 4T-003268: Während des Schreibens wechselt der Bereich des Fensters nicht
+  // mehr, weil auch das Neuladen in der Schreib-Kette steht; die Antwort gehört
+  // deshalb stets dem Bereich der Liste.
   areaVariants = normalizeSidebarVariantList(res.config);
   fireChanged();
   return true;
@@ -182,9 +198,15 @@ async function persistAreaVariants(nextList) {
 // 4T-003186: Reiht eine Bereichs-Aktion ein und merkt den Bereich, für den sie
 // ausgelöst wurde. Ist beim Antritt ein anderer Bereich geöffnet, endet sie
 // ohne Schreiben mit `fehlschlag`.
+// 4T-003268: Das meldet sie wie ein misslungenes Speichern, mit dem Grund; der
+// Anwender hielte die Aktion sonst für ausgeführt.
 function aendereBereichsListe(fehlschlag, glied) {
   const bereich = areaRootPath;
-  return inBereichsSchreibKette(() => (areaRootPath === bereich ? glied() : fehlschlag));
+  return inBereichsSchreibKette(() => {
+    if (areaRootPath === bereich) return glied();
+    meldeSchreibFehlschlag('sidebarVariants.saveFailed', { ok: false, code: 'area-changed' });
+    return fehlschlag;
+  });
 }
 
 export async function saveAreaVariant(name) {

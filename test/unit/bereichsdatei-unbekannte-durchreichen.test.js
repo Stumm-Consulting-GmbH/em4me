@@ -399,7 +399,7 @@ describe('Schreibwege der übrigen sechs Abschnitte an einer echten Bereichsdate
     };
     const kanaele = new Map();
     const handle = (kanal, fn) => kanaele.set(kanal, fn);
-    const kanal = (name, wert) => kanaele.get(name)({}, wert);
+    const kanal = (name, ...werte) => kanaele.get(name)({}, ...werte);
     return { root, cfg, lesen, deps, handle, kanal };
   }
 
@@ -458,7 +458,9 @@ describe('Schreibwege der übrigen sechs Abschnitte an einer echten Bereichsdate
     expect(sicht.map((v) => v.id)).toEqual(['a']);
     sicht[0].name = 'A2';
 
-    expect((await kanal('sidebarVariants:setAreaConfig', sicht)).ok).toBe(true);
+    // 4T-003268: Der Schreib-Kanal verlangt die Marke des Bereichs aus getConfig.
+    const marke = (await kanal('sidebarVariants:getConfig')).areaToken;
+    expect((await kanal('sidebarVariants:setAreaConfig', sicht, marke)).ok).toBe(true);
 
     const nachher = lesen();
     expect(nachher.sidebarLayouts.map((v) => v.id)).toEqual(['a', 'x']);

@@ -123,6 +123,7 @@ In the **split view** and in **live mode** the grid is directly editable as long
 - **Rows**: The button below the table appends a row at the end of the data; the × symbol at the start of a row deletes it.
 - Cells of computed columns are not editable; entries in their input columns update them immediately.
 - A table with structural errors (see below) cannot be edited in the grid until the error is fixed in the source. The same applies to a table with a private comment outside a cell, for example on a line of its own in the block or at the end of the `columns:` line ([Inline constructs](inline.md), section «Comments»); it is displayed normally but can only be edited in the source. The status bar names the reason: for a structural error after a click in a cell, for a private comment after a click in a cell, `Enter` or `F2` on a cell, or a click on the row buttons.
+- A table inside a quote, a callout (`> [!note]`), a list item or a definition list cannot be edited in the grid: a change is rejected with the message "Data table not unambiguously found in the source, change discarded". Such a table is changed in the source. In a container block (`::: note`, also as a neutral box) and in a multi-column block it stays editable.
 
 ## Sorting and filtering (view)
 

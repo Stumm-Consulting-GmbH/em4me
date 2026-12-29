@@ -27,7 +27,9 @@
 //
 // describe-Titel tragen die Matrix-Kennungen der beiden Katalog-Zeilen der
 // Stufe 3 (4T-001960): F-330 «Einstellungen der Tafel» für KB-15 bis KB-17,
-// F-331 «Karten und Notizen» für KB-18 bis KB-23, KB-24 beide.
+// F-331 «Karten und Notizen» für KB-18 bis KB-23, KB-24 beide. KB-26
+// (4T-002843) hält die Verfügbarkeit der schreibenden Befehle im Lese-Zustand;
+// KB-25 steht in kanban-ziehen.spec.js.
 'use strict';
 
 const fs = require('node:fs');
@@ -45,6 +47,7 @@ const {
 } = require('../helpers/eingabe');
 const { SEL } = require('../helpers/selectors');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
+const { menuZustand, menuEintrag } = require('../helpers/menu-zustand');
 
 const PANE0 = '.pane-group[data-pane="0"]';
 const TAFEL = `${PANE0} .pane-kanban .kanban-tafel`;
@@ -868,6 +871,85 @@ test.describe('KB-24: Erweiterung «Kanban» aus — Abschnitt und Kommandos der
       await zurueckZurTafelDokument(page);
       expect(await paletteTreffer(page, 'Einstellungen dieser Tafel')).toBe(0);
       expect(await paletteTreffer(page, 'Notiz aus Karte erzeugen')).toBe(0);
+      expect(fs.readFileSync(datei, 'utf8')).toBe(vorher);
+    } finally {
+      await closeApp(app, userData, { force: true });
+      raeumeAuf(dir);
+    }
+  });
+});
+
+// Die Befehle der offenen Tafel mit ihrer deutschen Beschriftung im Menü.
+const MENUE_SCHREIBEND = [
+  'Karte auf der Tafel anlegen',
+  'Karte auf der Tafel archivieren',
+  'Spalte auf der Tafel anlegen',
+  'Einstellungen dieser Tafel…',
+];
+const MENUE_ANZEIGE = ['Tags am Kartenfuß', 'Termine relativ anzeigen'];
+// Die Palette führt zusätzlich «Notiz aus Karte erzeugen…» (ohne Menü-Eintrag).
+const PALETTE_SCHREIBEND = [...MENUE_SCHREIBEND, 'Notiz aus Karte erzeugen…'];
+
+async function menueFreigaben(app, beschriftungen) {
+  const zustand = await menuZustand(app, '');
+  return beschriftungen.map((b) => menuEintrag(zustand, b)?.enabled ?? null);
+}
+
+// Die Palette öffnen und den einen Treffer eines Befehls liefern; sie bleibt
+// offen, damit der Fall den Eintrag auch auslösen kann.
+async function paletteEintrag(page, text) {
+  await pressUntilVisible(page, 'Control+k', page.locator(PALETTE));
+  await page.locator(PALETTE_FILTER).fill(text);
+  const eintrag = page.locator(PALETTE_ITEM, { hasText: text });
+  await expect(eintrag).toHaveCount(1);
+  return eintrag;
+}
+
+async function schliessePalette(page) {
+  await page.keyboard.press('Escape');
+  await expect(page.locator(PALETTE)).toBeHidden();
+}
+
+test.describe('KB-26: schreibende Befehle der Tafel nur im Bearbeitungs-Zustand wählbar (F-330)', () => {
+  test('im Lese-Zustand sind sie in Menü und Palette ausgegraut, die Anzeige-Schalter nicht; nach dem Einschalten des Bearbeitens wirken sie', async () => {
+    const dir = machVerzeichnis();
+    const vorher = tafelText(['- [ ] Erste Karte #projekt']);
+    const datei = schreibe(dir, 'Tafel.md', vorher);
+    const { app, page, userData } = await launchApp({ args: [datei] });
+    try {
+      await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      await oeffneTafel(app, page);
+      await expect(page.locator(TAFEL)).not.toHaveAttribute('data-aenderbar', 'true');
+
+      // --- Lese-Zustand: Menü ----------------------------------------------
+      // Gepollt, weil der Ansichts-Wechsel das Menü erst nachzieht.
+      await expect.poll(() => menueFreigaben(app, MENUE_ANZEIGE)).toEqual([true, true]);
+      expect(await menueFreigaben(app, MENUE_SCHREIBEND)).toEqual([false, false, false, false]);
+
+      // --- Lese-Zustand: Palette -------------------------------------------
+      for (const text of PALETTE_SCHREIBEND) {
+        await expect(await paletteEintrag(page, text)).toHaveClass(/\bunavailable\b/);
+        await schliessePalette(page);
+      }
+      for (const text of MENUE_ANZEIGE) {
+        await expect(await paletteEintrag(page, text)).not.toHaveClass(/\bunavailable\b/);
+        await schliessePalette(page);
+      }
+
+      // --- Bearbeitungs-Zustand: wählbar, und der Dialog öffnet sich --------
+      await macheAenderbar(page);
+      await expect
+        .poll(() => menueFreigaben(app, MENUE_SCHREIBEND))
+        .toEqual([true, true, true, true]);
+      expect(await menueFreigaben(app, MENUE_ANZEIGE)).toEqual([true, true]);
+      for (const text of PALETTE_SCHREIBEND) {
+        await expect(await paletteEintrag(page, text)).not.toHaveClass(/\bunavailable\b/);
+        await schliessePalette(page);
+      }
+      await (await paletteEintrag(page, 'Einstellungen dieser Tafel…')).click();
+      await expect(page.locator(DIALOG)).toBeVisible();
+      await page.locator(`${DIALOG} [data-aktion="abbrechen"]`).click();
+      await expect(page.locator(DIALOG)).toHaveCount(0);
       expect(fs.readFileSync(datei, 'utf8')).toBe(vorher);
     } finally {
       await closeApp(app, userData, { force: true });

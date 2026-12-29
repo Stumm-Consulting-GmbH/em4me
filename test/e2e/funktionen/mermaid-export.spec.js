@@ -16,6 +16,7 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
+const { warteAufText } = require('../helpers/dateien');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
 
 const FIXTURE = path.resolve(__dirname, '..', '..', 'fixtures', 'funktionen', 'mermaid-export.md');
@@ -226,6 +227,124 @@ test.describe('ME-05: Die exportierte Datei zeigt ihre Diagramme', () => {
       await expect(page.locator(SEL.markdownBody0 + ' th[scope="row"]')).toHaveCount(1);
     } finally {
       await closeApp(zweiteSitzung.app, zweiteSitzung.userData, { force: true });
+    }
+  });
+});
+
+// 4T-003239 (Epic 3E-000498): Ein Diagramm entsteht in der Mess-Fläche und
+// nicht in der Ansicht. Die Attrappe der Unit-Prüfung kennt keine Textmaße;
+// ob die Mess-Fläche mit dem echten Mermaid richtig misst, zeigt nur dieser
+// Fall. Das dunkle Schema sorgt dafür, dass der Zwischenspeicher der Anzeige
+// dem Export nichts liefert: Er zeichnet jedes Bild selbst.
+const DIAGRAMM_ARTEN = {
+  flowchart: ['graph LR', '  A[Anfang] -->|weiter| B{Entscheidung}', '  B -->|nein| C[Ende]'],
+  sequence: ['sequenceDiagram', '  Anna->>Ben: Frage', '  Ben-->>Anna: Antwort'],
+  class: [
+    'classDiagram',
+    '  class Tier {',
+    '    +String name',
+    '    +laufen()',
+    '  }',
+    '  Tier <|-- Hund : ist',
+  ],
+  state: [
+    'stateDiagram-v2',
+    '  [*] --> Offen',
+    '  Offen --> Fertig : erledigt',
+    '  Fertig --> [*]',
+  ],
+  gantt: [
+    'gantt',
+    '  dateFormat YYYY-MM-DD',
+    '  section Bau',
+    '  Entwurf :a1, 2026-01-01, 10d',
+    '  Umsetzung :after a1, 20d',
+  ],
+  pie: ['pie title Anteile', '  "Eins" : 40', '  "Zwei" : 60'],
+};
+const OHNE_MASSE =
+  /\s(?:transform|d|x|y|width|height|viewBox|points)="[^"]*(?:NaN|undefined)[^"]*"/;
+
+test.describe('ME-06: Diagramme entstehen mit ihren Maßen', () => {
+  test('bei leerem Zwischenspeicher ist jede Diagramm-Art im Export unverzerrt', async () => {
+    const arbeit = makeWorkDir();
+    const quelle = path.join(arbeit, 'arten.md');
+    const zaun = '```';
+    const bloecke = Object.values(DIAGRAMM_ARTEN).map((z) =>
+      [zaun + 'mermaid', ...z, zaun, ''].join('\n'),
+    );
+    fs.writeFileSync(quelle, ['# Arten', '', ...bloecke, 'Schluss.', ''].join('\n'));
+    const { app, page, userData } = await launchApp({ args: [quelle] });
+    try {
+      await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await sendMenuChannel(app, 'menu:viewChange', 'rendered');
+      const inhalt = await exportiere(app, page, path.join(arbeit, 'export.md'));
+      const bilder = eingebrannteBilder(inhalt);
+      expect(bilder).toHaveLength(Object.keys(DIAGRAMM_ARTEN).length);
+      Object.keys(DIAGRAMM_ARTEN).forEach((art, i) => {
+        expect(OHNE_MASSE.exec(bilder[i]), art).toBeNull();
+        const kasten = /viewBox="([^"]+)"/.exec(bilder[i]);
+        expect(kasten, art).not.toBeNull();
+        const [, , breite, hoehe] = kasten[1].split(/\s+/).map(Number);
+        expect(breite, `${art}: Breite`).toBeGreaterThan(60);
+        expect(hoehe, `${art}: Höhe`).toBeGreaterThan(40);
+      });
+    } finally {
+      await closeApp(app, userData, { force: true });
+    }
+  });
+});
+
+// 4T-003239: Der HTML-Export geht durch die Druck-Vorbereitung. Sie zeichnet
+// die Diagramme im hellen Schema neu, während die Druck-Regel alles außer dem
+// Pane-Container verbirgt, auch den Ort der Mess-Fläche. Die Sitzung startet
+// dunkel: Der Zwischenspeicher kennt damit kein helles Bild, und jedes Bild
+// der Datei ist im Druck-Zustand entstanden.
+test.describe('ME-07: Diagramme entstehen auch im Druck-Zustand mit ihren Maßen', () => {
+  test('aus dem dunklen Schema ist jede Diagramm-Art im HTML-Export hell und unverzerrt', async () => {
+    const arten = Object.keys(DIAGRAMM_ARTEN);
+    const arbeit = makeWorkDir();
+    const quelle = path.join(arbeit, 'arten.md');
+    const ziel = path.join(arbeit, 'export.html');
+    const zaun = '```';
+    const bloecke = Object.values(DIAGRAMM_ARTEN).map((z) =>
+      [zaun + 'mermaid', ...z, zaun, ''].join('\n'),
+    );
+    fs.writeFileSync(quelle, ['# Arten', '', ...bloecke, 'Schluss.', ''].join('\n'));
+    const { app, page, userData } = await launchApp({
+      args: [quelle],
+      settings: { language: 'de', themePref: 'dark' },
+    });
+    // Die Textfarbe des Bildes: die erste Füllung in seinem Stil-Block.
+    const textfarbe = (svg) => (/<style[^>]*>[^{]*\{[^}]*?fill:([^;}]+)/.exec(svg) || [])[1];
+    try {
+      await expect(page.locator(SEL.tabs0).first()).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await sendMenuChannel(app, 'menu:viewChange', 'rendered');
+      const anzeige = page.locator(SEL.markdownBody0 + ' .mermaid-block > svg');
+      await expect(anzeige).toHaveCount(arten.length, { timeout: 30000 });
+      const dunkel = await anzeige.first().evaluate((el) => el.outerHTML);
+      await stubSaveDialog(app, ziel);
+      await sendMenuChannel(app, 'menu:exportHtml');
+      const inhalt = await warteAufText(ziel, '</html>', { timeout: 30000 });
+      const bilder = [
+        ...inhalt.matchAll(/class="[^"]*mermaid-block[^"]*"[^>]*>\s*(<svg[\s\S]*?<\/svg>)/g),
+      ].map((m) => m[1]);
+      expect(bilder).toHaveLength(arten.length);
+      expect(textfarbe(dunkel)).toBeTruthy();
+      expect(textfarbe(bilder[0])).toBeTruthy();
+      expect(textfarbe(bilder[0])).not.toBe(textfarbe(dunkel));
+      arten.forEach((art, i) => {
+        expect(OHNE_MASSE.exec(bilder[i]), art).toBeNull();
+        const kasten = /viewBox="([^"]+)"/.exec(bilder[i]);
+        expect(kasten, art).not.toBeNull();
+        const [, , breite, hoehe] = kasten[1].split(/\s+/).map(Number);
+        expect(breite, `${art}: Breite`).toBeGreaterThan(60);
+        expect(hoehe, `${art}: Höhe`).toBeGreaterThan(40);
+      });
+    } finally {
+      await closeApp(app, userData, { force: true });
     }
   });
 });

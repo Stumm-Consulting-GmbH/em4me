@@ -82,6 +82,21 @@ import { applyLanguageChange } from './app-language.js';
 import { applyPanelButtonOrder } from './app-extension-runtime.js';
 
 /**
+ * 4T-002322 (Epic 3E-000499): Ein Mausklick auf einen Panel-Knopf der
+ * Statusleiste nimmt den Fokus nicht an sich. Sonst verlöre das offene
+ * Eingabefeld der Seitenleiste ihn schon vor dem Umschalten, und der Erhalt in
+ * panels.js käme zu spät. Die Tastatur-Bedienung der Knöpfe bleibt unberührt.
+ *
+ * @param {HTMLElement|null} leiste Segment der Panel-Knöpfe (`.source-toggles`).
+ */
+export function halteFokusBeimPanelKnopf(leiste) {
+  if (!leiste) return;
+  leiste.addEventListener('mousedown', (event) => {
+    if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
+  });
+}
+
+/**
  * Verdrahtet Statusbar, Modale und Panel-Zugaenge (erster Teil der
  * bindUi-Sequenz).
  */
@@ -166,6 +181,7 @@ export function bindAppUi() {
     });
   }
 
+  halteFokusBeimPanelKnopf(document.querySelector('.source-toggles'));
   // 4T-000014: Statusbar-Toggle fuer Outline-Panel der aktiven Spalte.
   const btnOutline = $('#btn-outline');
   if (btnOutline) {

@@ -48,6 +48,7 @@ const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/re
 const { pathCompareKey } = require('../../shared/platform.js');
 const { ART_LOESCHEN, LAGEN } = require('./record-auftrag-pruefung.js');
 const { datensatzVon } = require('./record-auftrag-plan.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { tabellenName } = require('./table-catalog.js');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
 const {
@@ -306,7 +307,17 @@ async function pruefe({ bereichsWurzel, schritte, bestaende, tabellenSicht, fsp 
         continue;
       }
       const treffer = abhaengigeDatensaetze(tabelle, felder, geloescht);
-      if (treffer.kennungen.length === 0) continue;
+      if (treffer.kennungen.length === 0) {
+        // 4T-003494: Kein sichtbarer Verweis, aber eine Datei fehlt. Ob darin
+        // einer steht, ist offen, und offen heißt abweisen.
+        const fehlt = teilFehltLage(tabelle.bestand);
+        if (fehlt !== null) {
+          const { datei } = fehlt;
+          const zieltabelle = tabelle.name;
+          befunde.push(regelBefund(REGEL_LAGEN.teilFehlt, { ...stelle, zieltabelle, datei }));
+        }
+        continue;
+      }
       befunde.push(
         regelBefund(REGEL_LAGEN.loeschenAbhaengige, {
           ...stelle,

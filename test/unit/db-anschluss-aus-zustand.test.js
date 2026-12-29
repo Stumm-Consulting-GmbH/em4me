@@ -69,6 +69,7 @@ import { backlinksFor, releaseRoot, rootForActiveFile } from '../../src/main/bac
 import { datensatzTreffer } from '../../src/main/area/area-search-records.js';
 import { loeseDatensatzVerweis } from '../../src/main/index/datensatz-verweis-aufloesung.js';
 import { registerDatabaseIpc } from '../../src/main/ipc/database.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -201,10 +202,7 @@ async function bereich() {
   fs.writeFileSync(notiz, 'Siehe [[Library#^r-1]].', 'utf8');
   let r = backlinksFor(notiz);
   openRoots.add(rootForActiveFile(notiz));
-  for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    r = backlinksFor(notiz);
-  }
+  r = await bisIndexSteht(r, () => backlinksFor(notiz));
   expect(r.status).toBe('ready');
   const indexWurzel = rootForActiveFile(notiz);
   return { wurzel, indexWurzel, kopf, sicht: indexes.get(indexWurzel) };

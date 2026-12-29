@@ -11,8 +11,8 @@ El linter marca discretamente diez defectos típicos en el editor (vistas Códig
 | URL desnuda | `Ver https://example.org al respecto.` | `Ver [el ejemplo](https://example.org) al respecto.` |
 | Texto de enlace vacío | `[](https://example.org)` | `[Ejemplo](https://example.org)` |
 | Texto alternativo ausente | `![](imagen.png)` | `![Boceto de arquitectura](imagen.png)` |
-| Enlace wiki sin destino | `[[Nombre-erróneo]]` | `[[Plan de proyecto]]` (archivo existente) |
-| Ancla wiki rota | `[[Plan de proyecto#Falta]]` | `[[Plan de proyecto#Hitos]]` (ancla existente) |
+| Enlace o incrustación sin destino | `[[Nombre-erróneo]]`, `![[falta.png]]`, `[Texto](falta.md)` | `[[Plan de proyecto]]` (archivo existente) |
+| Ancla rota | `[[Plan de proyecto#Falta]]`, `[Texto](<Plan de proyecto.md#falta>)` | `[[Plan de proyecto#Hitos]]` (ancla existente) |
 | El nombre coincide con varios archivos | `[[Acta]]` (`Proyecto-A/Acta.md` y `Proyecto-B/Acta.md` en el área) | `[[Proyecto-A/Acta]]` (ruta en el enlace) |
 | Nombre de registro ambiguo | `[[Personen#^Anna Muster]]` (dos registros con esta forma de visualización) | `[[Personen#^r-00042]]` (identificador del registro buscado) |
 | Un ancla de bloque oculta un registro | `[[Personen#^Bert]]` (ancla de bloque `^Bert` en el archivo de tabla) | `[[Personen#^r-00002]]` (identificador del registro) |

@@ -73,6 +73,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const path = require('node:path');
 const { computeLineReplacement } = require('../documents/task-line-edit.js');
 const {
   inDerReihe,
@@ -81,6 +82,7 @@ const {
   mitErneutemVersuch,
   MELDUNGS_SCHLUESSEL,
 } = require('../documents/schreib-reihe');
+const { KEIN_UTF8 } = require('../documents/text-bytes');
 const { abweisungsText } = require('../database/definitions-schutz');
 const { readPartLine } = require('../../shared/document-parts');
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
@@ -129,9 +131,11 @@ function zeileImGanzen(stand, pfad, zeile) {
 
 /**
  * Der Satz eines Ausgangs der Schreib-Reihe in der Sprache des Fensters:
- * gemeinsamer Satz für «belegt» und den wiederholten Zusammenstoß, der Satz
+ * gemeinsamer Satz für «belegt», den wiederholten Zusammenstoß und eine Datei
+ * ohne UTF-8, der Satz
  * des Speicherns mit Rolle und Tabelle für eine Abweisung des
- * Definitions-Schutzes (4T-002906, Kapitel «Verhalten bei einer Abweisung»).
+ * Definitions-Schutzes (4T-002906, Kapitel «Verhalten bei einer Abweisung»), der
+ * Grund mit dem Datei-Namen für eine nicht gelungene Sicherung (4T-003504).
  *
  * @param {object} ausgang Ergebnis mit `ok: false` und `reason`.
  * @param {(key: string) => string} t Übersetzung.
@@ -139,8 +143,14 @@ function zeileImGanzen(stand, pfad, zeile) {
  */
 function meldungFuer(ausgang, t) {
   const reason = ausgang && ausgang.reason;
-  if (reason === 'busy' || reason === 'collision') return t(MELDUNGS_SCHLUESSEL[reason]);
+  // 4T-003456: dazu `keinUtf8`, eine Datei, die nicht in UTF-8 vorliegt.
+  if (Object.hasOwn(MELDUNGS_SCHLUESSEL, String(reason))) return t(MELDUNGS_SCHLUESSEL[reason]);
   if (reason === 'definitionAbgewiesen') return abweisungsText(ausgang.urteil || {}, t);
+  // 4T-003504: derselbe Satz wie im Lauf-Protokoll der Workflows.
+  if (reason === 'sicherung') {
+    const satz = t(`workflow.fehlschlag.backupFailed-${ausgang.grund}`);
+    return satz.replace('{path}', () => ausgang.name);
+  }
   return null;
 }
 
@@ -184,6 +194,7 @@ function createAufgabenZeileSchreiben({
     const aufgeloest = await kopfPfadVon(root, filePath, filePath);
     if (!aufgeloest.ok) return { ok: false, error: aufgeloest.code };
     const stand = await liesStand(root, { abs: aufgeloest.kopf });
+    if (stand.code === KEIN_UTF8) return { ok: false, reason: KEIN_UTF8 };
     if (!stand.ok) return { ok: false, error: stand.code };
     const weitere = await fehlendePlaetze(stand, aufgeloest.kopf, gehalten);
     if (weitere.length > 0) return { ok: false, weitere };
@@ -252,6 +263,10 @@ function createAufgabenZeileSchreiben({
       // weiteren Versuch aus.
       if (err && err.baustein) return err.baustein;
       if (err && err.grenze) return { ok: false, error: 'outsideArea' };
+      // 4T-003504: Der alte Stand ließ sich nicht sichern, geschrieben ist kein Teil.
+      if (err && err.sicherung) {
+        return { ok: false, reason: 'sicherung', grund: err.grund, name: path.basename(kopf) };
+      }
       return { ok: false, error: fehlerText(err) };
     }
   }
@@ -290,7 +305,7 @@ function createAufgabenZeileSchreiben({
    * @returns {Promise<object>} `{ ok: true, line }` mit der Zeile im geschriebenen
    *   Stand, bei einem geteilten Dokument im zusammengesetzten; `{ ok: false,
    *   reason }` bei `missing` oder `ambiguous`; `{ ok: false, reason, message }`
-   *   bei `busy`, `collision` und `definitionAbgewiesen`; sonst
+   *   bei `busy`, `collision`, `keinUtf8`, `definitionAbgewiesen` und `sicherung`; sonst
    *   `{ ok: false, error }`.
    */
   async function schreibeAufgabenZeile(owner, root, params, bereichsWurzel = null) {

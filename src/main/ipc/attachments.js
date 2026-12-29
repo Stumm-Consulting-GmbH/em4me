@@ -16,6 +16,7 @@ const { abschnittSetzen } = require('../../shared/unbekannte-durchreichen');
 const { isInsideArea, innersteBereichsWurzel } = require('../area/area-path');
 // 4T-003181: ein geteiltes Dokument als Anlage ganz und eigenständig ablegen.
 const { leseEigenstaendig } = require('../documents/eigenstaendiger-text');
+const { KEIN_UTF8 } = require('../documents/text-bytes');
 // 4T-002949 (Story 4S-001088): Eine abgelegte Tabellen-Datei oder ein
 // abgelegter Steckbrief ist eine neue Definition.
 const { pruefeNeueDefinition, pruefeKarteiAblage } = require('../database/neue-definition');
@@ -199,6 +200,13 @@ function registerAttachmentsIpc(handle, deps) {
       if (ganz && !ganz.ok && ganz.code === 'parts-missing') {
         return { ok: false, error: 'parts-missing', fehlend: ganz.fehlend };
       }
+      // 4T-003456: Ein Teil liegt nicht in UTF-8 vor; die Kopf-Datei allein wäre
+      // keine Anlage. Eine ungeteilte Datei wird weiter Byte für Byte kopiert.
+      if (ganz && ganz.code === KEIN_UTF8) return { ok: false, error: KEIN_UTF8 };
+      // Jeder andere Lesefehler hält ebenso an: Ob die Datei zu einem geteilten
+      // Dokument gehört, ist dann offen, und die Kopf-Datei allein darf nie
+      // als Anlage liegen.
+      if (ganz && !ganz.ok) return { ok: false, error: ganz.error || ganz.code };
       const text = await abgelegterText(ziel, ganz, quellPfad, daten);
       // Zweitblick Runde 2: Die Bereichs-Wurzel gilt nur für ein Ziel im
       // Bereich; sonst ist es die Wurzel des Ablage-Orts, wie ohne Bereich.

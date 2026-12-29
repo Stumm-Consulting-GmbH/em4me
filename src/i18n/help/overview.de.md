@@ -31,7 +31,7 @@ Willkommen im Handbuch von EM4me. Diese Überblicksseite ist der Einstieg; jeder
 
 - [Aufgaben-Listen](tasks.md) — Task-Listen mit Standard- und erweiterten Status.
 - [Erinnerungen](reminders.md) — Melde-Zeitpunkte auf Aufgaben mit ⏰: Benachrichtigungs- und Nachhol-Dialog in allen Fenstern mit Herkunfts-Angabe, Erinnerungs-Liste; die Meldung läuft nur bei laufender App.
-- [Ereignisse](events.md) — Termine, Geburtstage und Jahrestage im Dokument: Ereignis-Block mit Zeitdifferenz-Staffelung, Meilensteinen, Filtern und vier Ansichten, Aggregation über Frontmatter, Verknüpfungen.
+- [Ereignisse](events.md) — Termine, Geburtstage und Jahrestage im Dokument: Ereignis-Block mit Zeitdifferenz-Staffelung, Meilensteinen, Filtern und sechs Ansichten, Aggregation über Frontmatter, Verknüpfungen.
 - [Kalender-Systeme](custom-calendars.md) — frei definierbare Zeitrechnungen je Bereich: Blöcke mit parallelen Kalendern, Ebenen mit fünf Beziehungs-Typen, Epochen, Umrechnung, mitgelieferte Vorlagen, Wert-Syntax im Dokument und Picker.
 
 ## Metadaten, Daten und Abfragen

@@ -16,7 +16,9 @@
 // Eintrag des nun gezeigten Reiters. Aktivierungen, die
 // kein Wechsel des Anwenders sind (Rückfrage vor dem Schließen, Verschieben in
 // die andere Spalte, Schritte aus «Zurück» und «Vor»), stehen in der Hülle
-// `ohneVerlauf`.
+// `ohneVerlauf`. Die Hülle umschließt nur synchrone Abschnitte: Wer vorher
+// etwas abwartet (Lesen der Datei), legt sie erst danach um die Aktivierung.
+// So entstehen Einträge für das, was der Anwender während des Wartens tut.
 //
 // **Sprünge im Dokument** (`merkeSprung`, `merkeSprungZiel`): Anker, Zeile,
 // Rückverweis, Inhaltsverzeichnis und Suchtreffer-Liste tragen vor dem Sprung
@@ -27,7 +29,9 @@
 // **Zurück und Vor** (`geheZurueck`, `geheVor`): Der Reiter des Ziel-Eintrags
 // kommt in seiner Spalte nach vorn, ein geschlossenes Dokument öffnet in der
 // aktiven Spalte; die Stelle stellt `stelleHer` der Lese-Position her. Nicht
-// mehr vorhandene Orte werden entfernt, übersprungen und gezählt.
+// mehr vorhandene Orte werden entfernt, übersprungen und gezählt. Hat sich der
+// Anwender bewegt, während das Ziel öffnete, ist die Ankunft ein gewöhnlicher
+// Besuch hinter seiner Bewegung.
 //
 // Den Fenster-Zustand und die Bedienung bekommt das Modul gereicht
 // (`verdrahteNavigationsVerlauf`, aufgerufen in `src/renderer/renderer.js`):
@@ -241,25 +245,17 @@ function trageVerlassenenEin(paneIdx) {
 // --- Hülle -----------------------------------------------------------------------
 
 /**
- * Führt `fn` aus, ohne dass eine Aktivierung darin einen Eintrag anlegt.
- * Liefert `fn` ein Versprechen, gilt die Hülle bis zu dessen Ende.
+ * Führt `fn` aus, ohne dass eine Aktivierung darin einen Eintrag anlegt. Die
+ * Hülle endet mit der Rückkehr von `fn`, auch wenn es ein Versprechen liefert:
+ * Über ein Warten hinweg verschluckte sie die Bewegungen des Anwenders.
  */
 export function ohneVerlauf(fn) {
   aus += 1;
-  let ergebnis;
   try {
-    ergebnis = fn();
-  } catch (err) {
+    return fn();
+  } finally {
     aus -= 1;
-    throw err;
   }
-  if (ergebnis && typeof ergebnis.then === 'function') {
-    return Promise.resolve(ergebnis).finally(() => {
-      aus -= 1;
-    });
-  }
-  aus -= 1;
-  return ergebnis;
 }
 
 // --- Verlassen und Ankommen ------------------------------------------------------
@@ -307,7 +303,9 @@ export function merkeAnkunft() {
 /**
  * Ersetzen des Inhalts eines Reiters (`tab-ersetzen.js`) ist ein Wechsel des
  * gezeigten Dokuments, bei dem das Reiter-Objekt bleibt. `vorher` läuft, solange
- * die Spalte noch die alte Datei zeigt: Ihr Eintrag bekommt ihre Stelle.
+ * die Spalte noch die alte Datei zeigt: Ihr Eintrag bekommt ihre Stelle. Ist
+ * der ersetzte Reiter verdeckt, reicht der Aufrufer die aktive Spalte; verlassen
+ * wird dann das Dokument, das sie zeigt.
  * `nachher` läuft nach der Aktivierung, die selbst in `ohneVerlauf` steht: Der
  * Eintrag der neuen Datei entsteht mit ihrer offenen Stelle.
  */
@@ -397,6 +395,13 @@ async function istVorhanden(pfad) {
   return true;
 }
 
+// Steht der Zeiger noch auf dem Ziel des laufenden Schritts? Wenn nicht, hat
+// der Anwender sich bewegt, während das Ziel geprüft oder gelesen wurde.
+function stehtAuf(ziel) {
+  const akt = verlauf.aktueller();
+  return !!akt && akt.schluessel === ziel.schluessel;
+}
+
 // Zeigt den Ort eines Eintrags; liefert false, wenn es ihn nicht mehr gibt.
 async function zeige(ziel) {
   const offen = findeReiter(ziel.schluessel);
@@ -411,13 +416,25 @@ async function zeige(ziel) {
   if (!ziel.pfad || !(await istVorhanden(ziel.pfad))) return false;
   try {
     // Ohne Stelle öffnet das Dokument an seiner gemerkten Lese-Position.
-    await ohneVerlauf(() => zugang.oeffne(aktiveSpalte(), ziel.pfad, { zielFolgt: !!ziel.stelle }));
+    // `ohneVerlauf` gilt allein der Aktivierung dieses Aufrufs, nicht dem Lesen.
+    await zugang.oeffne(aktiveSpalte(), ziel.pfad, {
+      zielFolgt: !!ziel.stelle,
+      ohneVerlauf: true,
+    });
   } catch (err) {
     console.warn('Verlauf: Dokument nicht zu öffnen:', ziel.pfad, err);
     return false;
   }
   const geoeffnet = findeReiter(ziel.schluessel);
   if (!geoeffnet) return false;
+  const spalte = spalten()[geoeffnet.paneIdx];
+  // Nach einer Bewegung des Anwenders ist die Ankunft ein gewöhnlicher Besuch,
+  // sonst stimmten Zeiger und gezeigtes Dokument nicht überein. Ein Reiter, der
+  // verdeckt blieb (offene Zell-Eingabe), ist nicht angekommen.
+  if (!stehtAuf(ziel) && spalte.activeIndex === geoeffnet.tabIdx) {
+    frisch = null;
+    verlauf.besuche(eintragFuer(spalte.tabs[geoeffnet.tabIdx], ziel.stelle));
+  }
   stelleHer(geoeffnet.paneIdx, ziel.stelle);
   return true;
 }
@@ -463,6 +480,9 @@ async function schritt(vorwaerts) {
         break;
       }
       fehlend.add(ziel.schluessel);
+      // Der Anwender ist inzwischen selbst weitergegangen: Er bleibt dort, statt
+      // von seinem neuen Ort aus noch einen Schritt versetzt zu werden.
+      if (!stehtAuf(ziel)) break;
     }
   } finally {
     if (fehlend.size > 0) verlauf.entferneWo((e) => fehlend.has(e.schluessel));

@@ -75,6 +75,10 @@ const REGEL_LAGEN = Object.freeze({
   // Eine andere Tabelle, die die Regel lesen muss, hat eine Datei, die nur dem
   // Namen nach zu ihr gehört. Der Befund nennt `zieltabelle` und `datei`.
   teilPasstNicht: 'regelTeilPasstNicht',
+  // 4T-003494: Einer Tabelle, die die Regel lesen muss, fehlt eine Datei; ob
+  // der Verweis, sein Ziel oder derselbe Schlüssel darin steht, ist offen. Der
+  // Befund nennt `zieltabelle` und `datei`.
+  teilFehlt: 'regelTeilFehlt',
   // Die Ziel-Tabelle hat einen mehrteiligen Schlüssel; ein Verweis über den
   // Schlüssel-Wert ist dann nicht eindeutig auflösbar.
   verweisSchluesselMehrteilig: 'regelVerweisSchluesselMehrteilig',

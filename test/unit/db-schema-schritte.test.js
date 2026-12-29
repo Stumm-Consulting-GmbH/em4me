@@ -45,6 +45,7 @@ import {
   leseSchemaSchritte,
   schemaStandVon,
 } from '../../src/shared/database/schema-schritte.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const backlinks = require_('../../src/main/backlinks.js');
@@ -640,12 +641,9 @@ describe('Schema-Schritte: ohne Wirkung beim Einlesen und beim Index-Aufbau (4T-
     expect(bestand.ok).toBe(true);
     expect(bestand.fields.map((f) => f.name)).toEqual(['title', 'author', 'pages']);
 
-    let index = backlinksFor(b.library, undefined, b.wurzel);
+    const index = backlinksFor(b.library, undefined, b.wurzel);
     offeneWurzeln.add(rootForActiveFile(b.library, b.wurzel));
-    for (let i = 0; i < 500 && index.status === 'indexing'; i++) {
-      await new Promise((fertig) => setTimeout(fertig, 10));
-      index = backlinksFor(b.library, undefined, b.wurzel);
-    }
+    await bisIndexSteht(index, () => backlinksFor(b.library, undefined, b.wurzel));
     const { sicht } = backlinks.datenbankSicht(null, b.wurzel) || {};
     expect(sicht).toBeTruthy();
     const ueberblick = await katalogUeberblick({

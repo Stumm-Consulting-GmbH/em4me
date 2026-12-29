@@ -20,7 +20,12 @@
 'use strict';
 
 const path = require('node:path');
-const { PART_SEP, isPartBasename, baseBasenameOf } = require('../../shared/document-parts.js');
+const {
+  PART_SEP,
+  isPartBasename,
+  baseBasenameOf,
+  parsePartBasename,
+} = require('../../shared/document-parts.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 
 /**
@@ -37,6 +42,32 @@ function kopfDateiFuer(filePath) {
   const teile = path.parse(filePath);
   if (!isPartBasename(teile.name)) return null;
   return path.join(teile.dir, baseBasenameOf(teile.name) + teile.ext);
+}
+
+/**
+ * 4T-003273: Die Datei, gegen deren Namen ein relativer Unterseiten-Verweis
+ * (`[[/Name]]`, `[[..]]`) und ein Anker im selben Dokument gelten.
+ *
+ * Ein hinterer Teil eines geteilten Dokuments nennt die Kopf-Datei, unter deren
+ * Pfad der Editor das Dokument zusammengesetzt führt (4T-003189). Der Name
+ * allein genügt dafür nicht: Eine gewöhnliche Datei kann so heißen. Es gilt die
+ * Regel aus 4T-003216 (`auslassGrund` in `documents/teil-zugehoerigkeit.js`):
+ * Zum Dokument gehört nur, wessen Zuordnungs-Zeile die Position nennt, die der
+ * Name trägt. Jede andere Datei öffnet der Editor als eigenes Dokument, also
+ * gilt ihr eigener Name.
+ *
+ * Index, Liste der Verweise ohne Ziel und Umbenennen fragen alle hier.
+ * `kopfDateiFuer` bleibt daneben die Auskunft allein aus dem Namen.
+ *
+ * @param {string} filePath Pfad der Datei.
+ * @param {{index: number}|null} zeile gelesene Zuordnungs-Zeile
+ *   (`readPartLine` oder `parsePartValue`), null ohne lesbare Zeile.
+ * @returns {string} Pfad der Kopf-Datei oder `filePath` selbst.
+ */
+function bezugsDateiFuer(filePath, zeile) {
+  const kopf = zeile ? kopfDateiFuer(filePath) : null;
+  if (!kopf) return filePath;
+  return parsePartBasename(path.parse(filePath).name).index === zeile.index ? kopf : filePath;
 }
 
 // Vergleichs-Schlüssel eines Pfades: Trenner vereinheitlicht, NFC wie die
@@ -98,6 +129,7 @@ function ohneVerdeckteFolgeteile(bestand, pufferPfade, leer = () => []) {
 }
 
 module.exports = {
+  bezugsDateiFuer,
   kopfDateiFuer,
   ohneVerdeckteFolgeteile,
   pfadSchluessel,

@@ -26,6 +26,7 @@ import {
   rootForActiveFile,
 } from '../../../src/main/backlinks.js';
 import { createTaskStatusTypeResolver } from '../../../src/shared/markdown/plugins.js';
+import { bisIndexSteht } from '../index-warte-helfer.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const de = JSON.parse(readFileSync(path.join(dir, '../../../src/i18n/de.json'), 'utf8'));
@@ -53,11 +54,8 @@ beforeAll(async () => {
   );
   aktiv = path.join(tmpDir, 'Start.md');
   root = rootForActiveFile(aktiv);
-  let r = backlinksFor(aktiv, BESITZER);
-  for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    r = backlinksFor(aktiv, BESITZER);
-  }
+  const r = backlinksFor(aktiv, BESITZER);
+  await bisIndexSteht(r, () => backlinksFor(aktiv, BESITZER));
 });
 
 afterAll(() => {

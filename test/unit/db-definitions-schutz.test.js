@@ -13,6 +13,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
@@ -729,11 +730,8 @@ describe('Definitions-Schutz: die Sicht ohne Puffer (4T-002310)', () => {
     const kopf = path.join(root, 'Library.md');
     fs.writeFileSync(steckbrief, STECKBRIEF, 'utf8');
     fs.writeFileSync(kopf, TABELLE, 'utf8');
-    let lage = backlinks.backlinksFor(kopf, undefined, root);
-    for (let i = 0; i < 500 && lage.status === 'indexing'; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-      lage = backlinks.backlinksFor(kopf, undefined, root);
-    }
+    const lage = backlinks.backlinksFor(kopf, undefined, root);
+    await bisIndexSteht(lage, () => backlinks.backlinksFor(kopf, undefined, root));
     try {
       backlinks.setBufferOverlay(steckbrief, '---\ndb-database: [\n---\n');
       const mitPuffer = backlinks.datenbankSicht(null, root);

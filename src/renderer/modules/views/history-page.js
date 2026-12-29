@@ -28,13 +28,8 @@ import {
   openSystemPage,
   findSystemTabAcrossPanes,
 } from '../app/system-pages.js';
-import {
-  activatePane,
-  activateTab,
-  findTabAcrossPanes,
-  openInPane,
-  weiseTextLueckeAb,
-} from '../tabs/tabs.js';
+import { activatePane, activateTab, openInPane, weiseTextLueckeAb } from '../tabs/tabs.js';
+import { findTabAcrossPanes } from '../tabs/reiter-suche.js';
 import { renderTabbar } from './tabbar.js';
 import { showStatusbarHint } from './views.js';
 
@@ -72,13 +67,31 @@ export function openHistoryPage(filePath) {
   // Dokuments — ihr Reiter liegt unmittelbar rechts neben dem Reiter des
   // Dokuments, und beim Umbinden wandert er mit.
   openSystemPage(HISTORY_PAGE_ID, { nextToPath: filePath });
+  // 4T-003563: Beim Umbinden sofort neu zeichnen. Eine schon aufgebaute Seite
+  // zeichnet openSystemPage nicht neu; Überschrift und Liste des vorigen
+  // Dokuments blieben sonst stehen und anwählbar, bis die neue Liste da ist.
+  if (rebind) renderContent();
   // Bestehende Instanz auf das neue Ziel umbinden bzw. Daten laden.
   void loadAndRender();
 }
 
 async function loadAndRender() {
-  if (!pageState.path) return;
-  const res = await api.getHistoryList(pageState.path);
+  // 4T-003563: Die Antwort gehört dem Dokument, für das gefragt wurde. Ist
+  // inzwischen ein anderes gewählt, wird sie verworfen; sonst stünde die Liste
+  // des vorigen Dokuments unter der Überschrift des neuen.
+  const filePath = pageState.path;
+  if (!filePath) return;
+  // Eine abgelehnte Anfrage zählt wie eine Antwort ohne Erfolg: Die Seite
+  // zeigt den Fehler-Satz, statt bei der Überschrift stehen zu bleiben. Der
+  // Grund der Ablehnung steht im Protokoll.
+  let res;
+  try {
+    res = await api.getHistoryList(filePath);
+  } catch (err) {
+    console.warn('Historie: Liste nicht lesbar:', filePath, err);
+    res = null;
+  }
+  if (pageState.path !== filePath) return;
   if (!res || !res.ok) {
     pageState.list = null;
     pageState.error = (res && res.error) || 'unknown';
@@ -107,10 +120,14 @@ function renderContent() {
   container.innerHTML = '';
   const root = document.createElement('div');
   root.className = 'history-page';
+  // 4T-003563: Alles, was hier gezeichnet wird, gehört zu diesem einen
+  // Dokument. Die Knöpfe der Liste tragen es mit, statt beim Klick oder nach
+  // einer Wartezeit nachzusehen, welches Dokument gerade gewählt ist.
+  const filePath = pageState.path;
 
   const heading = document.createElement('h3');
   heading.className = 'history-heading';
-  heading.textContent = `${t('history.pageTitle')} — ${baseName(pageState.path)}`;
+  heading.textContent = `${t('history.pageTitle')} — ${baseName(filePath)}`;
   root.appendChild(heading);
 
   if (pageState.error) {
@@ -122,6 +139,14 @@ function renderContent() {
     return;
   }
   const list = pageState.list;
+  // 4T-003563: Solange die Liste eines Dokuments lädt, steht nur die
+  // Überschrift da. Die Aussage «keine Historie vorhanden» gilt erst mit der
+  // Antwort. Ohne Dokument wird nichts geladen und es kommt keine Antwort;
+  // dort steht der Leer-Satz wie bisher.
+  if (!list && filePath) {
+    container.appendChild(root);
+    return;
+  }
   if (!list || (!list.initial && list.revisions.length === 0)) {
     const empty = document.createElement('p');
     empty.className = 'history-empty';
@@ -210,13 +235,13 @@ function renderContent() {
     const viewBtn = document.createElement('button');
     viewBtn.type = 'button';
     viewBtn.textContent = t('history.page.view');
-    viewBtn.addEventListener('click', () => void showRevision(seq));
+    viewBtn.addEventListener('click', () => void showRevision(filePath, seq));
     tdActions.appendChild(viewBtn);
     if (canRestore) {
       const restoreBtn = document.createElement('button');
       restoreBtn.type = 'button';
       restoreBtn.textContent = t('history.page.restore');
-      restoreBtn.addEventListener('click', () => void restoreRevision(seq));
+      restoreBtn.addEventListener('click', () => void restoreRevision(filePath, seq));
       tdActions.appendChild(restoreBtn);
     }
     tr.appendChild(tdActions);
@@ -258,7 +283,7 @@ function renderContent() {
   compareBtn.type = 'button';
   compareBtn.className = 'history-compare-btn';
   compareBtn.textContent = t('history.page.compare');
-  compareBtn.addEventListener('click', () => void showComparison());
+  compareBtn.addEventListener('click', () => void showComparison(filePath));
   root.appendChild(compareBtn);
 
   const view = document.createElement('div');
@@ -273,8 +298,12 @@ function viewContainer() {
   return container ? container.querySelector('.history-view') : null;
 }
 
-async function showRevision(seq) {
-  const res = await api.getHistoryRevision(pageState.path, seq);
+// 4T-003563: `filePath` ist das Dokument, für das die Liste gezeichnet wurde.
+// Eine Fassung, die erst ankommt, nachdem ein anderes Dokument gewählt ist,
+// wird nicht mehr gezeigt; sie stünde unter der falschen Überschrift.
+async function showRevision(filePath, seq) {
+  const res = await api.getHistoryRevision(filePath, seq);
+  if (pageState.path !== filePath) return;
   const view = viewContainer();
   if (!view) return;
   view.innerHTML = '';
@@ -288,13 +317,15 @@ async function showRevision(seq) {
   view.appendChild(pre);
 }
 
-async function showComparison() {
+async function showComparison(filePath) {
   const view = viewContainer();
   if (!view) return;
   const [a, b] = await Promise.all([
-    api.getHistoryRevision(pageState.path, pageState.selectA),
-    api.getHistoryRevision(pageState.path, pageState.selectB),
+    api.getHistoryRevision(filePath, pageState.selectA),
+    api.getHistoryRevision(filePath, pageState.selectB),
   ]);
+  // 4T-003563: wie bei showRevision.
+  if (pageState.path !== filePath) return;
   view.innerHTML = '';
   if (!a || !a.ok || !b || !b.ok) {
     view.textContent = t('history.page.loadError');
@@ -324,17 +355,23 @@ async function showComparison() {
 }
 
 // Wiederherstellen = neuer Edit: Stand in den Editor-Tab des Dokuments
-// laden (Tab wird dirty), das normale Speichern erzeugt das naechste Paket.
-async function restoreRevision(seq) {
-  const res = await api.getHistoryRevision(pageState.path, seq);
+// laden (Tab wird dirty), das normale Speichern erzeugt das nächste Paket.
+//
+// 4T-003563: Das Ziel ist das Dokument, für das die Liste gezeichnet wurde
+// (`filePath`), und es bleibt über jede Wartezeit dasselbe. Vorher las die
+// Funktion nach dem Warten auf die Fassung und nach dem Öffnen des Dokuments
+// nach, welches Dokument die Seite gerade zeigt. Wurde in dieser Zeit die
+// Historie eines anderen Dokuments geöffnet, bekam dieses den alten Stand.
+async function restoreRevision(filePath, seq) {
+  const res = await api.getHistoryRevision(filePath, seq);
   if (!res || !res.ok) {
     showStatusbarHint('history.page.loadError', { duration: 4000, error: true });
     return;
   }
-  let found = findTabAcrossPanes(pageState.path);
+  let found = findTabAcrossPanes(state.panes, filePath);
   if (!found) {
-    await openInPane(state.activePaneIndex, [pageState.path]);
-    found = findTabAcrossPanes(pageState.path);
+    await openInPane(state.activePaneIndex, [filePath]);
+    found = findTabAcrossPanes(state.panes, filePath);
   }
   if (!found) return;
   const tab = state.panes[found.paneIdx].tabs[found.tabIdx];

@@ -18,6 +18,7 @@ import { readAssembledDocument } from '../../src/main/documents/document-parts-i
 import { writePartLine } from '../../src/shared/document-parts.js';
 import { emptyContainer, serializeContainer } from '../../src/main/documents/mdd-store.js';
 import { createRequire } from 'node:module';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // 4T-002863: über `require` wie im Index, damit der Schalter dasselbe Exemplar trifft.
 const { setzeKommentarRegel } = createRequire(import.meta.url)(
@@ -56,10 +57,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey, areaRoot) {
   let result = backlinksFor(activeFile, ownerKey, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey, areaRoot));
   return result;
 }
 

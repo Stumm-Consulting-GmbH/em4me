@@ -37,6 +37,16 @@ const STATIC_HELP_SHORTCUTS = [
   // K-16 (4T-000191): "Alle ersetzen" im Ersetzen-Feld.
   { keys: ['Umschalt+Enter', 'Alt+Enter'], descKey: 'help.shortcut.replaceAll' },
   { keys: ['Esc'], descKey: 'help.shortcut.escape' },
+  // 4T-003291: feste Kürzel im Ereignis-Block. `command` bindet die Zeile an die
+  // Erweiterung «Ereignisse»: Ist sie aus, ist deren Kommando deaktiviert und
+  // die Zeile entfällt wie die der übrigen Erweiterungs-Kürzel.
+  { keys: ['Strg+F'], descKey: 'help.shortcut.eventsSearch', command: 'edit.insertEvents' },
+  {
+    keys: ['Strg+Umschalt+F'],
+    descKey: 'help.shortcut.eventsFilter',
+    command: 'edit.insertEvents',
+  },
+  { keys: ['Esc'], descKey: 'help.shortcut.eventsReset', command: 'edit.insertEvents' },
   { keys: ['Alt'], descKey: 'help.shortcut.menuBar' },
 ];
 
@@ -78,6 +88,16 @@ function splitShortcutKeys(k) {
   return k.split('+');
 }
 
+// 4T-003275 (Epic 3E-000500): Binding -> Anzeige-Text in der Sprache von t
+// ('Ctrl+Shift+I' -> 'Strg+Umschalt+I' bzw. 'Ctrl+Shift+I'), für Stellen ohne
+// <kbd>-Auszeichnung. Verbunden wird wie in bindingToDisplayString mit '+'; in
+// Deutsch bleibt die Anzeige damit zeichengleich. Unbelegt ergibt ''.
+function localizeBinding(binding, t) {
+  return splitShortcutKeys(bindingToDisplayString(binding))
+    .map((token) => localizeKey(token, t))
+    .join('+');
+}
+
 // Pipe-Zeichen für Tabellen-Zellen escapen: vorhandene \|-Escapes der Quell-
 // Strings zuerst neutralisieren, dann einheitlich neu escapen, sonst würde ein
 // bereits escaptes Pipe doppelt maskiert.
@@ -113,7 +133,7 @@ function buildHelpShortcutRows({ effectiveBindings, disabledCommandIds }) {
       if (display && !row.keys.includes(display)) row.keys.push(display);
     }
   }
-  return [...rows, ...STATIC_HELP_SHORTCUTS];
+  return [...rows, ...STATIC_HELP_SHORTCUTS.filter((row) => !disabled.has(row.command))];
 }
 
 // Funktions-Seite: H2 pro Gruppe aus HELP_FEATURE_GROUPS, darunter eine
@@ -190,6 +210,7 @@ module.exports = {
   escapeTableCell,
   splitShortcutKeys,
   localizeKey,
+  localizeBinding,
   buildHelpShortcutRows,
   generateFunctionsPage,
   generateShortcutsPage,

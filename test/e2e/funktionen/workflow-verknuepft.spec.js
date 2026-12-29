@@ -23,7 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 
 const PALETTE = '#command-palette-modal';
 const PALETTE_FILTER = '#command-palette-filter';
@@ -138,7 +138,7 @@ async function paletteTreffer(page, text) {
 
 // Das Menü des Fensters abgreifen (Muster workflow-start.spec.js).
 async function fangeMenue(app, page) {
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   const fensterId = await hauptLesen(fenster, (w) => w.id);
   await hauptSenden(
     app,

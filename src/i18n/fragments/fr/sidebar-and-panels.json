@@ -59,6 +59,7 @@
   "sidebarVariants.errorEmptyName": "Veuillez saisir un nom.",
   "sidebarVariants.errorDuplicateName": "Une variante portant ce nom existe déjà.",
   "sidebarVariants.saveFailed": "Variante de la barre latérale non enregistrée.",
+  "sidebarVariants.areaChanged": "La zone a été changée ou fermée.",
   "sidebarVariants.picker.title": "Appliquer une variante de barre latérale",
   "sidebarVariants.picker.filterPlaceholder": "Rechercher une variante…",
   "sidebarVariants.picker.noMatch": "Aucune variante correspondante."

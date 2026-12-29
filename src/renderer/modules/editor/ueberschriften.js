@@ -101,7 +101,47 @@ function ohneKommentare(doc, from, to, kommentare) {
   return text;
 }
 
-// Gemeinsamer Lauf über die Knoten der obersten Art `art(name)`: übergeht den
+// 4T-003247 (Epic 3E-000498): Rohes HTML liest der Lezer-Baum als einen Block;
+// die Anzeige liest es als Text und darin eine Überschrift, sobald eine Zeile so
+// aussieht. Ob es eine ist, entscheidet die Pipeline.
+const HTML_KNOTEN = /^(?:HTMLBlock|CommentBlock|ProcessingInstructionBlock)$/;
+const WIE_UEBERSCHRIFT =
+  /^(?:[ \t]*(?:>|[-+*]|\d+[.)]))*[ \t]*(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/m;
+
+// 4T-003247: Quelltext eines Knotens ohne Kommentare und ohne den Vorsatz seines
+// Behälters (`> ` oder Einzug eines Listenpunkts) in den Folgezeilen, dazu je
+// Zeile dieses Quelltexts die Zeile im Dokument. Mit Vorsatz wäre die
+// Unterstreichung in `> Titel` / `> ---` für die Pipeline keine.
+function abschnittAus(doc, node, kommentare) {
+  const erste = doc.lineAt(node.from);
+  const spalte = node.node.parent?.type.isTop ? 0 : node.from - erste.from;
+  let quelle = '';
+  const zeilen = [erste.number];
+  for (let zeile = erste; ; zeile = doc.line(zeile.number + 1)) {
+    const von = zeile === erste ? node.from : zeile.from + vorsatzLaenge(zeile.text, spalte);
+    quelle += ohneKommentare(doc, von, Math.min(zeile.to, node.to), kommentare);
+    if (zeile.to >= node.to) return { quelle, zeilen };
+    // Ein Kommentar über das Zeilenende hinweg nimmt auch den Umbruch mit.
+    if (kommentare.some((k) => k.from <= zeile.to && k.to > zeile.to)) continue;
+    quelle += '\n';
+    zeilen.push(zeile.number + 1);
+  }
+}
+
+// Führende Zeichen einer Folgezeile, die zum Behälter gehören, höchstens so
+// viele, wie der Knoten in seiner ersten Zeile eingerückt ist.
+function vorsatzLaenge(text, spalte) {
+  let n = 0;
+  while (n < spalte && (text[n] === ' ' || text[n] === '\t' || text[n] === '>')) n++;
+  return n;
+}
+
+// Blöcke, in denen kein weiterer Block steht; der Lauf nach Verweis-Definitionen
+// steigt nicht in sie hinab.
+const BLATT_RE = /^(?:Paragraph|Table|FencedCode|CodeBlock|HTMLBlock|(?:ATX|Setext)Heading\d)$/;
+
+// Gemeinsamer Lauf über die Knoten der obersten Art `art(name)`; `null` heißt,
+// nicht in den Knoten hinabzusteigen. Der Lauf übergeht den
 // Kopf-Block bis `kopfEnde` (Lezer liest `schlüssel: wert` vor `---` als
 // Setext-Überschrift, die Pipeline schneidet den Kopf-Block vorher ab) und jeden
 // Knoten, der in einem `%%`-Kommentar beginnt (`kommentare`, die Bereiche bei
@@ -114,11 +154,12 @@ function knotenAusBaum(state, { kopfEnde = 0, kommentare = [], baum = null }, ar
   (baum || syntaxTree(state)).iterate({
     enter(node) {
       const wert = art(node.name);
+      if (wert === null) return false;
       if (!wert) return;
       const zeile = doc.lineAt(node.from).number;
       if (zeile <= kopfEnde) return false;
       if (kommentare.some((k) => k.from <= node.from && k.to > node.from)) return false;
-      liste.push({ wert, zeile, quelle: ohneKommentare(doc, node.from, node.to, kommentare) });
+      liste.push({ wert, zeile, ...abschnittAus(doc, node, kommentare) });
       return false;
     },
   });
@@ -127,21 +168,31 @@ function knotenAusBaum(state, { kopfEnde = 0, kommentare = [], baum = null }, ar
 
 // Überschriften des Dokuments in Dokument-Reihenfolge als `{ ebene, zeile,
 // quelle }`, ohne Kopf-Block und ohne Überschriften in Kommentaren, wie in der
-// gerenderten Ansicht.
+// gerenderten Ansicht. 4T-003247: Mit `kandidaten` kommen die Blöcke aus rohem
+// HTML hinzu, in denen die Pipeline eine Überschrift lesen kann (`ebene` 0), und
+// jeder Eintrag trägt die Dokument-Zeilen seines Quelltexts (`zeilen`).
 export function ueberschriftenAusBaum(state, opts = {}) {
-  return knotenAusBaum(state, opts, ueberschriftEbene).map(({ wert, zeile, quelle }) => ({
-    ebene: wert,
-    zeile,
-    quelle,
-  }));
+  if (!opts.kandidaten) {
+    return knotenAusBaum(state, opts, ueberschriftEbene).map(({ wert, zeile, quelle }) => ({
+      ebene: wert,
+      zeile,
+      quelle,
+    }));
+  }
+  const art = (name) => ueberschriftEbene(name) || (HTML_KNOTEN.test(name) ? 'html' : 0);
+  return knotenAusBaum(state, opts, art)
+    .filter(({ wert, quelle }) => wert !== 'html' || WIE_UEBERSCHRIFT.test(quelle))
+    .map(({ wert, ...rest }) => ({ ebene: wert === 'html' ? 0 : wert, ...rest }));
 }
+
+const verweisArt = (name) => (BLATT_RE.test(name) ? null : name === 'LinkReference');
 
 // Quelltext der Verweis-Definitionen `[name]: ziel` des Dokuments. Eine
 // Überschrift mit einem Verweis über eine Definition (`[Text][name]`) ergibt nur
 // mit ihr denselben Text und Anker wie in der gerenderten Ansicht
 // (Paritäts-Nachweis im Task 4T-002558).
 export function verweisDefinitionenAusBaum(state, opts = {}) {
-  return knotenAusBaum(state, opts, (name) => name === 'LinkReference').map((d) => d.quelle);
+  return knotenAusBaum(state, opts, verweisArt).map((d) => d.quelle);
 }
 
 // Der Text, den der Inhaltsverzeichnis-Block als `tocQuelle` an die Pipeline
@@ -149,4 +200,18 @@ export function verweisDefinitionenAusBaum(state, opts = {}) {
 // jede für sich als Überschrift zerlegt wird, dahinter die Verweis-Definitionen.
 export function tocQuelleAus(liste, definitionen = []) {
   return [...liste.map((u) => u.quelle), ...definitionen].join('\n\n');
+}
+
+// 4T-003247: Gegenstück dazu. Ordnet Einträgen mit ihrer Zeile im Text von
+// `tocQuelleAus` (ab 0, aufsteigend) die Zeile im Dokument zu.
+export function mitDokumentZeilen(liste, eintraege) {
+  let i = 0;
+  let start = 0;
+  return eintraege.map((eintrag) => {
+    while (i < liste.length && eintrag.zeile >= start + liste[i].zeilen.length) {
+      start += liste[i].zeilen.length + 1;
+      i++;
+    }
+    return { ...eintrag, zeile: liste[i]?.zeilen[eintrag.zeile - start] ?? 0 };
+  });
 }

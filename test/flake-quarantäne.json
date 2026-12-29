@@ -1041,8 +1041,8 @@
       "datum": "2026-10-01",
       "fehlerbild": "Drittes, bisher nicht gesehenes Bild dieses Falls, NICHT aus einem Suite-Lauf, sondern aus einer Mess-Reihe zu 4T-001689 auf SC-027: ganze Prüfdatei fünfmal hintereinander unter erzeugter Rechenlast (14 Rechenprozesse), Stand des Falls mit Datei-Argument vor der Umstellung der Konstruktion. Im fünften Durchgang riss die Zusicherung not.toContainText(«ungespeicherte Änderungen») am Hinweis .area-stats-state der Statistik-Seite (Spec-Zeile 306 jenes Stands): Unmittelbar nach dem Öffnen, VOR jedem Tippen, lautete der Hinweis über 23 Auflösungen «Die Zahlen zeigen den gespeicherten Stand. Ein offenes Dokument hat ungespeicherte Änderungen; sie sind hier noch nicht enthalten.» Die Anker-Zeile davor (der gespeicherte Stand) war grün. In den übrigen Reihen derselben Sitzung (45 Durchgänge des Falls ohne Last, 5 unter derselben Last nach der Umstellung) trat das Bild nicht wieder auf. Beleg: error-context.md und trace.zip im Scratchpad der Sitzung (bs07-3d-results, Durchgang repeat4), nicht dauerhaft abgelegt.",
       "vermutung": "Nicht gemessen und nicht eingeordnet. Was der Hinweis in diesem Moment zählte, ist am Beleg nicht abzulesen: Der Trace führt nur die Aufrufe des Falls, keine Seiten-Schnappschüsse, und der Schnappschuss im error-context.md zeigt allein den Hinweis-Absatz. Ein Bezug zu den beiden behobenen Rennen ist nicht belegt.",
-      "status": "befoerdert",
-      "vermerk": "Aufgenommen auf Anordnung zu 4T-001689 als Beobachtung. Wer das Bild wieder sieht, sichert die Artefakte zuerst und hält fest, welche Dokumente der Hinweis zu diesem Zeitpunkt als ungespeichert zählt; nicht beheben, bevor das gemessen ist. NACHTRAG 2026-10-25 (4T-002181): Produktfehler belegt. Ein unverändert geöffnetes Dokument zählt nach dem 300-ms-Melde-Takt als ungespeichert, weil der Editor beim Einlesen eine Dokument-Änderung meldet und der Stand ohne Prüfung auf ungespeicherte Änderungen in die Overlay-Schicht geht, die die Statistik zählt (editor.js scheduleIndexOverlay, area-stats.js leseUngespeicherte); mit 1,5 s Pause nach dem Öffnen deterministisch rot, Bild wie am 2026-10-01. Befördert in das Fehler-Gefäß als 4T-002401. Die Prüfdatei drückt seither «Aktualisieren» über bedieneBis, bis der Stand-Zeitstempel steht; dreimal 7 von 7 grün, unter Unit-Last grün.",
+      "status": "behoben",
+      "vermerk": "Aufgenommen auf Anordnung zu 4T-001689 als Beobachtung. Wer das Bild wieder sieht, sichert die Artefakte zuerst und hält fest, welche Dokumente der Hinweis zu diesem Zeitpunkt als ungespeichert zählt; nicht beheben, bevor das gemessen ist. NACHTRAG 2026-10-25 (4T-002181): Produktfehler belegt. Ein unverändert geöffnetes Dokument zählt nach dem 300-ms-Melde-Takt als ungespeichert, weil der Editor beim Einlesen eine Dokument-Änderung meldet und der Stand ohne Prüfung auf ungespeicherte Änderungen in die Overlay-Schicht geht, die die Statistik zählt (editor.js scheduleIndexOverlay, area-stats.js leseUngespeicherte); mit 1,5 s Pause nach dem Öffnen deterministisch rot, Bild wie am 2026-10-01. Befördert in das Fehler-Gefäß als 4T-002401. Die Prüfdatei drückt seither «Aktualisieren» über bedieneBis, bis der Stand-Zeitstempel steht; dreimal 7 von 7 grün, unter Unit-Last grün. NACHTRAG 2026-12-19: behoben mit 4T-002401. Unveränderte Stände zählen nicht mehr als ungespeichert; der Fall ist in der Prüfmaschine grün und am Stand vor der Behebung rot.",
       "vorgang": "4T-002401"
     },
     {
@@ -2312,8 +2312,9 @@
       "datum": "2026-12-13",
       "fehlerbild": "Rechner SC-027, Arbeitsbereich B, Epic-Abschluss-Test des Bündels 3E-000488 (Zug 3E-000486), Windows-Teil in der Prüfmaschine über node scripts/test-windows-vm.js ausschnitt --basis origin/zug/3E-000486-Anwendungs-Fehler-Mitte-Dezember, 09:57 bis 11:43 Ortszeit, am Epic-Zweig mit Spitze 7fabe485a, ohne zeitgleichen Lauf in der Maschine: 1547 von 1548 grün, rot allein dieser Fall (Lauf-Position 370, 38,3 s). Keine fehlgeschlagene Erwartung des Falls, sondern die Konsolen-Prüfung beim Schließen der Anwendung (test/e2e/helpers/app.js, pruefeKonsolenFunde) mit drei Meldungen «Error: <g> attribute transform: Expected number, \"translate(undefined, NaN)\".», zwei aus src/renderer/mermaid.bundle.js, eine aus src/renderer/renderer.bundle.js. Beleg: test-berichte/rot/2026-12-13T10-43-00Z-epic-3E-000488-Anwendungs-Fehler-Mitte-Dezember-e2e.log samt Bericht und Artefakten. Isolierte Wiederholung in der Prüfmaschine (node scripts/test-windows-vm.js e2e --nur test/e2e/funktionen/demo-area.spec.js, 12:13 bis 12:18 Ortszeit, Spitze 8a345f808, ohne zeitgleichen Lauf in der Maschine): 5 von 5 grün, dieser Fall in 43,5 s.",
       "vermutung": "Die Meldung stammt aus der Diagramm-Darstellung (Mermaid) beim Zeichnen eines Diagramms einer Demo-Seite, nicht aus einer Datei, die das Bündel ändert: Das Bündel berührt weder die Diagramm-Darstellung noch den Demo-Bestand. Dasselbe Bild trat schon einmal in diesem Fall auf, im Abschluss-Anteil des Fehler-Zuges Ende November 2026 (4T-002901, Kapitel der Prüf-Ergebnisse), dort isoliert grün und ohne Eintrag in dieser Liste; dieselbe Meldung sah 4T-002292 in der laufenden Anwendung bei Diagrammen der Folien-Ansicht. Vermutet wird ein Zeichnen, während das Diagramm noch keine Maße hat (Wert undefined bzw. NaN), abhängig vom Zeitpunkt.",
-      "status": "beobachtet",
-      "vermerk": "Eingestuft als Flake nach der Test-Strategie, Kapitel 6 (isoliert grün; technisches Urteil der Sitzung SC-027 B), kein weiterer Voll-Lauf. Zählung je Fall-Kennung: dritte Auffälligkeit von DA-03 insgesamt, zweite mit diesem Bild (die erste stand nicht in der Liste). Weil die Meldung aus der Anwendung selbst kommt und schon in der laufenden Anwendung beobachtet wurde, ist vor einer weiteren Einordnung als Last-Fall die Lese-Runde nach Kapitel 6 fällig: Kann die Diagramm-Darstellung ein Diagramm ohne Maße zeichnen? Kandidat für die Beförderung zum Vorgang; die Entscheidung liegt bei dem Bereich, der die Liste nach Zuordnung der Steuerung führt. LESE-RUNDE 2026-12-14 (SC-027 B): Ja, die Diagramm-Darstellung kann ohne Maße zeichnen. Das Zeichnen läuft über eine Warteschlange (enqueueMermaidRun in src/renderer/modules/render-mermaid.js) und prüft vor mermaid.run nicht, ob die Lese-Ansicht noch sichtbar ist; DA-03 schaltet sofort nach dem Öffnen in die Quellcode-Ansicht, die die Lese-Ansicht mit display: none verbirgt. Damit ist der Fall kein Last-Fall, sondern ein Zeitpunkt-Fehler der Anwendung mit möglicher Wirkung für den Anwender; als Befund-Zeile vom 2026-12-14 im Befund-Eingang von 3E-000161 eingetragen. Die Beförderung zum Vorgang entscheidet der Bereich, der die Liste führt; die Prüfdatei selbst bleibt unverändert, weil sie den Fehler richtig anzeigt."
+      "status": "behoben",
+      "vermerk": "Behoben mit 4T-003239 am 2026-12-20: Diagramme entstehen in einer Mess-Fläche außerhalb der Ansicht. Im Linux-Container dreimal hintereinander grün ohne die Meldung, in der Windows-Prüfmaschine noch nicht nachgefahren. Vorher: Eingestuft als Flake nach der Test-Strategie, Kapitel 6 (isoliert grün; technisches Urteil der Sitzung SC-027 B), kein weiterer Voll-Lauf. Zählung je Fall-Kennung: dritte Auffälligkeit von DA-03 insgesamt, zweite mit diesem Bild (die erste stand nicht in der Liste). Weil die Meldung aus der Anwendung selbst kommt und schon in der laufenden Anwendung beobachtet wurde, ist vor einer weiteren Einordnung als Last-Fall die Lese-Runde nach Kapitel 6 fällig: Kann die Diagramm-Darstellung ein Diagramm ohne Maße zeichnen? Kandidat für die Beförderung zum Vorgang; die Entscheidung liegt bei dem Bereich, der die Liste nach Zuordnung der Steuerung führt. LESE-RUNDE 2026-12-14 (SC-027 B): Ja, die Diagramm-Darstellung kann ohne Maße zeichnen. Das Zeichnen läuft über eine Warteschlange (enqueueMermaidRun in src/renderer/modules/render-mermaid.js) und prüft vor mermaid.run nicht, ob die Lese-Ansicht noch sichtbar ist; DA-03 schaltet sofort nach dem Öffnen in die Quellcode-Ansicht, die die Lese-Ansicht mit display: none verbirgt. Damit ist der Fall kein Last-Fall, sondern ein Zeitpunkt-Fehler der Anwendung mit möglicher Wirkung für den Anwender; als Befund-Zeile vom 2026-12-14 im Befund-Eingang von 3E-000161 eingetragen. Die Beförderung zum Vorgang entscheidet der Bereich, der die Liste führt; die Prüfdatei selbst bleibt unverändert, weil sie den Fehler richtig anzeigt.",
+      "vorgang": "4T-003239"
     },
     {
       "spec": "test/e2e/funktionen/demo-area.spec.js",
@@ -2322,7 +2323,7 @@
       "fehlerbild": "Zweite und dritte Beobachtung dieses Falls, beide mit anderem Fehlerbild als am 2026-11-22. Rechner SC-028, Arbeitsbereich C (Clone 0012_EM4me_C), Aufgabe 4T-002776 des Epics 3E-000269 auf dem Epic-Zweig epic/3E-000269-Add-on-Paketierung, ungesicherter Arbeitsbaum über HEAD 105cbc333. Diagnose-Lauf in der Prüfmaschine (node scripts/test-windows-vm.js e2e --nur test/e2e/funktionen/demo-area --nur test/e2e/funktionen/handbuch --nur test/e2e/funktionen/suche-handbuch, Wanduhr 13 min 56 s, kein gleichzeitiger eigener Lauf): 27 grün, 2 rot. Dieser Fall rot an der Erwartung der Spec-Zeile 207, der Zahl der Reiter nach dem Öffnen einer Seite (i + 1); die Meldung im Wortlaut ist nicht gesichert, weil der Diagnose-Weg keine Rot-Belege anlegt und der Bericht vom nächsten Lauf überschrieben wurde. Isolierte Wiederholung in der Maschine am selben Stand (node scripts/test-windows-vm.js e2e --nur test/e2e/funktionen/demo-area.spec.js:185 --nur test/e2e/funktionen/handbuch.spec.js:238, 10:42 bis 10:51 Ortszeit): dieser Fall grün in 86,1 s. Zweiter Diagnose-Lauf am selben Tag nach der Behebung von HB-09 (node scripts/test-windows-vm.js e2e --nur test/e2e/funktionen/demo-area.spec.js:185, 11:09 bis 11:12 Ortszeit, Stand unverändert bis auf test/e2e/funktionen/handbuch.spec.js): rot nach 79,6 s mit drittem Fehlerbild, der Konsolen-Prüfung beim Schließen (test/e2e/helpers/app.js) mit drei Meldungen der Diagramm-Darstellung «Error: <g> attribute transform: Expected number, \"translate(undefined, NaN)\".» aus src/renderer/mermaid.bundle.js.",
       "vermutung": "Zwei verschiedene Ursachen derselben Folge von Seiten unter der Last der Maschine. Erstens: Ein Reiter öffnete nicht binnen der Vorgabe-Wartezeit der Erwartung, im selben Lauf wie die Zeitüberschreitung von HB-09, die nach Messung in der Maschine an zu knappen Schranken lag (behoben in 4T-002776). Kein Bezug zur Aufgabe erkennbar: Sie ergänzt die Demo-Seite «Library.md» um einen Absatz und legt eine Paket-Datei in den Wurzelordner, die keine Markdown-Seite ist; die Zahl der Zeilen im Bereich (Spec-Zeile 202) stimmte, und isoliert öffnet der Fall alle Seiten. Zweitens: Die Meldung «translate(undefined, NaN)» der Diagramm-Darstellung ist als sporadischer Fehler bekannt (Einordnung im Abschluss-Anteil 4T-002901 an seinem Einzel-Nachlauf, Lösungs-Stand vom 2026-11-27 und als Nebenbefund in 4T-002292; die erledigte Aufgabe 4T-002323 nennt sie in AK1, hat sie aber in keiner ihrer Messungen gesehen); die Aufgabe ändert an der Diagramm-Darstellung nichts.",
       "status": "beobachtet",
-      "vermerk": "Eingestuft als Wackler nach der Regel «isoliert grün heißt kein Befund» (technisches Urteil der Sitzung SC-028 C). Nicht befördert, obwohl der Eintrag vom 2026-11-22 die Beförderung beim erneuten Auftreten vorsieht: Jener Vorbehalt gilt dem Fehlerbild der Meldung aus dem Nachrichten-Unterbau von Chromium beim Schließen, und dieses ist hier nicht aufgetreten. Die Meldung der Diagramm-Darstellung ist bisher in keinem Pflege-Gefäß geführt; sie geht als Zeile in den Befund-Eingang des Pflege-Gefäßes der Fehlerbehebungen an der Anwendung (3E-000161). Tritt eines der drei Fehlerbilder erneut auf, wird der Fall zum Vorgang im Test-Pflege-Gefäß befördert."
+      "vermerk": "Eingestuft als Wackler nach der Regel «isoliert grün heißt kein Befund» (technisches Urteil der Sitzung SC-028 C). Nicht befördert, obwohl der Eintrag vom 2026-11-22 die Beförderung beim erneuten Auftreten vorsieht: Jener Vorbehalt gilt dem Fehlerbild der Meldung aus dem Nachrichten-Unterbau von Chromium beim Schließen, und dieses ist hier nicht aufgetreten. Die Meldung der Diagramm-Darstellung ist bisher in keinem Pflege-Gefäß geführt; sie geht als Zeile in den Befund-Eingang des Pflege-Gefäßes der Fehlerbehebungen an der Anwendung (3E-000161). Tritt eines der drei Fehlerbilder erneut auf, wird der Fall zum Vorgang im Test-Pflege-Gefäß befördert. Nachtrag 2026-12-20: Das dritte Fehlerbild, die Meldung der Diagramm-Darstellung, ist mit 4T-003239 behoben; beobachtet bleibt allein die Zahl der Reiter."
     },
     {
       "spec": "test/e2e/funktionen/aufgaben.spec.js",
@@ -2958,7 +2959,7 @@
       "fehlerbild": "Rechner SC-028, Arbeitsbereich C, Windows-Voll-Lauf in der Hyper-V-Maschine em4me-pruefstand-win (node scripts/test-windows-vm.js e2e, vom Punkt «sauber» mit npm ci in 205 s) am Zweig epic/3E-000269-Add-on-Paketierung, gesicherter Stand f412807c9 (Produkt-Stand c208d71f3), 2026-12-15, Aufruf 11:45 Ortszeit, Beginn der Ablauf-Prüfungen 11:56:06, Gate in der Maschine 1:45:17, Wanduhr 1:54:18: 1577 grün, 2 rot, 0 wackelnd, Rückgabewert 1. Beleg: test-berichte/rot/2026-12-15T12-39-58Z-epic-3E-000269-Add-on-Paketierung-e2e.log samt .json und -artefakte im Clone von SC-028 C. Fall-Beginn 12:47:06 Ortszeit, Spec-Zeile 246, Dauer 54,1 s. Die Konsolen-Prüfung beim Schließen der Anwendung meldet 18 Fehler der Diagramm-Darstellung aus mermaid.bundle.js und renderer.bundle.js: «<g> attribute transform: Expected number, \"translate(undefined, NaN)\"» und «<rect> attribute width: A negative value is not valid».",
       "vermutung": "Bekanntes Bild der Diagramm-Darstellung, im Befund-Eingang der Fehlerbehebungen (3E-000161) unter dem 2026-12-03 und, am Integrationsstand von main, unter dem 2026-12-14 geführt; die jüngere Zeile beschreibt das Zeichnen in eine ausgeblendete Lese-Ansicht. Ob dieser Weg hier vorlag, ist nicht geprüft.",
       "status": "beobachtet",
-      "vermerk": "Erste Beobachtung dieses Bildes an HB-09; der Eintrag zu HB-09 vom 2026-10-30 trägt ein anderes Bild (Absturz des Arbeiter-Prozesses). Dasselbe Bild trug DA-03 in demo-area.spec.js am 2026-12-03. Nicht als Last-Fall eingestuft, sondern dem Programm-Fehler der Diagramm-Darstellung zugeordnet. Gegenprobe nach der Wiederhol-Regel der Test-Strategie am selben Tag unmittelbar nach dem Voll-Lauf: beide betroffenen Prüfdateien einzeln über zweimal --nur in derselben Maschine am selben Stand, 24 Fälle grün, 0 rot, Gate 0:05:55, Rückgabewert 0; der Ablauf-Nachweis beider Dateien ist damit am Produkt-Stand c208d71f3 aufgenommen. Eingestuft als isoliert grün, kein weiterer Voll-Lauf. Eingetragen von SC-028 C."
+      "vermerk": "Erste Beobachtung dieses Bildes an HB-09; der Eintrag zu HB-09 vom 2026-10-30 trägt ein anderes Bild (Absturz des Arbeiter-Prozesses). Dasselbe Bild trug DA-03 in demo-area.spec.js am 2026-12-03. Nicht als Last-Fall eingestuft, sondern dem Programm-Fehler der Diagramm-Darstellung zugeordnet. Gegenprobe nach der Wiederhol-Regel der Test-Strategie am selben Tag unmittelbar nach dem Voll-Lauf: beide betroffenen Prüfdateien einzeln über zweimal --nur in derselben Maschine am selben Stand, 24 Fälle grün, 0 rot, Gate 0:05:55, Rückgabewert 0; der Ablauf-Nachweis beider Dateien ist damit am Produkt-Stand c208d71f3 aufgenommen. Eingestuft als isoliert grün, kein weiterer Voll-Lauf. Eingetragen von SC-028 C. Nachtrag 2026-12-20: Die Ursache des Bildes «translate(undefined, NaN)» ist mit 4T-003239 behoben; ob sie auch hier vorlag, ist nicht geprüft. Tritt das Bild nach dem Fehler-Release 3 nicht mehr auf, kann der Eintrag schließen."
     },
     {
       "spec": "test/e2e/funktionen/lese-position-ablage.spec.js",
@@ -3103,9 +3104,9 @@
       "fall": "Datei mit den Abfrage-Blöcken > Kennzahlen gleich taskTiles und requirementTiles",
       "datum": "2026-12-23",
       "fehlerbild": "Rechner SC-027, Bereich F. Volle Gates der Merge-Queue für arbeit/4T-003378-Einrichtungs-Stand-F am Integrationsstand 2c5614f5b, 2026-12-23 15:31 bis 16:00 Uhr: 28188 grün, genau dieser Fall rot, im Wortlaut «AssertionError: expected 'timeout' to be 'ready'» an Zeile 133 (Wartefrist INDEX_WARTEZEIT auf den Such-Index abgelaufen). Die Suite brauchte 1761 s. Die Prüfdatei, src und das Dashboard waren im Diff unverändert. Einzeln unmittelbar danach am selben Stand: 4 von 4 grün. Beleg test-berichte/rot/2026-12-23T15-00-33Z-arbeit-4T-003378-Einrichtungs-Stand-F-test.log im Clone von SC-027 F.",
-      "vermutung": "Last: Neben der vollen Suite liefen vier Hilfsagenten desselben Bereichs mit einzelnen Prüfdateien (Kalender-Durchläufe, Dashboard-Ladevorgänge) und Bauten anderer Bereiche; die Wartefrist ist eine Uhr-Frist und läuft unter Last ab.",
+      "vermutung": "Last neben der Suite: Die Wartefrist INDEX_WARTEZEIT ist eine Uhr-Frist und läuft unter Last ab.",
       "status": "beobachtet",
-      "vermerk": "Erste Beobachtung. Wiederkehr ohne erzeugte Last ist ein Anlass für einen Vorgang."
+      "vermerk": "Wackler: einmal rot, einmal grün am selben Inhalt. Rot im ersten Lauf der vollen Gates (15:31 bis 16:00 Uhr, Suite 1761 s, daneben vier Hilfsagenten desselben Bereichs mit einzelnen Prüfdateien); grün im zweiten Lauf derselben Integration (16:09 bis 16:52 Uhr, Suite 18 min, ohne eigene Last daneben, Integrationsstand nach Rebase auf einen neueren Hauptstand). Wiederkehr ohne erzeugte Last ist ein Anlass für einen Vorgang."
     },
     {
       "spec": "test/unit/db-change-verdichtung.test.js",
@@ -3165,6 +3166,118 @@
       "vermutung": "Ursache offen. Das Bild passt zu einem Fenster, das keine neuen Bilder zeichnete; belegt ist das nicht, und die Messreihe hat es nicht nachgestellt.",
       "status": "beobachtet",
       "vermerk": "Erster Eintrag zu diesem Fall. Die Änderungen des Zugs an sidebar-variants.js, panel-outline.js und panel-backlinks.js gegenüber v1.166.1 sind gelesen; eine Ursache für den Hänger zeigen sie nicht. Ein ähnliches Bild (Klick auf einen Reiter wartet 30 s, Linux) gab es am 2026-10-04 bei TG-07 in tab-gruppen.spec.js. Schwankung mit offener Ursache nach Antwort 57 der Steuerung vom 2026-12-25. Eingetragen von SC-028 A in Schritt 6 des Sammeltasks 4T-003203."
+    },
+    {
+      "spec": "test/e2e/funktionen/lese-position-ablage.spec.js",
+      "fall": "LP-05 (iii) geschlossene Kapitel-Datei in einen Unterordner verschoben; LP-06 (iv) der Bildlauf des Anwenders geht dem zweiten Setzen vor",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Epic-Abschluss-Test des Bündels 3E-000497 «Datenbank-Masken» (4T-003255, AK7): node scripts/test-windows-vm.js e2e, 2026-12-19 13:44 bis 15:51 Ortszeit, 1573 grün, 7 rot. Alle sieben mit 0 ms und «worker process exited unexpectedly (code=3221226505, signal=null)», im Protokoll siebenmal «Assertion failed: new_time >= loop->time» aus win/core.c, Zeile 327, von libuv; hier um 15:02:12 und 15:02:44. Beleg: test-berichte/rot/2026-12-19T14-50-49Z-epic-3E-000497-Datenbank-Masken-e2e.log samt .json im Clone SC-027 C. Isoliert ab 15:52 Ortszeit in der Prüfmaschine nachgefahren: grün.",
+      "vermutung": "Rückwärts laufende Uhr des Rechners, kein Bezug zum geprüften Verhalten: Am selben Tag brachen ab etwa 15:00 Ortszeit auch kurze Werkzeug-Aufrufe außerhalb der Prüfmaschine mit derselben Zusicherung ab (Messung von SC-027 A, 15:07). Untersuchung in 4T-002339.",
+      "status": "befoerdert",
+      "vorgang": "4T-002339",
+      "vermerk": "Einer von sieben Abstürzen eines Laufs zwischen 15:02:12 und 15:07:37."
+    },
+    {
+      "spec": "test/e2e/funktionen/lese-position.spec.js",
+      "fall": "LP-02 (iv) Lesezeichen holt ein geöffnetes Dokument nach vorn, ohne es zu verschieben",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Epic-Abschluss-Test des Bündels 3E-000497 «Datenbank-Masken» (4T-003255, AK7): node scripts/test-windows-vm.js e2e, 2026-12-19 13:44 bis 15:51 Ortszeit, 1573 grün, 7 rot. Alle sieben mit 0 ms und «worker process exited unexpectedly (code=3221226505, signal=null)», im Protokoll siebenmal «Assertion failed: new_time >= loop->time» aus win/core.c, Zeile 327, von libuv; hier um 15:04:25. Beleg: test-berichte/rot/2026-12-19T14-50-49Z-epic-3E-000497-Datenbank-Masken-e2e.log samt .json im Clone SC-027 C. Isoliert ab 15:52 Ortszeit in der Prüfmaschine nachgefahren: grün.",
+      "vermutung": "Rückwärts laufende Uhr des Rechners, kein Bezug zum geprüften Verhalten: Am selben Tag brachen ab etwa 15:00 Ortszeit auch kurze Werkzeug-Aufrufe außerhalb der Prüfmaschine mit derselben Zusicherung ab (Messung von SC-027 A, 15:07). Untersuchung in 4T-002339.",
+      "status": "befoerdert",
+      "vorgang": "4T-002339",
+      "vermerk": "Einer von sieben Abstürzen eines Laufs zwischen 15:02:12 und 15:07:37."
+    },
+    {
+      "spec": "test/e2e/funktionen/link-update.spec.js",
+      "fall": "LU-10: B umbenennen passt [[B.md]], [[B.md#^umsatz]] und ![[B.md#^umsatz]] in A an, die Endung bleibt",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Epic-Abschluss-Test des Bündels 3E-000497 «Datenbank-Masken» (4T-003255, AK7): node scripts/test-windows-vm.js e2e, 2026-12-19 13:44 bis 15:51 Ortszeit, 1573 grün, 7 rot. Alle sieben mit 0 ms und «worker process exited unexpectedly (code=3221226505, signal=null)», im Protokoll siebenmal «Assertion failed: new_time >= loop->time» aus win/core.c, Zeile 327, von libuv; hier um 15:05:07. Beleg: test-berichte/rot/2026-12-19T14-50-49Z-epic-3E-000497-Datenbank-Masken-e2e.log samt .json im Clone SC-027 C. Isoliert ab 15:52 Ortszeit in der Prüfmaschine nachgefahren: grün.",
+      "vermutung": "Rückwärts laufende Uhr des Rechners, kein Bezug zum geprüften Verhalten: Am selben Tag brachen ab etwa 15:00 Ortszeit auch kurze Werkzeug-Aufrufe außerhalb der Prüfmaschine mit derselben Zusicherung ab (Messung von SC-027 A, 15:07). Untersuchung in 4T-002339.",
+      "status": "befoerdert",
+      "vorgang": "4T-002339",
+      "vermerk": "Einer von sieben Abstürzen eines Laufs zwischen 15:02:12 und 15:07:37."
+    },
+    {
+      "spec": "test/e2e/funktionen/logische-apps.spec.js",
+      "fall": "LA-01: Fenster-Suffix ohne App-Teil, Suffix verschwindet beim Schließen",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Epic-Abschluss-Test des Bündels 3E-000497 «Datenbank-Masken» (4T-003255, AK7): node scripts/test-windows-vm.js e2e, 2026-12-19 13:44 bis 15:51 Ortszeit, 1573 grün, 7 rot. Alle sieben mit 0 ms und «worker process exited unexpectedly (code=3221226505, signal=null)», im Protokoll siebenmal «Assertion failed: new_time >= loop->time» aus win/core.c, Zeile 327, von libuv; hier um 15:05:25. Beleg: test-berichte/rot/2026-12-19T14-50-49Z-epic-3E-000497-Datenbank-Masken-e2e.log samt .json im Clone SC-027 C. Isoliert ab 15:52 Ortszeit in der Prüfmaschine nachgefahren: grün.",
+      "vermutung": "Rückwärts laufende Uhr des Rechners, kein Bezug zum geprüften Verhalten: Am selben Tag brachen ab etwa 15:00 Ortszeit auch kurze Werkzeug-Aufrufe außerhalb der Prüfmaschine mit derselben Zusicherung ab (Messung von SC-027 A, 15:07). Untersuchung in 4T-002339.",
+      "status": "befoerdert",
+      "vorgang": "4T-002339",
+      "vermerk": "Einer von sieben Abstürzen eines Laufs zwischen 15:02:12 und 15:07:37."
+    },
+    {
+      "spec": "test/e2e/funktionen/panel-zugänge.spec.js",
+      "fall": "PZ-01: Untermenü vollständig und geordnet, keine Einzel-Panel-Einträge im Hauptmenü; PZ-07: das Eingabefeld ist sichtbar und fokussiert, obwohl die Gliederung vorn steht",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Epic-Abschluss-Test des Bündels 3E-000497 «Datenbank-Masken» (4T-003255, AK7): node scripts/test-windows-vm.js e2e, 2026-12-19 13:44 bis 15:51 Ortszeit, 1573 grün, 7 rot. Alle sieben mit 0 ms und «worker process exited unexpectedly (code=3221226505, signal=null)», im Protokoll siebenmal «Assertion failed: new_time >= loop->time» aus win/core.c, Zeile 327, von libuv; hier um 15:07:20 und 15:07:37. Beleg: test-berichte/rot/2026-12-19T14-50-49Z-epic-3E-000497-Datenbank-Masken-e2e.log samt .json im Clone SC-027 C. Isoliert ab 15:52 Ortszeit in der Prüfmaschine nachgefahren: grün.",
+      "vermutung": "Rückwärts laufende Uhr des Rechners, kein Bezug zum geprüften Verhalten: Am selben Tag brachen ab etwa 15:00 Ortszeit auch kurze Werkzeug-Aufrufe außerhalb der Prüfmaschine mit derselben Zusicherung ab (Messung von SC-027 A, 15:07). Untersuchung in 4T-002339.",
+      "status": "befoerdert",
+      "vorgang": "4T-002339",
+      "vermerk": "Einer von sieben Abstürzen eines Laufs zwischen 15:02:12 und 15:07:37."
+    },
+    {
+      "spec": "test/e2e/funktionen/link-update.spec.js",
+      "fall": "LU-09: Suchraum endet an der Bereichs-Grenze (4T-001458) › eine verweisende Datei ausserhalb des Bereichs bleibt beim Umbenennen unberuehrt",
+      "datum": "2026-12-19",
+      "fehlerbild": "Rechner SC-027, Bereich C, Nachprüfung der fünf Prüfdateien mit Absturz in der Prüfmaschine (3E-000497, 4T-003255), 15:59:10 Ortszeit: «Test timeout of 60000ms exceeded», ohne verletzte Erwartung, 53 von 54 Fällen grün. Die Fälle davor wurden zunehmend langsamer (9,5 s, 9,3 s, 6,6 s, 25,1 s statt gut 2 s). Im vollen Lauf desselben Tages am selben Stand grün in 2,0 s, in der Wiederholung der Prüfdatei um 16:12 Ortszeit grün in 2,2 s (10 von 10); dort brauchten die beiden ersten Fälle 41,7 s und 16,1 s. Die Aufzeichnung des roten Falls ging beim Zurücksetzen der Maschine verloren.",
+      "vermutung": "Ursache offen. Das Zeitbild spricht für eine zeitweise ausgebremste Maschine; nicht belegt.",
+      "status": "beobachtet"
+    },
+    {
+      "spec": "test/e2e/funktionen/datenbank-sitzung.spec.js",
+      "fall": "DB-SIT-03: bei ausgeschalteter Datenbank ruht der Eintrag (4T-002334) › ohne Datenbank keine Maske, nach dem Wiedereinschalten ist sie zurück",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-027, Bereich C, voller Ablauf-Lauf in der Prüfmaschine (3E-000497, 4T-003255, Stand 04e1c74c1): «electronApplication.browserWindow: Execution context was destroyed» im Helfer `oeffneDokumentImFenster` (`test/e2e/helpers/app.js`, Zeile 249), ohne verletzte Erwartung. Im Linux-Container am selben Stand einzeln grün; in der Prüfmaschine nicht wiederholt.",
+      "vermutung": "Fehlerbild von 4T-001813 und 4T-002061 (verlorene Rückmeldung des Prüf-Werkzeugs) an einer Stelle, die nicht über den geteilten Baustein `hauptLesen` läuft: `app.browserWindow(page)` wird unmittelbar aufgerufen. Nicht gemessen. Befund-Zeile in 3E-000156.",
+      "status": "beobachtet"
+    },
+    {
+      "spec": "test/unit/db-change-verdichtung.test.js",
+      "fall": "Verdichtung: die Größe als Auslöser (4T-001791, AK1) › prüft nach einer ergebnislosen Prüfung erst nach 64 KB Zuwachs erneut",
+      "datum": "2026-12-22",
+      "fehlerbild": "Voller Lauf über den Gate-Weg auf epic/3E-000504-Ereignisse-Vorbild, Ende 08:48 Uhr: «Test timed out in 5000ms», einziger roter Fall von 28205. Zeitgleich lief auf demselben Rechner der Integrations-Lauf von SC-027 A im Schritt «Gate test». Beleg: test-berichte/rot/2026-12-22T07-48-20Z-epic-3E-000504-Ereignisse-Vorbild-test.log.",
+      "vermutung": "Zeitgrenze unter Fremdlast: Der Fall schreibt Protokoll-Zuwachs auf die Platte und läuft mit der Vorgabe von 5 Sekunden.",
+      "status": "beobachtet",
+      "vermerk": "Einzeln viermal grün (21 von 21), davon einmal mit EM4ME_QUEUE_LAUF=1. Der Stand ändert weder die Prüfdatei noch die Verdichtung (Aufgabe 4T-003285, Zeitachse der Ereignisse). Eingetragen von SC-027 C."
+    },
+    {
+      "spec": "test/e2e/funktionen/bereichs-statistik.spec.js",
+      "fall": "BS-11: Verweise ohne Ziel folgen dem gespeicherten Stand (S-118) › berichtigt verschwindet, neu gespeichert erscheint, ungespeichert wirkt nicht",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-027, Arbeitsbereich C, Windows-Abschluss-Test des Bündels 3E-000500 am Stand 86fdd6114 (93 Ablauf-Prüfdateien, 564 von 566 Fällen grün): nach 2,5 s in test/e2e/helpers/app.js:249 «electronApplication.browserWindow: Execution context was destroyed, most likely because of a navigation», vor jeder Aussage des Falls.",
+      "vermutung": "Verlorene Rückmeldung des Hauptprozesses, dasselbe Bild wie in 4T-001813; app.browserWindow läuft nicht über den Schutz-Baustein helpers/haupt-zugriff.js.",
+      "status": "beobachtet",
+      "vermerk": "Einzeln wiederholt am 2026-12-25 von 14:14 bis 14:23 Uhr in der Prüfmaschine, grün. Das Bündel ändert die Prüf-Hilfe nicht. Zeile vom 2026-12-25 im Befund-Eingang von 3E-000156. Eingetragen von SC-027 C."
+    },
+    {
+      "spec": "test/e2e/regression/4t-002932-gliederung-alle-ueberschriften.spec.js",
+      "fall": "4T-002932: Gliederung nach Änderung von außen › zeigt bei gedrosselter Rechenleistung alle Überschriften, auch mit verbrauchtem Budget",
+      "datum": "2026-12-25",
+      "fehlerbild": "Rechner SC-027, Arbeitsbereich C, Windows-Abschluss-Test des Bündels 3E-000500 am Stand 86fdd6114: Nach der ersten Änderung zeigte die Lese-Ansicht 120 s lang «Marke 0» statt «Marke 1» (Spec-Zeile 117). Dasselbe Bild am selben Tag im vollen Lauf des Bündels 3E-000497 (04e1c74c1) und im Einzellauf an Fehler-Release 2 (a5e7c2de1, 14:35 bis 14:42 Uhr, ohne zeitgleichen Lauf in der Maschine). Am 2026-12-13 und 2026-12-14 war ein anderer Schritt betroffen, die Zahl der Einträge der Gliederung.",
+      "vermutung": "Geklärt durch die Messung im Vermerk: Die Ansicht folgt unter der zwanzigfachen Drosselung zu langsam. Die Meldung über die Änderung geht nicht verloren.",
+      "status": "beobachtet",
+      "vermerk": "Lese-Runde 2026-12-25 (dritte Beobachtung, SC-027 C) an file-watching.js, pane-render.js, panel-outline.js und der Überschriften-Erkennung: kein Weg mit deutlich mehr Rechenzeit; renderMarkdown ohne Oberfläche an a5e7c2de1, 86fdd6114 und 04e1c74c1 gleich schnell. Einzeln wiederholt am 2026-12-25: 86fdd6114 grün nach 330 s, 04e1c74c1 grün nach 34 s, a5e7c2de1 rot. Kein Fehler des Bündels, aber nicht als Last-Fall eingestuft; Klärung in der Zeile vom 2026-12-13 im Befund-Eingang von 3E-000156. GEKLÄRT am 2026-12-25 durch eine Messung in der Prüfmaschine (15:12 bis 15:30 Uhr), Fehler-Release 2 (a5e7c2de1) und 1.166.1 im Wechsel: Der Hauptprozess meldet die Änderung jedes Mal nach 0,2 s; das gedrosselte Fenster zeigt sie an beiden Ständen teils nicht binnen 120 s (je zwei von zwei Durchgängen rot) und nach dem Aufheben der Drosselung sofort (18 bis 69 ms). Langsamkeit der Prüfung, kein Fehler der Anwendung."
+    },
+    {
+      "spec": "test/unit/backlinks.test.js",
+      "fall": "B-14: Asynchroner Index-Aufbau blockiert den Prozess nicht › backlinksFor liefert sofort indexing und ist danach vollstaendig",
+      "datum": "2026-12-27",
+      "fehlerbild": "Rechner SC-027, Bereich A, Integrations-Lauf für arbeit/SC-027-A-Tagesfuehrung-20261225 am 2026-12-27, Gate test:uhr: «expected 'indexing' to be 'ready'», also eine verletzte Erwartung und kein Zeitlimit. Beleg test-berichte/rot/2026-12-27T08-57-33Z-arbeit-SC-027-A-Tagesfuehrung-20261225-test-uhr.log im Clone SC-027 Bereich A. Einzeln dreimal grün.",
+      "vermutung": "Belegt: Der Helfer der Prüfdatei wartete fest 500 Versuche zu 10 ms; unter Last dauerte der Aufbau des Index über 500 Dateien länger. Mit einem um 12 s verzögerten Aufbau ist der alte Stand im selben Bild rot, der neue grün.",
+      "status": "behoben",
+      "vermerk": "Die Prüfdatei wartet seither mit test/unit/index-warte-helfer.js auf das Ende des Aufbaus; die Obergrenze sind vier Fünftel der Zeitgrenze des Falls. Dasselbe Bild steht im Sammel-Eintrag vom 2026-10-11.",
+      "vorgang": "4T-003529"
+    },
+    {
+      "spec": "test/unit/kontingent-geduld.test.js",
+      "fall": "Einbindung in das Kommando > jeder beantwortete Zugriff zählt als Fortschritt: --stand",
+      "datum": "2026-12-27",
+      "fehlerbild": "Rechner SC-028, Arbeitsbereich F, Lauf aller Einzel-Prüfungen am Stand 798c621ed, 2026-12-27, 12:58 bis 13:56 Ortszeit: 31.633 grün, 6 rot, 34 ausgelassen. Erwartet war keine Meldung, gekommen ist «kontingent: abgebrochen: Der gemeinsame Ablage-Ort (…\\em4me-geduld-m4zh2a\\--stand) hat 1 s lang nicht geantwortet, 7 Dateien gelesen. Später erneut aufrufen.». Beleg: test-berichte/rot/2026-12-27T12-56-26Z-arbeit-4T-003480-Block-Eigenschaft-ohne-aelteren-Wert-test.log im Clone 0012_EM4me_F_wt3480. Einzel-Nachprüfung 13:56 bis 13:58 am Stand 6de41b6c1 grün; die Prüfdatei ist dort gleich, unter scripts/ weicht nur eine Zeile in aenderungsklassen.json ab.",
+      "vermutung": "Last des Rechners während des Laufs; nicht gemessen.",
+      "status": "beobachtet",
+      "vermerk": "Erster Eintrag zu diesem Fall. Angaben laut SC-028 F, von SC-028 D nicht selbst nachgestellt. Eingetragen auf Entscheidung der Steuerung vom 2026-12-27 mit der Integration von 4T-003502."
     }
   ]
 }

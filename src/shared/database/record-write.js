@@ -57,7 +57,13 @@ const {
   zaunOeffnung,
   schliesstZaun,
 } = require('./record-block.js');
-const { ROLLE_KOPF, datensatzRumpf, rolleVon } = require('./record-segment.js');
+const {
+  ROLLE_KOPF,
+  ROLLE_FOLGE,
+  datensatzRumpf,
+  leererFolgeRumpf,
+  rolleVon,
+} = require('./record-segment.js');
 const { kennungFuer, normalisiereHochwasserstand, nummerAus } = require('./record-identity.js');
 const { DB_TABLE_KEY, datenbankMarken } = require('./behaelter.js');
 
@@ -209,8 +215,22 @@ function leseLage(text, felder, zeilen) {
   // Datensatzes steht. `datensatzRumpf` meldet ihn nicht, und ohne diesen Zweig
   // legte B2 einen ZWEITEN Zaun in dieselbe Datei.
   const zaun = zaunZeile(zeilen);
-  if (zaun < 0) return null;
-  return { rolle: ROLLE_KOPF, von: zaun + 1, bis: zaun, records: [], hints: [] };
+  if (zaun >= 0) return { rolle: ROLLE_KOPF, von: zaun + 1, bis: zaun, records: [], hints: [] };
+  // 4T-003498: Derselbe Zustand im Folge-Segment, also in der zweiten oder
+  // einer späteren Datei einer geteilten Tabelle. Dort steht kein öffnender
+  // Zaun, und ohne Datensatz erkennt `datensatzRumpf` die Datei nicht. Sie fiel
+  // an B2 und wurde mit `keineTabelle` abgewiesen: Eine Tabelle mit leerer
+  // letzter Datei nahm keinen neuen Datensatz mehr an. Der leere Rumpf beginnt
+  // hinter dem Dateikopf.
+  const folge = leererFolgeRumpf(text);
+  if (!folge) return null;
+  return {
+    rolle: ROLLE_FOLGE,
+    von: folge.vonZeile,
+    bis: folge.vonZeile - 1,
+    records: [],
+    hints: [],
+  };
 }
 
 // Der Zeilen-Index des öffnenden Zauns der Datensatz-Fence, oder -1. Gelesen

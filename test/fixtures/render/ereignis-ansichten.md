@@ -1,6 +1,6 @@
 # Ereignis-Zusatz-Ansichten
 
-Dashboard (Anstehende, Meilensteine, Kategorie-Statistik):
+Dashboard mit vier Kacheln (Anstehend, Kürzlich vergangen, Meilensteine, Statistiken):
 
 ```perspective-events
 view: dashboard
@@ -25,7 +25,7 @@ view: week
 | 2026-07-13 | 2026-07-17 | Wochen-Spanne | projekt | | | | | |
 ```
 
-Timeline mit Jahres- und Monats-Gruppierung:
+Timeline als Zeitachse über sechs Monate mit Marke und Heute-Linie:
 
 ```perspective-events
 view: timeline
@@ -43,7 +43,7 @@ view: gantt
 | 2026-08-24 | | Freigabe | termin | | | | | |
 ```
 
-Gantt mit verschobener Jahres-Wiederkehr:
+Gantt mit offenem Balken der Jahres-Wiederkehr ab ihrem Ursprung bis heute:
 
 ```perspective-events
 view: gantt

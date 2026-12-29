@@ -14,7 +14,7 @@ const { buildIndexAsync } = require('./build.js');
 const { clearBufferOverlaysOfOwner, meldeOverlayAenderung } = require('./overlay.js');
 const { writeAreaCache } = require('./cache.js');
 // 4T-002863 (Epic 3E-000449): Kommentar-Regel, nach der ein Index gebaut wird.
-const { kommentareAusblenden } = require('./index-kommentare.js');
+const { kommentareAusblenden, regelSchluessel } = require('./index-kommentare.js');
 // 4T-002462 (Epic 3E-000367): Vergleichs-Stände «Aufgabe erledigt» der Wurzel.
 const { vergissAufgaben } = require('./aufgaben-erledigt.js');
 const { normalizeBlockEntries } = require('./block-data.js');
@@ -191,6 +191,9 @@ function ensureIndex(rootPath, ownerKey, isArea) {
     // anderen Regel wird beim Laden verworfen, auch wenn ihn der Abbau nach
     // dem Umschalten noch schreibt.
     ohneKommentare: kommentareAusblenden(),
+    // 4T-003267: Der Stand der Erweiterungen, die den Anker einer Überschrift
+    // ändern können; geht ebenso mit in den Zwischenspeicher.
+    ankerRegel: regelSchluessel(),
     cacheWriteTimer: null,
     fileCount: 0,
     byteSize: 0,
@@ -224,7 +227,10 @@ function ensureIndex(rootPath, ownerKey, isArea) {
 // stehende Index nach der alten Regel gebaut: Beim Abschalten hielte er
 // Datensätze, die niemand mehr sehen darf, beim Einschalten fehlten sie. Der
 // Neuaufbau ist der einzige Weg, weil die Erfassung beim Parsen der Datei
-// geschieht und der Bestand danach nicht nachträglich entsteht.
+// geschieht und der Bestand danach nicht nachträglich entsteht. Seit 4T-003267
+// gilt dasselbe für die Sprungziele der Überschriften, sobald eine Erweiterung
+// umgelegt wird, die sie ändern kann (`ankerRegel`,
+// shared/markdown/anker-erweiterungen.js).
 //
 // **Das Muster ist der Rebuild aus `ensureIndex`** (Upgrade bereichslos ->
 // Bereich und Watcher-Fehler): Besitzer sichern, mit `force` abbauen, je

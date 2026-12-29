@@ -30,7 +30,7 @@ const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
 const { pressUntil } = require('../helpers/eingabe');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 
 const ZEIT = { timeout: 15000 };
 
@@ -146,7 +146,7 @@ async function tippe(fenster, text) {
 // prüfen die Fälle in journale.spec.js. Der Befehl geht genau einmal hinaus,
 // weil ein zweiter Aufruf ein zweites Öffnen wäre.
 async function oeffneHeuteIn(app, fenster) {
-  const fensterImHaupt = await app.browserWindow(fenster);
+  const fensterImHaupt = await fensterGriff(app, fenster);
   await hauptSenden(fensterImHaupt, (w) => w.webContents.send('menu:journalToday'));
   await expect(fenster.locator(SEL.activeTab0)).toContainText(isoHeute(), ZEIT);
 }

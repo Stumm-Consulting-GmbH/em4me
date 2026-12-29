@@ -281,6 +281,16 @@ describe('Fehlerfaelle je Datei (AK9, AK10)', () => {
     expect(fs.existsSync(path.join(w, 'Gross.md'))).toBe(false);
   });
 
+  it('4T-003456: meldet eine Datei ohne UTF-8 als nicht lesbar und legt kein Dokument an', async () => {
+    const w = wegwerfWurzel();
+    const quelle = path.join(w, 'Alt.canvas');
+    fs.writeFileSync(quelle, Buffer.from('{"nodes":[],"edges":[],"titel":"Öl"}', 'latin1'));
+    gewaehlt = [quelle];
+    const antwort = await kanal(EREIGNIS);
+    expect(antwort.ergebnisse[0]).toEqual({ name: 'Alt.canvas', fehler: 'unlesbar' });
+    expect(fs.existsSync(path.join(w, 'Alt.md'))).toBe(false);
+  });
+
   it('meldet eine nicht lesbare Datei, ohne den Vorgang abzubrechen', async () => {
     const w = wegwerfWurzel();
     gewaehlt = [path.join(w, 'GibtEsNicht.canvas'), canvasDatei(w, 'Gut.canvas', beispiel())];

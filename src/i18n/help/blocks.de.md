@@ -14,7 +14,7 @@ Hinweis-Boxen: `> [!typ]` als erste Zeile eines Blockquote-Blocks, optional mit 
 > [!tip] Eigener Titel
 > Inhalt der Box, normales Markdown erlaubt.
 
-Ein `+` oder `-` hinter dem Typ macht den Callout klappbar: `+` startet geöffnet, `-` eingeklappt — das Auf- und Zuklappen funktioniert auch im Handbuch.
+Ein `+` oder `-` hinter dem Typ macht den Callout klappbar: `+` startet geöffnet, `-` eingeklappt — das Auf- und Zuklappen funktioniert in der gerenderten und in der Live-Ansicht, auch im Handbuch.
 
 ```markdown
 > [!note]- Eingeklappt gestartet

@@ -11,6 +11,9 @@ import { syntaxTree } from '@codemirror/language';
 import { getLanguage } from '../../i18n.js';
 // 4T-000512 (Epic 3E-000092): Stichtag fuer den Cache-Key der Ereignis-Widgets.
 import { localTodayIso } from '../../../shared/markdown/perspective-events.js';
+// 4T-003294 (Epic 3E-000504): Stand der Schalter «Bisheriges Verhalten» im selben Schlüssel.
+import { eventsLegacySignatur } from '../../../shared/events/events-legacy.js';
+import { eventsLegacyStand } from '../events/events-legacy-schalter.js';
 // 4T-000293 (Epic 3E-000052): Schalt-Zustand der Render-Erweiterungen — jeder
 // Konstrukt-Pass steht unter der Guard seiner Erweiterung, damit der
 // Live-Modus konsistent zum Render-Pane schaltet.
@@ -23,7 +26,10 @@ import { currentMermaidTheme, mermaidHash } from '../render-mermaid.js';
 import { activeLineSet, liveRebuildEffect, positionInsideCode } from './live-shared.js';
 import { computeCommentRanges, detectFrontmatterLines } from './live-marker-fields.js';
 import { blockIsActive, blockKlapptAuf, computeMathBlockRanges } from './live-deco.js';
+import { blockEbenen, zaunInhalt } from './live-block-praefix.js';
+import { definitionenFuerBlock } from './live-definitionen.js';
 import { computeDeflistLineBlockScan, positionInsideTable } from './live-scans.js';
+import { tabellenText } from './live-tabelle-text.js';
 import { MarkdownBlockWidget, MathBlockWidget } from './live-widget-render.js';
 import { FrontmatterBlockWidget, MermaidBlockWidget } from './live-mermaid-widget.js';
 // 4T-002021 (Epic 3E-000192): Diagramm-Widgets bekommen allein die genannte
@@ -37,10 +43,7 @@ import {
   chartTableName,
   chartWidgetKey,
   diagrammVorspaenne,
-  fenceBody,
 } from './live-chart-vorspann.js';
-// 4T-002048 (Epic 3E-000192): Anker-Zeilen am Ende einer Pipe-Tabelle.
-import { tabelleOhneAnkerZeilen } from './live-block-anker.js';
 // 4T-002055 (Epic 3E-000360): Block-Text ohne Zitat-Präfixe und die Rechnung
 // zurück ins Dokument, dieselbe wie im Zell-Editor der Tabelle.
 import { dokStelle, ohneZitatPraefixe, zitatPraefixeAb } from './live-table-zell-kern.js';
@@ -116,6 +119,25 @@ export function blockWidgetSignature(state, spans) {
   );
 }
 
+const definitionenSchluessel = (definitionen) =>
+  definitionen ? `:def:${mermaidHash(JSON.stringify(definitionen))}` : '';
+
+// 4T-003249 (Epic 3E-000498): Für den Parser des Editors ist jeder um vier Zeichen
+// eingerückte Absatz Code. Hinter einer Fußnoten-Definition und in einer
+// Definitionsliste setzt die Anzeige ihn als Text der Definition.
+function gehoertZuDefinition(state, codeBlock, deflists) {
+  if (isExtensionActive('footnotes')) {
+    let davor = codeBlock.prevSibling;
+    while (davor && davor.name === 'CodeBlock') davor = davor.prevSibling;
+    if (davor && /^\[\^[^\]\n]+\]:/.test(state.doc.sliceString(davor.from, davor.to))) return true;
+  }
+  if (!isExtensionActive('definition-lists')) return false;
+  const erste = state.doc.lineAt(codeBlock.from).number;
+  let davor = erste - 1;
+  while (davor > 0 && state.doc.line(davor).text.trim() === '') davor--;
+  return deflists.some((d) => d.fromLine <= erste && d.toLine >= davor);
+}
+
 export function buildBlockWidgetValue(state) {
   const ranges = [];
   // spans: Zeilen-Bereiche ALLER Kandidaten-Bloecke (vor dem Aktiv-Skip),
@@ -158,6 +180,10 @@ export function buildBlockWidgetValue(state) {
   const diagramme = [];
   // 4T-002342: Bereiche der gezeichneten Tabellen, für die Treffer-Signatur.
   const tabellen = [];
+  // Zusatz-Kontext der Inhaltsverzeichnis-Blöcke: für alle Blöcke dieses
+  // Neuaufbaus gleich und deshalb nur beim ersten ermittelt. Er geht bewusst
+  // nicht in den nächsten Neuaufbau über.
+  let tocKontext = null;
   // 4T-000283 (Epic 3E-000050): Frontmatter-Block-Widget (zusammengeklappte
   // Zeile aus 4T-000282) bei aktivem Schalter. Cursor- oder Selektions-
   // Eintritt demaskiert zum Quelltext mit der bestehenden
@@ -187,22 +213,39 @@ export function buildBlockWidgetValue(state) {
   // Block wird durch den Pipeline-Render ersetzt; Cursor im Block klappt
   // zur Quelle auf). Guards: Frontmatter, Lezer-Code-Kontext, fuer Line
   // Blocks zusaetzlich Lezer-Table (GFM-Tabellen matchen `| ` ebenfalls).
+  // 4T-003249: Beginn hinter den Zitat- und Listen-Zeichen, Text ohne sie; die
+  // Guards fragen an der ersten sichtbaren Stelle des Blocks.
+  const { deflists, lineBlocks } = computeDeflistLineBlockScan(state);
   {
-    const { deflists, lineBlocks } = computeDeflistLineBlockScan(state.doc);
     const pushScanBlock = (block, kind) => {
       if (block.fromLine <= frontmatterEndLine) return;
-      const fromPos = state.doc.line(block.fromLine).from;
+      const ersteZeile = state.doc.line(block.fromLine);
+      const fromPos = ersteZeile.from + block.praefix;
       const toPos = state.doc.line(block.toLine).to;
-      if (positionInsideCode(state, fromPos)) return;
-      if (kind === 'lineblock' && positionInsideTable(state, fromPos)) return;
+      const textAb = fromPos + ersteZeile.text.slice(block.praefix).search(/\S/);
+      if (positionInsideCode(state, textAb)) return;
+      if (kind === 'lineblock' && positionInsideTable(state, textAb)) return;
       // 4T-000479: kommentierte Bloecke nicht als Widget rendern.
       if (intersectsComment(fromPos, toPos)) return;
       spans.push({ fromLine: block.fromLine, toLine: block.toLine });
       if (blockIsActive(activeLines, block.fromLine, block.toLine)) return;
-      const source = state.doc.sliceString(fromPos, toPos);
+      const praefixe = zitatPraefixeAb(state.doc, fromPos, block.toLine - block.fromLine + 1);
+      const source = ohneZitatPraefixe(state.doc.sliceString(fromPos, toPos), praefixe);
+      const definitionen = definitionenFuerBlock(state, source, fromPos);
+      const key = `${kind}:${mermaidHash(source)}${definitionenSchluessel(definitionen)}`;
       ranges.push(
         Decoration.replace({
-          widget: new MarkdownBlockWidget(source, basePath, `${kind}:${mermaidHash(source)}`),
+          widget: new MarkdownBlockWidget(
+            source,
+            basePath,
+            key,
+            '',
+            '',
+            undefined,
+            [],
+            null,
+            definitionen,
+          ),
         }).range(fromPos, toPos),
       );
     };
@@ -216,11 +259,36 @@ export function buildBlockWidgetValue(state) {
       for (const block of lineBlocks) pushScanBlock(block, 'lineblock');
     }
   }
+  // 4T-003249: eingerückter Code, wie die Anzeige ihn setzt. Der Knoten beginnt
+  // hinter den vier Leerzeichen, ersetzt wird ab dem Anfang seiner Zeile hinter
+  // den Zitat- und Listen-Zeichen.
+  const pushCodeBlock = (node) => {
+    const ersteZeile = state.doc.lineAt(node.from);
+    const letzte = state.doc.lineAt(Math.max(node.to - 1, node.from)).number;
+    const erste = ersteZeile.number;
+    if (erste <= frontmatterEndLine) return;
+    const von = ersteZeile.from + blockEbenen(state).praefix[erste];
+    if (von > node.from || intersectsComment(von, node.to)) return;
+    if (gehoertZuDefinition(state, node.node, deflists)) return;
+    spans.push({ fromLine: erste, toLine: letzte });
+    if (blockIsActive(activeLines, erste, letzte)) return;
+    const praefixe = zitatPraefixeAb(state.doc, von, letzte - erste + 1);
+    const source = ohneZitatPraefixe(state.doc.sliceString(von, node.to), praefixe);
+    ranges.push(
+      Decoration.replace({
+        widget: new MarkdownBlockWidget(source, basePath, `code:${mermaidHash(source)}`),
+      }).range(von, node.to),
+    );
+  };
   syntaxTree(state).iterate({
     from: 0,
     to: state.doc.length,
     enter(node) {
       const name = node.name;
+      if (name === 'CodeBlock') {
+        pushCodeBlock(node);
+        return;
+      }
       if (name !== 'Table' && name !== 'FencedCode') return;
       const fromLine = state.doc.lineAt(node.from);
       // toLine pragmatisch: wenn node.to direkt nach einem \n liegt (Lezer
@@ -265,12 +333,17 @@ export function buildBlockWidgetValue(state) {
       let docPrefix = '';
       let treffer = [];
       let tocQuelle = null;
+      let definitionen = null;
       if (name === 'Table') {
         // 4T-002048: Das Widget endet vor den Anker-Zeilen am Tabellenende; sie
         // stehen darunter mit dem Anker-Zeichen statt als Tabellenzeile.
-        source = tabelleOhneAnkerZeilen(source);
+        // 4T-003249: und vor der Schluss-Marke eines Containers.
+        source = tabellenText(state, node.from, node.to).text;
         bis = dokStelle(node.from, praefixe, source, source.length);
-        cacheKey = `table:${mermaidHash(source)}${zitatSchluessel}`;
+        // 4T-003251: Verweise, Fußnoten und Abkürzungen des Dokuments, die eine
+        // Zelle benutzt; sie gehören in den Schlüssel.
+        definitionen = definitionenFuerBlock(state, source, node.from);
+        cacheKey = `table:${mermaidHash(source)}${zitatSchluessel}${definitionenSchluessel(definitionen)}`;
         // 4T-002342: Die Tabelle klappt nie auf, die Treffer der Suche in ihrem
         // Bereich zeichnet deshalb das Widget selbst (live-table-treffer.js).
         treffer = trefferImBlock(state, node.from, bis, praefixe);
@@ -281,7 +354,10 @@ export function buildBlockWidgetValue(state) {
         let inner = node.node.firstChild;
         while (inner) {
           if (inner.name === 'CodeInfo') {
-            lang = state.doc.sliceString(inner.from, inner.to).trim();
+            // 4T-003249: Für jedes Konstrukt zählt allein das erste Wort, wie in
+            // der Zaun-Regel der Anzeige (markdown.js); ein Zusatz dahinter
+            // ändert nichts an der Art des Blocks.
+            lang = state.doc.sliceString(inner.from, inner.to).trim().split(/\s+/)[0];
             break;
           }
           inner = inner.nextSibling;
@@ -293,16 +369,8 @@ export function buildBlockWidgetValue(state) {
           // Mermaid bekommt NUR den CodeText-Inhalt (ohne ```-Marker und
           // Info-String), sonst meldet es "Syntax error in text". Im
           // Render-Pane extrahiert markdown-it das automatisch; hier
-          // muessen wir es aus dem Lezer-AST holen.
-          let mermaidSource = '';
-          let codeTextChild = node.node.firstChild;
-          while (codeTextChild) {
-            if (codeTextChild.name === 'CodeText') {
-              mermaidSource = state.doc.sliceString(codeTextChild.from, codeTextChild.to);
-              break;
-            }
-            codeTextChild = codeTextChild.nextSibling;
-          }
+          // muessen wir es aus dem Block-Text ohne Präfixe holen.
+          let mermaidSource = zaunInhalt(source);
           // 4T-002838 (Epic 3E-000447): ohne private Kommentare, mit den
           // eigenen %%-Zeilen des Diagramms; seit 4T-003046 (Story 4S-000127, AK10) in jedem
           // Arbeitsmodus.
@@ -319,7 +387,7 @@ export function buildBlockWidgetValue(state) {
         // 4T-002021: Das Diagramm braucht seine Tabelle, die erst nach dem
         // ganzen Durchlauf feststeht (sie kann auch hinter ihm stehen).
         if (lang === 'perspective-chart' && isExtensionActive('perspective-chart')) {
-          const body = fenceBody(state, node.node);
+          const body = zaunInhalt(source);
           diagramme.push({
             from: node.from,
             to: node.to,
@@ -355,23 +423,24 @@ export function buildBlockWidgetValue(state) {
           // stehen im Schlüssel, damit das Widget bei jeder Änderung einer
           // Überschrift neu rendert und sonst nicht. Der Kopf-Block reist wie
           // beim Datensatz-Block mit, weil er die Nummerierung des Dokuments trägt.
-          const toc = tocWidgetKontext(state, mermaidHash);
-          tocQuelle = toc.quelle;
+          tocKontext ??= tocWidgetKontext(state, mermaidHash);
+          tocQuelle = tocKontext.quelle;
           docPrefix =
             frontmatterEndLine > 0
               ? state.doc.sliceString(0, state.doc.line(frontmatterEndLine).to) + '\n'
               : '';
-          cacheKey = `toc:${toc.schluessel}:${mermaidHash(docPrefix)}:${mermaidHash(source)}`;
-        } else if (lang.split(/\s+/)[0] === 'perspective-table') {
-          // 4T-001952: Nur das erste Wort zählt, wie in der Zaun-Regel der
-          // Anzeige (markdown.js). Der Schlüssel schaltet den Klick-Weg frei,
-          // und jeder Block, der als Tabelle erscheint, soll ihn haben.
+          cacheKey = `toc:${tocKontext.schluessel}:${mermaidHash(docPrefix)}:${mermaidHash(source)}`;
+        } else if (lang === 'perspective-table') {
+          // 4T-001952: Der Schlüssel schaltet den Klick-Weg frei, und jeder
+          // Block, der als Tabelle erscheint, soll ihn haben.
           cacheKey = `perspective-table:${mermaidHash(source)}`;
         } else if (lang === 'perspective-events') {
           // 4T-000512 (Epic 3E-000092): Stichtag im Cache-Key — die Differenz-
           // Spalte rechnet gegen "heute"; ohne Datums-Anteil zeigte ein
           // ueber Mitternacht gecachtes Widget veraltete Tages-Zaehler.
-          cacheKey = `perspective-events:${localTodayIso()}:${mermaidHash(source)}`;
+          // 4T-003294: ebenso der Stand der Schalter «Bisheriges Verhalten».
+          const legacy = eventsLegacySignatur(eventsLegacyStand());
+          cacheKey = `perspective-events:${localTodayIso()}:${legacy}:${mermaidHash(source)}`;
         } else {
           cacheKey = `fence:${lang}:${mermaidHash(source)}`;
         }
@@ -388,6 +457,7 @@ export function buildBlockWidgetValue(state) {
             bis - node.from,
             treffer,
             tocQuelle,
+            definitionen,
           ),
         }).range(node.from, bis),
       );

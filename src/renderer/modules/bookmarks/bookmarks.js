@@ -23,13 +23,8 @@ import { applySidebarVisibility } from '../panels/panels.js';
 // 4T-000287/4T-000288 (Epic 3E-000051): Panel-Registry — Bookmarks registriert
 // sich am Modul-Ende; Einblenden aktiviert den Gruppen-Reiter.
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
-import {
-  activatePane,
-  activateTab,
-  findTabAcrossPanes,
-  openInPane,
-  reportMenuStateNow,
-} from '../tabs/tabs.js';
+import { activatePane, activateTab, openInPane, reportMenuStateNow } from '../tabs/tabs.js';
+import { findTabAcrossPanes } from '../tabs/reiter-suche.js';
 import { scrollRenderedToLine } from '../views/anchor-navigation.js';
 // 4T-002641 (Epic 3E-000397, Story AK2): Die Zeile geht der Lese-Stelle vor.
 import { verwirfStelle } from '../views/lese-position.js';
@@ -221,7 +216,7 @@ export async function openOrJumpToPath(targetPath, lineNumber) {
   if (!targetPath) return;
   const zeile = parseInt(lineNumber, 10);
   const mitZeile = Number.isFinite(zeile) && zeile >= 1;
-  const found = findTabAcrossPanes(targetPath);
+  const found = findTabAcrossPanes(state.panes, targetPath);
   if (found) {
     if (found.paneIdx !== state.activePaneIndex) {
       activatePane(found.paneIdx);

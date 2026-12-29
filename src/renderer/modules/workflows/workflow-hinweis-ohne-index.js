@@ -7,12 +7,15 @@
 // `ohneIndex` ({ anzahl, name }), damit die Seite «Workflow-Läufe» sie auch
 // nach einem Lauf ohne Zuschauer zeigt (workflow-laeufe-spalten.js).
 //
+// 4T-003456: Denselben Weg nimmt die Angabe `keinUtf8`, wenn Verweise stehen
+// blieben, weil ein Dokument nicht in UTF-8 vorliegt.
+//
 // Eigener Zustand: keiner.
 'use strict';
 
 import { t } from '../../i18n.js';
 import { showStatusbarHint } from '../views/views.js';
-import { ohneIndexAngabe, ohneIndexText } from '../views/link-update-fehler.js';
+import { keinUtf8Angabe, nachzugHinweis, ohneIndexAngabe } from '../views/link-update-fehler.js';
 
 /** So lange steht der Hinweis in der Statusleiste. */
 const HINWEIS_MS = 8000;
@@ -28,8 +31,9 @@ const HINWEIS_MS = 8000;
  */
 export function vermerkeOhneIndex(zeilen, antwort) {
   const wirkung = antwort && antwort.ok ? antwort.effect : null;
-  const angabe = wirkung ? ohneIndexAngabe(wirkung.linkUpdate) : null;
-  if (!angabe) return;
+  const linkUpdate = wirkung ? wirkung.linkUpdate : null;
+  const angaben = { ohneIndex: ohneIndexAngabe(linkUpdate), keinUtf8: keinUtf8Angabe(linkUpdate) };
+  if (!angaben.ohneIndex && !angaben.keinUtf8) return;
   // Die erste Zeile dieses Schritts: Er hat je gemeldetem Pfad eine Zeile ans
   // Ende gelegt; eine frühere Runde derselben Zeile bleibt unberührt.
   const liste = Array.isArray(zeilen) ? zeilen : [];
@@ -38,7 +42,7 @@ export function vermerkeOhneIndex(zeilen, antwort) {
     : 0;
   const zeile = neu > 0 ? liste[liste.length - neu] : null;
   if (zeile && zeile.line === antwort.line && zeile.command === antwort.keyword) {
-    zeile.ohneIndex = angabe;
+    for (const [feld, angabe] of Object.entries(angaben)) if (angabe) zeile[feld] = angabe;
   }
-  showStatusbarHint(null, { text: ohneIndexText(angabe, t), duration: HINWEIS_MS });
+  showStatusbarHint(null, { text: nachzugHinweis(linkUpdate, t), duration: HINWEIS_MS });
 }

@@ -205,5 +205,8 @@
   "help.shortcut.databaseExportCsv": "Scegliere una tabella della banca dati ed esportarne i record come file CSV",
   "help.shortcut.databaseImportCsv": "Scegliere una tabella del database e importarvi un file CSV dopo un’anteprima",
   "help.shortcut.databaseExportPaket": "Esportare la banca dati dell’area con i dati, i documenti e le immagini scelti come file di pacchetto",
-  "help.shortcut.databaseImportPaket": "Importare un pacchetto di banca dati in un’area senza banca dati dopo un’anteprima"
+  "help.shortcut.databaseImportPaket": "Importare un pacchetto di banca dati in un’area senza banca dati dopo un’anteprima",
+  "help.shortcut.eventsSearch": "Portare il focus nella ricerca del blocco eventi (focus nel blocco eventi)",
+  "help.shortcut.eventsFilter": "Aprire i filtri avanzati del blocco eventi (focus nel blocco eventi)",
+  "help.shortcut.eventsReset": "Reimpostare tutti i filtri del blocco eventi insieme alla ricerca (focus nel blocco eventi, nel campo di ricerca o con i filtri aperti)"
 }

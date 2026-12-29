@@ -74,9 +74,68 @@ const { textMitGeleertenKommentaren, regelStand } = require('../index/index-komm
 // }
 const vorraete = new Map();
 
-// Juengste Generation je Wurzel. Ein Aufbau, der zwischen zwei Haeppchen
-// feststellt, dass eine neuere Anfrage laeuft, bricht ab.
+// Jüngste Generation je Wurzel UND Absender: wurzel -> Map<absender, generation>.
+// Der Absender ist das suchende Fenster; ohne Angabe gilt `null` als einer.
+//
+// 4T-003276: Jedes Fenster zählt seine Läufe selbst, zwei Nummern aus
+// verschiedenen Fenstern sagen nichts übereinander. Mit einem Zähler je Wurzel
+// entwertete jeder Lauf des einen Fensters den des anderen, und dessen
+// Trefferliste zeigte null Treffer. Ein Eintrag heißt zugleich «dieses Fenster
+// sucht hier»: Am letzten hängt der Vorrat (`gibBereichsVorratFrei`).
 const generationen = new Map();
+
+// Laufende Vorrats-Aufbauten: wurzel -> { wartende, verworfen, lauf }.
+// 4T-003276: Alle Läufe eines Bereichs warten auf denselben Aufbau, statt ihn je
+// Fenster zu wiederholen. Er bricht ab, sobald keiner der Wartenden mehr gilt.
+// 4T-003245: Ein weiterer Anschlag bricht ihn nicht ab, denn der neue Lauf stellt
+// sich in derselben Runde an, in der er den vorigen überholt.
+const aufbauten = new Map();
+
+function verwirfAufbau(wurzel) {
+  const aufbau = aufbauten.get(wurzel);
+  if (!aufbau) return;
+  aufbau.verworfen = true;
+  aufbauten.delete(wurzel);
+}
+
+function starteAufbau(wurzel) {
+  const aufbau = { wartende: [], verworfen: false, lauf: null };
+  // Wer abbricht, trägt den Aufbau sofort aus: An einem sterbenden Aufbau darf
+  // sich kein neuer Lauf mehr anstellen.
+  const abgebrochen = () => {
+    if (!aufbau.verworfen && aufbau.wartende.every((istUeberholt) => istUeberholt())) {
+      verwirfAufbau(wurzel);
+    }
+    return aufbau.verworfen;
+  };
+  aufbau.lauf = baueVorrat(wurzel, abgebrochen, { deckel })
+    .then((zustand) => {
+      if (abgebrochen()) return null;
+      vorraete.set(wurzel, zustand);
+      return zustand;
+    })
+    .finally(() => {
+      if (aufbauten.get(wurzel) === aufbau) aufbauten.delete(wurzel);
+    });
+  aufbauten.set(wurzel, aufbau);
+  return aufbau;
+}
+
+// So oft beginnt ein Lauf höchstens, wenn «Ersetzen im Bereich» ihm den Vorrat
+// nimmt (4T-003276). Mehr als ein Neubeginn ist schon die Ausnahme; die Grenze
+// verhindert allein, dass ein Lauf endlos neu aufsetzt.
+const MAX_ANLAEUFE = 5;
+
+// Der Vorrat des Bereichs, notfalls aufgebaut; null, wenn der Aufbau verworfen
+// wurde oder der Wartende inzwischen überholt ist.
+async function holeVorrat(wurzel, istUeberholt) {
+  const vorhanden = vorraete.get(wurzel);
+  if (vorhanden) return vorhanden;
+  const aufbau = aufbauten.get(wurzel) || starteAufbau(wurzel);
+  aufbau.wartende.push(istUeberholt);
+  const zustand = await aufbau.lauf;
+  return istUeberholt() ? null : zustand;
+}
 
 // 4T-003046 (Story 4S-000127, AK10; Entscheidung der Steuerung vom
 // 2026-12-03 zu Frage 2, Option A): Die Bereichssuche lässt privaten
@@ -242,7 +301,7 @@ async function sucheDirekt(
   zustand,
   regex,
   wurzel,
-  generation,
+  istHinfaellig,
   { ankerRel, aktivRel, aktivText },
   karten,
 ) {
@@ -270,7 +329,7 @@ async function sucheDirekt(
         return d ? fs.promises.readFile(d.abs, 'utf8').catch(() => null) : Promise.resolve(null);
       }),
     );
-    if (generationen.get(wurzel) !== generation) return null;
+    if (istHinfaellig()) return null;
     const eintraege = [];
     for (let k = 0; k < welle.length; k++) {
       if (!inhalte[k]) continue;
@@ -313,6 +372,8 @@ async function sucheDirekt(
 //            dem Sprung stuende deren erster Treffer wieder auf Position 1
 // generation Lauf-Kennung des Renderers; sie kommt unveraendert zurueck,
 //            damit eine ueberholte Antwort verworfen werden kann
+// absender   Kennung des suchenden Fensters, vom Haupt-Prozess gesetzt; ein
+//            Lauf überholt nur Läufe desselben Absenders (4T-003276)
 async function sucheImBereich(wurzel, optionen = {}) {
   const leer = {
     treffer: [],
@@ -333,7 +394,13 @@ async function sucheImBereich(wurzel, optionen = {}) {
   }
 
   const generation = optionen.generation || 0;
-  generationen.set(wurzel, generation);
+  const absender = optionen.absender ?? null;
+  // Ein Fenster sucht in einem Bereich zur Zeit: Nach einem Wechsel hielte sein
+  // alter Eintrag den Vorrat des verlassenen Bereichs am Leben.
+  if (absender !== null) loeseAbsender(absender, wurzel);
+  if (!generationen.has(wurzel)) generationen.set(wurzel, new Map());
+  generationen.get(wurzel).set(absender, generation);
+  const istUeberholt = () => generationen.get(wurzel)?.get(absender) !== generation;
 
   // Nur Dateien INNERHALB des Bereichs bekommen ihre Sonderbehandlung. Ein
   // Reiter ausserhalb (lose Datei bei geoeffnetem Bereich) wuerde sonst als
@@ -351,16 +418,24 @@ async function sucheImBereich(wurzel, optionen = {}) {
   // Lauf einer Such-Sitzung, bevor der Renderer seinen Anker gesetzt hat.
   const ankerRel = relOderNull(optionen.anker) || aktivRel;
 
-  let zustand = vorraete.get(wurzel);
-  if (!zustand) {
-    zustand = await baueVorrat(wurzel, () => generationen.get(wurzel) !== generation, {
-      deckel,
-    });
-    if (!zustand) return { ...leer, generation, vorratModus: 'ueberholt' };
-    vorraete.set(wurzel, zustand);
-  }
-
   const opt = { ankerRel, aktivRel, aktivText };
+  // 4T-003276: Fällt der Vorrat während des Laufs weg, weil «Ersetzen im Bereich»
+  // Dateien geändert hat, gilt der Lauf weiter, sein Text aber nicht mehr. Er
+  // beginnt auf dem neuen Stand von vorn, statt mit null Treffern zu enden.
+  for (let anlauf = 0; anlauf < MAX_ANLAEUFE && !istUeberholt(); anlauf++) {
+    const ergebnis = await sucheImStand(wurzel, regex, istUeberholt, opt);
+    if (ergebnis) return { ...ergebnis, generation };
+  }
+  return { ...leer, generation, vorratModus: 'ueberholt' };
+}
+
+// Ein Anlauf auf genau einem Stand des Vorrats; null, wenn der Lauf überholt
+// oder dieser Stand inzwischen verworfen ist.
+async function sucheImStand(wurzel, regex, istUeberholt, opt) {
+  const zustand = await holeVorrat(wurzel, istUeberholt);
+  if (!zustand) return null;
+  const istHinfaellig = () => istUeberholt() || vorraete.get(wurzel) !== zustand;
+
   // 4T-001609/4T-001671: Gruppen, deren Text ohne seinen Datensatz-Block
   // durchsucht wurde, mit der Karte, die ihren Offset in die Datei zurueckholt.
   const karten = new Map();
@@ -381,36 +456,34 @@ async function sucheImBereich(wurzel, optionen = {}) {
     karten,
     kopfRelPfad,
   );
-  if (generationen.get(wurzel) !== generation)
-    return { ...leer, generation, vorratModus: 'ueberholt' };
+  if (istHinfaellig()) return null;
   const ergebnis =
     zustand.modus === 'direkt'
-      ? await sucheDirekt(zustand, regex, wurzel, generation, opt, karten)
+      ? await sucheDirekt(zustand, regex, wurzel, istHinfaellig, opt, karten)
       : sucheInTexten(
           ohneKommentare(eintraegeAusVorrat(zustand, wurzel, opt, grosseTexte, karten), true),
           regex,
         );
-  if (!ergebnis) return { ...leer, generation, vorratModus: 'ueberholt' };
+  if (!ergebnis) return null;
 
   // 4T-002331: Die Datensatz-Treffer stehen hinter den Dokument-Treffern und
   // teilen mit ihnen die Deckel. Die Rücknahme-Karten gelten nur für die
   // Dokument-Treffer, denn der Offset eines Datensatz-Treffers liegt im
   // Feld-Text und nicht in der Datei.
-  const datensaetze = datensatzTreffer(wurzel, muster, optionen.flags, {
+  const datensaetze = datensatzTreffer(wurzel, regex.source, regex.flags, {
     restBudget: MAX_TREFFER_GESAMT - ergebnis.treffer.length,
     jeGruppe: MAX_TREFFER_JE_GRUPPE,
-    istUeberholt: () => generationen.get(wurzel) !== generation,
+    istUeberholt: istHinfaellig,
     deckelBytes: deckel ?? MAX_VORRAT_BYTES,
     vorratBytes: zustand.bytes || 0,
   });
-  if (!datensaetze) return { ...leer, generation, vorratModus: 'ueberholt' };
+  if (!datensaetze) return null;
 
   return {
     ...ergebnis,
     treffer: [...mitDateiOffset(ergebnis.treffer, karten), ...datensaetze.treffer],
     gruppen: [...ergebnis.gruppen, ...datensaetze.gruppen],
     abgeschnitten: ergebnis.abgeschnitten || datensaetze.abgeschnitten,
-    generation,
     vorratModus: zustand.modus,
     datensatzBytes: datensaetze.bytes,
   };
@@ -449,21 +522,12 @@ async function sucheImBereich(wurzel, optionen = {}) {
 async function bereichsTexte(wurzel, optionen = {}) {
   if (!wurzel || typeof wurzel !== 'string') return { modus: 'leer', eintraege: [] };
 
-  // Die Generation eines laufenden Suchlaufs bleibt unangetastet: Dieser Weg
-  // entwertet keine Anfrage, er liest nur mit.
-  const generation = generationen.has(wurzel) ? generationen.get(wurzel) : 0;
-  let zustand = vorraete.get(wurzel);
-  if (!zustand) {
-    generationen.set(wurzel, generation);
-    // Dieselbe Abbruch-Frage und derselbe Deckel wie beim Suchlauf: Der Vorrat
-    // gehoert beiden Wegen gemeinsam, und ein zweiter Deckel waere eine zweite
-    // Wahrheit ueber denselben Speicher.
-    zustand = await baueVorrat(wurzel, () => generationen.get(wurzel) !== generation, {
-      deckel,
-    });
-    if (!zustand) return { modus: 'ueberholt', eintraege: [] };
-    vorraete.set(wurzel, zustand);
-  }
+  // Dieser Weg entwertet keine Anfrage und trägt sich nicht als suchendes
+  // Fenster ein, er liest nur mit: derselbe Aufbau und derselbe Deckel wie beim
+  // Suchlauf, denn der Vorrat gehört beiden Wegen gemeinsam. Überholt wird er
+  // allein durch die Freigabe ohne Absender, die den Aufbau verwirft (4T-003276).
+  const zustand = await holeVorrat(wurzel, () => false);
+  if (!zustand) return { modus: 'ueberholt', eintraege: [] };
   if (zustand.modus !== 'vorrat') return { modus: zustand.modus, eintraege: [] };
 
   const imBereich = (rel) => !!rel && !rel.startsWith('..');
@@ -518,18 +582,43 @@ function suchStandFuer(wurzel, rel) {
   };
 }
 
+function raeumeBereich(wurzel) {
+  vorraete.delete(wurzel);
+  generationen.delete(wurzel);
+  geleerteTexte.clear();
+}
+
+// Trägt ein Fenster aus allen Bereichen aus, außer aus `behalten`, und räumt
+// jeden Bereich, in dem danach niemand mehr sucht.
+function loeseAbsender(absender, behalten) {
+  for (const [wurzel, laeufe] of generationen) {
+    if (wurzel === behalten || !laeufe.delete(absender)) continue;
+    if (laeufe.size === 0) raeumeBereich(wurzel);
+  }
+}
+
 // Gibt den Vorrat frei (Suchleiste geschlossen, Bereich gewechselt, Fenster
 // geschlossen). Der Cache bleibt bestehen, er ist der Zweck des naechsten
 // Starts.
-function gibBereichsVorratFrei(wurzel) {
-  if (typeof wurzel === 'string' && wurzel) {
-    vorraete.delete(wurzel);
-    generationen.delete(wurzel);
-    geleerteTexte.clear();
+//
+// 4T-003276: Mit `absender` endet nur die Suche dieses Fensters, und zwar in
+// jedem Bereich. Der Vorrat geht erst, wenn kein anderes Fenster mehr darin
+// sucht; ein laufender Aufbau endet von selbst, sobald niemand mehr wartet.
+// Ohne `absender` sind die Texte selbst überholt («Ersetzen im Bereich»): Vorrat
+// und laufender Aufbau fallen für alle. Die Lauf-Nummern bleiben, denn die
+// Fenster suchen weiter; ihr laufender Lauf setzt neu auf (`sucheImBereich`).
+function gibBereichsVorratFrei(wurzel, absender = null) {
+  const genannt = typeof wurzel === 'string' && wurzel ? wurzel : null;
+  if (absender !== null) {
+    loeseAbsender(absender);
+    if (genannt && !generationen.has(genannt)) raeumeBereich(genannt);
     return;
   }
-  vorraete.clear();
-  generationen.clear();
+  const betroffen = genannt ? [genannt] : new Set([...vorraete.keys(), ...aufbauten.keys()]);
+  for (const w of betroffen) {
+    verwirfAufbau(w);
+    vorraete.delete(w);
+  }
   geleerteTexte.clear();
 }
 

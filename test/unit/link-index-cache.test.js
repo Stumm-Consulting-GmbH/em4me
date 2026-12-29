@@ -31,6 +31,7 @@ import {
   statsFor,
 } from '../../src/main/backlinks.js';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // --- Teil 1: Container (rein) -----------------------------------------------
 
@@ -194,10 +195,7 @@ function writeCacheFor(root, relPath, hits, overrides = {}) {
 async function indexForArea(activeFile, areaRoot) {
   let result = backlinksFor(activeFile, undefined, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, undefined, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, undefined, areaRoot));
   return result;
 }
 

@@ -30,7 +30,8 @@
 //
 // **Ausgänge** (Feld `reason` bei `ok: false`): `conflict` (der Stand weicht
 // vom gelesenen ab), `busy` (die kurze Schreib-Sperre ist nach ihrer Wartezeit
-// noch belegt), `definitionAbgewiesen` (der eingehängte Definitions-Schutz hat
+// noch belegt), `keinUtf8` (die vorhandene Datei liegt nicht in UTF-8 vor und
+// bleibt unverändert, 4T-003456), `definitionAbgewiesen` (der eingehängte Definitions-Schutz hat
 // abgewiesen, mit dem Urteil im Feld `urteil`) und `collision` (der dritte
 // Zusammenstoß in `mitErneutemVersuch`). Ein Lesefehler kommt wie bei
 // `ersetzeDatei` als `{ ok: false, code, error }`. Den Anwender erreicht nie
@@ -112,6 +113,7 @@ const SPERR_WARTEZEIT_MS = 8000;
 const MELDUNGS_SCHLUESSEL = Object.freeze({
   busy: 'save.writeBusy',
   collision: 'save.writeCollision',
+  keinUtf8: 'save.notUtf8',
 });
 
 // Obergrenze des Zwischenspeichers aufgelöster Ordner. Er gilt für die
@@ -495,10 +497,22 @@ async function urteileDefinition(pruefung, pfad, inhalt, alterText, bereichsWurz
   return urteil.abgewiesen ? { ok: false, reason: 'definitionAbgewiesen', urteil } : null;
 }
 
-// Liest und vergleicht den vorgefundenen Stand; mit eingehängtem Schutz wird
-// auch ohne erwarteten Stand gelesen, damit der Schutz einen alten Text hat.
-function standVon(pfad, erwartet, pruefung) {
-  return atomicWrite.pruefeVorgefundenenStand(pfad, erwartet, { lesen: pruefung !== null });
+// Liest und vergleicht den vorgefundenen Stand, auch ohne erwarteten Stand:
+// Der Definitions-Schutz braucht den alten Text, und seit 4T-003456 weist die
+// Prüfung jede vorhandene Datei ab, deren Bytes sich nicht unverändert
+// zurückschreiben lassen (Ausgang `keinUtf8`, Kopf von text-bytes.js). Sie sitzt
+// hier, damit sie für jeden Schreibweg gilt, auch für einen künftigen.
+function standVon(pfad, erwartet, stelltSichWiederHer) {
+  return atomicWrite.pruefeVorgefundenenStand(pfad, erwartet, {
+    lesen: true,
+    jedeKodierung: stelltSichWiederHer === true,
+  });
+}
+
+function pruefeSchalter(opts, name) {
+  if (opts[name] !== undefined && typeof opts[name] !== 'boolean') {
+    throw new TypeError(`ersetzeVerglichen: ${name} ist kein Wahrheitswert`);
+  }
 }
 
 function pruefeInhalt(inhalt, wer) {
@@ -549,6 +563,12 @@ function pruefeWurzel(bereichsWurzel, wer) {
  *   nicht gefragt. Ohne Bereich fände er keinen Index und wiese jeden Entwurf
  *   mit dem Kopf einer Tabelle ab. Die Wache der Schreibwege lässt die Option
  *   nur im Verzeichnis der Entwürfe zu.
+ * @param {boolean} [opts.stelltSichWiederHer] 4T-003456: Die Datei gehört allein
+ *   der Anwendung, und ihr Inhalt lässt sich nach einem Schaden neu bilden (das
+ *   Verzeichnis der Entwürfe, der Vorgangs-Zähler einer Datenbank). Sie wird auch
+ *   dann ersetzt, wenn ihre Bytes kein UTF-8 sind, etwa nach einem Stromausfall;
+ *   sonst bliebe die Funktion dahinter dauerhaft gesperrt. Die Wache der
+ *   Schreibwege hält die Nutzer dieser Option fest.
  * @returns {Promise<object>} `{ ok: true, versuche }` oder ein Ausgang mit
  *   `ok: false` (Kopf-Kommentar).
  */
@@ -560,15 +580,14 @@ async function ersetzeVerglichen(ziel, inhalt, opts = {}) {
   if (opts.vorDemSchreiben !== undefined && typeof opts.vorDemSchreiben !== 'function') {
     throw new TypeError('ersetzeVerglichen: vorDemSchreiben ist kein Rückruf');
   }
-  if (opts.keinBereichsDokument !== undefined && typeof opts.keinBereichsDokument !== 'boolean') {
-    throw new TypeError('ersetzeVerglichen: keinBereichsDokument ist kein Wahrheitswert');
-  }
+  pruefeSchalter(opts, 'keinBereichsDokument');
+  pruefeSchalter(opts, 'stelltSichWiederHer');
   const sperre = await nimmSperrenGeordnet(await verlangePlaetze('ersetzeVerglichen', [ziel]));
   if (!sperre.ok) return sperre;
   try {
     // Einmal gegriffen, damit Lesen und Prüfen derselben Einhängung folgen.
     const pruefung = opts.keinBereichsDokument ? null : definitionsPruefung;
-    const stand = await standVon(ziel, opts.erwartet, pruefung);
+    const stand = await standVon(ziel, opts.erwartet, opts.stelltSichWiederHer);
     if (!stand.ok) return stand;
     const abweisung = await urteileDefinition(
       pruefung,
@@ -581,7 +600,7 @@ async function ersetzeVerglichen(ziel, inhalt, opts = {}) {
     if (opts.vorDemSchreiben) {
       const vorher = await opts.vorDemSchreiben();
       if (vorher && vorher.ok === false) return vorher;
-      const nochmals = await standVon(ziel, opts.erwartet, null);
+      const nochmals = await standVon(ziel, opts.erwartet, opts.stelltSichWiederHer);
       if (!nochmals.ok) return nochmals;
     }
     // Ohne `expected`: Verglichen ist eben, ein zweites Lesen kostete auf einer
@@ -633,7 +652,7 @@ async function ersetzeTeileVerglichen(teile, opts = {}) {
     const pruefung = definitionsPruefung;
     const vorgefunden = new Map();
     for (const teil of teile) {
-      const stand = await standVon(teil.pfad, teil.erwartet, pruefung);
+      const stand = await standVon(teil.pfad, teil.erwartet);
       if (!stand.ok) return { ...stand, pfad: teil.pfad };
       vorgefunden.set(teil, stand.text);
     }

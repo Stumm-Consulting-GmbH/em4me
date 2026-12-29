@@ -60,7 +60,8 @@ const { pathCompareKey } = require('../../shared/platform.js');
 const { isInsideArea } = require('../area/area-path.js');
 const { urteileWikiZiele, anchorExistsInFile } = require('./resolve.js');
 const { logicalNameFor } = require('./link-graph.js');
-const { kopfDateiFuer } = require('./part-files.js');
+const { bezugsDateiFuer } = require('./part-files.js');
+const { PART_FRONTMATTER_KEY, parsePartValue } = require('../../shared/document-parts.js');
 const { BILD_ENDUNGEN, bildEndungVon } = require('../../shared/bild-endungen.js');
 
 // Grund-Kennungen eines Eintrags. Die Texte dazu entstehen in der Anzeige
@@ -180,6 +181,14 @@ function trefferAktiv(treffer, herkunft, schalter) {
 
 function zielMitAnker(ziel, anker) {
   return anker ? `${ziel}#${anker}` : ziel;
+}
+
+// 4T-003273: Die Datei, gegen deren Namen relative Ziele und eigene Anker eines
+// Dokuments gelten, wie beim Einlesen (parse.js). Die Zuordnungs-Zeile steht mit
+// den übrigen Eigenschaften des Kopf-Blocks im Index, die Datei wird nicht gelesen.
+function bezugVon(entry, pfad) {
+  const werte = entry.propertiesPerFile ? entry.propertiesPerFile.get(pfad) : null;
+  return bezugsDateiFuer(pfad, parsePartValue(werte ? werte[PART_FRONTMATTER_KEY] : null));
 }
 
 // Wortlaut eines Wiki-Treffers: im Ausschnitt gesucht, sonst aus Ziel und
@@ -320,7 +329,7 @@ function erhebeVerweiseOhneZiel(entry, optionen = {}) {
 
   for (const [pfad, alle] of entry.files) {
     const kopf = { pfad, name: logicalNameFor(pfad) };
-    const bezug = kopfDateiFuer(pfad) || pfad;
+    const bezug = bezugVon(entry, pfad);
     const felder = pruef.get(pfad);
     const blockZeilen = new Map(((felder && felder.block) || []).map((b) => [b.zeile, b.art]));
     // Erst die Wiki-Treffer gesammelt beurteilen (ein Aufruf des Kerns je
@@ -370,7 +379,7 @@ function erhebeVerweiseOhneZiel(entry, optionen = {}) {
   for (const [pfad, felder] of pruef) {
     if (!entry.files.has(pfad)) continue;
     const kopf = { pfad, name: logicalNameFor(pfad) };
-    const bezug = kopfDateiFuer(pfad) || pfad;
+    const bezug = bezugVon(entry, pfad);
     const blockZeilen = new Map((felder.block || []).map((b) => [b.zeile, b.art]));
     const ausBlock = (v) => !blockAktiv(blockHerkunft(blockZeilen, v), schalter);
     for (const v of felder.eigenAnker || []) {

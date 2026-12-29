@@ -7,6 +7,10 @@
 // jeden Schreib-Weg gesperrt. Lage 2 (Teil verschwand nach dem vollständigen
 // Laden) bleibt bearbeitbar: Der Reiter hält den einzigen vollständigen Text.
 //
+// 4T-003456 (Story 4S-001314): Eine Datei, die nicht in UTF-8 vorliegt, nimmt
+// denselben Weg. Ihr Text trägt Ersatzzeichen und darf nirgends geschrieben
+// werden; der Hinweis nennt die Kodierung und den Ausweg.
+//
 // Echt sind die Fenster-Module samt Editor; nachgebildet ist der Hauptprozess
 // über `window.api` (Vorbild speichern-unter-fehlender-teil.test.js).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -77,8 +81,8 @@ const { loadTranslations } = await import('../../../src/renderer/i18n.js');
 await loadTranslations('de');
 const { state, createTab, createEmptyPane, getPaneEls } =
   await import('../../../src/renderer/modules/app/app-state.js');
-const { saveTab } = await import('../../../src/renderer/modules/views/save-export.js');
-const { setViewMode, toggleEditMode, toggleWrapLines } =
+const { saveTab, saveTabAs } = await import('../../../src/renderer/modules/views/save-export.js');
+const { performAutoSave, setViewMode, toggleEditMode, toggleWrapLines } =
   await import('../../../src/renderer/modules/views/views.js');
 const { reloadFile } = await import('../../../src/renderer/modules/views/pane-render.js');
 const { activateTab, buildTabPayload, closeTab, handleAppendTabFromOtherWindow, openInPane } =
@@ -428,4 +432,127 @@ it('abgelehnte Teilung: das Dokument bleibt bearbeitbar', () => {
   toggleEditMode();
   tippe('Neu ');
   expect(tab.content).toBe(`Neu ${VOLL}`);
+});
+
+describe('Datei, die nicht in UTF-8 vorliegt (4T-003456)', () => {
+  const TEXT = '# Gr\uFFFD\uFFFDe\n\n- [ ] Aufgabe\n';
+  const OHNE_UTF8 = { ok: true, path: PFAD, content: TEXT, nurLesen: 'keinUtf8' };
+  const erwarteNurLesbar = () => {
+    expect(reiter()).toMatchObject({ content: TEXT, dirty: false, editMode: false });
+    expect(paneEditors[0].state.readOnly).toBe(true);
+    expect(editorText()).toBe(TEXT);
+  };
+  // Grund und Ausweg stehen im selben Satz.
+  const erwarteHinweis = () => {
+    expect(hinweis()).toContain('nicht in UTF-8');
+    expect(hinweis()).toContain('in einem anderen Programm als UTF-8');
+  };
+  const speicherRufe = [];
+  const vorher = {};
+
+  beforeEach(() => {
+    speicherRufe.length = 0;
+    Object.assign(vorher, { saveFile: window.api.saveFile, saveFileAs: window.api.saveFileAs });
+    window.api.saveFile = async (...a) => {
+      speicherRufe.push(a);
+      return { ok: false, code: 'keinUtf8', error: 'keinUtf8' };
+    };
+    window.api.saveFileAs = window.api.saveFile;
+    leseAntwort = OHNE_UTF8;
+  });
+  afterEach(() => Object.assign(window.api, vorher));
+
+  it.each([
+    ['beim Öffnen', () => openInPane(0, [PFAD])],
+    [
+      'beim Neuladen mit eingeschaltetem Stift',
+      async () => {
+        leseAntwort = GANZ;
+        await openInPane(0, [PFAD]);
+        setViewMode('source');
+        toggleEditMode();
+        leseAntwort = OHNE_UTF8;
+        await reloadFile(PFAD);
+      },
+    ],
+    [
+      'beim Übernehmen aus einem anderen Fenster',
+      () =>
+        handleAppendTabFromOtherWindow({
+          path: PFAD,
+          content: TEXT,
+          dirty: false,
+          settings: { viewMode: 'source', editMode: true },
+        }),
+    ],
+  ])('%s: nur lesbar, der Hinweis nennt Grund und Ausweg', async (_n, lade) => {
+    await lade();
+    erwarteNurLesbar();
+    for (const ansicht of ['source', 'rendered', 'split']) {
+      setViewMode(ansicht);
+      leereHinweis();
+      toggleEditMode();
+      erwarteHinweis();
+      erwarteNurLesbar();
+    }
+    tippe('Neu ');
+    erwarteNurLesbar();
+  });
+
+  it('schon das Öffnen zeigt den Hinweis', async () => {
+    await openInPane(0, [PFAD]);
+    erwarteHinweis();
+  });
+
+  it('das Wiederherstellen der Sitzung nennt die Datei', async () => {
+    await restorePanes([{ paths: [PFAD], activeIndex: 0, tabSettings: [{}] }]);
+    expect(hinweis()).toContain('Gross.md');
+    expect(hinweis()).toContain('nicht in UTF-8');
+  });
+
+  it('Speichern, Speichern unter und das automatische Speichern schreiben nichts', async () => {
+    await openInPane(0, [PFAD]);
+    for (const weg of [() => saveTab(0, 0), () => saveTabAs(0, 0)]) {
+      leereHinweis();
+      expect(await weg()).toBe(false);
+      erwarteHinweis();
+    }
+    state.autoSave = true;
+    await performAutoSave();
+    expect(speicherRufe).toEqual([]);
+    erwarteNurLesbar();
+  });
+
+  it('Abhaken in der Lese-Ansicht ändert nichts und nennt den Grund', async () => {
+    await openInPane(0, [PFAD]);
+    setViewMode('rendered');
+    leereHinweis();
+    toggleTaskFromRendered(0, kaestchen());
+    erwarteHinweis();
+    erwarteNurLesbar();
+  });
+
+  it('nach dem Umwandeln in UTF-8 ist das Dokument wieder bearbeitbar', async () => {
+    await openInPane(0, [PFAD]);
+    setViewMode('source');
+    leseAntwort = GANZ;
+    await reloadFile(PFAD);
+    toggleEditMode();
+    tippe('Neu ');
+    expect(reiter()).toMatchObject({ content: `Neu ${VOLL}`, dirty: true, keinUtf8: false });
+  });
+
+  it('Datei nach dem Laden umgewandelt: das Speichern scheitert, die Eingabe bleibt', async () => {
+    const saetze = [];
+    window.api.showSaveError = async (angabe) => saetze.push(angabe);
+    leseAntwort = GANZ;
+    await openInPane(0, [PFAD]);
+    setViewMode('source');
+    toggleEditMode();
+    tippe('Neu ');
+    expect(await saveTab(0, 0)).toBe(false);
+    expect(speicherRufe).toHaveLength(1);
+    expect(JSON.stringify(saetze)).toContain('keinUtf8');
+    expect(reiter()).toMatchObject({ content: `Neu ${VOLL}`, dirty: true });
+  });
 });

@@ -791,18 +791,21 @@ describe('4T-002425 — der Workflow-Ordner beim Einlesen', () => {
     expect(zeile.verworfen).toEqual(['workflows.folder']);
   });
 
-  it('AK2: die Vorschau meldet den Workflow-Ordner nicht als «wirkt erst nach Neustart»', async () => {
+  it('AK2: die Vorschau meldet weder Workflow- noch Vorlagen-Ordner als «wirkt erst nach Neustart»', async () => {
     const { registerExchangeIpc } = await import('../../src/main/ipc/exchange.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-import-wf-'));
     try {
       const datei = path.join(dir, 'einrichtung.md');
-      // Der Vorlagen-Ordner daneben ist die Gegenprobe: Er hat weder einen
-      // Verteil-Zweig noch einen Leser, der auf den Speicher hört.
+      // 4T-002439: Der Vorlagen-Ordner war hier die Gegenprobe und schrieb damit
+      // den Fehler fest; sein Leser liest den Speicher bei jedem Aufruf. Die
+      // Gegenprobe ist jetzt das Schreibmaschinen-Scrollen: Ein Fenster liest
+      // es nur beim Start, und es hat keinen Verteil-Zweig.
       const geschrieben = writeExchangeFile({
         kind: EXCHANGE_KIND,
         sections: [
           { name: 'templates', value: { templates: { folder: path.join(dir, 'T'), rules: [] } } },
           { name: 'workflows', value: { 'workflows.folder': path.join(dir, 'Workflows') } },
+          { name: 'settings', value: { typewriterScroll: true } },
         ],
       });
       fs.writeFileSync(datei, geschrieben.text, 'utf8');
@@ -824,7 +827,8 @@ describe('4T-002425 — der Workflow-Ordner beim Einlesen', () => {
       const vorschau = await handler['exchange:plan']({}, datei);
       expect(vorschau.ok).toBe(true);
       expect(vorschau.kinds.find((k) => k.id === 'workflows').action).toBe('replace');
-      expect(vorschau.nurNachNeustart).toEqual(['templates']);
+      expect(vorschau.kinds.find((k) => k.id === 'templates').action).toBe('replace');
+      expect(vorschau.nurNachNeustart).toEqual(['settings']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -14,6 +14,7 @@ const NO_PATH_CHANNELS = [
   'dialog:confirmCloseDirty',
   'dialog:confirmConflict',
   'dialog:showAreaMissing',
+  'dialog:showBackupFailed',
   'dialog:showSaveError',
   'events:confirmDelete',
   'html:katexStyles',

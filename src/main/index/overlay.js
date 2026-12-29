@@ -35,7 +35,7 @@
 
 'use strict';
 
-const { isFilesystemCaseInsensitive } = require('../../shared/platform.js');
+const { isFilesystemCaseInsensitive, pathCompareKey } = require('../../shared/platform.js');
 const { isInsideArea } = require('../area/area-path.js');
 const { bufferOverlays, broadcast } = require('./store.js');
 const { parseContent } = require('./parse.js');
@@ -427,6 +427,21 @@ function overlaysUnder(root) {
   return treffer.size > 0 ? treffer : null;
 }
 
+// 4T-002401: Zahl der Dokumente unterhalb einer Wurzel, für die mindestens ein
+// Fenster einen ungespeicherten Stand hält. Gefragt wird die Ablage je Fenster
+// und nicht der Eintrag der Schicht: Er trägt nur die letzte Meldung, und ein
+// Fenster mit unverändertem Stand überdeckt dort den geänderten eines anderen.
+// Jede Datei zählt einmal, auch in zwei Schreibweisen ihres Pfads, wo das
+// Dateisystem sie nicht unterscheidet.
+function zaehleUngespeicherteUnter(root) {
+  const dateien = new Set();
+  for (const [absPath, jeFenster] of staendeJeFenster) {
+    if (![...jeFenster.values()].some((stand) => stand.ungespeichert)) continue;
+    if (isInsideArea(root, absPath)) dateien.add(pathCompareKey(absPath));
+  }
+  return dateien.size;
+}
+
 // 4T-000948 (Befund E-01): Roh-Text-Auskunft fuer Verbraucher, die den
 // geschriebenen Stand als Text brauchen (Wiki-Einbettung). Ohne Bereichs-
 // Filter, weil der Aufrufer den Ziel-Pfad bereits geprueft hat. Der zweite
@@ -590,6 +605,7 @@ module.exports = {
   clearBufferOverlaysOfOwner,
   meldeOverlayAenderung,
   overlaysUnder,
+  zaehleUngespeicherteUnter,
   bufferTextFor,
   ungespeicherterTextFor,
   bufferTexteAllerFenster,

@@ -50,7 +50,14 @@ describe('Stelle 3 und 4: Vor-Durchlauf der Live-Ansicht', () => {
     for (const form of FORMEN) {
       const { calloutInfos, calloutLines } = computeCalloutScan(doc(`> [!${form}]\n> Inhalt`));
       expect(calloutInfos, form).toEqual([
-        { type: 'note', foldChar: '', overrideTitle: '', headerLineNo: 1, lastLineNo: 2 },
+        {
+          type: 'note',
+          foldChar: '',
+          overrideTitle: '',
+          praefix: 0,
+          headerLineNo: 1,
+          lastLineNo: 2,
+        },
       ]);
       expect([...calloutLines], form).toEqual([1, 2]);
     }

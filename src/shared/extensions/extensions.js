@@ -1207,6 +1207,8 @@ const INTERNAL_EXTENSIONS = [
     ],
     dependencies: ['property-profiles'],
     commands: ['edit.insertEvents'],
+    // 4T-003294 (Epic 3E-000504): Abschnitt mit den Schaltern «Bisheriges Verhalten».
+    settingsSections: ['events'],
   },
   // 4T-001760 (Epic 3E-000253, E15/E18.4): Die Datenbank als schaltbare
   // Werkzeug-Erweiterung. Ein einziger Schalter trägt die gesamte

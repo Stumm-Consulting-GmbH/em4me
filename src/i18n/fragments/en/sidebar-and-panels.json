@@ -59,6 +59,7 @@
   "sidebarVariants.errorEmptyName": "Please enter a name.",
   "sidebarVariants.errorDuplicateName": "A variant with this name already exists.",
   "sidebarVariants.saveFailed": "Sidebar variant not saved.",
+  "sidebarVariants.areaChanged": "The area was switched or closed.",
   "sidebarVariants.picker.title": "Apply sidebar variant",
   "sidebarVariants.picker.filterPlaceholder": "Search variant…",
   "sidebarVariants.picker.noMatch": "No matching variant."

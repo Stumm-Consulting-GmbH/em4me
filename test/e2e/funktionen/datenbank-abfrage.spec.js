@@ -53,6 +53,13 @@
 // Tabelle und als Liste, und eine ungespeicherte Änderung der Bedingung, der die
 // Ausgabe sofort folgt.
 //
+// **DB-ABF-07** (4T-003242, Nachbesserung nach der Abnahme vom 2026-12-21) zeigt
+// den Weg zum Quelltext einer Tabelle über Datensätze in der Live-Ansicht: Der
+// Klick auf eine Zelle der Kopfzeile setzt die Schreibmarke in den Block, der
+// damit seinen Quelltext zeigt, mit und ohne «Bearbeiten». Gegenprobe im selben
+// Fall: Der Klick in eine Datenzelle öffnet weiter die Maske, und der Block
+// bleibt die Tabelle.
+//
 // **Sprache**: Das Profil der Ablauf-Prüffälle steht auf Deutsch
 // (Vorbelegung in helpers/app.js); die Beschriftung der Spalte ist deshalb die
 // deutsche Fassung der Tabellen-Datei. Übersetzte Texte der Oberfläche werden
@@ -463,6 +470,19 @@ async function maskeZeigt(page, tabelle, anzeige) {
   await expect(maske.locator('.db-form-heading')).toHaveText(tabelle);
   await expect(maske.locator('.db-form-record')).toContainText(anzeige);
   return maske;
+}
+
+// Zeile der Schreibmarke im Editor der linken Spalte (Muster
+// helpers/diagramme-dialog.js).
+function markenZeile(page) {
+  return page.evaluate((C) => {
+    const el = document.querySelector(C);
+    if (!el || !el.cmTile) return null;
+    let tile = el.cmTile;
+    while (tile.parent) tile = tile.parent;
+    const { state } = tile.view;
+    return state.doc.lineAt(state.selection.main.head).number;
+  }, SEL.editorContent0);
 }
 
 test.describe('DB-ABF-01: Datensätze einer Tabelle als Liste und Tabelle, Klick in die Maske (4T-002039, 4T-002040)', () => {
@@ -880,4 +900,54 @@ test.describe('DB-ABF-06: Gruppierte Tabelle mit Aggregaten, Buch als Gruppen-We
       removeDir(wurzel);
     }
   });
+});
+
+test.describe('DB-ABF-07: Kopfzeile der Datensatz-Tabelle führt in der Live-Ansicht zum Quelltext (4T-003242)', () => {
+  // Der Block der Tabelle steht im Dokument «Abfragen» in den Zeilen 7 bis 9.
+  const BLOCK_ZEILEN = [7, 8, 9];
+  const QUELLTEXT = 'TABLE RECORDS title, pages';
+  for (const bearbeiten of [false, true]) {
+    const lage = bearbeiten ? 'mit «Bearbeiten»' : 'ohne «Bearbeiten»';
+    test(`Klick auf die Kopfzeile zeigt den Quelltext, Klick in eine Datenzelle öffnet die Maske, ${lage}`, async () => {
+      const { wurzel, abfragen } = baueBereich();
+      const { app, page, userData } = await launchApp();
+      try {
+        await bindeBereich(page, wurzel);
+        await oeffneDokument(app, page, abfragen);
+        await zumDokument(page, 'Abfragen', 'live');
+        if (bearbeiten) {
+          await page.locator(SEL.btnEdit).click();
+          await expect(page.locator(SEL.editorContent0)).toHaveAttribute('contenteditable', 'true');
+        }
+        const inhalt = page.locator(SEL.editorContent0);
+        const tabelle = inhalt.locator('table.perspective-query-table');
+        await expect(tabelle.locator('tbody tr')).toHaveCount(2);
+        await expect(inhalt).not.toContainText(QUELLTEXT);
+        expect(BLOCK_ZEILEN).not.toContain(await markenZeile(page));
+
+        // Kopfzeile: Die Schreibmarke steht danach im Block, er zeigt den Quelltext.
+        await tabelle.locator('thead th').nth(1).click();
+        await expect.poll(() => markenZeile(page)).toBeGreaterThanOrEqual(BLOCK_ZEILEN[0]);
+        expect(BLOCK_ZEILEN).toContain(await markenZeile(page));
+        await expect(inhalt).toContainText(QUELLTEXT);
+        await expect(tabelle).toHaveCount(0);
+
+        // Schreibmarke aus dem Block: Er ist wieder die Tabelle.
+        await inhalt.locator('.cm-line', { hasText: 'Bibliothek' }).click();
+        await expect(tabelle.locator('tbody tr')).toHaveCount(2);
+        await expect(inhalt).not.toContainText(QUELLTEXT);
+
+        // Gegenprobe: Die Datenzelle öffnet die Maske und klappt den Block nicht auf.
+        await tabelle.locator('tbody tr').nth(0).locator('td').nth(2).click();
+        await maskeZeigt(page, 'Library', 'Zauberberg');
+        await zumDokument(page, 'Abfragen', 'live');
+        await expect(tabelle.locator('tbody tr')).toHaveCount(2);
+        await expect(inhalt).not.toContainText(QUELLTEXT);
+        expect(BLOCK_ZEILEN).not.toContain(await markenZeile(page));
+      } finally {
+        await closeApp(app, userData, { force: true });
+        removeDir(wurzel);
+      }
+    });
+  }
 });

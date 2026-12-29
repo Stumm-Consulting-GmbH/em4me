@@ -32,6 +32,7 @@ import { grundDerDatenbank } from './datenbank-abweisung.js';
 // Text nie angezeigt).
 const FEHLER_HINWEISE = {
   'split-document': 'areaPanel.copySplit',
+  keinUtf8: 'save.notUtf8', // 4T-003456
 };
 
 /**

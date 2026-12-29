@@ -29,7 +29,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 const { SEL } = require('../helpers/selectors');
 
 const PANE = '.pane-group[data-pane="0"]';
@@ -175,7 +175,7 @@ async function fuehreAusPaletteAus(page, text) {
 // win.setMenu-Menüs, deshalb wird setMenu am Fenster abgefangen und ein Neubau
 // über ein doppeltes Panel-Umschalten angestoßen (Muster helpers/menu-zustand.js).
 async function fangeMenue(app, page) {
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   const fensterId = await hauptLesen(fenster, (w) => w.id);
   await hauptSenden(
     app,

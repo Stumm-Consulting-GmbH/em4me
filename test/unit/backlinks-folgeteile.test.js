@@ -14,6 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { baueIndizesAb } from './index-abbau-helfer.js';
 import { writePartLine } from '../../src/shared/document-parts.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -82,10 +83,7 @@ async function frage(root, kanal, params) {
   const handler = kanaele(root).get(kanal);
   const baut = (a) => (a.resultSet ? a.resultSet.state : a).status === 'indexing';
   let antwort = await handler(EREIGNIS, params);
-  for (let i = 0; i < 500 && baut(antwort); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    antwort = await handler(EREIGNIS, params);
-  }
+  antwort = await bisIndexSteht(antwort, () => handler(EREIGNIS, params), { baut });
   return antwort;
 }
 

@@ -137,6 +137,10 @@
 .cm-editor .cm-line.cm-live-container-header {
   font-weight: 600;
 }
+/* 4T-003250: Box in einer Box, je Ebene eingerückt. */
+.cm-editor .cm-line.cm-live-container-innen {
+  margin-left: calc(var(--box-tiefe, 1) * 1em);
+}
 /* 4T-000382 (Epic 3E-000072): Mehrspalten-Block `::: columns <n>`. CSS-
    Mehrspaltigkeit — der Inhalt fliesst automatisch und ausgeglichen ueber
    die Spalten; der Umbruch-Marker `+++` erzwingt den Spaltenwechsel. Gilt

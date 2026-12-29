@@ -39,7 +39,11 @@ const {
 } = require('../../shared/database/table-definition.js');
 const { parseSteckbrief } = require('../../shared/database/database-steckbrief.js');
 const { lesePaketAngaben } = require('../../shared/database/paket-steckbrief.js');
-const { datensatzRumpf, istFolgeSegment } = require('../../shared/database/record-segment.js');
+const {
+  datensatzRumpf,
+  istFolgeSegment,
+  leererFolgeRumpf,
+} = require('../../shared/database/record-segment.js');
 const { parseRecordBlock, zellenNachFeldern } = require('../../shared/database/record-block.js');
 const { leseBelege } = require('../../shared/database/change-record.js');
 const { karteikartenArt, KARTEIKARTEN_ARTEN } = require('../../shared/database/karteikarte.js');
@@ -119,7 +123,10 @@ function ordneTabellen(eintraege, wurzel, vorlagenOrdner) {
   for (const e of eintraege) {
     if (e.art !== ART_MARKDOWN || e.marken.some((m) => m !== 'record')) continue;
     const teil = readPartLine(e.text);
-    if (teil !== null && teil.index > 1 && istFolgeSegment(ohneBom(e.text))) {
+    // 4T-003498: Auch ein Folge-Segment ohne Datensatz gehört zu seiner Tabelle.
+    // Als gewöhnliches Dokument angelegt, stünde es neben der ungeteilten Tabelle.
+    const folge = istFolgeSegment(e.text) || leererFolgeRumpf(e.text) !== null;
+    if (teil !== null && teil.index > 1 && folge) {
       const kopf = tabellen.find(
         (t) =>
           !t.kartei &&
@@ -170,7 +177,12 @@ function datensaetzeDer(tabelle) {
   for (const datei of [tabelle.kopf, ...tabelle.segmente.map((s) => s.eintrag)]) {
     const rumpf = datensatzRumpf(datei.text);
     if (rumpf === null) continue;
-    for (const record of parseRecordBlock(rumpf.rumpf, felder).records) {
+    // 4T-003506: Ein Paket darf Windows-Zeilenenden tragen. Der Wagenrücklauf
+    // gehört zum Zeilenende und nicht zum Wert; blieb er stehen, bekam jeder
+    // Wert einen zusätzlichen Zeilenumbruch. Abgenommen wird genau einer je
+    // Zeilenende, wie in `leseDatensaetze` (`record-auftrag-bestand.js`).
+    const zeilen = rumpf.rumpf.replace(/\r\n/g, '\n').replace(/\r$/, '');
+    for (const record of parseRecordBlock(zeilen, felder).records) {
       const werte = {};
       for (const zelle of zellenNachFeldern(record, felder)) werte[zelle.name] = zelle.text;
       anweisungen.push({

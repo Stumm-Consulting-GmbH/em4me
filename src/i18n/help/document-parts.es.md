@@ -72,7 +72,17 @@ En el gestor de archivos de tu sistema sigues viendo las partes: son archivos re
 
 Si al abrir falta una parte, porque se ha borrado, movido o aún no se ha sincronizado, el documento se abre **en solo lectura** e indica la posición que falta. Guardar queda bloqueado mientras exista el hueco: escribir desde el texto incompleto perdería definitivamente la parte ausente.
 
-Hay dos salidas. Vuelve a colocar el archivo que falta y el documento estará completo y editable la próxima vez que lo abras, sin que tengas que restablecer nada. O elimina el archivo complementario `.mdd` del documento si quieres continuar sin esa parte: en él está la lista de partes que hace visible el hueco.
+Recupera primero el archivo que falta, de la papelera o de una copia de seguridad, y vuelve a colocarlo en la carpeta del documento. La próxima vez que lo abras, el documento estará completo y editable, sin que tengas que restablecer nada.
+
+Solo si el archivo se ha perdido definitivamente ayuda un archivo de sustitución vacío. Antes, copia todos los archivos del documento como copia de seguridad, también el archivo complementario `.mdd`. Después crea un archivo de texto con el nombre de la parte que falta que contenga solo el frontmatter con la línea de pertenencia. Para la segunda parte de `Diario de viaje.md` se llama `Diario de viaje•part-00002.md` y tiene este contenido:
+
+```yaml
+---
+doc-part: v1|2|Diario de viaje
+---
+```
+
+Para otra parte, su número ocupa el lugar del `2`: en el nombre del archivo siempre con cinco cifras, es decir, `part-00012` para la duodécima parte, y en la línea como número simple, es decir, `12`. La próxima vez que lo abras, el documento volverá a ser editable; solo faltará en él el texto de la parte perdida. Deja el archivo complementario en su sitio: contiene también el historial, la nota y las propiedades de bloque del documento.
 
 Si en la carpeta hay un archivo que se llama como una parte pero no lleva una línea de pertenencia adecuada, la aplicación lo omite y lo nombra al abrir. Si es el último archivo, el documento sigue siendo editable; si por ello falta una parte intermedia, se abre en solo lectura. Si el archivo no pertenece al documento, basta con cambiarle el nombre o moverlo; si pertenece, hay que restablecer en su cabecera la línea de pertenencia, que el mensaje indica literalmente.
 

@@ -11,6 +11,7 @@ const {
   JUBILEE_YEARS,
   addDaysIso,
   addMonthsClamped,
+  anniversaryParts,
   daysBetweenParts,
   daysInMonth,
   eventDiff,
@@ -117,10 +118,16 @@ function matchesEventFilter(entry, spec, opts = {}) {
     if (!hit) return false;
   }
   if (spec.from || spec.to) {
-    const date = String(entry.date || '').trim();
-    if (!parseIsoDate(date)) return false;
-    if (spec.from && date < spec.from) return false;
-    if (spec.to && date > spec.to) return false;
+    // 4T-003284: Es zählt die Überlappung von Eintrag und Zeitraum, Grenzen
+    // einschließlich; ein wiederkehrender Eintrag zählt an seinem Ursprung.
+    // Ohne Zeitpunkt fällt er nur bei gesetztem «Von» heraus (leere Texte
+    // ordnen sich vor jedes Datum), ein unlesbarer Zeitpunkt immer.
+    const begin = String(entry.date || '').trim();
+    const date = parseIsoDate(begin);
+    if (begin !== '' && !date) return false;
+    const end = date ? toIso(validEnd(entry, date) || date) : '';
+    if (spec.from && end < spec.from) return false;
+    if (spec.to && begin > spec.to) return false;
   }
   if (spec.notes && String(entry.notes || '').trim() === '') return false;
   if (spec.recurring && !entry.recurring) return false;
@@ -148,18 +155,25 @@ function filterEventIndices(entries, spec, opts) {
   return out;
 }
 
-// Anzahl aktiver Filter-Kriterien (Zähler-Badge am Filter-Umschalter;
-// Chips: Volltext, Kategorie-Auswahl, Datumsbereich, je Zusatzfilter).
+// Anzahl aktiver Filter-Kriterien (Zähler-Badge am Filter-Umschalter): je
+// einmal Kategorie-Auswahl, Datumsbereich und jeder Zusatzfilter, höchstens 5.
+// 4T-003288 (Referenz-Analyse 7.7, Regel 7): Die Suche zählt nicht mit.
 function eventFilterActiveCount(spec) {
   if (!spec) return 0;
   let n = 0;
-  if (String(spec.text || '').trim() !== '') n++;
   if (Array.isArray(spec.categories) && spec.categories.length > 0) n++;
   if (spec.from || spec.to) n++;
   if (spec.notes) n++;
   if (spec.recurring) n++;
   if (spec.timespan) n++;
   return n;
+}
+
+// 4T-003288: Wirkt überhaupt ein Filter? Der Zähler zählt die Suche nicht mit,
+// sie wirkt aber; «Zähler gleich 0» heißt deshalb nicht «kein Filter».
+function eventFilterIsActive(spec) {
+  if (!spec) return false;
+  return eventFilterActiveCount(spec) > 0 || String(spec.text || '').trim() !== '';
 }
 
 // --- Ansichts-Datenaufbereitung (4T-000514) ----------------------------------------------
@@ -169,7 +183,9 @@ function eventFilterActiveCount(spec) {
 // Anstehende Ereignisse: zukünftige Zeitpunkte direkt, zurückliegende
 // wiederkehrende über ihr nächstes Jahres-Vorkommen. Sortiert nach
 // Countdown, dann Modell-Reihenfolge; limit begrenzt die Liste.
-function upcomingEventOccurrences(entries, indices, todayIso, limit = 10) {
+// 4T-003282: legacy (Stand der Schalter «Bisheriges Verhalten») reichen alle
+// Funktionen hier nur an nextOccurrence weiter, die eine Quelle des Jahrestags.
+function upcomingEventOccurrences(entries, indices, todayIso, limit = 10, legacy) {
   const today = parseIsoDate(todayIso);
   if (!today) return [];
   const out = [];
@@ -182,7 +198,7 @@ function upcomingEventOccurrences(entries, indices, todayIso, limit = 10) {
     if (signed >= 0) {
       out.push({ index, dateIso: toIso(date), inDays: signed, occurrence: false });
     } else if (e.recurring) {
-      const occ = nextOccurrence(e.date, todayIso);
+      const occ = nextOccurrence(e.date, todayIso, legacy);
       if (occ) out.push({ index, dateIso: occ.dateIso, inDays: occ.inDays, occurrence: true });
     }
   }
@@ -265,14 +281,44 @@ function categoryCounts(entries, indices) {
   return out;
 }
 
+// Gültiges Ende eines Eintrags, sonst null. Ein Ende vor dem Beginn zählt wie
+// in der Gantt-Ansicht als kein Ende.
+function validEnd(entry, date) {
+  const end = entry.end ? parseIsoDate(entry.end) : null;
+  return end && daysBetweenParts(date, end) >= 0 ? end : null;
+}
+
+// 4T-003283: Nur ein wiederkehrender Eintrag ohne Ende kehrt jährlich wieder;
+// mit Ende ist er eine Spanne an ihrem Ursprung.
+function repeatsYearly(entry, date) {
+  return !!entry.recurring && !validEnd(entry, date);
+}
+
+// 4T-003283: alle Vorkommen eines jährlichen Eintrags im Tages-Bereich (Grenzen
+// einschließlich), nie vor dem Ursprung. Die Schaltjahr-Regel bleibt allein bei
+// nextOccurrence.
+function occurrencesInRange(dateIso, fromIso, toIso_, legacy) {
+  const out = [];
+  let occ = nextOccurrence(dateIso, fromIso, legacy);
+  while (occ && occ.dateIso <= toIso_) {
+    out.push(occ.dateIso);
+    occ = nextOccurrence(dateIso, addDaysIso(occ.dateIso, 1), legacy);
+  }
+  return out;
+}
+
 // Timeline-Gruppen: chronologisch aufsteigend, Jahr -> Monat -> Einträge.
 // Einträge ohne gültigen Zeitpunkt entfallen (sie leben in der Tabelle).
-function timelineGroups(entries, indices) {
+// 4T-003283: Mit Stichtag steht ein jährlicher Eintrag an seinem nächsten
+// Vorkommen; die Liste hat keinen Zeitraum, der mehrere begrenzen könnte.
+function timelineGroups(entries, indices, todayIso, legacy) {
   const dated = [];
   for (const index of indices || []) {
     const e = entries[index];
-    const date = e ? parseIsoDate(e.date) : null;
-    if (date) dated.push({ index, date });
+    const origin = e ? parseIsoDate(e.date) : null;
+    if (!origin) continue;
+    const occ = repeatsYearly(e, origin) ? nextOccurrence(toIso(origin), todayIso, legacy) : null;
+    dated.push({ index, date: occ ? parseIsoDate(occ.dateIso) : origin });
   }
   dated.sort((a, b) => utcMs(a.date) - utcMs(b.date) || a.index - b.index);
   const out = [];
@@ -295,7 +341,8 @@ function timelineGroups(entries, indices) {
 // Kalender-Belegung eines Tages-Bereichs (beide Grenzen einschließlich):
 // Map ISO-Tag -> [{ index, kind }] mit kind 'single' | 'start' | 'mid' |
 // 'end' (Zeitspannen als Balken über die Tage, Referenz-Verhalten).
-function calendarDayMap(entries, indices, fromIso, toIso_) {
+// 4T-003283: Ein jährlicher Eintrag belegt jedes Vorkommen des Bereichs.
+function calendarDayMap(entries, indices, fromIso, toIso_, legacy) {
   const from = parseIsoDate(fromIso);
   const to = parseIsoDate(toIso_);
   const map = new Map();
@@ -306,9 +353,15 @@ function calendarDayMap(entries, indices, fromIso, toIso_) {
     const e = entries[index];
     const date = e ? parseIsoDate(e.date) : null;
     if (!date) continue;
-    const end = e.end ? parseIsoDate(e.end) : null;
     const startIso = toIso(date);
-    const endIso = end && daysBetweenParts(date, end) >= 0 ? toIso(end) : startIso;
+    if (repeatsYearly(e, date)) {
+      for (const dayIso of occurrencesInRange(startIso, fromIso, toIso_, legacy)) {
+        if (!map.has(dayIso)) map.set(dayIso, []);
+        map.get(dayIso).push({ index, kind: 'single' });
+      }
+      continue;
+    }
+    const endIso = toIso(validEnd(e, date) || date);
     for (let k = 0; k <= rangeDays; k++) {
       const dayIso = addDaysIso(fromIso, k);
       if (dayIso < startIso || dayIso > endIso) continue;
@@ -349,51 +402,78 @@ const GANTT_MAX_TICKS = 16;
 // Modell-Index). Einträge ohne gültigen Zeitpunkt entfallen wie in der
 // Timeline — sie leben in der Tabelle.
 //
-// kind 'bar' bei gültigem Endzeitpunkt ab dem Start, sonst 'point'
-// (Raute): ein Ein-Tages-Balken wäre bei Wochen- und Monats-Gliederung
-// unsichtbar (PO-Entscheidung 2026-07-27). Ein wiederkehrender Eintrag mit
-// zurückliegendem Zeitpunkt wandert auf sein nächstes Vorkommen
-// (Dashboard-Semantik, PO-Entscheidung 2026-07-27); ein vorhandener
-// Endzeitpunkt wandert um dieselbe Jahres-Zahl mit, damit die Dauer
-// erhalten bleibt. shifted meldet die Verschiebung für die Markierung.
-function ganttRows(entries, indices, todayIso) {
+// 4T-003293 (Story 4S-000375, Auswahl des Auftraggebers vom 2026-12-19
+// «Balken bis heute»): kind 'bar' bei gültigem Ende; ohne Ende mit Zeitpunkt
+// vor heute ein offener Balken bis heute (open, endIso = Stichtag), ohne Ende
+// ab heute eine Raute ('point'). Ein Ende vor dem Beginn zählt wie kein Ende,
+// statt einen Balken rückwärts zu zeichnen. Wiederkehrende stehen an ihrem
+// Ursprungs-Datum; recurring meldet die Kennzeichnung. Schalter 10
+// (legacy.gantt) bringt die Zeilen von 4T-000722 zurück (ganttLegacyRow).
+function ganttRows(entries, indices, todayIso, legacy) {
   const today = parseIsoDate(todayIso);
+  const bisher = !!(legacy && legacy.gantt);
   const rows = [];
   for (const index of indices || []) {
     const e = entries[index];
     const date = e ? parseIsoDate(e.date) : null;
     if (!date) continue;
-    let start = date;
-    let end = e.end ? parseIsoDate(e.end) : null;
-    // Ende vor Beginn ist ein weicher Wert-Hinweis der Tabelle; hier wird
-    // der Eintrag zum Punkt, statt einen Balken rückwärts zu zeichnen.
-    if (end && daysBetweenParts(start, end) < 0) end = null;
-    let shifted = false;
-    let years = 0;
-    if (e.recurring && today && daysBetweenParts(start, today) > 0) {
-      const occ = nextOccurrence(e.date, todayIso);
-      const occParts = occ ? parseIsoDate(occ.dateIso) : null;
-      if (occParts) {
-        years = occ.years;
-        start = occParts;
-        if (end && years > 0) end = addMonthsClamped(end, years * 12);
-        shifted = years > 0;
-      }
-    }
-    rows.push({
-      index,
-      startIso: toIso(start),
-      endIso: end ? toIso(end) : null,
-      kind: end ? 'bar' : 'point',
-      shifted,
-      years,
-    });
+    const row = bisher
+      ? ganttLegacyRow(e, date, today, todayIso, legacy)
+      : ganttRow(e, date, today);
+    rows.push({ index, ...row });
   }
   rows.sort((a, b) => {
     if (a.startIso !== b.startIso) return a.startIso < b.startIso ? -1 : 1;
     return a.index - b.index;
   });
   return rows;
+}
+
+function ganttRow(e, date, today) {
+  const end = validEnd(e, date);
+  const open = !end && !!today && daysBetweenParts(date, today) > 0;
+  return {
+    startIso: toIso(date),
+    endIso: end ? toIso(end) : open ? toIso(today) : null,
+    kind: end || open ? 'bar' : 'point',
+    open,
+    recurring: !!e.recurring,
+    shifted: false,
+    years: 0,
+  };
+}
+
+// Bisherige Zeile (4T-000722, Schalter 10): Raute für jeden Eintrag ohne Ende,
+// weil ein Ein-Tages-Balken bei Wochen- und Monats-Gliederung unsichtbar wäre
+// (PO-Entscheidung 2026-07-27). Ein wiederkehrender Eintrag mit zurückliegendem
+// Zeitpunkt wandert auf sein nächstes Vorkommen (Dashboard-Semantik); ein
+// vorhandenes Ende wandert um dieselbe Jahres-Zahl mit, damit die Dauer
+// erhalten bleibt. shifted meldet die Verschiebung; gekennzeichnet wird wie
+// bisher nur sie.
+function ganttLegacyRow(e, date, today, todayIso, legacy) {
+  let start = date;
+  let end = validEnd(e, date);
+  let shifted = false;
+  let years = 0;
+  if (e.recurring && today && daysBetweenParts(start, today) > 0) {
+    const occ = nextOccurrence(e.date, todayIso, legacy);
+    const occParts = occ ? parseIsoDate(occ.dateIso) : null;
+    if (occParts) {
+      years = occ.years;
+      start = occParts;
+      if (end && years > 0) end = anniversaryParts(end, years, legacy);
+      shifted = years > 0;
+    }
+  }
+  return {
+    startIso: toIso(start),
+    endIso: end ? toIso(end) : null,
+    kind: end ? 'bar' : 'point',
+    open: false,
+    recurring: shifted,
+    shifted,
+    years,
+  };
 }
 
 // Gitter-Marken der Achse: lückenlose Abschnitte von fromParts bis
@@ -424,7 +504,9 @@ function ganttTicks(unit, fromParts, toParts) {
 // Zeitachse über die Zeilen: Spanne vom frühesten Start bis zum spätesten
 // Ende (Endtag eingeschlossen), Einheit aus der Spannen-Länge, Grenzen auf
 // Wochen- bzw. Monats-Raster gerundet. Leere Zeilen-Menge -> null.
-function ganttAxis(rows) {
+// 4T-003293: Mit untilIso (Stichtag) reicht die Achse mindestens bis dorthin;
+// ohne ihn (Schalter 10) endet sie wie bisher mit dem letzten Eintrag.
+function ganttAxis(rows, untilIso) {
   let min = null;
   let max = null;
   for (const row of rows || []) {
@@ -436,6 +518,8 @@ function ganttAxis(rows) {
     if (!max || utcMs(last) > utcMs(max)) max = last;
   }
   if (!min || !max) return null;
+  const until = untilIso ? parseIsoDate(untilIso) : null;
+  if (until && utcMs(until) > utcMs(max)) max = until;
   const rawDays = daysBetweenParts(min, max) + 1;
   const unit = rawDays <= GANTT_DAY_LIMIT ? 'day' : rawDays <= GANTT_WEEK_LIMIT ? 'week' : 'month';
   let from = min;
@@ -461,14 +545,17 @@ function ganttAxis(rows) {
 // zählt mit (Kalender-Semantik: ein Ereignis belegt seinen Endtag ganz).
 // Ohne Endzeitpunkt ist der Abschnitt der Starttag selbst. Werte auf vier
 // Nachkommastellen gerundet, damit das erzeugte HTML stabil bleibt.
-function ganttOffsets(axis, startIso, endIso) {
+// 4T-003293: Ein offener Abschnitt (opts.open) endet in der Mitte seines
+// Endtags und damit genau an der Heute-Linie, die dort steht.
+function ganttOffsets(axis, startIso, endIso, opts = {}) {
   const from = axis ? parseIsoDate(axis.fromIso) : null;
   const start = parseIsoDate(startIso);
   if (!from || !start || !axis || !(axis.totalDays > 0)) return null;
   const end = endIso ? parseIsoDate(endIso) : start;
   const total = axis.totalDays;
   const rawStart = daysBetweenParts(from, start);
-  const rawEnd = daysBetweenParts(from, end && utcMs(end) >= utcMs(start) ? end : start) + 1;
+  const lastDay = end && utcMs(end) >= utcMs(start) ? end : start;
+  const rawEnd = daysBetweenParts(from, lastDay) + (opts && opts.open ? 0.5 : 1);
   const left = Math.max(0, Math.min(total, rawStart));
   const right = Math.max(left, Math.min(total, rawEnd));
   const round = (v) => Math.round(v * 10000) / 10000;
@@ -484,12 +571,16 @@ module.exports = {
   matchesEventFilter,
   filterEventIndices,
   eventFilterActiveCount,
+  eventFilterIsActive,
   // Ansichts-Datenaufbereitung (4T-000514)
   upcomingEventOccurrences,
   upcomingEventMilestones,
   categoryCounts,
   timelineGroups,
   calendarDayMap,
+  // Regeln zu Ende und jährlicher Wiederkehr, auch für die Zeitachse (4T-003285)
+  validEnd,
+  repeatsYearly,
   // Gantt-Ansicht (4T-000722)
   GANTT_DAY_LIMIT,
   GANTT_WEEK_LIMIT,

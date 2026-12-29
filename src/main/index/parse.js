@@ -110,8 +110,11 @@ const { erfasseDatensaetze } = require('./datensatz-erfassung.js');
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
 // 4T-002863 (Epic 3E-000449): Rumpf ohne private Kommentare, Regel eingeschleust.
 const { zeilenOhneKommentare } = require('./index-kommentare.js');
+// 4T-003267: Sprungziele der Überschriften wie in der Anzeige.
+const { ankerAusQuellen } = require('./index-anker.js');
 // 4T-003189: Kopf-Datei eines Folgeteils, als Bezug relativer Ziele.
-const { kopfDateiFuer } = require('./part-files.js');
+const { bezugsDateiFuer } = require('./part-files.js');
+const { PART_FRONTMATTER_KEY, parsePartValue } = require('../../shared/document-parts.js');
 const { teilKontextAsync, teilKontextSync } = require('./teil-kommentare.js');
 // 4T-002013 (Epic 3E-000332): Lage der Text-Zellen einer Datentabelle, die eine
 // Quelle für Index, Umbenennungs-Nachzug, Schlagwort-Umbenennung und die
@@ -125,6 +128,22 @@ const {
 // B-19 (4T-000181): Einzeldatei-Limit — groessere Dateien werden nicht
 // geparst (Index bleibt funktionsfaehig, Datei traegt keine Links bei).
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+// 4T-003584: Kopf einer Datei über dem Limit. Gelesen wird zuerst der kleine
+// Ausschnitt, der fast jeden Kopf fasst; ausgewertet wird ein Kopf bis zur
+// Obergrenze, darüber zählen nur noch seine Zeilen (`markenAusZeilen`).
+const KOPF_AUSSCHNITT_BYTES = 64 * 1024;
+const MAX_KOPF_BYTES = 32 * 1024 * 1024;
+// Der Abstand lässt Platz für Zählerstand und Paket-Angaben, die die Anwendung nach
+// dem Speichern selbst im Kopf fortschreibt.
+const MAX_KOPF_BEIM_SCHREIBEN = MAX_KOPF_BYTES - 64 * 1024;
+// Zeilenweise gelesen wird höchstens so viel, wie die Anwendung selbst als einen
+// Text halten könnte.
+const MAX_ZEILEN_SUCHE_BYTES = 512 * 1024 * 1024;
+const ZEILEN_BLOCK_BYTES = 4 * 1024 * 1024;
+const KOPF_ENDE_ZEILE = /^(?:---|\.\.\.)\s*$/;
+const MARKEN_ZEILE = /^[\s{?"']*db-(table|database)["']?\s*:/;
+// Die Marken einer Datenbank, die auch eine große Datei trägt.
+const DATENBANK_MARKEN = ['table', 'database'];
 const SNIPPET_MAX = 120;
 // 4T-000344 (Epic 3E-000062): eine Instanz je Modul-Ladung; lastIndex wird pro Zeile
 // zurueckgesetzt (unveraendertes Verhalten der frueheren Modul-Konstante).
@@ -133,7 +152,8 @@ const WIKI_LINK_RE = createWikiLinkRegex();
 
 // B-10 (4T-000175): Heading-Text vor dem Sluggen um Link-Syntax reduzieren,
 // wie es der Renderer ueber den Token-Text effektiv tut: [[Ziel|Label]] ->
-// Label, [[Ziel]] -> Ziel, [Text](url) -> Text.
+// Label, [[Ziel]] -> Ziel, [Text](url) -> Text. Seit 4T-003267 für den Text der
+// umgebenden Überschrift einer Aufgabe und als Rückfall der Anker.
 function reduceHeadingText(s) {
   return String(s || '')
     .replace(/\[\[([^\]\n|]+)\|([^\]\n]+)\]\]/g, '$2')
@@ -146,6 +166,10 @@ function reduceHeadingText(s) {
 // 4T-002347 (Epic 3E-000184): aus der gemeinsamen Abschnitts-Heimat; der
 // Export unten bleibt für bestehende Verbraucher.
 const { HEADING_RE } = require('../../shared/markdown/heading-sections.js');
+
+// 4T-003267: Zeile mit einer Verweis-Definition `[name]: ziel`; der Zerleger
+// braucht sie für eine Überschrift mit `[Text][name]` (index-anker.js).
+const VERWEIS_DEFINITION_RE = /^ {0,3}\[[^\]]+\]:\s/;
 
 // 4T-001530 (Epic 3E-000175): TAG_RE, isValidTag und die Zeilen-Maskierung
 // liegen seit diesem Vorgang in src/shared/tag-erkennung.js — dieselbe Quelle,
@@ -169,8 +193,11 @@ const MD_EIGEN_ANKER_RE =
 // Ein Folgeteil eines geteilten Dokuments nennt dafür die Kopf-Datei, unter
 // deren Pfad der Editor das Dokument zusammengesetzt führt; mit dem Namen der
 // Teil-Datei zeigte `[[/Name]]` auf eine Unterseite, die es nie gibt.
-function dokumentBasename(filePath) {
-  return path.basename(kopfDateiFuer(filePath) || filePath).replace(MD_EXT_RE, '');
+// 4T-003273: Ob die Datei ein Folgeteil ist, entscheidet ihre Zuordnungs-Zeile
+// (`kopfDaten` ist das gelesene Frontmatter-Objekt oder null), nicht ihr Name.
+function dokumentBasename(filePath, kopfDaten) {
+  const zeile = parsePartValue(kopfDaten ? kopfDaten[PART_FRONTMATTER_KEY] : null);
+  return path.basename(bezugsDateiFuer(filePath, zeile)).replace(MD_EXT_RE, '');
 }
 
 // 4T-001749 (Epic 3E-000289): Ziel und Anker einer Verweis-Karte, nach
@@ -191,7 +218,7 @@ function dokumentBasename(filePath) {
 // resolve.js kennt Namens-, Pfad- und Unterseiten-Form und entscheidet dort mit
 // derselben Regel fuer beide Herkuenfte. Eine Markdown-Endung am Ziel stoert
 // dabei nicht, weil die Aufloesung sie abschneidet.
-function kartenZiel(filePath, wert) {
+function kartenZiel(eigenerName, wert) {
   const target = String(wert || '').trim();
   if (!target) return null;
   if (isAreaLinkTarget(target)) return null;
@@ -204,11 +231,101 @@ function kartenZiel(filePath, wert) {
   }
   if (!ziel) return null;
   if (isRelativeTarget(ziel)) {
-    const expanded = expandRelativeTarget(dokumentBasename(filePath), ziel);
+    const expanded = expandRelativeTarget(eigenerName, ziel);
     if (!expanded) return null;
     ziel = expanded;
   }
   return { ziel, anker };
+}
+
+// 4T-003584: Die Datenbank-Marken aus den Zeilen eines Kopfs, der länger ist als die
+// Obergrenze. Gelesen wird in Blöcken bis zum Ende des Kopfs, der Speicherbedarf
+// bleibt damit gleich groß. Gesucht wird nur ASCII am Zeilen-Anfang; der Schnitt
+// eines Blocks in einem Zeichen ist deshalb ohne Wirkung. Ein Text ohne Kopf-Ende
+// hat keinen Kopf; endet die Suche vor dem Ende der Datei, gilt das Gefundene.
+// `lies(puffer, ab, pos)` füllt den Puffer ab `ab` und liefert die Zahl der Bytes.
+function markenAusZeilen(lies, size) {
+  const gefunden = new Set();
+  const puffer = Buffer.alloc(ZEILEN_BLOCK_BYTES);
+  const bis = Math.min(size, MAX_ZEILEN_SUCHE_BYTES);
+  let rest = '';
+  let ersteZeile = true;
+  for (let pos = 0; pos < bis;) {
+    const n = lies(puffer, 0, pos);
+    if (n === 0) throw new Error('Datei beim Lesen gekürzt');
+    pos += n;
+    const zeilen = (rest + puffer.toString('latin1', 0, n)).split('\n');
+    // Von einer angeschnittenen Zeile zählt allein ihr Anfang.
+    rest = pos < size ? zeilen.pop().slice(0, 4096) : '';
+    for (const zeile of zeilen) {
+      if (!ersteZeile && KOPF_ENDE_ZEILE.test(zeile)) return [...gefunden];
+      ersteZeile = false;
+      const treffer = MARKEN_ZEILE.exec(zeile);
+      if (treffer) gefunden.add(treffer[1]);
+    }
+  }
+  return bis < size ? [...gefunden] : [];
+}
+
+// 4T-003584: Die Datenbank-Marken einer Datei über dem Einzeldatei-Limit. Gelesen
+// wird der Kopf-Block bis zu seinem Ende; die Marken selbst liest `parseContent`,
+// damit für große und kleine Dateien dieselbe Regel gilt. Ein Kopf ohne Ende ist
+// wie bei einer kleinen Datei keiner. Über der Obergrenze entscheiden die Zeilen;
+// ein gewöhnliches Dokument, das mit einer Trennlinie beginnt, bleibt eines.
+// Lese-Fehler gehen an den Aufrufer. Liefert die Marken als `ganz` oder als `zeilen`,
+// je nachdem, ob der Kopf ganz ausgewertet ist.
+function markenDesKopfs(lies, size, obergrenze) {
+  const grenze = Math.min(size, obergrenze);
+  for (let laenge = KOPF_AUSSCHNITT_BYTES; ; laenge *= 8) {
+    const puffer = Buffer.alloc(Math.min(laenge, grenze));
+    for (let ab = 0, n; ab < puffer.length; ab += n) {
+      n = lies(puffer, ab, ab);
+      // Während des Lesens gekürzt: ein Lese-Fehler, keine Datei ohne Marke.
+      if (n === 0) throw new Error('Datei beim Lesen gekürzt');
+    }
+    let text = puffer.toString('utf8').replace(/^\uFEFF/, '');
+    if (!text.startsWith('---')) return { ganz: [] };
+    // Der Schnitt kann in einer Zeile oder einem Zeichen liegen: Nur ganze
+    // Zeilen zählen, außer am Ende der Datei.
+    if (puffer.length < size) text = text.slice(0, text.lastIndexOf('\n') + 1);
+    const zeilen = text.split(/\r?\n/);
+    if (zeilen.length > 1 && zeilen[0].trimEnd() !== '---') return { ganz: [] };
+    const ende = frontmatterBodyStart(zeilen);
+    if (ende > 0) {
+      const { dbKinds } = parseContent('', zeilen.slice(0, ende).join('\n'));
+      return { ganz: dbKinds.filter((marke) => DATENBANK_MARKEN.includes(marke)) };
+    }
+    if (puffer.length >= size) return { ganz: [] };
+    if (puffer.length >= grenze) return { zeilen: markenAusZeilen(lies, size) };
+  }
+}
+
+// Synchron auch im Einlesen: Fast immer genügt ein Ausschnitt.
+function markenGrosserDatei(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const lies = (puffer, ab, pos) => fs.readSync(fd, puffer, ab, puffer.length - ab, pos);
+    const kopf = markenDesKopfs(lies, fs.fstatSync(fd).size, MAX_KOPF_BYTES);
+    return kopf.ganz || kopf.zeilen;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// 4T-003584: Die Marken, die der Index aus den Zeilen eines langen Kopfs liest, für
+// einen Text, der geschrieben werden soll; null, wenn er den Kopf ganz auswertet.
+// Gefragt vom Schutz der Definition, mit derselben Suche und derselben Byte-Sicht.
+function zeilenMarken(text) {
+  // Ein Zeichen belegt in UTF-8 höchstens drei Bytes je Code-Einheit.
+  if (typeof text !== 'string' || text.length * 3 <= MAX_KOPF_BEIM_SCHREIBEN) return null;
+  const bytes = Buffer.from(text, 'utf8');
+  const lies = bytes.copy.bind(bytes);
+  return markenDesKopfs(lies, bytes.length, MAX_KOPF_BEIM_SCHREIBEN).zeilen || null;
+}
+
+// Das Ergebnis einer Datei über dem Limit: leer bis auf die Datenbank-Marken.
+function parseGrosseDatei(filePath) {
+  return { ...parseContent(filePath, ''), hash: '', dbKinds: markenGrosserDatei(filePath) };
 }
 
 // Parst eine Datei und extrahiert alle Link-Treffer. Zielpfad wird beim
@@ -227,13 +344,14 @@ function parseFile(filePath, segmentDefinition) {
   let content;
   try {
     // B-19 (4T-000181): Einzeldatei-Limit vor dem Lesen — uebergrosse
-    // Dateien werden nicht geparst (leeres Ergebnis statt Speicherlast).
+    // Dateien werden nicht geparst (leeres Ergebnis statt Speicherlast, seit
+    // 4T-003584 bis auf die Marken der Datenbank).
     // 4T-001610: Die Leer-Form kommt aus dem Parser selbst statt aus einem
     // Literal. Zuvor stand sie hier und in der Async-Variante woertlich und
     // nannte weder `dbKinds` noch `tasks`; jeder neue Bestand haette dieselbe
     // Luecke ein drittes Mal aufgerissen.
     if (fs.statSync(filePath).size > MAX_FILE_BYTES) {
-      return { ...parseContent(filePath, ''), hash: '' };
+      return parseGrosseDatei(filePath);
     }
     content = fs.readFileSync(filePath, 'utf8');
   } catch {
@@ -259,7 +377,7 @@ async function parseFileAsync(filePath, segmentDefinition) {
   let content;
   try {
     if ((await fs.promises.stat(filePath)).size > MAX_FILE_BYTES) {
-      return { ...parseContent(filePath, ''), hash: '' };
+      return parseGrosseDatei(filePath);
     }
     content = await fs.promises.readFile(filePath, 'utf8');
   } catch {
@@ -340,6 +458,8 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
       aliases = [];
     }
   }
+  // Einmal je Datei: der Name, gegen den ihre relativen Ziele gelten.
+  const eigenerName = dokumentBasename(filePath, kopfDaten);
 
   const out = [];
   // 4T-002782 (Epic 3E-000392, V4): Zwei Arten von Verweisen, die nicht unter
@@ -364,7 +484,11 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
   // damit existingWikiTargets Anker-Prueferungen machen kann. Fenced-
   // Code-Bloecke werden uebersprungen, damit Markdown-Beispiele im Code
   // nicht als echte Headings/Block-IDs zaehlen.
-  const headings = [];
+  // 4T-003267: Gesammelt werden die Quellzeilen der Überschriften; die Anker
+  // bildet nach der Schleife der Zerleger der Anzeige (index-anker.js).
+  const ueberschriftenQuellen = [];
+  const verweisDefinitionen = [];
+  const rueckfallAnker = [];
   const blockIds = [];
   // 4T-000502 (Epic 3E-000096): Task-Zeilen fuer den TASKS-Scope der Abfrage —
   // Roh-Zeile plus Zeilennummer plus Text der umgebenden Ueberschrift
@@ -387,18 +511,18 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
   let inChartFence = false;
   let tabelleGesehen = false;
 
-  // B-10 (4T-000175): Slug-Deduplizierung wie markdown-it-anchor (x, x-1,
-  // x-2 …), damit Linter und Autocomplete dieselben Anker sehen wie der
-  // Renderer.
+  // B-10 (4T-000175): Slug-Deduplizierung mit angehängter Nummer (x, x-1,
+  // x-2 …). Seit 4T-003267 nur noch der Rückfall für den Fall, dass der Zerleger
+  // keine passende Antwort gibt.
   const slugCounts = new Map();
-  const pushHeadingSlug = (rawText) => {
+  const pushHeadingSlug = (rawText, quelle) => {
     // 4T-000502: laufender Ueberschrifts-Text fuer die Task-Zeilen-Zuordnung.
     currentHeading = reduceHeadingText(rawText).trim() || null;
+    ueberschriftenQuellen.push(quelle);
     const slug = githubLikeSlug(reduceHeadingText(rawText));
-    if (!slug) return;
     const n = slugCounts.get(slug) || 0;
     slugCounts.set(slug, n + 1);
-    headings.push(n === 0 ? slug : `${slug}-${n}`);
+    rueckfallAnker.push(n === 0 ? slug : `${slug}-${n}`);
   };
 
   // 4T-002502 (Epic 3E-000403): Aufnahme eines Wiki-Link-Treffers
@@ -447,7 +571,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
     // gegen den eigenen Basename expandieren — der Index traegt dann die
     // aufgeloeste U+2215-Form, damit Backlinks auf Unterseiten entstehen.
     if (isRelativeTarget(ziel)) {
-      const expanded = expandRelativeTarget(dokumentBasename(filePath), ziel);
+      const expanded = expandRelativeTarget(eigenerName, ziel);
       if (!expanded) return; // '..' auf Top-Level — kein aufloesbares Ziel
       ziel = expanded;
     }
@@ -610,7 +734,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
     if (offen) {
       const kachel = dashboardFunde.get(i);
       if (kachel) {
-        const ziel = kartenZiel(filePath, kachel.wert);
+        const ziel = kartenZiel(eigenerName, kachel.wert);
         if (ziel) {
           out.push({
             zeile: lineNum,
@@ -646,13 +770,15 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
       // Epic 3E-000449): Ein privater Kommentar ist kein Inhalt, den die Anzeige
       // nur anders darstellt, sondern Text, der nach außen nicht erscheinen
       // soll. Dort folgt der Index dem Schalter (index-kommentare.js).
+      // Die zweite sind die Sprungziele der Überschriften (4T-003267): Sie
+      // müssen die sein, die die Anzeige beim Stand ihrer Erweiterungen setzt.
       if (inCanvasFence) {
         // Wirksam ist das LETZTE Vorkommen je Name — so entscheidet der
         // Canvas-Kern, dessen `attrs` beim zweiten Vorkommen ueberschreibt.
         const angabe = scanneKartenVerweise(line)
           .filter((a) => a.name === 'doc')
           .pop();
-        const ziel = angabe ? kartenZiel(filePath, angabe.wert) : null;
+        const ziel = angabe ? kartenZiel(eigenerName, angabe.wert) : null;
         if (ziel) {
           out.push({
             zeile: lineNum,
@@ -675,7 +801,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
           tabelleGesehen = true;
           const ziel =
             angabe.form === 'other' && isValidBlockAnchorId(angabe.name)
-              ? kartenZiel(filePath, `${angabe.datei}#^${angabe.name}`)
+              ? kartenZiel(eigenerName, `${angabe.datei}#^${angabe.name}`)
               : null;
           if (ziel) {
             out.push({
@@ -719,7 +845,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
     // 4T-000054: Heading-Erkennung (ATX).
     const headingMatch = line.match(HEADING_RE);
     if (headingMatch) {
-      pushHeadingSlug(headingMatch[1]);
+      pushHeadingSlug(headingMatch[1], line);
     } else if (line.trim() !== '' && i + 1 < lines.length) {
       // B-10 (4T-000175): Setext-Headings (Text-Zeile mit ===- bzw. ----
       // Unterstreichung). Heuristik: '-'-Marker nur, wenn die Text-Zeile
@@ -728,8 +854,9 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
       const next = lines[i + 1];
       const isEq = /^\s{0,3}=+\s*$/.test(next);
       const isDash = /^\s{0,3}-+\s*$/.test(next) && !/^\s*([-*+]\s|\d+[.)]\s|>|\||#)/.test(line);
-      if (isEq || isDash) pushHeadingSlug(line);
+      if (isEq || isDash) pushHeadingSlug(line, `${line}\n${next}`);
     }
+    if (VERWEIS_DEFINITION_RE.test(line)) verweisDefinitionen.push(line);
 
     // 4T-000502 (Epic 3E-000096): Task-Zeilen sammeln (Checkbox-Zeilen laut
     // Marker-Kern; der Global Filter wird bewusst erst im Query-Zweig
@@ -749,6 +876,7 @@ function parseContent(filePath, content, segmentDefinition, teilKontext) {
 
     scanneVerweiseUndSchlagworte(line, lineNum, line);
   }
+  const headings = ankerAusQuellen(ueberschriftenQuellen, verweisDefinitionen) ?? rueckfallAnker;
   // 4T-002072 (Epic 3E-000192): Block-Kennungen aus der Heimat, über den
   // BOM-bereinigten Text — Anker am Zeilenende samt dem Namen aus der
   // Kopf-Angabe `table:` einer Datentabelle, ohne Frontmatter und Code-Blöcke,
@@ -831,4 +959,5 @@ module.exports = {
   parseFile,
   parseFileAsync,
   parseContent,
+  zeilenMarken,
 };

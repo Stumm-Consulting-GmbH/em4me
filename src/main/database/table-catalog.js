@@ -829,19 +829,25 @@ async function rechteDerTabelle(p) {
  * Positionsliste und Tabellen-Definition: Der Hinweis-Text eines verwehrten
  * Handgriffs nennt die Rolle. Dieselbe Auflösung wie `rechteDerTabelle`, mit
  * einem Lesen des Steckbriefs. `rolle` ist null, wenn keine Rolle gilt (keine
- * Rollen, keine Zuordnung und keine Vorgabe-Rolle) und ohne Sicht.
+ * Rollen, keine Zuordnung und keine Vorgabe-Rolle) und ohne Sicht. Verwehren
+ * mehrere Steckbriefe die Rechte, steht `steckbriefMehrdeutig` dabei, damit der
+ * Hinweis-Text diesen Grund nennt statt einer Rolle, die es nicht gibt.
  *
  * @param {object} p Parameter wie `rechteDerSicht`, dazu `tabellenPfad`.
  * @param {string} p.tabellenPfad Absoluter Pfad der Kopf-Datei.
  * @returns {Promise<{rolle: string|null, rechte: {create: boolean, update: boolean,
- *   delete: boolean, define: boolean}|null}>}
+ *   delete: boolean, define: boolean}|null, steckbriefMehrdeutig?: true}>}
  */
 async function rolleUndRechteDerTabelle({ tabellenPfad, ...p }) {
   if (!p.sicht || typeof tabellenPfad !== 'string') return { rolle: null, rechte: null };
   const { eigeneRolle, rechte } = await rechteDerSicht(p);
   const name = tabellenName(tabellenPfad);
   const hat = Object.prototype.hasOwnProperty.call(rechte, name);
-  return { rolle: eigeneRolle.rolle, rechte: hat ? rechte[name] : null };
+  return {
+    rolle: eigeneRolle.rolle,
+    rechte: hat ? rechte[name] : null,
+    ...(eigeneRolle.quelle === 'mehrdeutig' && { steckbriefMehrdeutig: true }),
+  };
 }
 
 /**

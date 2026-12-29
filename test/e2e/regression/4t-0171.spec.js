@@ -35,13 +35,16 @@ test.describe('R5-01: Ersetzen nach Zwischen-Tippen nutzt keine veralteten Offse
       await expect(page.locator(SEL.searchCount)).toHaveText(/3/);
       await page.locator('#search-replace').fill('beta');
 
-      // Zwischen-Tippen am Dokument-Anfang verschiebt alle Offsets um sechs
-      // Zeichen UND erhoeht die Trefferzahl auf 4 — der Zaehler-Wechsel auf
-      // "/ 4" ist das eindeutige sichtbare Signal, dass der re-aufgebaute
-      // Treffer-Stand (nicht der alte) vorliegt.
+      // Die Eingabe am Dokument-Anfang verschiebt alle Offsets um sechs
+      // Zeichen UND erhöht die Trefferzahl auf 4. Sie geht in EINEM Schritt in
+      // den Editor (4T-002473): Zeichen für Zeichen getippt, zeigte der Zähler
+      // "/ 4" unter Last schon nach "alpha" ohne das Leerzeichen, und der Klick
+      // kam vor der Neu-Suche zum fertigen Text. Bei einer einzigen Änderung
+      // gehört "/ 4" eindeutig zum fertigen Text.
       await page.locator(SEL.editorContent0).click();
       await page.keyboard.press('Control+Home');
-      await page.keyboard.type('alpha ');
+      await page.keyboard.insertText('alpha ');
+      await expect(page.locator(SEL.editorContent0)).toContainText('alpha alpha eins');
       await expect(page.locator(SEL.searchCount)).toHaveText(/\/ 4/);
 
       await page.locator('#btn-search-replace-all').click();

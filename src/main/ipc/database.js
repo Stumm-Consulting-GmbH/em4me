@@ -154,6 +154,7 @@ const {
 } = require('../database/change-log.js');
 // 4T-002390: die Bezugs-Datei der Belege, in der Kartei-Form die Karteikarte.
 const { bezugsDateiDerBelege } = require('../database/record-auftrag-bestand.js');
+const { trageKarteikartenNach } = require('../database/kartei-weichen.js');
 // 4T-001938: Die Auskunft über einen Datensatz und die wirksame Rückfall-Sprache
 // der Datenbank, aus der die Beschriftungen der erzeugten Maske aufgelöst werden.
 const { liesDatensatz } = require('../database/datensatz-auskunft.js');
@@ -585,7 +586,10 @@ function registerDatabaseIpc(handle, deps) {
     // noch nicht aufgebauter Index es, und jeder Auftrag mit Verweisen würde
     // fail-closed abgewiesen, ohne dass etwas ihn aufbaute.
     backlinks.ensureIndexForDemand(null, `${event.sender.id}:database`, bereichsWurzel);
-    return schreibSchnittstelle.fuehreAuftragAus(bereichsWurzel, auftrag);
+    const ergebnis = await schreibSchnittstelle.fuehreAuftragAus(bereichsWurzel, auftrag);
+    // 4T-002529: Die Übersicht fragt sofort nach der neuen Zahl der Karteikarten.
+    trageKarteikartenNach(backlinks, bereichsWurzel, anweisungen, ergebnis);
+    return ergebnis;
   });
 
   // 4T-001825 (Bauplan B1, B2, B3): Das Eröffnen einer Neuanlage, Parameter

@@ -25,6 +25,7 @@ import { t } from '../../i18n.js';
 import { getAreaCalendarConfig } from '../calendar/calendar-config.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import {
+  LIVE_MATH_IM_SATZ_RE,
   LIVE_MATH_INLINE_RE,
   LIVE_WIKI_EMBED_RE,
   liveAbbrMarkDeco,
@@ -32,7 +33,6 @@ import {
   liveCriticDelDeco,
   liveCriticInsDeco,
   liveCriticMarkDeco,
-  liveFootnoteRefMarkDeco,
   liveInsDeco,
   liveMarkerHiddenDeco,
   liveSpoilerDeco,
@@ -41,25 +41,25 @@ import {
 } from './live-deco.js';
 import {
   LIVE_EMOJI_RE,
-  LIVE_FOOTNOTE_REF_RE,
   LIVE_IMG_SIZE_RE,
   LIVE_SPAN_ATTRS_RE,
-  LIVE_SPOILER_RE,
   LIVE_SUB_RE,
   LIVE_SUP_RE,
   LIVE_WIKILINK_RE,
-  computeAbbrScan,
   computeInsSpans,
+  istVerweis,
   criticTreffer,
   imageIsStandalone,
-  positionInsideTable,
+  stripAngleDestination,
 } from './live-scans.js';
+import { dokumentDefinitionen, verweisUmBild } from './live-definitionen.js';
 import { blockAnkerInZeile } from './live-block-anker.js';
 import { positionInsideCode } from './live-shared.js';
 import {
   BlockAnkerWidget,
   CalendarValueBadgeWidget,
   EmojiWidget,
+  FootnoteRefWidget,
   InlineCalcWidget,
 } from './live-widget-inline.js';
 import { ImageWidget, MathInlineWidget, WikiEmbedWidget } from './live-widget-render.js';
@@ -77,14 +77,16 @@ function insVerdeckteSpannen(text) {
   return treffer.map((m) => [m.index, m.index + m[0].length]);
 }
 
-// 4T-002394: Unterstreichung. Die Schreibmarke in irgendeiner Zeile der Spanne
-// zeigt den Roh-Text, sonst stünde ein Plus-Paar sichtbar und das andere nicht.
-function runInsPass(ctx) {
+// 4T-002394: Unterstreichung, seit 4T-003254 auch der Spoiler: Beide reichen über
+// Zeilenwechsel. Die Schreibmarke in irgendeiner Zeile der Spanne zeigt den
+// Roh-Text, sonst stünde eine der beiden Marken sichtbar und die andere nicht.
+function runPaarPass(ctx, marke, innenDeko) {
   const { state, ranges, activeLines, frontmatterEndLine, from, to } = ctx;
   const spannen = computeInsSpans(state, from, to, {
     verdeckteSpannen: insVerdeckteSpannen,
     kommentare: ctx.commentRanges,
     hinweisKoepfe: new Set(ctx.calloutInfos.map((info) => info.headerLineNo)),
+    marke,
   });
   // Nur der Anteil im Sichtbereich: Ein Absatz kann zwei Sichtbereiche berühren.
   const setze = (deko, a, b) => {
@@ -100,7 +102,7 @@ function runInsPass(ctx) {
     for (let n = ersteZeile; n <= letzteZeile && !aktiv; n++) aktiv = activeLines.has(n);
     if (aktiv) continue;
     setze(liveMarkerHiddenDeco, s.from, s.innenVon);
-    setze(liveInsDeco, s.innenVon, s.innenBis);
+    setze(innenDeko, s.innenVon, s.innenBis);
     setze(liveMarkerHiddenDeco, s.innenBis, s.to);
   }
 }
@@ -115,7 +117,11 @@ export function runLateInlinePasses(ctx) {
   // Replace-Decoration ist der Bereich danach nicht mehr fuer den
   // Footnote-Pass aktiv (Decoration.replace nimmt den Range raus).
   if (isExtensionActive('katex')) {
-    for (const m of text.matchAll(LIVE_MATH_INLINE_RE)) {
+    // 4T-003249: dazu `$$x$$` mitten in einer Zeile, das die Anzeige ebenso setzt.
+    for (const m of [
+      ...text.matchAll(LIVE_MATH_INLINE_RE),
+      ...text.matchAll(LIVE_MATH_IM_SATZ_RE),
+    ]) {
       const docPos = from + m.index;
       if (positionInsideCode(state, docPos)) continue;
       const lineNo = state.doc.lineAt(docPos).number;
@@ -156,23 +162,19 @@ export function runLateInlinePasses(ctx) {
     }
   }
 
-  // === Regex-Pass: Footnote-Verweis ([^id]) ===
+  // === Fußnoten-Verweise ([^id] und ^[Text]) ===
+  // 4T-003251 (Epic 3E-000498): Gezeigt wird die laufende Nummer der Anzeige;
+  // ein Zeichen ohne Definition bleibt Text (live-definitionen.js).
   if (isExtensionActive('footnotes')) {
-    for (const m of text.matchAll(LIVE_FOOTNOTE_REF_RE)) {
-      const docPos = from + m.index;
-      if (positionInsideCode(state, docPos)) continue;
-      const lineNo = state.doc.lineAt(docPos).number;
-      // R1-11 (4T-000186): Frontmatter ausklammern.
-      if (lineNo <= frontmatterEndLine) continue;
-      if (activeLines.has(lineNo)) continue;
-      const id = m[1];
-      const fullEnd = docPos + m[0].length;
-      const idStart = docPos + 2; // nach `[^`
-      const idEnd = fullEnd - 1; // vor `]`
-      if (idEnd <= idStart) continue;
-      ranges.push(liveMarkerHiddenDeco.range(docPos, idStart));
-      ranges.push(liveFootnoteRefMarkDeco(id).range(idStart, idEnd));
-      ranges.push(liveMarkerHiddenDeco.range(idEnd, fullEnd));
+    for (const verweis of dokumentDefinitionen(state).fussnoten) {
+      if (verweis.from < from) continue;
+      if (verweis.from >= from + text.length) break;
+      if (activeLines.has(state.doc.lineAt(verweis.from).number)) continue;
+      ranges.push(
+        Decoration.replace({
+          widget: new FootnoteRefWidget(verweis.id, verweis.text),
+        }).range(verweis.from, verweis.to),
+      );
     }
   }
 
@@ -257,23 +259,24 @@ export function runLateInlinePasses(ctx) {
   // Pro definiertem Kuerzel werden Wort-Vorkommen im sichtbaren Bereich
   // mit dotted-underline-Mark plus Tooltip-Attribut versehen. Wort-
   // Grenzen Unicode-bewusst (markdown-it-abbr ersetzt nur ganze
-  // Woerter). Definitionszeilen selbst bleiben roh sichtbar.
+  // Woerter). Die Definitionszeile ist wie in der
+  // Anzeige nicht zu sehen (4T-003251), außer mit der Schreibmarke darin.
   if (isExtensionActive('abbreviations')) {
-    const {
-      defs: abbrDefs,
-      defLines: abbrDefLines,
-      regexes: abbrRegexes,
-    } = computeAbbrScan(state.doc);
-    for (const [abbrWord, longText] of abbrDefs) {
-      const re = abbrRegexes.get(abbrWord);
-      for (const m of text.matchAll(re)) {
+    const { abkuerzungen, abkuerzungsZeilen } = dokumentDefinitionen(state);
+    for (const lineNo of abkuerzungsZeilen) {
+      const line = state.doc.line(lineNo);
+      if (line.from < from || line.from >= from + text.length || activeLines.has(lineNo)) continue;
+      ranges.push(liveMarkerHiddenDeco.range(line.from, line.to));
+    }
+    for (const { langtext, suche } of abkuerzungen.values()) {
+      for (const m of text.matchAll(suche)) {
         const docPos = from + m.index;
         const lineNo = state.doc.lineAt(docPos).number;
-        if (abbrDefLines.has(lineNo)) continue;
+        if (abkuerzungsZeilen.has(lineNo)) continue;
         if (lineNo <= frontmatterEndLine) continue;
         if (activeLines.has(lineNo)) continue;
         if (positionInsideCode(state, docPos)) continue;
-        ranges.push(liveAbbrMarkDeco(longText).range(docPos, docPos + m[0].length));
+        ranges.push(liveAbbrMarkDeco(langtext).range(docPos, docPos + m[0].length));
       }
     }
   }
@@ -290,10 +293,15 @@ export function runLateInlinePasses(ctx) {
       const line = state.doc.lineAt(docPos);
       if (line.number <= frontmatterEndLine) continue;
       if (activeLines.has(line.number)) continue;
-      const standalone = imageIsStandalone(state, line, m[0]);
+      const verweis = verweisUmBild(state, docPos, docPos + m[0].length);
+      const standalone = imageIsStandalone(state, line, verweis?.allein || m[0]);
       ranges.push(
         Decoration.replace({
-          widget: new ImageWidget(m[1], m[2], basePath, { sourceText: m[0], standalone }),
+          widget: new ImageWidget(m[1], m[2], basePath, {
+            sourceText: m[0],
+            standalone,
+            verweis: verweis && stripAngleDestination(verweis.ziel),
+          }),
         }).range(docPos, docPos + m[0].length),
       );
     }
@@ -342,7 +350,7 @@ export function runLateInlinePasses(ctx) {
   const insideCriticSpan = (idx) => criticSpans.some(([a, b]) => idx >= a && idx < b);
 
   // === 4T-000201: Regex-Paesse Sub (~x~), Sup (^^x^^); Ins (++x++) ===
-  // folgt seit 4T-002394 in `runInsPass`, weil es über Zeilen reicht.
+  // folgt seit 4T-002394 in `runPaarPass`, weil es über Zeilen reicht.
   // Muster = Highlight-Pass: Marker-Paar in Nicht-Cursor-Zeilen
   // verstecken, Inhalt mit Style-Mark versehen. Der Sub-Pass laeuft
   // nach dem Lezer-Strikethrough-Pass; die Lookarounds schliessen
@@ -369,29 +377,15 @@ export function runLateInlinePasses(ctx) {
         ranges.push(liveMarkerHiddenDeco.range(innerEnd, fullEnd));
       }
     }
-    runInsPass(ctx);
+    runPaarPass(ctx, '+', liveInsDeco);
   }
 
-  // === 4T-000203: Regex-Pass Spoiler (||Text||) ===
+  // === 4T-000203: Spoiler (||Text||) ===
   // Zeilen in Lezer-Table-Knoten ueberspringen — dort gewinnt die
   // Zellen-Trennung (Verhalten konsistent zum Render-Pfad, wo der
   // Block-Tabellen-Parser die Zeile vor den Inline-Rules zerschneidet).
   if (isExtensionActive('spoiler')) {
-    for (const m of text.matchAll(LIVE_SPOILER_RE)) {
-      const docPos = from + m.index;
-      if (positionInsideCode(state, docPos)) continue;
-      if (positionInsideTable(state, docPos)) continue;
-      const lineNo = state.doc.lineAt(docPos).number;
-      if (lineNo <= frontmatterEndLine) continue;
-      if (activeLines.has(lineNo)) continue;
-      const fullEnd = docPos + m[0].length;
-      const innerStart = docPos + 2;
-      const innerEnd = fullEnd - 2;
-      if (innerEnd <= innerStart) continue;
-      ranges.push(liveMarkerHiddenDeco.range(docPos, innerStart));
-      ranges.push(liveSpoilerDeco.range(innerStart, innerEnd));
-      ranges.push(liveMarkerHiddenDeco.range(innerEnd, fullEnd));
-    }
+    runPaarPass(ctx, '|', liveSpoilerDeco);
   }
 
   // === 4T-000202: Regex-Pass Bracketed Spans ([Text]{...}) ===
@@ -407,8 +401,10 @@ export function runLateInlinePasses(ctx) {
       if (lineNo <= frontmatterEndLine) continue;
       if (activeLines.has(lineNo)) continue;
       let insideLink = false;
+      // 4T-003254: Der Zerleger meldet jede eckige Klammer als Link; ohne Ziel
+      // ist sie auch in der Anzeige keiner.
       for (let n = syntaxTree(state).resolveInner(docPos + 1, 1); n; n = n.parent) {
-        if (n.name === 'Link' || n.name === 'Image') {
+        if (n.name === 'Image' || (n.name === 'Link' && istVerweis(state, n))) {
           insideLink = true;
           break;
         }

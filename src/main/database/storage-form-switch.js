@@ -37,6 +37,7 @@ const {
 } = require('../../shared/database/table-definition.js');
 const { DB_TABLE_KEY } = require('../../shared/database/behaelter.js');
 const { abweisungZu, leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { definitionsEintraege, ANGABE_PRAEFIX } = require('./definitions-beleg.js');
 const { RICHTUNGEN, zaehleAblageFormWechsel } = require('./storage-form-count.js');
 
@@ -53,6 +54,8 @@ const WECHSEL_CODES = Object.freeze({
   tabelleUnbekannt: 'schemaTabelleUnbekannt',
   // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
   teilPasstNicht: 'schemaTeilPasstNicht',
+  // 4T-003494.
+  teilFehlt: 'schemaTeilFehlt',
   veraltet: 'ablageFormVorschauVeraltet',
   nichtSchreibbar: 'ablageFormNichtSchreibbar',
   belege: 'ablageFormBelegeNichtLesbar',
@@ -186,6 +189,8 @@ function erzeugeAblageFormWechsel(deps) {
       if (!ziel.ok) return ziel;
       const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
       if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, WECHSEL_CODES);
+      const unvollstaendig = teilFehltLage(bestand);
+      if (unvollstaendig !== null) return abweisungZu(unvollstaendig, ziel.tabelle, WECHSEL_CODES);
       const reserviert = weiseReserviertesFeldAb(bestand);
       if (reserviert) return reserviert;
       const kopf = bestand.dateien.find((datei) => datei.kopf);

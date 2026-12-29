@@ -73,6 +73,49 @@ describe('scanPerspectiveTable', () => {
   });
 });
 
+// 4T-003265: Ein Code-Block in einer Zelle endet wie im Parser erst an einem
+// Zaun desselben Zeichens, der mindestens so lang ist wie der öffnende.
+describe('Code-Block mit längerem Zaun in einer Zelle (4T-003265)', () => {
+  const mitZaun = (auf, innen, zu) => [
+    '{|',
+    '|-',
+    `| ${auf}`,
+    innen,
+    '|- kein Marker im Code',
+    zu,
+    '|-',
+    '| zweite Zeile',
+    '|}',
+  ];
+  const ZEILEN = [
+    { markerLine: 1, endLine: 5, cells: [{ startLine: 2, endLine: 5 }] },
+    { markerLine: 6, endLine: 7, cells: [{ startLine: 7, endLine: 7 }] },
+  ];
+
+  it.each([
+    ['vier Backticks, innen drei', '````', '```', '````'],
+    ['vier Tilden, innen drei', '~~~~', '~~~', '~~~~'],
+    ['vier Backticks mit Sprache, innen drei', '````markdown', '```', '````'],
+  ])('%s: zwei Zeilen mit den richtigen Grenzen', (_name, auf, innen, zu) => {
+    expect(scanPerspectiveTable(mitZaun(auf, innen, zu)).rows).toEqual(ZEILEN);
+  });
+
+  it.each([
+    ['drei Backticks', '```', 'Code', '```'],
+    ['drei Tilden', '~~~', 'Code', '~~~'],
+    ['längerer Schluss-Zaun', '```', 'Code', '`````'],
+    ['anderes Zeichen im Block', '```', '~~~', '```'],
+  ])('Gegenprobe, %s: wie bisher', (_name, auf, innen, zu) => {
+    expect(scanPerspectiveTable(mitZaun(auf, innen, zu)).rows).toEqual(ZEILEN);
+  });
+
+  it('«Zeile löschen» in der zweiten Zeile lässt die erste samt Code-Block unverändert (AK2)', () => {
+    const body = ['{|', '|-', '| ````', '```', 'Code', '````', '|-', '| zweite Zeile', '|}'];
+    const ergebnis = edit(body, { line: 7, ch: 2 }, 'rowDelete');
+    expect(ergebnis.lines).toEqual([...body.slice(0, 6), '|}']);
+  });
+});
+
 describe('hasSpanAttributes', () => {
   it('erkennt colspan und rowspan, auch hinter einer Status-Klasse', () => {
     expect(hasSpanAttributes(SPAN_BODY)).toBe(true);

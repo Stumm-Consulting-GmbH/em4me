@@ -280,17 +280,22 @@ describe('Sidebar-Varianten: gescheitertes Speichern wird gemeldet (4T-003135)',
         }),
     );
     const laufend = varianten.saveAreaVariant('Erste');
+    await vi.waitFor(() => expect(schreibeFertig).toBeTypeOf('function'));
+    // Der neue Bereich heißt gleich und führt dieselbe Kennung; unterscheiden
+    // lässt er sich nur am Pfad.
+    // 4T-003268: Das Neuladen wartet seither in der Schreib-Kette auf das
+    // laufende Schreiben; die vier Aktionen dahinter sind noch für den alten
+    // Bereich ausgelöst. Aktionen, die vor dem Neuladen an der Reihe sind, weist
+    // der Hauptprozess ab (test/unit/renderer/sidebar-varianten-bereichs-wechsel.test.js).
+    const wechsel = oeffneBereich('D:/Archiv/Roman', [eintrag('Lesen'), eintrag('Fremd')]);
     const wartend = [
       varianten.saveAreaVariant('Zweite'),
       varianten.renameAreaVariant('id-Lesen', 'Anders'),
       varianten.overwriteAreaVariant('id-Lesen'),
       varianten.deleteAreaVariant('id-Lesen'),
     ];
-    await vi.waitFor(() => expect(schreibeFertig).toBeTypeOf('function'));
-    // Der neue Bereich heißt gleich und führt dieselbe Kennung; unterscheiden
-    // lässt er sich nur am Pfad.
-    await oeffneBereich('D:/Archiv/Roman', [eintrag('Lesen'), eintrag('Fremd')]);
     schreibeFertig();
+    await wechsel;
     expect((await laufend).name).toBe('Erste');
     expect(await Promise.all(wartend)).toEqual([null, false, false, false]);
     expect(bereichGeschrieben()).toEqual([['Lesen', 'Erste']]);

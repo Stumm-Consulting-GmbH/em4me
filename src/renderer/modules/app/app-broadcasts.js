@@ -10,7 +10,7 @@
 
 import { clearLiveBlockRenderCache, liveRebuildEffect } from '../live/live-shared.js';
 import { api } from './api.js';
-import { state, tabDisplayName, withDialog } from './app-state.js';
+import { dialogDepth, state, tabDisplayName, withDialog } from './app-state.js';
 import {
   editorCompartments,
   paneEditors,
@@ -48,7 +48,7 @@ import { collectUnsavedDrafts } from '../views/untitled-tabs.js';
 import { setAreaCalendarConfig } from '../calendar/calendar-config.js';
 import { applyCommandPlacementUi } from '../command-placement.js';
 import { aktualisiereStatusleistenHinweise } from '../kommando-hinweis.js';
-import { applyFormatToolbarUi } from '../editor/format-toolbar.js';
+import { applyFormatToolbarUi, refreshFormatToolbarHints } from '../editor/format-toolbar.js';
 import { refreshOpenManualTabs } from '../manual.js';
 import { refreshSettingsPageForAreaChange } from '../settings/settings-page.js';
 import { syncExternalExtensionsFromBroadcast } from '../extensions/extension-host.js';
@@ -62,10 +62,15 @@ import { applyExtensionButtonVisibility, applyPanelButtonOrder } from './app-ext
 // 4T-001712 (Epic 3E-000300): Eine offene Zell-Eingabe zaehlt beim Schliessen
 // des Fensters als ungespeicherte Aenderung wie jede andere.
 import { uebernimmOffeneZellEingabe } from '../live/live-table-zelle.js';
+import { uebernimmOffeneDatentabellenEingabe } from '../query/perspective-datatable-editor.js';
 // 4T-002355 (Epic 3E-000184): Der Workflow-Ordner hängt am Bereich des Fensters.
 import { refreshWorkflowFolderList } from '../workflows/workflow-folder-list.js';
 // 4T-002641 (Epic 3E-000397): Lese-Positionen der aktiven Reiter beim Schließen.
 import { merkeAlleSpalten } from '../views/lese-position.js';
+// 4T-003458: letzte Eingaben der Seitenleiste vor dem Schließen des Fensters.
+import { flushPendingPropertiesSave } from '../properties/properties-save.js';
+import { SICHERUNGS_FRIST_MS, sichereLetzteEingaben } from './letzte-eingaben.js';
+import { t } from '../../i18n.js';
 // 4T-002642 (Epic 3E-000397): Die Rückfrage beim Schließen besucht keinen Ort.
 import { ohneVerlauf } from '../views/navigation-verlauf-bedienung.js';
 
@@ -151,6 +156,20 @@ async function behandleSprachBestand(nutzlast) {
     // ueberschrieben — die Sprache soll nach dem Neustart nicht wiederkehren.
     await applyLanguageChange(FALLBACK_LOCALE, { persist: true });
   }
+}
+
+// 4T-003458: So lange darf ein Durchgang des Schließens ohne offene Frage auf
+// einen Aufruf warten, bevor ein weiteres Schließen von vorn beginnt. Eine
+// Sekunde länger als die Frist für die letzten Eingaben: Nach ihr fragt er selbst.
+const SCHLIESS_FRIST_MS = SICHERUNGS_FRIST_MS + 1000;
+
+// 4T-003458: Rückfrage zu Eingaben der Seitenleiste, die sich vor dem Schließen
+// nicht schreiben ließen: je Eingabe das Feld, das Dokument und der Grund.
+function frageNachEingaben(eingaben) {
+  const detail = eingaben
+    .map(({ titelKey, pfad, grundKey }) => `${t(titelKey)}: ${pfad}\n${t(grundKey)}`)
+    .join('\n\n');
+  return api.confirmCloseDirty({ detail });
 }
 
 /**
@@ -253,13 +272,57 @@ export function registerAppBroadcasts(deps) {
   // verlor die window:requestClose-Nachricht: das Fenster schloss nie, das
   // Beenden hing. Vor Abschluss von init() gibt es keine dirtigen Tabs, der
   // Handler ist dann ein direktes confirmClose.
+  // 4T-003458: Ein weiteres Schließen, während das erste noch fragt oder kurz
+  // auf ein Schreiben wartet, beginnt keinen zweiten Durchgang; das erste gibt
+  // die Antwort für beide. Antwortet ein Aufruf nicht, etwa das Speichern auf
+  // ein nicht erreichbares Netzlaufwerk, beginnt es nach der Frist von vorn und
+  // fragt wieder. Der überholte Durchgang fragt, schließt und bricht dann
+  // nichts mehr ab.
+  let durchgang = null;
+  // Auch die überholten; jeder hält eine Stufe von `dialogDepth`.
+  let laufende = 0;
+  function wartetNochKurz() {
+    if (dialogDepth > laufende) return true; // Eine Frage ist offen.
+    return Date.now() - durchgang.lebtSeit <= SCHLIESS_FRIST_MS;
+  }
   api.onWindowRequestClose(async () => {
+    if (durchgang && wartetNochKurz()) return;
+    const eigener = { lebtSeit: Date.now() };
+    durchgang = eigener;
+    laufende++;
+    try {
+      await schliesseFenster(eigener);
+    } finally {
+      laufende--;
+      if (durchgang === eigener) durchgang = null;
+    }
+  });
+  async function schliesseFenster(eigener) {
+    // Nach jedem Warten zu fragen: Gilt dieser Durchgang noch? Wenn ja, ist er
+    // eben vorangekommen, und die Frist beginnt neu.
+    const gilt = () => {
+      if (durchgang !== eigener) return false;
+      eigener.lebtSeit = Date.now();
+      return true;
+    };
+    const frage = async (stelle) => {
+      const antwort = await withDialog(stelle);
+      gilt();
+      return antwort;
+    };
+    const beginn = Date.now();
     // 4T-001712: Laesst sich eine offene Zell-Eingabe wegen eines Konflikts
     // nicht uebernehmen, bleibt das Fenster offen, statt sie mitzunehmen.
-    if (!uebernimmOffeneZellEingabe()) {
+    // 4T-003458: Dasselbe gilt für die Zelle einer Datentabelle, etwa mit einem
+    // ungültigen Datum; das Programm nennt den Grund in der Statusleiste.
+    if (!uebernimmOffeneZellEingabe() || !uebernimmOffeneDatentabellenEingabe()) {
       api.cancelWindowClose();
       return;
     }
+    // 4T-003458: Eine Eingabe der Dokument-Eigenschaften, die noch auf ihr
+    // Schreiben wartet, gehört in den Text, bevor Entwürfe und ungespeicherte
+    // Reiter gesammelt werden; sonst fragte das Programm nicht nach ihr.
+    for (let p = 0; p < state.panes.length; p++) flushPendingPropertiesSave(p);
     await withDialog(async () => {
       // 4T-000368 (Epic 3E-000068): Bei aktiver Einstellung Unbenannt-Tabs mit Inhalt
       // ohne Dialog als Entwurf sichern; Dialoge nur noch fuer dirty bestehende
@@ -273,6 +336,7 @@ export function registerAppBroadcasts(deps) {
       // Bei abgeschalteter Einstellung geht eine leere Liste hinaus: Sie sichert
       // keinen Entwurf und trägt allein die Vormerkung aus.
       await api.saveDrafts(keepDrafts ? collectUnsavedDrafts() : []);
+      if (!gilt()) return;
       const dirty = [];
       for (let p = 0; p < state.panes.length; p++) {
         for (let i = 0; i < state.panes[p].tabs.length; i++) {
@@ -297,7 +361,7 @@ export function registerAppBroadcasts(deps) {
           activateTab(vorher.paneIdx, vorher.tabIdx);
         });
         const detail = tab.path || tabDisplayName(tab);
-        const result = await api.confirmCloseDirty({ detail });
+        const result = await frage(() => api.confirmCloseDirty({ detail }));
         if (result === 'cancel') {
           // M-01 (4T-000173): Abbruch dem Main melden, sonst bleibt
           // isQuitting nach einem abgebrochenen Beenden dauerhaft true
@@ -307,7 +371,9 @@ export function registerAppBroadcasts(deps) {
         }
         if (result === 'save') {
           const ort = findeReiterOrt(tab);
-          if (ort && !(await saveTab(ort.paneIdx, ort.tabIdx))) {
+          const gespeichert = !ort || (await saveTab(ort.paneIdx, ort.tabIdx));
+          if (!gilt()) return;
+          if (!gespeichert) {
             // Speichern abgebrochen/gescheitert: ebenfalls Abbruch melden.
             api.cancelWindowClose();
             return;
@@ -316,9 +382,20 @@ export function registerAppBroadcasts(deps) {
         // 'discard': fortfahren ohne Speichern
       }
       await merkeAlleSpalten();
+      if (!gilt()) return;
+      // 4T-003458: Notiz und Block-Eigenschaften zuletzt, damit auch ein
+      // Schreiben gilt, das ein Reiterwechsel für die Rückfragen angestoßen hat.
+      const frageLetzte = (eingaben) =>
+        gilt() ? frage(() => frageNachEingaben(eingaben)) : 'cancel';
+      const gesichert = await sichereLetzteEingaben(frageLetzte, beginn);
+      if (!gilt()) return;
+      if (!gesichert) {
+        api.cancelWindowClose();
+        return;
+      }
       api.confirmClose();
     });
-  });
+  }
 
   // Externe Datei-Argumente (kalter Start mit "Öffnen mit" oder Doppelklick auf
   // .md) werden vom Main per 'file:openExternal' geschickt — zeitlich direkt
@@ -466,6 +543,8 @@ export function registerAppBroadcasts(deps) {
           effects: editorCompartments.commandKeymap.reconfigure(buildEditorCommandKeymap()),
         });
       }
+      // 4T-003274: Die Knöpfe der Format-Toolbar nennen sofort das neue Kürzel.
+      refreshFormatToolbarHints();
       // 4T-000212: eine offene Tastenkuerzel-Seite des Handbuchs zeigt die
       // effektiven Bindings — nach Override-Aenderung neu generieren.
       if (await refreshOpenManualTabs()) renderAllPanes();

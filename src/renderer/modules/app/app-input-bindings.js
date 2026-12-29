@@ -11,6 +11,7 @@ import { api } from './api.js';
 import { closeWordCountDialog, refreshEmbedsOfTarget } from '../render-mermaid.js';
 // 4T-002023 (Epic 3E-000192): Meldung einer Änderung an die Diagramm-Ziele.
 import { meldeDiagrammZielAenderung } from '../charts/chart-view.js';
+import { frischeSichtenAuf } from '../database/karteikarte-sichten.js';
 import {
   MIME_TAB,
   aboutModal,
@@ -253,6 +254,9 @@ function frischeZielAuf(pfad) {
     const wurzel = paneRoots[i];
     if (!tab || !tab.path || !wurzel) continue;
     void refreshEmbedsOfTarget(wurzel, pfad, tab.path);
+    // Die eingeblendeten Sichten einer Karteikarte sind keine Einbettungen und
+    // haben ihren eigenen Auffrisch-Weg (Kopf von `karteikarte-sichten.js`).
+    void frischeSichtenAuf(wurzel, pfad);
   }
 }
 

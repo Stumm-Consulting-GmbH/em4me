@@ -22,6 +22,7 @@ import {
   releaseRoot,
   rootForActiveFile,
 } from '../../src/main/backlinks.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -108,12 +109,9 @@ function write(root, rel, content) {
 }
 
 async function indexFor(activeFile) {
-  let result = backlinksFor(activeFile);
+  const result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  await bisIndexSteht(result, () => backlinksFor(activeFile));
   return indexes.get(rootForActiveFile(activeFile));
 }
 

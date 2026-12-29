@@ -14,7 +14,7 @@ import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language';
 
 import { getDocText } from '../app/api.js';
 // K-02 (4T-000186): identische Slugs wie der markdown-it-anchor-Render-Pfad.
-import { githubLikeSlug } from '../../../shared/markdown/slug.js';
+import { ankerKandidaten, githubLikeSlug } from '../../../shared/markdown/slug.js';
 // 4T-001986 (Epic 3E-000332): die Datensatz-Zeile als dritte Anker-Herkunft,
 // gelesen mit der Grammatik des Datensatz-Blocks statt einer eigenen Kopie.
 import { findeDatensatzZeile } from '../../../shared/database/record-anchor.js';
@@ -66,14 +66,21 @@ export function scrollToLineAfterOpen(paneIdx, lineNumber) {
   }, 100);
 }
 
-// Element der Lese-Fläche zum Anker, oder null.
-function renderZielDesAnkers(els, anchorId) {
+// Element der Lese-Fläche zum Anker, oder null. Ein Ziel `{ ueberschrift }` ist
+// allein eine Überschrift (`ueberschriftenZiel`).
+function renderZielDesAnkers(els, ziel) {
+  const nurUeberschrift = !!ziel && typeof ziel === 'object';
+  const anchorId = nurUeberschrift ? ziel.ueberschrift : ziel;
   if (!els || !els.renderedHtml || !anchorId) return null;
   try {
     const escaped =
       typeof CSS !== 'undefined' && CSS.escape
         ? CSS.escape(anchorId)
         : anchorId.replace(/(["\\])/g, '\\$1');
+    if (nurUeberschrift) {
+      const treffer = els.renderedHtml.querySelectorAll(`[id="${escaped}"]`);
+      return [...treffer].find((el) => /^H[1-6]$/.test(el.tagName)) || null;
+    }
     // 4T-001986 (Epic 3E-000332): Der zweite Suchweg ist die Zeile der
     // Datensatz-Anzeige, die ihre Kennung als `data-rec-id` trägt. Bewusst kein
     // `id` an der Zeile: Eine zweimal eingebettete Tabelle ergäbe sonst doppelte
@@ -107,11 +114,23 @@ export function scrollToAnchorInPane(paneIdx, anchorId) {
 
 // R3-06: DOM-ids sind Heading-Slugs bzw. Block-IDs ohne '^'. Rohe Anker
 // aus Panels/Quelltext vor der Uebergabe normalisieren.
+// 4T-003267: Ein Überschriften-Anker kommt als Liste zurück (`ueberschriftenZiel`);
+// die Sprung-Funktionen unten nehmen Zeichenkette oder Liste.
 export function normalizedAnchorId(anchor) {
   const a = String(anchor || '').trim();
   if (!a) return '';
   if (a.startsWith('^')) return a.slice(1).trim();
-  return githubLikeSlug(a) || a;
+  return ueberschriftenZiel(a);
+}
+
+// 4T-003267: Sprungziele eines Überschriften-Ankers, der Reihe nach: wörtlich
+// (eigene Kennung `{#MeinId}`), dann als Slug. Wörtlich zählt allein eine
+// Überschrift: Sonst spränge `[[Bericht#Umsatz]]` an die Tabelle oder den Block
+// mit der Kennung `Umsatz` statt zur Überschrift «Umsatz» (Anker `umsatz`).
+export function ueberschriftenZiel(roh) {
+  const kandidaten = ankerKandidaten(roh);
+  const slug = kandidaten.pop();
+  return slug ? [...kandidaten.map((ueberschrift) => ({ ueberschrift })), slug] : [];
 }
 
 // 4T-002935 (Epic 3E-000454, Gruppe 8): Anker-Teil eines Markdown-Verweises
@@ -123,14 +142,29 @@ export function normalizedAnchorId(anchor) {
 // Linux-Container am 2026-11-27). Dekodiert wird auch ein kodierter
 // Überschriften-Anker; ein Überschriften-Slug bleibt sonst unverändert.
 export function ankerAusMarkdownVerweis(fragment) {
+  const a = dekodiertesFragment(fragment);
+  return a.startsWith('^') ? a.slice(1).trim() : a;
+}
+
+// 4T-003267: Das Sprungziel desselben Fragments. Ein Anker hinter '^' behält
+// seinen einen Wert; ein anderer wird wörtlich gesucht wie im exportierten HTML,
+// danach in der Slug-Form, diese allein als Überschrift (`[a](#Mein Titel)`).
+export function sprungZielAusMarkdownVerweis(fragment) {
+  const a = dekodiertesFragment(fragment);
+  if (!a) return '';
+  if (a.startsWith('^')) return a.slice(1).trim();
+  const [woertlich, slug] = ankerKandidaten(a);
+  return slug ? [woertlich, { ueberschrift: slug }] : woertlich;
+}
+
+function dekodiertesFragment(fragment) {
   let a = String(fragment || '');
   try {
     a = decodeURIComponent(a);
   } catch {
     // Kein gültiges Prozent-Muster: die Rohform gilt.
   }
-  a = a.trim();
-  return a.startsWith('^') ? a.slice(1).trim() : a;
+  return a.trim();
 }
 
 export function scrollEditorToLine(paneIdx, lineNumber) {
@@ -155,7 +189,7 @@ export function scrollEditorToLine(paneIdx, lineNumber) {
 // Brücke, damit eine Überschrift mit Verweis, mit Auszeichnung durch
 // Unterstriche oder mit eigener Kennung `{#id}` denselben Anker hat wie in der
 // gerenderten Ansicht; Kopf-Block und Kommentare zählen wie dort nicht. Ohne
-// Brücke oder bei abweichender Zahl bleibt die Suche nach dem Zeilentext.
+// Brücke oder ohne ihre Antwort bleibt die Suche nach dem Zeilentext.
 //
 // 4T-003195: Der Baum des Zustands reicht nach dem Öffnen nur wenig über die
 // sichtbare Stelle hinaus und wächst ohne Fokus nicht weiter; ein Ziel weit
@@ -243,10 +277,7 @@ export function holeSprungNach(paneIdx, springe) {
 
 function zeileImBaum(view, slug, baum) {
   const alle = ueberschriftenMitAnker(view.state, baum);
-  if (alle) {
-    const i = alle.anker.indexOf(slug);
-    return i >= 0 ? alle.liste[i].zeile : 0;
-  }
+  if (alle) return alle.find((u) => u.anker === slug)?.zeile ?? 0;
   const doc = view.state.doc;
   const seen = new Map();
   let found = 0;
@@ -282,6 +313,7 @@ export function findBlockAnchorLine(view, id) {
 // Zeile eines Ankers im Editor-Text der Spalte, oder 0.
 function zeileDesAnkers(view, anchorId) {
   if (!view) return 0;
+  if (typeof anchorId === 'object') return findHeadingLineForSlug(view, anchorId.ueberschrift);
   let line = findHeadingLineForSlug(view, anchorId);
   if (!line) line = findBlockAnchorLine(view, anchorId);
   // 4T-001986 (Epic 3E-000332): dritter Suchweg, die Datensatz-Zeile
@@ -303,26 +335,42 @@ function zeileDesAnkers(view, anchorId) {
 // Schleife). Hat die Lese-Fläche das Ziel schon gezeigt und den Besuch
 // eingetragen (Geteilt), folgt nur noch der Editor (`nurEditor`). In der reinen
 // Lese-Ansicht wird nichts nachgeholt: Dort springt die Lese-Fläche selbst.
+//
+// 4T-003267: `anker` ist eine Zeichenkette oder eine Liste aus Zeichenketten und
+// `{ ueberschrift }` (`ueberschriftenZiel`); es gilt der erste Kandidat, den Text
+// oder Lese-Fläche kennen. Nachgeholt wird mit der ganzen Liste, solange keiner gefunden ist.
 export function navigateToAnchorInPane(
   paneIdx,
-  anchorId,
+  anker,
   { nachOeffnen = false, nachgeholt = false, nurEditor = false } = {},
 ) {
-  if (!anchorId) return;
+  const kandidaten = (Array.isArray(anker) ? anker : [anker]).filter(Boolean);
+  if (kandidaten.length === 0) return;
   const pane = state.panes[paneIdx];
   const tab = pane && pane.activeIndex >= 0 ? pane.tabs[pane.activeIndex] : null;
   if (!tab) return;
   const view = paneEditors[paneIdx];
-  // Der Editor trägt den Text des aktiven Reiters auch in der Lese-Ansicht.
-  const line = zeileDesAnkers(view, anchorId);
+  const els = nurEditor ? null : getPaneEls(paneIdx);
+  let anchorId = kandidaten[0];
+  let line = 0;
+  let renderZiel = false;
+  for (const k of kandidaten) {
+    // Der Editor trägt den Text des aktiven Reiters auch in der Lese-Ansicht.
+    const zeile = zeileDesAnkers(view, k);
+    const inLeseFlaeche = !!renderZielDesAnkers(els, k);
+    if (!zeile && !inLeseFlaeche) continue;
+    anchorId = k;
+    line = zeile;
+    renderZiel = inLeseFlaeche;
+    break;
+  }
   if (nurEditor) {
     if (line) scrollEditorToLine(paneIdx, line);
     return;
   }
-  const renderZiel = !!renderZielDesAnkers(getPaneEls(paneIdx), anchorId);
   if (!line && !nachgeholt && tab.viewMode !== 'rendered') {
     holeSprungNach(paneIdx, () =>
-      navigateToAnchorInPane(paneIdx, anchorId, {
+      navigateToAnchorInPane(paneIdx, renderZiel ? anchorId : kandidaten, {
         nachOeffnen,
         nachgeholt: true,
         nurEditor: renderZiel,

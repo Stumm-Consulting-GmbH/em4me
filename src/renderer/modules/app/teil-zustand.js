@@ -23,6 +23,12 @@
 // ungespeicherten, ganzen Text in den Reiter bringt (4T-003450).
 // Jedes Lesen ermittelt es neu, ein vollständiges Neuladen nimmt es also zurück.
 //
+// 4T-003456 (Story 4S-001314): Dasselbe gilt für eine Datei, die nicht in UTF-8
+// vorliegt. Ihr Text ist nicht der der Datei, denn wo ein Zeichen nicht lesbar
+// war, steht ein Ersatzzeichen; er darf weder bearbeitet noch irgendwo gespeichert
+// werden. `textUnvollstaendig` sperrt deshalb auch sie, und `keinUtf8` sagt den
+// Grund für den Hinweis.
+//
 // Ohne Abhängigkeiten, damit jede Lade-Stelle das Modul laden kann.
 
 /**
@@ -36,7 +42,8 @@
 export function uebernimmLeseZustand(tab, data) {
   tab.readOnly = !!data.nurLesen;
   tab.fehlendeTeile = Array.isArray(data.fehlend) ? data.fehlend : null;
-  tab.textUnvollstaendig = data.nurLesen === 'partsMissing';
+  tab.keinUtf8 = data.nurLesen === 'keinUtf8';
+  tab.textUnvollstaendig = data.nurLesen === 'partsMissing' || tab.keinUtf8;
   // 4T-003450: Ein Text mit Lücke lässt sich nirgends speichern, also auch
   // nicht bearbeiten. Ein beim Neuladen eingeschalteter Stift geht aus, sonst
   // stünde er auf «Bearbeiten» über einem gesperrten Editor.
@@ -117,6 +124,16 @@ export function gibReiterFrei(tab) {
   tab.fehlendeTeile = null;
   tab.ausgelasseneTeile = null;
   tab.textUnvollstaendig = false;
+  tab.keinUtf8 = false;
+}
+
+/** Die Angaben eines Reiters für `teileHinweis`. */
+export function leseStandVon(tab) {
+  return {
+    fehlend: tab.fehlendeTeile,
+    ausgelassen: tab.ausgelasseneTeile,
+    keinUtf8: tab.keinUtf8 === true,
+  };
 }
 
 /**
@@ -124,11 +141,14 @@ export function gibReiterFrei(tab) {
  * Teilen. Er steht länger, wenn er einen Dateinamen und eine Zeile zum Eintragen
  * nennt.
  *
- * @param {{fehlend?: number[]|null, ausgelassen?: object[]|null}} stand
+ * 4T-003456: Mit `keinUtf8` nennt er stattdessen die Kodierung und den Ausweg.
+ *
+ * @param {{fehlend?: number[]|null, ausgelassen?: object[]|null, keinUtf8?: boolean}} stand
  * @param {(schluessel: string) => string} t Übersetzung.
  * @param {(pfad: string) => string} nameVon Dateiname zu einem Pfad.
  */
 export function teileHinweis(stand, t, nameVon) {
+  if (stand.keinUtf8) return { text: t('statusbar.notUtf8'), error: true, duration: 15000 };
   const mitDatei = Array.isArray(stand.ausgelassen) && stand.ausgelassen.length > 0;
   return {
     text: teileMeldung(stand, t, nameVon) || t('statusbar.partsMissing').replace('{teile}', '?'),

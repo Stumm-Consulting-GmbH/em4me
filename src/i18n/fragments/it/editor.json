@@ -127,6 +127,8 @@
   "callout.danger.title": "Pericolo",
   "callout.example.title": "Esempio",
   "callout.quote.title": "Citazione",
+  "callout.fold.expand": "Espandi",
+  "callout.fold.collapse": "Comprimi",
   "tocBlock.empty": "Questo documento non contiene titoli.",
   "linter.unknownCalloutType.short": "Tipo di callout sconosciuto",
   "linter.unknownCalloutType.tooltip": "Il tipo di callout '{type}' non è nella lista bianca. Consentiti: note, info, tip, success, question, warning, failure, danger, example, quote.",

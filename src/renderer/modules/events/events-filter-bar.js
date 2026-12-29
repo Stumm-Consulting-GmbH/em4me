@@ -1,22 +1,27 @@
-// DOM-Aufbau der Filter-Leiste des Ereignis-Fence: Umschalter mit
-// Treffer-Abzeichen, Volltextsuche, Kategorie-Chips, Datumsbereich samt
-// Presets, Zusatzfilter, gespeicherte Filter und die aktiven Kriterien als
-// entfernbare Chips.
+// Filter-Leiste des Ereignis-Fence: Umschalter mit Zähler in der
+// Ansichts-Leiste, die immer sichtbare Zeile mit Suche und Sortier-Auswahl, die
+// Zeile der Filter-Marken und das ausklappbare Panel mit Kategorie-Chips,
+// Datumsbereich samt Presets, Zusatzfiltern und gespeicherten Filtern; dazu die
+// Kürzel der Leiste, die nur bei Fokus im Block gelten.
 //
 // Auszug aus events-editor.js, 4T-001003 (Epic 3E-000196). Die Leiste baut nur
-// DOM; der Zustand, auf dem sie arbeitet, gehoert events-view-state.js.
+// DOM; der Zustand, auf dem sie arbeitet, gehoert events-view-state.js. Die
+// zustandslosen Bausteine des Kopfs liegen seit 4T-003288 in
+// events-filter-head.js.
 'use strict';
 
 import { t } from '../../i18n.js';
 import { showStatusbarHint } from '../views/views.js';
 import { parseIsoDate, EVENT_CATEGORIES } from '../../../shared/events/events-core.js';
-import { parsePerspectiveEvents, emptyFilterSpec } from '../../../shared/events/events-fence.js';
+import { emptyFilterSpec, parsePerspectiveEvents } from '../../../shared/events/events-fence.js';
 import {
   EVENT_DATE_PRESETS,
   eventFilterActiveCount,
   datePresetRange,
 } from '../../../shared/events/events-views.js';
+import { eventToBinding } from '../../../shared/commands/command-bindings.js';
 import { localTodayIso } from '../../../shared/markdown/perspective-events.js';
+import { buildFilterToolbar, renderFilterMarks } from './events-filter-head.js';
 // 4T-001003: Laufzeit-Zyklus mit dem Kern. anzeigeRumpf wird erst im
 // Funktionskoerper gelesen.
 import { anzeigeRumpf } from './events-editor.js';
@@ -34,9 +39,8 @@ export function toggleFilterBar(ctx) {
   const st = viewStateFor(ctx, true);
   if (!st) return;
   st.filtersOpen = !st.filtersOpen;
-  // Zuklappen setzt die Ansichts-Filter zurück (Muster Datatable); die
-  // gespeicherten Filter im Fence bleiben unberührt.
-  if (!st.filtersOpen) st.spec = emptyFilterSpec();
+  // 4T-003284: Zuklappen blendet nur die Bedien-Elemente aus; die Filter wirken
+  // weiter, und der Zähler am Umschalter zeigt es.
   ensureFilterUi(ctx);
   applyEventsViewState(ctx);
 }
@@ -51,8 +55,39 @@ export function cycleSort(ctx, th) {
   applyEventsViewState(ctx);
 }
 
-// Filter-Umschalter (immer, sofern ein Anzeige-Wrapper da ist) plus
-// Filter-Leiste (wenn eingeblendet). Idempotent pro DOM-Generation.
+// 4T-003288: Sortier-Auswahl und Richtungsknopf der Leiste. Beide schreiben
+// denselben Zustand wie der Klick auf einen Spaltenkopf; die Auswahl wechselt
+// das Feld und behält die Richtung, der Knopf dreht die Richtung.
+function setSort(ctx, change) {
+  const st = viewStateFor(ctx, true);
+  if (!st) return;
+  st.sort = change(st.sort || DEFAULT_SORT);
+  applyEventsViewState(ctx);
+}
+
+function setSearchText(ctx, value) {
+  const st = viewStateFor(ctx, true);
+  if (!st) return;
+  st.spec.text = value;
+  ensureFilterUi(ctx);
+  applyEventsViewState(ctx);
+}
+
+// 4T-003288: «Alle zurücksetzen» leert Suche, Zeitraum, Kategorien und die drei
+// Zusatzfilter. Das Suchfeld wird hier selbst geleert, weil der Abgleich der
+// Zeile ein Feld mit Fokus nicht überschreibt.
+export function resetFilters(ctx) {
+  const st = viewStateFor(ctx, true);
+  if (!st) return;
+  st.spec = emptyFilterSpec();
+  const search = ctx.container.querySelector('.pev-toolbar .pev-filter-text');
+  if (search) search.value = '';
+  rebuildFilterBar(ctx);
+}
+
+// Filter-Umschalter, Such- und Sortier-Zeile und Zeile der Filter-Marken
+// (immer, sofern ein Anzeige-Wrapper da ist) plus Filter-Panel (wenn
+// eingeblendet). Idempotent pro DOM-Generation.
 export function ensureFilterUi(ctx) {
   const display = ctx.container.querySelector('.pev-display');
   if (!display) return;
@@ -81,7 +116,10 @@ export function ensureFilterUi(ctx) {
   }
   const toggle = ctx.container.querySelector('.pev-filter-toggle');
   toggle.classList.toggle('active', !!(st && st.filtersOpen));
+  // 4T-003288: Der Zähler zählt die Filter ohne die Suche; mit Filtern bleibt
+  // der Umschalter auch bei zugeklapptem Panel sichtbar hervorgehoben.
   const count = st ? eventFilterActiveCount(st.spec) : 0;
+  toggle.classList.toggle('has-filters', count > 0);
   let badge = toggle.querySelector('.pev-filter-badge');
   if (count > 0) {
     if (!badge) {
@@ -93,16 +131,32 @@ export function ensureFilterUi(ctx) {
   } else if (badge) {
     badge.remove();
   }
+  // 4T-003288: Such- und Sortier-Zeile, je DOM-Generation einmal gebaut, damit
+  // das Suchfeld beim Tippen seinen Fokus behält; den Stand trägt
+  // applyEventsViewState ein.
+  if (!ctx.container.querySelector('.pev-toolbar')) {
+    const toolbar = buildFilterToolbar({
+      onText: (value) => setSearchText(ctx, value),
+      onSortKey: (key) => setSort(ctx, (cur) => ({ key, dir: cur.dir })),
+      onSortDir: () => setSort(ctx, (cur) => ({ key: cur.key, dir: cur.dir === 1 ? -1 : 1 })),
+    });
+    const marks = document.createElement('div');
+    marks.className = 'pev-filter-chips';
+    const before = ctx.container.querySelector('.pev-filter-bar') || display;
+    ctx.container.insertBefore(toolbar, before);
+    ctx.container.insertBefore(marks, before);
+  }
+  renderFilterMarks(
+    ctx.container.querySelector('.pev-filter-chips'),
+    st ? st.spec : emptyFilterSpec(),
+    () => rebuildFilterBar(ctx),
+  );
   const existing = ctx.container.querySelector('.pev-filter-bar');
   if (!st || !st.filtersOpen) {
     if (existing) existing.remove();
     return;
   }
-  if (existing) {
-    renderActiveChips(ctx, st);
-    return;
-  }
-  buildFilterBar(ctx, st);
+  if (!existing) buildFilterBar(ctx, st);
 }
 
 function rebuildFilterBar(ctx) {
@@ -126,24 +180,19 @@ function buildFilterBar(ctx, st) {
   const bar = document.createElement('div');
   bar.className = 'pev-filter-bar';
 
-  // Volltextsuche (debounct; Hervorhebung übernimmt applyEventsViewState).
-  const text = document.createElement('input');
-  text.type = 'text';
-  text.className = 'pev-filter-text';
-  text.placeholder = t('events.filter.textPlaceholder');
-  text.value = st.spec.text || '';
-  let timer = null;
-  text.addEventListener('input', () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      st.spec.text = text.value;
-      ensureFilterUi(ctx);
-      applyEventsViewState(ctx);
-    }, 150);
-  });
-  bar.appendChild(text);
+  // 4T-003288: Kopf des Panels mit «Alle zurücksetzen».
+  const head = document.createElement('div');
+  head.className = 'pev-filter-head';
+  const title = document.createElement('span');
+  title.className = 'pev-filter-title';
+  title.textContent = t('events.filter.panelTitle');
+  head.appendChild(title);
+  const reset = mkChipButton('pev-add-btn pev-filter-reset', t('events.filter.reset'), false);
+  reset.addEventListener('click', () => resetFilters(ctx));
+  head.appendChild(reset);
+  bar.appendChild(head);
 
-  // Kategorie-Mehrfachauswahl als Badge-Chips inklusive „Ohne Kategorie".
+  // Kategorie-Mehrfachauswahl als Badge-Chips inklusive «Ohne».
   const cats = document.createElement('div');
   cats.className = 'pev-filter-cats';
   const catChip = (value, label) => {
@@ -160,7 +209,7 @@ function buildFilterBar(ctx, st) {
     cats.appendChild(chip);
   };
   for (const cat of EVENT_CATEGORIES) catChip(cat, t(`events.category.${cat}`));
-  catChip('none', t('events.category.none'));
+  catChip('none', t('events.filter.catNone'));
   bar.appendChild(cats);
 
   // Datumsbereich von/bis plus Presets.
@@ -289,72 +338,64 @@ function buildFilterBar(ctx, st) {
   }
   bar.appendChild(saved);
 
-  // Aktive Filter als entfernbare Chips.
-  const chips = document.createElement('div');
-  chips.className = 'pev-filter-chips';
-  bar.appendChild(chips);
-
   ctx.container.insertBefore(bar, display);
-  renderActiveChips(ctx, st);
 }
 
-// Aktive Filter-Kriterien als entfernbare Chips (Referenz-Verhalten).
-function renderActiveChips(ctx, st) {
-  const chips = ctx.container.querySelector('.pev-filter-chips');
-  if (!chips) return;
-  chips.textContent = '';
-  const addChip = (label, clear) => {
-    const chip = document.createElement('span');
-    chip.className = 'pev-filter-chip';
-    chip.appendChild(document.createTextNode(label));
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'pev-filter-chip-remove';
-    x.title = t('events.filter.chipRemove');
-    x.textContent = '×';
-    x.addEventListener('click', () => {
-      clear();
-      rebuildFilterBar(ctx);
-    });
-    chip.appendChild(x);
-    chips.appendChild(chip);
-  };
-  const spec = st.spec;
-  if (String(spec.text || '').trim() !== '') {
-    addChip(t('events.filter.chip.text').replace('{v}', spec.text), () => {
-      spec.text = '';
-    });
+// --- Kürzel der Leiste (4T-003288, Story 4S-000373) ---------------------------
+//
+// Die drei Kürzel gelten nur, solange der Fokus im Ereignis-Block liegt. Der
+// Block behandelt den Tastendruck dann selbst und hält ihn an, bevor er den
+// Kürzel-Verteiler der Anwendung am Fenster erreicht; außerhalb des Blocks
+// bleibt alles beim Alten. Die Tasten sind fest und folgen einer Umbelegung
+// der Anwendungs-Kürzel nicht.
+
+// Art des Kürzels zu einem Tastendruck oder null.
+export function filterKeyKind(e) {
+  if (e.key === 'Escape') {
+    // Wie die beiden anderen Kürzel der Leiste exakt: mit Zusatztaste geht Esc
+    // an die Anwendung weiter. Die Zeilen-Bearbeitung und die Fenster des
+    // Blocks schließen auf jedes Esc, wie bisher.
+    return e.ctrlKey || e.shiftKey || e.altKey || e.metaKey ? null : 'reset';
   }
-  if (spec.categories.length > 0) {
-    const labels = spec.categories
-      .map((c) => (c === 'none' ? t('events.category.none') : t(`events.category.${c}`)))
-      .join(', ');
-    addChip(t('events.filter.chip.categories').replace('{v}', labels), () => {
-      spec.categories = [];
-    });
+  const binding = eventToBinding(e);
+  if (binding === 'Ctrl+F') return 'search';
+  if (binding === 'Ctrl+Shift+F') return 'panel';
+  return null;
+}
+
+// Führt das Kürzel aus; true heißt verbraucht. `editing` sagt, ob gerade eine
+// Zeile bearbeitet wird: Dann gehört Esc der Bearbeitung.
+export function runFilterKey(ctx, kind, editing) {
+  const box = ctx.container;
+  const search = box.querySelector('.pev-toolbar .pev-filter-text');
+  if (!search) return false;
+  if (kind === 'search') {
+    search.focus();
+    search.select();
+    return true;
   }
-  if (spec.from || spec.to) {
-    addChip(
-      t('events.filter.chip.range').replace('{v}', `${spec.from || '…'} – ${spec.to || '…'}`),
-      () => {
-        spec.from = '';
-        spec.to = '';
-      },
-    );
+  if (kind === 'panel') {
+    const st = viewStateFor(ctx, true);
+    if (!st) return false;
+    st.filtersOpen = true;
+    ensureFilterUi(ctx);
+    applyEventsViewState(ctx);
+    const from = box.querySelector('.pev-filter-from');
+    if (from) from.focus();
+    return true;
   }
-  if (spec.notes) {
-    addChip(t('events.filter.onlyNotes'), () => {
-      spec.notes = false;
-    });
+  if (kind === 'reset') {
+    const st = viewStateFor(ctx, false);
+    const open = !!(st && st.filtersOpen);
+    const inSearch = document.activeElement === search;
+    if (editing || (!open && !inSearch)) return false;
+    if (st) st.filtersOpen = false;
+    // Der Fokus verlässt das Suchfeld, bleibt aber im Block, damit die Kürzel
+    // weiter gelten.
+    if (box.tabIndex === -1 && box.hasAttribute('tabindex')) box.focus();
+    else if (inSearch) search.blur();
+    resetFilters(ctx);
+    return true;
   }
-  if (spec.recurring) {
-    addChip(t('events.filter.onlyRecurring'), () => {
-      spec.recurring = false;
-    });
-  }
-  if (spec.timespan) {
-    addChip(t('events.filter.onlyTimespan'), () => {
-      spec.timespan = false;
-    });
-  }
+  return false;
 }

@@ -39,6 +39,7 @@ const path = require('node:path');
 
 const { isWindowsPlatform } = require('../../shared/platform');
 const saveGuard = require('./save-guard');
+const { KEIN_UTF8 } = require('./text-bytes');
 // 4T-001923: Abschluss-Meldung an den Eigen-Schreib-Merker (siehe unten).
 const selbstSchreib = require('./self-write');
 
@@ -323,13 +324,20 @@ async function durchschreibeDatei(pfad) {
  * @param {string} [erwartet] Zuletzt gelesener Stand; fehlt er, wird nicht geprüft.
  * @param {object} [opts]
  * @param {boolean} [opts.lesen] Auch ohne erwarteten Stand lesen.
+ * @param {boolean} [opts.jedeKodierung] 4T-003456: die Prüfung auf UTF-8 auslassen
+ *   (`readDiskState`); nur für Verwaltungsdateien, die sich selbst wiederherstellen.
  * @returns {Promise<{ok: true, text?: string|null}|{ok: false, reason: 'conflict'}
+ *   |{ok: false, reason: 'keinUtf8', code: 'keinUtf8', error: string}
  *   |{ok: false, code?: string, error: string}>}
  */
 async function pruefeVorgefundenenStand(zielPfad, erwartet, opts = {}) {
   const vergleichen = typeof erwartet === 'string';
   if (!vergleichen && opts.lesen !== true) return { ok: true };
-  const stand = await saveGuard.readDiskState(zielPfad);
+  const stand = await saveGuard.readDiskState(zielPfad, { jedeKodierung: opts.jedeKodierung });
+  // 4T-003456 (Story 4S-001314): Eine vorhandene Datei, deren Bytes sich nicht
+  // unverändert zurückschreiben lassen, wird nie ersetzt, auch nicht von einem
+  // Weg ohne erwarteten Stand.
+  if (stand.reason === KEIN_UTF8) return stand;
   // Eine fehlende Datei ist eine Neuanlage und kein Konflikt; jeder andere
   // Lesefehler heißt, dass der Stand nicht geprüft werden kann, und dann wird
   // nicht blind geschrieben.

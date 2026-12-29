@@ -108,9 +108,13 @@ function createDraftCache(deps) {
         const ergebnis = await ersetzeVerglichen(
           draftManifestPath(),
           JSON.stringify(plan.neu, null, 2),
-          plan.roh === null
-            ? { keinBereichsDokument: true }
-            : { erwartet: plan.roh, keinBereichsDokument: true },
+          {
+            ...(plan.roh === null ? {} : { erwartet: plan.roh }),
+            keinBereichsDokument: true,
+            // 4T-003456: Ein defektes Verzeichnis gilt als leer und wird neu
+            // gebildet; es darf das Sichern der Entwürfe nie sperren.
+            stelltSichWiederHer: true,
+          },
         );
         if (!ergebnis || ergebnis.ok === false) return ergebnis;
         return { ok: true, neu: plan.neu };

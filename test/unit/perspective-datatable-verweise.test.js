@@ -53,7 +53,8 @@ describe('perspective-datatable — Verweise und Schlagworte in Text-Zellen (4T-
     );
     expect(zelle(html, 0, 2)).toBe(
       ' tabindex="0"><a href="Bericht.md">Bericht</a> und ' +
-        '<a href="Ziel.md#kapitel" class="wikilink">Ziel#Kapitel</a>',
+        // 4T-003267: die geschriebene Form des Ankers reist als data-anker mit.
+        '<a href="Ziel.md#kapitel" class="wikilink" data-anker="Kapitel">Ziel#Kapitel</a>',
     );
   });
 

@@ -72,7 +72,17 @@ Nel gestore file del tuo sistema continui a vedere le parti: sono file reali nel
 
 Se all'apertura manca una parte, perché è stata eliminata, spostata o non ancora sincronizzata, il documento si apre **in sola lettura** e indica la posizione mancante. Il salvataggio resta bloccato finché la lacuna esiste: scrivere dal testo incompleto perderebbe definitivamente la parte assente.
 
-Ci sono due vie d'uscita. Rimetti al suo posto il file mancante e il documento sarà di nuovo completo e modificabile alla prossima apertura, senza che tu debba ripristinare nulla. Oppure elimina il file di accompagnamento `.mdd` del documento se vuoi continuare senza quella parte: vi si trova l'elenco delle parti che rende visibile la lacuna.
+Recupera prima il file mancante, dal cestino o da una copia di sicurezza, e rimettilo nella cartella del documento. Alla prossima apertura il documento sarà completo e modificabile, senza che tu debba ripristinare nulla.
+
+Solo se il file è definitivamente perduto serve un file sostitutivo vuoto. Prima copia tutti i file del documento come copia di sicurezza, anche il file di accompagnamento `.mdd`. Crea poi un file di testo con il nome della parte mancante che contenga solo il frontmatter con la riga di appartenenza. Per la seconda parte di `Diario di viaggio.md` si chiama `Diario di viaggio•part-00002.md` e ha questo contenuto:
+
+```yaml
+---
+doc-part: v1|2|Diario di viaggio
+---
+```
+
+Per un'altra parte, il suo numero prende il posto del `2`: nel nome del file sempre con cinque cifre, quindi `part-00012` per la dodicesima parte, e nella riga come numero semplice, quindi `12`. Alla prossima apertura il documento sarà di nuovo modificabile; vi mancherà solo il testo della parte perduta. Lascia il file di accompagnamento al suo posto: contiene anche la cronologia, la nota e le proprietà di blocco del documento.
 
 Se nella cartella c'è un file che ha il nome di una parte ma non porta una riga di appartenenza corrispondente, l'applicazione lo tralascia e lo nomina all'apertura. Se è l'ultimo file, il documento resta modificabile; se così manca una parte nel mezzo, si apre in sola lettura. Se il file non appartiene al documento, basta rinominarlo o spostarlo; se vi appartiene, occorre ripristinare nella sua intestazione la riga di appartenenza, che il messaggio riporta alla lettera.
 

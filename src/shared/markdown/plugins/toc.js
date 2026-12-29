@@ -167,10 +167,11 @@ function eintraegeAusText(mdInstance, text, env) {
 // (`tocQuelle`); der Editor findet über die Brücke die Zeile zu einem Anker. Was
 // keine Zeichenkette ist oder nicht zerlegt werden kann (doppelte eigene
 // Kennung), bleibt ohne Antwort (null).
+// 4T-003247: Je Anker steht die Zeile im übergebenen Text dabei (ab 0).
 function ueberschriftenAnker(mdInstance, text) {
   if (typeof text !== 'string') return null;
   try {
-    return eintraegeAusText(mdInstance, text, {}).map((e) => e.slug);
+    return eintraegeAusText(mdInstance, text, {}).map((e) => ({ anker: e.slug, zeile: e.zeile }));
   } catch {
     return null;
   }

@@ -69,6 +69,8 @@ const {
   mitBegleitdatei,
 } = require('../documents/schreib-reihe');
 const { merkeLaufStand } = require('../documents/self-write');
+const { KEIN_UTF8, istBearbeitbar } = require('../documents/text-bytes');
+const { sicherungsGrund } = require('../documents/mdd-history');
 // Zweitblick Runde 1, Befund 1: Ein unverändert geöffnetes Fenster folgt dem
 // geschriebenen Stand (Puffer-Overlay-Schicht).
 const { folgePlattenStand } = require('../index/overlay.js');
@@ -211,6 +213,14 @@ async function standImOrdner(root, stand, dir) {
   return true;
 }
 
+// 4T-003456 (Story 4S-001314): Eine Datei, die nicht in UTF-8 vorliegt, hält den
+// Schritt an. Betrifft es einen Folgeteil, nennt der Satz dessen Datei.
+function fehlschlagKeinUtf8(root, stand, anzeige) {
+  const genannt = path.basename(anzeige) === path.basename(stand.pfad);
+  const betroffen = path.relative(root, stand.pfad).split(path.sep).join('/');
+  return fehlschlag(KEIN_UTF8, { path: genannt ? anzeige : betroffen });
+}
+
 // Der Stand vor der Bearbeitung, mit der Sperre bei fehlenden Teilen. Ein Teil,
 // der laut Dateinamen oder Katalog fehlt oder sich nicht lesen lässt, hält den
 // Lauf an: Ein Schreiben aus dem unvollständigen Stand verlöre ihn endgültig,
@@ -225,6 +235,7 @@ async function liesStand(root, ziel) {
   if (!stand.ok && stand.code === 'part-missing') {
     return fehlschlag('partsMissing', { path: anzeige, teile: String(stand.fehlenderTeil) });
   }
+  if (stand.reason === KEIN_UTF8) return fehlschlagKeinUtf8(root, stand, anzeige);
   if (!stand.ok) return fehlschlag('targetMissing', { path: anzeige, fsCode: stand.code || null });
   if (stand.fehlend.length > 0) {
     return fehlschlag('partsMissing', { path: anzeige, teile: stand.fehlend.join(', ') });
@@ -319,17 +330,22 @@ async function liesDokument(backlinks, root, abs, anzeige, fehlt) {
   const kopf = aufgeloest.kopf;
   const puffer = fensterStandFuerLauf(backlinks, kopf);
   if (typeof puffer === 'string') return { ok: true, kopf, text: ohneBom(puffer) };
-  let roh;
+  let bytes;
   try {
-    roh = ohneBom(await fs.readFile(kopf, 'utf8'));
+    bytes = await fs.readFile(kopf);
   } catch (err) {
     return fehlschlag(fehlt, { path: anzeige, fsCode: fehlerCode(err) });
   }
+  // 4T-003456: auch als Quelle nicht; ihr Text trüge Ersatzzeichen in ein
+  // anderes Dokument.
+  if (!istBearbeitbar(bytes)) return fehlschlag(KEIN_UTF8, { path: anzeige });
+  const roh = ohneBom(bytes.toString('utf8'));
   if (!readPartLine(roh)) return { ok: true, kopf, text: roh };
   const stand = await readStateForSave(kopf);
   if (!stand.ok && stand.code === 'part-missing') {
     return fehlschlag('partsMissing', { path: anzeige, teile: String(stand.fehlenderTeil) });
   }
+  if (stand.reason === KEIN_UTF8) return fehlschlagKeinUtf8(root, stand, anzeige);
   if (!stand.ok) return fehlschlag(fehlt, { path: anzeige, fsCode: stand.code || null });
   if (stand.fehlend.length > 0) {
     return fehlschlag('partsMissing', { path: anzeige, teile: stand.fehlend.join(', ') });
@@ -491,9 +507,16 @@ async function schreibeDokumentTeile(ctx, stand, zielPfad, neu, recordHistory, w
   // Berührt das Schreiben mehr als eine Datei, liegt der alte Gesamt-Stand
   // vorher in der Historie, auch bei abgeschalteter Historisierung — wie in
   // `file:save`: Zwei Dateien lassen sich nicht in einem Zug schreiben.
+  // 4T-003504: Gelingt die Sicherung nicht, wird kein Teil geschrieben, gleich
+  // ob die Historie eingeschaltet ist; der Weg endet mit dem Grund.
   const mehrDateien = plan.teile.filter((t) => t.geaendert).length > 1;
-  if (mehrDateien && !recordHistory) {
-    await recordMddOnSave(owner, zielPfad, stand.text, stand.text);
+  if (mehrDateien) {
+    const angaben = { trotzAussetzen: true };
+    const sicherung = await recordMddOnSave(owner, zielPfad, stand.text, stand.text, angaben);
+    if (!sicherung || sicherung.ok !== true) {
+      const grund = sicherungsGrund(sicherung);
+      throw Object.assign(new Error(`backupFailed-${grund}`), { sicherung: true, grund });
+    }
   }
   const res = await writeDocumentParts(zielPfad, plan.teile, {
     markSelfWriting,
@@ -551,7 +574,7 @@ async function fehlendePlaetze(stand, abs, gehaltenePfade) {
 // der Satz des Urteils, kein eigener Wortlaut (4T-002906, Festlegung 2).
 function ausgangAlsFehlschlag(ausgang, ziel, zielPfad) {
   const anzeige = anzeigePfad(ziel, ausgang.pfad || zielPfad);
-  if (ausgang.reason === 'conflict' || ausgang.reason === 'busy') {
+  if (['conflict', 'busy', KEIN_UTF8].includes(ausgang.reason)) {
     return fehlschlag(ausgang.reason, { path: anzeige });
   }
   if (ausgang.reason === 'definitionAbgewiesen') {
@@ -655,6 +678,10 @@ function createPlattenSchreibweg({ resolveHistoryFor, recordMddOnSave, meldeDate
     } catch (err) {
       if (err && err.grenze) return fehlschlag('outsideArea', { path: ziel.rel || zielPfad });
       if (err && err.baustein) return ausgangAlsFehlschlag(err.baustein, ziel, zielPfad);
+      // 4T-003504: Die Sicherung vor dem Schreiben mehrerer Teile gelang nicht.
+      if (err && err.sicherung) {
+        return fehlschlag(`backupFailed-${err.grund}`, { path: ziel.rel || zielPfad });
+      }
       // Nachtrag vom 2026-12-23 (Antwort 122): Ein weiterer Teil bräuchte den
       // Namen einer fremden Datei; der Satz nennt sie, geschrieben ist nichts.
       if (err && err.code === 'fremde-datei' && err.pfad) {

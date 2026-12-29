@@ -28,6 +28,7 @@ const {
   MERGE_REPLACE,
   MERGE_APPEND,
   MERGE_APPEND_TREE,
+  istLeererOrdner,
   holeTief,
   setzeTief,
 } = require('./exchange-data-kinds.js');
@@ -322,13 +323,13 @@ function ziehVerweiseNach(wert, abbildung) {
 // Eine Datenart, von der nichts übrig bleibt. Sie verschwindet nicht aus dem
 // Plan, sondern steht als übersprungen darin: Der Anwender hat sie in der
 // Datei, und dass sie nicht ankommt, ist die Auskunft, die ihm zusteht.
-function uebersprungeneDatenart(kind, verworfen) {
+function uebersprungeneDatenart(kind, verworfen, grund = 'form') {
   return {
     id: kind.id,
     labelKey: kind.labelKey,
     areaSection: kind.areaSection || null,
     action: 'skip',
-    grund: 'form',
+    grund,
     verworfen,
     ersetzt: [],
     umbenannt: [],
@@ -337,6 +338,25 @@ function uebersprungeneDatenart(kind, verworfen) {
     uebersprungen: 0,
     values: {},
   };
+}
+
+// 4T-003240: Nennt die Datei an einer Ordner-Stelle keinen Ordner, behält das
+// Ziel seinen eigenen. Vor der Wahl der Zusammenführungs-Form, damit es für jede
+// gilt, und auch für Dateien, die eine frühere Fassung mit leerem Ordner
+// ausgegeben hat. Ändert `neuWerte` (Kopie) und meldet, ob es so einen Fall gab.
+function behalteOrdner(kind, istWerte, neuWerte) {
+  let bleibt = false;
+  for (const { path, at } of kind.ordner || []) {
+    if (!(path in neuWerte) || !istLeererOrdner(holeTief(neuWerte[path], at))) continue;
+    bleibt = true;
+    if (at.length === 0) {
+      delete neuWerte[path];
+      continue;
+    }
+    const eigener = holeTief(istWerte[path], at);
+    neuWerte[path] = setzeTief(neuWerte[path], at, istLeererOrdner(eigener) ? '' : eigener);
+  }
+  return bleibt;
 }
 
 /**
@@ -394,8 +414,9 @@ function planeUebernahme(gesammelt, sections) {
       neuWerte[pfad] = kopiere(roh[pfad]);
     }
 
+    const ordnerBleibt = behalteOrdner(kind, istWerte, neuWerte);
     if (Object.keys(neuWerte).length === 0) {
-      kinds.push(uebersprungeneDatenart(kind, verworfen));
+      kinds.push(uebersprungeneDatenart(kind, verworfen, ordnerBleibt ? 'empty-folder' : 'form'));
       continue;
     }
 
@@ -454,6 +475,7 @@ function planeUebernahme(gesammelt, sections) {
         values: neuWerte,
       });
     }
+    if (ordnerBleibt) kinds[kinds.length - 1].ordnerBleibt = true;
   }
 
   // Nachlauf über den GANZEN Plan: Erst jetzt stehen alle Umbenennungen fest,

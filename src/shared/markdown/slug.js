@@ -31,4 +31,15 @@ function githubLikeSlug(text) {
   return normalized || 'section';
 }
 
-module.exports = { escapeHtml, githubLikeSlug };
+// 4T-003267: Die eine Quelle der Reihenfolge, in der ein Überschriften-Anker
+// gesucht wird: erst wörtlich mit Groß- und Kleinschreibung (eine eigene Kennung
+// `{#MeinId}` steht so im Dokument), dann die Slug-Form, sonst nichts. Prüfung,
+// Wiki-Verweis und Klick fragen hier, damit ein Verweis nie gilt, ohne zu springen.
+function ankerKandidaten(roh) {
+  const text = typeof roh === 'string' ? roh : '';
+  if (!text) return [];
+  const slug = githubLikeSlug(text);
+  return slug === text ? [text] : [text, slug];
+}
+
+module.exports = { escapeHtml, githubLikeSlug, ankerKandidaten };

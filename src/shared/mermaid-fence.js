@@ -106,6 +106,16 @@ function istFehlerSvg(svgHtml) {
   return !svg.trim() || /aria-roledescription="error"/.test(svg);
 }
 
+// 4T-003239: Erkennt ein Bild, das Mermaid ohne Maße gezeichnet hat (in einer
+// verborgenen Fläche misst es keine Textbreiten). Gesucht wird nur in den
+// Maß-Attributen eines Tags; eine Beschriftung «NaN» ist ein gültiges Bild, und
+// ein spitzes Klammer-Zeichen steht im Text immer maskiert.
+const BILD_OHNE_MASSE_RE =
+  /<[a-z][^\s<>]*(?:\s+[^\s="<>]+(?:="[^"]*")?)*?\s+(?:transform|d|x|y|width|height|viewBox|points)="[^"]*(?:NaN|undefined)[^"]*"/i;
+function istBildOhneMasse(svgHtml) {
+  return BILD_OHNE_MASSE_RE.test(String(svgHtml == null ? '' : svgHtml));
+}
+
 module.exports = {
   MERMAID_FENCE_RE,
   hasMermaidFence,
@@ -113,4 +123,5 @@ module.exports = {
   replaceMermaidFences,
   mermaidSvgBlock,
   istFehlerSvg,
+  istBildOhneMasse,
 };

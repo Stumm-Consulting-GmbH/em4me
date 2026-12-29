@@ -13,6 +13,11 @@
 //
 // Laufzeit: gemessen am 2026-09-30 isoliert rund 0,5 s für den Voll-Durchlauf
 // (84 806 Tage, ein Formatierer für alle Tage).
+// 4T-003380: Im Linux-Sammellauf lag der Voll-Durchlauf bei 69 Prozent der
+// Grenze von 5 s. Seither läuft er je Ära als eigener Fall (AERA_TEILE), und
+// ein Wächter-Fall belegt die lückenlose Deckung des ganzen Zeitraums. Der
+// Formatierer bleibt unverändert, damit die Schnittstelle auf allen
+// Plattformen denselben Ausgabe-Satz liefert.
 import { describe, it, expect } from 'vitest';
 import de from '../../src/i18n/de.json';
 import {
@@ -102,32 +107,69 @@ const TAG_MS = 86400000;
 const datumAus = (g) => new Date(Date.UTC(g[0], g[1] - 1, g[2]));
 const segmente = (d) => [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
 
+// 4T-003380: Teil-Zeiträume des Voll-Durchlaufs 1868-10-23 bis 2100-12-31,
+// je Ära ein eigener Fall. Der Wächter-Fall belegt, dass sie zusammen genau
+// diesen Zeitraum lückenlos und ohne Überlappung decken und an den
+// Ära-Beginnen der Vorlage geteilt sind.
+const VOLL_ERSTER = Date.UTC(1868, 9, 23);
+const VOLL_LETZTER = Date.UTC(2100, 11, 31);
+const AERA_TEILE = [
+  { aera: 'Meiji', erster: Date.UTC(1868, 9, 23), letzter: Date.UTC(1912, 6, 29) },
+  { aera: 'Taishō', erster: Date.UTC(1912, 6, 30), letzter: Date.UTC(1926, 11, 24) },
+  { aera: 'Shōwa', erster: Date.UTC(1926, 11, 25), letzter: Date.UTC(1989, 0, 7) },
+  { aera: 'Heisei', erster: Date.UTC(1989, 0, 8), letzter: Date.UTC(2019, 3, 30) },
+  { aera: 'Reiwa', erster: Date.UTC(2019, 4, 1), letzter: Date.UTC(2100, 11, 31) },
+];
+const tageZwischen = (erster, letzter) => (letzter - erster) / TAG_MS + 1;
+const tagText = (ms) => segmente(new Date(ms)).join('-');
+
 describe('Voll-Durchlauf gegen die Schnittstelle (4T-002000)', () => {
-  it('AK3: 1868-10-23 bis 2100-12-31, Ära, Jahr, Monat, Tag und Wochentag ohne Abweichung', () => {
-    const { block, kalender } = blockMitJapanisch();
-    const lies = schnittstelle();
-    const erster = Date.UTC(1868, 9, 23);
-    const letzter = Date.UTC(2100, 11, 31);
-    let tage = 0;
-    const abweichungen = [];
-    for (let ms = erster; ms <= letzter; ms += TAG_MS) {
-      const d = new Date(ms);
-      const g = segmente(d);
-      tage++;
-      const s = vorlagenStand(block, kalender, g);
-      const i = lies(d);
-      const modell = [s.epoche, s.jahr, s.monat, s.tag, s.wochentag];
-      const soll = [i.epoche, i.jahr, i.monat, i.tag, i.wochentag];
-      if (modell.some((v, k) => v !== soll[k])) {
-        abweichungen.push(
-          `${g.join('-')}: Modell ${modell.join('/')} ≠ Schnittstelle ${soll.join('/')}`,
-        );
-      }
+  it('4T-003380: die Ära-Teile decken 1868-10-23 bis 2100-12-31 lückenlos, ohne Überlappung und an den Ära-Beginnen der Vorlage', () => {
+    expect(AERA_TEILE[0].erster).toBe(VOLL_ERSTER);
+    expect(AERA_TEILE[AERA_TEILE.length - 1].letzter).toBe(VOLL_LETZTER);
+    for (const [i, teil] of AERA_TEILE.entries()) {
+      expect(teil.letzter, teil.aera).toBeGreaterThanOrEqual(teil.erster);
+      // Jeder weitere Teil beginnt genau am Folgetag des vorigen Teils.
+      if (i > 0) expect(teil.erster, teil.aera).toBe(AERA_TEILE[i - 1].letzter + TAG_MS);
     }
-    expect(tage).toBe((letzter - erster) / TAG_MS + 1);
-    expect(tage).toBe(84806);
-    expect(abweichungen.length, abweichungen.slice(0, 10).join('\n')).toBe(0);
+    const summe = AERA_TEILE.reduce((n, t) => n + tageZwischen(t.erster, t.letzter), 0);
+    expect(summe).toBe(tageZwischen(VOLL_ERSTER, VOLL_LETZTER));
+    expect(summe).toBe(84806);
+    // Die Teile tragen die Ären der Vorlage in ihrer Reihenfolge und beginnen
+    // an deren Beginnen.
+    const { kalender } = blockMitJapanisch();
+    expect(AERA_TEILE.map((t) => t.aera)).toEqual(AEREN);
+    expect(AERA_TEILE.map((t) => tagText(t.erster))).toEqual(
+      kalender.epochs.slice(1).map((e) => e.start.join('-')),
+    );
   });
+
+  it.each(AERA_TEILE.map((t) => [t.aera, `${tagText(t.erster)} bis ${tagText(t.letzter)}`, t]))(
+    'AK3: Teil Ära %s, %s, Ära, Jahr, Monat, Tag und Wochentag ohne Abweichung',
+    (_aera, _zeitraum, teil) => {
+      const { block, kalender } = blockMitJapanisch();
+      const lies = schnittstelle();
+      const { erster, letzter } = teil;
+      let tage = 0;
+      const abweichungen = [];
+      for (let ms = erster; ms <= letzter; ms += TAG_MS) {
+        const d = new Date(ms);
+        const g = segmente(d);
+        tage++;
+        const s = vorlagenStand(block, kalender, g);
+        const i = lies(d);
+        const modell = [s.epoche, s.jahr, s.monat, s.tag, s.wochentag];
+        const soll = [i.epoche, i.jahr, i.monat, i.tag, i.wochentag];
+        if (modell.some((v, k) => v !== soll[k])) {
+          abweichungen.push(
+            `${g.join('-')}: Modell ${modell.join('/')} ≠ Schnittstelle ${soll.join('/')}`,
+          );
+        }
+      }
+      expect(tage).toBe(tageZwischen(erster, letzter));
+      expect(abweichungen.length, abweichungen.slice(0, 10).join('\n')).toBe(0);
+    },
+  );
 });
 
 describe('Benannte Ausnahme: Beginn der Ära Meiji (4T-002000)', () => {

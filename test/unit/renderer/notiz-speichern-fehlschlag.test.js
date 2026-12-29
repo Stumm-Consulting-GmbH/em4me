@@ -97,6 +97,8 @@ for (const gruppe of document.querySelectorAll('.pane-group')) {
 
 const { state, getPaneEls } = await import('../../../src/renderer/modules/app/app-state.js');
 const panel = await import('../../../src/renderer/modules/panels/notes-panel.js');
+const { sichereLetzteEingaben } =
+  await import('../../../src/renderer/modules/app/letzte-eingaben.js');
 
 const tabA = { path: 'C:/bereich/a.md', content: '' };
 const tabB = { path: 'C:/bereich/b.md', content: '' };
@@ -314,5 +316,229 @@ describe('Notiz: gescheitertes Speichern wird gemeldet (4T-003135)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(feldText()).toBe('neu');
     expect(window.api.writeNote).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 4T-003455 (Epic 3E-000500): Der Neuaufbau stößt das Speichern an und las die
+// Notiz gleich danach. Das Lesen wartet im Hauptprozess nicht auf das Schreiben
+// und lieferte den Stand davor; das Getippte verschwand ohne Meldung.
+describe('Notiz: Neuaufbau, während das eigene Schreiben läuft (4T-003455)', () => {
+  // Schreiben dauert `dauer` Millisekunden; `null` bleibt ohne Antwort.
+  const langsam = (dauer = 30) => {
+    window.api.writeNote = vi.fn(async (pfad, text) => {
+      const frist = typeof dauer === 'function' ? dauer(text) : dauer;
+      if (frist === null) return new Promise(() => {});
+      await new Promise((r) => setTimeout(r, frist));
+      const antwort = antworten.length > 0 ? antworten.shift() : { ok: true };
+      if (antwort.ok) {
+        platte.set(pfad, text);
+        panel.handleNoteChanged({ path: pfad, note: { text } });
+      }
+      return antwort;
+    });
+  };
+  const wechsle = (idx) => {
+    state.panes[0].activeIndex = idx;
+    return panel.renderNotes(0);
+  };
+  const ruhe = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+  // Ein nie beantworteter Auftrag bliebe im Modul stehen: späterer Erfolg überholt ihn.
+  afterEach(async () => {
+    langsam(0);
+    wechsle(0);
+    await ruhe(60);
+  });
+
+  it('derselbe Reiter: das Feld bleibt stehen, Weitertippen verliert nichts', async () => {
+    langsam();
+    tippe('alt neu');
+    panel.applyNotesVisibility(0);
+    await ruhe(5);
+    expect(feldText()).toBe('alt neu');
+    await ruhe(60);
+    tippe(`${feldText()}!`);
+    await ruhe(600);
+    expect(platte.get(tabA.path)).toBe('alt neu!');
+    expect(getPaneEls(0).notesConflict.hidden).toBe(true);
+    expect(lauf.hinweise).toEqual([]);
+  });
+
+  it('Wechsel und sofort zurück: das Ladeergebnis des Nachbarn kommt nicht ins Feld', async () => {
+    langsam();
+    tippe('alt neu');
+    wechsle(1);
+    wechsle(0);
+    await ruhe(60);
+    expect(feldText()).toBe('alt neu');
+    expect(state.notes.baselineByPane[0]).toBe('alt neu');
+    expect([platte.get(tabA.path), platte.get(tabB.path)]).toEqual(['alt neu', 'Notiz von B']);
+  });
+
+  it('zurück, nachdem der Nachbar geladen ist: der Text des laufenden Auftrags', async () => {
+    langsam();
+    tippe('alt neu');
+    await wechsle(1);
+    expect(feldText()).toBe('Notiz von B');
+    await wechsle(0);
+    expect(feldText()).toBe('alt neu');
+    // Bezugsstand ist bis zur Antwort der alte: Eine fremde Änderung ist ein Konflikt.
+    expect(state.notes.baselineByPane[0]).toBe('alt');
+    await ruhe(60);
+    expect(state.notes.baselineByPane[0]).toBe('alt neu');
+    expect(getPaneEls(0).notesConflict.hidden).toBe(true);
+  });
+
+  it('zurück, und das Schreiben scheitert: Text bleibt, Meldung, nächster Anlass schreibt', async () => {
+    langsam();
+    antworten = [{ ok: false, error: 'busy', code: 'busy' }];
+    tippe('alt neu');
+    await wechsle(1);
+    await wechsle(0);
+    await ruhe(60);
+    expect(feldText()).toBe('alt neu');
+    expect(fehlerHinweise().map((h) => h.text)).toEqual([
+      `${de['notes.saveFailed']} ${de['save.writeBusyFile']}`,
+    ]);
+    verlasseFeld();
+    await ruhe(60);
+    expect(platte.get(tabA.path)).toBe('alt neu');
+  });
+
+  it('ein hängendes Schreiben hält weder Neuaufbau noch Dokumentwechsel an', async () => {
+    langsam(null);
+    tippe('alt neu');
+    await panel.renderNotes(0);
+    expect(feldText()).toBe('alt neu');
+    await wechsle(1);
+    expect(feldText()).toBe('Notiz von B');
+    await wechsle(0);
+    expect(feldText()).toBe('alt neu');
+  });
+
+  it('ein überholter Auftrag ohne Antwort holt den alten Text nicht zurück', async () => {
+    langsam((text) => (text === 'eins' ? null : 10));
+    tippe('eins');
+    await ruhe(600);
+    tippe('eins zwei');
+    await ruhe(600);
+    await wechsle(1);
+    await wechsle(0);
+    expect(feldText()).toBe('eins zwei');
+  });
+
+  it('Eingabe, während der Neuaufbau noch liest, bleibt stehen', async () => {
+    langsam();
+    const lies = window.api.readNote;
+    window.api.readNote = async (pfad) => {
+      const antwort = await lies(pfad);
+      await new Promise((r) => setTimeout(r, 20));
+      return antwort;
+    };
+    panel.renderNotes(0);
+    tippe('alt neu');
+    await ruhe(700);
+    expect(feldText()).toBe('alt neu');
+    expect(platte.get(tabA.path)).toBe('alt neu');
+  });
+
+  it('Eingabe und gelungenes Schreiben, bevor das Gelesene ankommt: das Feld bleibt stehen', async () => {
+    langsam(5);
+    const lies = window.api.readNote;
+    window.api.readNote = async (pfad) => {
+      const antwort = await lies(pfad);
+      await new Promise((r) => setTimeout(r, 100));
+      return antwort;
+    };
+    panel.renderNotes(0);
+    tippe('alt neu');
+    verlasseFeld();
+    await ruhe(50);
+    expect(platte.get(tabA.path)).toBe('alt neu');
+    await ruhe(100);
+    expect(feldText()).toBe('alt neu');
+    expect(state.notes.baselineByPane[0]).toBe('alt neu');
+  });
+
+  // Geschlossen und neu geöffnet ist der Reiter ein anderes Objekt mit demselben Pfad.
+  const schliesseUndOeffne = async () => {
+    await wechsle(1);
+    state.panes[0].tabs = [{ ...tabA }, tabB];
+    await wechsle(0);
+  };
+
+  it('geschlossen und neu geöffnet: der Bezugsstand folgt dem gelungenen Schreiben', async () => {
+    langsam();
+    tippe('alt neu');
+    await schliesseUndOeffne();
+    expect(feldText()).toBe('alt neu');
+    await ruhe(60);
+    expect(state.notes.baselineByPane[0]).toBe('alt neu');
+  });
+
+  it('geschlossen und neu geöffnet, und das Schreiben scheitert: der Text ist nicht verloren', async () => {
+    langsam();
+    antworten = [{ ok: false, error: 'busy', code: 'busy' }];
+    tippe('alt neu');
+    await schliesseUndOeffne();
+    await ruhe(60);
+    expect(fehlerHinweise().map((h) => h.text)).toEqual([
+      `${de['notes.saveFailed']} ${de['save.writeBusyFile']}`,
+    ]);
+    verlasseFeld();
+    await ruhe(60);
+    expect(platte.get(tabA.path)).toBe('alt neu');
+  });
+
+  it('Wächter: ohne laufendes Schreiben zeigt der Neuaufbau den Stand der Platte', async () => {
+    platte.set(tabA.path, 'von außen');
+    await panel.renderNotes(0);
+    expect(feldText()).toBe('von außen');
+    expect(state.notes.baselineByPane[0]).toBe('von außen');
+  });
+});
+
+describe('Notiz: letzte Zeichen vor dem Schließen des Fensters (4T-003458)', () => {
+  // Bei ausgeblendetem Panel läuft kein Neuaufbau; die Merke des Fehlschlags
+  // nennt dann noch den Reiter von vor dem Schließen des Dokuments.
+  it('Fehlschlag, Panel ausgeblendet, Dokument neu geöffnet: ein Versuch, keine Rückfrage', async () => {
+    antworten = [{ ok: false, error: 'busy', code: 'busy' }];
+    tippe('alt neu');
+    await vi.advanceTimersByTimeAsync(600);
+    state.notes.visibleByPane[0] = false;
+    panel.applyNotesVisibility(0);
+    state.panes[0].tabs = [{ ...tabA }, tabB];
+    // Notbremse: Schriebe das Schließen wieder im Kreis, bliebe die Uhr der
+    // Prüfung stehen, und der Prüf-Prozess liefe bis zum Absturz.
+    const schreibe = window.api.writeNote;
+    let versuche = 0;
+    window.api.writeNote = vi.fn((pfad, text) =>
+      ++versuche > 20 ? new Promise(() => {}) : schreibe(pfad, text),
+    );
+    const frage = vi.fn(async () => 'cancel');
+    let darf = null;
+    sichereLetzteEingaben(frage).then((wert) => (darf = wert));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(darf).toBe(true);
+    expect(platte.get(tabA.path)).toBe('alt neu');
+    expect(window.api.writeNote).toHaveBeenCalledTimes(1);
+    expect(frage).not.toHaveBeenCalled();
+  });
+
+  it('die Eingabe steht in der Begleitdatei, bevor das Schließen weitergeht', async () => {
+    window.api.writeNote = vi.fn(async (pfad, text) => {
+      await new Promise((r) => setTimeout(r, 30));
+      platte.set(pfad, text);
+      return { ok: true };
+    });
+    tippe('alt neu');
+    let stand = null;
+    const lauf = sichereLetzteEingaben(async () => 'cancel').then(
+      () => (stand = platte.get(tabA.path)),
+    );
+    await vi.advanceTimersByTimeAsync(40);
+    await lauf;
+    expect(stand).toBe('alt neu');
+    expect(window.api.writeNote).toHaveBeenCalledTimes(1);
   });
 });

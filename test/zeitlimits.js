@@ -140,6 +140,10 @@ export const BEOBACHTUNG_ZEITLIMIT = 15000;
 // die Frist des Programms von rund drei Sekunden bis zu zweimal ab oder liest
 // nach einem Umbau, bevor der Index nachgezogen hat; das voreingestellte Limit
 // von 5 s reicht dafür nicht. Obergrenze, kein Laufzeit-Ziel.
+// Seit dem 2026-12-27 (4T-003529) setzt die Warte-Hilfe
+// test/unit/index-warte-helfer.js diesen Wert als Voreinstellung jeder
+// Prüfdatei, die sie einbindet, für Fälle und Vorbereitungen: Unter der Last
+// eines vollen Laufs dauert der Aufbau eines Bereichs-Index länger als 5 s.
 export const INDEX_WARTE_ZEITLIMIT = 15000;
 
 // 4T-001283: Hier stand vom 2026-08-29 bis zum 2026-08-30 ein

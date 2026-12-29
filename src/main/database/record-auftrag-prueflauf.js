@@ -31,6 +31,8 @@ const {
   leseDefinition,
   leseTabellenBestand,
 } = require('./record-auftrag-bestand.js');
+// 4T-003494: das Anhalten, wenn einer geteilten Tabelle eine Datei fehlt.
+const { anhaltendeAnweisungen } = require('./record-auftrag-teile.js');
 const { loeseSchritte, pruefeAmStand } = require('./record-auftrag-plan.js');
 // 4T-001926 (Epic 3E-000256, B3): die Ersetzungen der Prüf-Naht anwenden.
 const { wendeErsetzungenAn } = require('./record-regeln.js');
@@ -149,16 +151,24 @@ function erzeugeAuftragsPruefung({ torZu, fsp, sperrVerwaltung, pruefNaht, pruef
   /**
    * Die Prüfungen des Vorbereitens bis vor das Ziehen der Vorgangs-Kennung.
    *
+   * @param {string} bereichsWurzel Wurzelpfad des Bereichs.
+   * @param {Array<object>} anweisungen Die angenommenen Anweisungen.
+   * @param {{automatisch?: boolean}} [optionen] `automatisch` für den Auftrag
+   *   eines Workflows (4T-003494): Er hält bei jeder fehlenden Datei an.
    * @returns {Promise<object>} Die Abweisung oder `{ok: true, bestaende,
    *   schritte, staende, abweichungen}` für den Schreib-Plan.
    */
-  async function pruefeVorbereitung(bereichsWurzel, anweisungen) {
+  async function pruefeVorbereitung(bereichsWurzel, anweisungen, { automatisch = false } = {}) {
     // 4T-002534: im Auftrag unter der Sperre der Beleg-Datei, vor jedem Lesen.
     const definition = await definitionGesperrt(sperrVerwaltung, bereichsWurzel, anweisungen);
     if (definition !== null) return abgewiesen([definition]);
     const gelesen = await leseBestaende(bereichsWurzel, anweisungen);
     if (!gelesen.ok) return abgewiesen(gelesen.lagen);
     const bestaende = gelesen.bestaende;
+    // 4T-003494: vor Kennungen und Stand-Vergleich. Ein Datensatz aus der
+    // fehlenden Datei erschiene dort als gelöscht und ließe sich erzwingen.
+    const angehalten = anhaltendeAnweisungen(anweisungen, bestaende, automatisch);
+    if (angehalten.length > 0) return abgewiesen(angehalten);
 
     const aufgeloest = loeseSchritte(anweisungen, bestaende);
     if (!aufgeloest.ok) return abgewiesen(aufgeloest.lagen);

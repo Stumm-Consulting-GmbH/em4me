@@ -124,8 +124,8 @@ function fokusAufTrefferZeile() {
   return !!(el && el.classList && el.classList.contains('search-results-item'));
 }
 
-// Der Schlüssel des fokussierten Elements der Trefferliste (Zeile oder
-// Ankreuzfeld), null bei einem Fokus außerhalb. Vor dem Neuzeichnen zu lesen:
+// Der Schlüssel des fokussierten Elements der Trefferliste (Zeile, Gruppen-Kopf
+// oder Ankreuzfeld), null bei einem Fokus außerhalb. Vor dem Neuzeichnen zu lesen:
 // Danach ist das Element aus dem Baum entfernt und der Fokus auf BODY.
 function fokussierterSchluessel() {
   const aktiv = document.activeElement;
@@ -141,11 +141,35 @@ function fokussierterSchluessel() {
 // Ankreuzfeld, dort ginge die Leertaste ins Leere.
 //
 // Von einer Zeile geht der Fokus auf die gewählte Zeile, von einem Ankreuzfeld
-// auf dasselbe Feld; entfällt dieses, ebenfalls auf die gewählte Zeile.
-function zeichneMitGehaltenemFokus() {
-  const gewaehlt = bestand.treffer[bestand.auswahl];
-  const zeile = gewaehlt ? zeilenSchluessel(gewaehlt) : null;
-  zeichneAllePanes(fokusAufTrefferZeile() ? zeile : fokussierterSchluessel(), zeile);
+// auf dasselbe Feld; entfällt dieses, auf seine Zeile oder den Kopf seiner Gruppe
+// (`ersatzZiele`).
+//
+// 4T-003270: Klappen und Ersetzen-Modus ändern weder Treffer noch Auswahl; mit
+// `folgtAuswahl: false` bleibt der Fokus deshalb auf der Zeile, auf der er steht,
+// auch wenn eine andere gewählt ist.
+function zeichneMitGehaltenemFokus({ folgtAuswahl = true } = {}) {
+  const sch = fokussierterSchluessel();
+  const gewaehlt = fokusZiele(bestand.treffer[bestand.auswahl]);
+  if (!sch) zeichneAllePanes();
+  else if (folgtAuswahl && fokusAufTrefferZeile()) zeichneAllePanes(...gewaehlt);
+  else zeichneAllePanes(sch, ...ersatzZiele(sch), ...gewaehlt);
+}
+
+// 4T-003270: Wohin der Fokus eines Treffers gehört, in dieser Reihenfolge: auf
+// seine Zeile und, wenn sie in einer zugeklappten Gruppe liegt, auf deren Kopf.
+function fokusZiele(treffer) {
+  return treffer ? [zeilenSchluessel(treffer), kopfSchluessel(treffer.gruppe)] : [];
+}
+
+// 4T-003270: Wohin der Fokus geht, wenn das Element zu `sch` nicht mehr
+// gezeichnet ist: vom Ankreuzfeld auf seine Zeile bzw. den Kopf seiner Gruppe.
+function ersatzZiele(sch) {
+  const treffer = bestand.treffer.find(
+    (tr) => zeilenSchluessel(tr) === sch || auswahl.schluessel(tr) === sch,
+  );
+  if (treffer) return fokusZiele(treffer);
+  const gruppe = bestand.gruppen.find((g) => gruppenFeldSchluessel(g.gruppe) === sch);
+  return gruppe ? [kopfSchluessel(gruppe.gruppe)] : [];
 }
 
 /**
@@ -169,7 +193,7 @@ export function zeigeUmbenennung(daten) {
     ausfuehren: typeof daten.ausfuehren === 'function' ? daten.ausfuehren : null,
     abbrechen: typeof daten.abbrechen === 'function' ? daten.abbrechen : null,
   };
-  zeichneAllePanes();
+  zeichneMitGehaltenemFokus({ folgtAuswahl: false });
 }
 
 /**
@@ -184,7 +208,7 @@ export function beendeUmbenennung() {
   if (!umbenennung) return;
   umbenennung = null;
   setzeErsetzenModus(false);
-  zeichneAllePanes();
+  zeichneMitGehaltenemFokus({ folgtAuswahl: false });
 }
 
 // Der Balken lebt nur zu SEINER Liste. Ein neuer Suchlauf mit anderer Anfrage
@@ -275,7 +299,7 @@ export function setzeAuswahl(index, { fokus = false } = {}) {
   if (index < -1 || index >= bestand.treffer.length) return;
   bestand.auswahl = index;
   const treffer = bestand.treffer[index];
-  if (fokus && treffer) zeichneAllePanes(zeilenSchluessel(treffer));
+  if (fokus && treffer) zeichneAllePanes(...fokusZiele(treffer));
   else zeichneMitGehaltenemFokus();
 }
 
@@ -304,7 +328,7 @@ export function setzeErsetzenModus(an) {
   const neu = !!an;
   if (neu === ersetzenModus) return;
   ersetzenModus = neu;
-  zeichneAllePanes();
+  zeichneMitGehaltenemFokus({ folgtAuswahl: false });
 }
 
 /**
@@ -338,30 +362,42 @@ function ersetzbareTreffer() {
 // Umschalten eines Ankreuzfelds zeichnet die Liste neu, und das eben benutzte
 // Feld ist danach ein anderes DOM-Element. Der Schlüssel überlebt das
 // Neuzeichnen, also bekommt das neue Feld den Fokus darüber zurück.
-// 4T-002224: `ersatzSchluessel` greift nur, wenn das Element zu `fokusSchluessel`
-// nicht mehr gezeichnet ist; ohne `fokusSchluessel` bleibt der Fokus unberührt.
-function zeichneAllePanes(fokusSchluessel = null, ersatzSchluessel = null) {
+// 4T-002224, 4T-003270: Den Fokus bekommt der erste genannte Schlüssel, dessen
+// Element gezeichnet ist; ohne Schlüssel bleibt der Fokus unberührt.
+function zeichneAllePanes(...fokusSchluessel) {
   for (let p = 0; p < state.panes.length; p++) {
     if (state.searchResults.visibleByPane[p]) zeichne(p);
   }
-  if (!fokusSchluessel) return;
+  if (fokusSchluessel.length === 0) return;
   const els = getPaneEls(state.activePaneIndex);
   if (!els || !els.searchResultsList) return;
-  // 4T-001561: Ankreuzfelder UND Trefferzeilen tragen einen Schluessel; gesucht
-  // wird deshalb ueber das Merkmal statt ueber die Klasse. Die Schluessel-Raeume
-  // sind getrennt (Zeilen tragen ein eigenes Praefix), eine Verwechslung von
-  // Feld und Zeile ist damit ausgeschlossen.
+  // 4T-001561: Ankreuzfelder, Trefferzeilen und Gruppen-Koepfe (4T-003270) tragen
+  // einen Schluessel; gesucht wird deshalb ueber das Merkmal statt ueber die
+  // Klasse. Die Schluessel-Raeume sind getrennt (Zeilen und Koepfe tragen ein
+  // eigenes Praefix), eine Verwechslung ist damit ausgeschlossen.
   const elemente = [...els.searchResultsList.querySelectorAll('[data-schluessel]')];
-  const ziel =
-    elemente.find((el) => el.dataset.schluessel === fokusSchluessel) ||
-    elemente.find((el) => el.dataset.schluessel === ersatzSchluessel);
-  if (ziel) ziel.focus();
+  for (const sch of fokusSchluessel) {
+    const ziel = elemente.find((el) => el.dataset.schluessel === sch);
+    if (ziel) {
+      ziel.focus();
+      return;
+    }
+  }
 }
 
 // Der Schluessel einer Trefferzeile. Eigener Praefix, damit er nie mit dem
 // Schluessel des Ankreuzfelds derselben Fundstelle zusammenfaellt.
 function zeilenSchluessel(treffer) {
   return `zeile\u0000${auswahl.schluessel(treffer)}`;
+}
+
+// Die Schlüssel einer Gruppe: der ihres Kopfs und der ihres Ankreuzfelds.
+function kopfSchluessel(gruppe) {
+  return `kopf\u0000${gruppe}`;
+}
+
+function gruppenFeldSchluessel(gruppe) {
+  return `gruppe\u0000${gruppe}`;
 }
 
 // Ein Ankreuzfeld als Geschwister VOR seiner Zeile.
@@ -456,6 +492,7 @@ function baueGruppenKopf(gruppe, offen) {
   kopf.type = 'button';
   kopf.className = 'search-results-group';
   kopf.dataset.gruppe = gruppe.gruppe;
+  kopf.dataset.schluessel = kopfSchluessel(gruppe.gruppe);
   kopf.setAttribute('aria-expanded', offen ? 'true' : 'false');
 
   const caret = document.createElement('span');
@@ -473,7 +510,7 @@ function baueGruppenKopf(gruppe, offen) {
   kopf.addEventListener('click', () => {
     if (zugeklappt.has(gruppe.gruppe)) zugeklappt.delete(gruppe.gruppe);
     else zugeklappt.add(gruppe.gruppe);
-    zeichneAllePanes();
+    zeichneMitGehaltenemFokus({ folgtAuswahl: false });
   });
   return kopf;
 }
@@ -625,7 +662,7 @@ function zeichne(paneIdx) {
     if (zeigeAuswahl) {
       const gruppenTreffer = trefferDerGruppe(g);
       const zustand = auswahl.gruppenZustand(gruppenTreffer);
-      const sch = `gruppe\u0000${gruppe.gruppe}`;
+      const sch = gruppenFeldSchluessel(gruppe.gruppe);
       liste.appendChild(
         baueAnkreuzfeld({
           klasse: 'search-results-check search-results-check-group',
@@ -784,10 +821,10 @@ export function initSearchResultsPanel() {
 // 4T-002125: Status-Zeile, Balken und Beschriftungen entstehen hier per t() und
 // tragen kein i18n-Merkmal. Nach dem Sprachwechsel zeichnet das Panel sie aus
 // dem vorhandenen Bestand neu — ohne neuen Suchlauf, die Treffer bleiben. Liegt
-// der Fokus auf einer Zeile oder einem Ankreuzfeld, kehrt er über den
-// Schlüssel dorthin zurück (Muster 4T-001561).
+// der Fokus in der Liste, kehrt er über den Schlüssel auf dasselbe Element
+// zurück (Muster 4T-001561).
 function zeichneNachSprachwechsel() {
-  zeichneAllePanes(fokussierterSchluessel());
+  zeichneMitGehaltenemFokus({ folgtAuswahl: false });
 }
 
 registerSidebarPanel({

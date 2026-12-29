@@ -48,6 +48,7 @@ import {
   registriereVorgabeForm,
   waitForFrontmatterQueriesIdle,
 } from '../../src/renderer/modules/query/frontmatter-query-view.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // Die Brücke des Anzeige-Prozesses: Der Abfrage-Kanal ruft im Prüffall den echten
 // Erzeuger, damit die Naht von Container bis Antwort ohne Preload läuft.
@@ -125,10 +126,7 @@ async function bereich() {
   const abfragen = path.join(wurzel, 'Abfragen.md');
   let result = backlinksFor(abfragen);
   openRoots.add(rootForActiveFile(abfragen));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(abfragen);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(abfragen));
   expect(result.status).toBe('ready');
   return { abfragen, wurzel, root: rootForActiveFile(abfragen) };
 }

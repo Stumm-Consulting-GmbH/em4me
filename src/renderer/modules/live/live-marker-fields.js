@@ -149,7 +149,29 @@ export const calloutMarkerField = StateField.define({
 // kein Match ueber Zeilenumbruch hinaus. Klasse cm-mark-marker (gelbes
 // Hinterlegen, theme-konform in styles.css definiert).
 export const markMarkerDecoration = Decoration.mark({ class: 'cm-mark-marker' });
-export const EDITOR_MARK_RE = /(?<!\\)==([^=\n][^\n]*?)(?<!\\)==/g;
+
+// 4T-000081: Hervorhebung `==Text==` als Regex, weil kein Lezer-Knoten sie
+// kennt. Sie bleibt in ihrer Zeile und hat innen keinen Leerraum am Rand.
+const HERVORHEBUNG_RE = /(?<!\\)==(?=[^\s=])([^\n]*?)(?<![\s\\=])==/g;
+const CODE_STUECK_RE = /(?<![`\\])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g;
+
+/**
+ * Hervorhebungen eines Textes als `{ from, innenVon, innenBis, to }`. Farbe
+ * (live-marker-fields.js) und verborgene Marken lesen dieselbe Liste. Marken in
+ * einem Code-Stück zählen nicht (4T-003254).
+ */
+export function hervorhebungen(text) {
+  if (!text.includes('==')) return [];
+  const ohneCode = text.replace(CODE_STUECK_RE, (code) =>
+    code.includes('==') ? '`'.repeat(code.length) : code,
+  );
+  return [...ohneCode.matchAll(HERVORHEBUNG_RE)].map((m) => ({
+    from: m.index,
+    innenVon: m.index + 2,
+    innenBis: m.index + m[0].length - 2,
+    to: m.index + m[0].length,
+  }));
+}
 
 export function buildMarkMarkerDecorations(doc) {
   // 4T-000293: bei deaktivierter Highlight-Erweiterung bleibt `==…==` roh.
@@ -157,12 +179,8 @@ export function buildMarkMarkerDecorations(doc) {
   // R1-06 (4T-000180): geteilte Serialisierung statt eigener Voll-Doc-Kopie.
   const text = getDocText(doc);
   const ranges = [];
-  for (const m of text.matchAll(EDITOR_MARK_RE)) {
-    const innerStart = m.index + 2;
-    const innerEnd = m.index + m[0].length - 2;
-    if (innerEnd > innerStart) {
-      ranges.push(markMarkerDecoration.range(innerStart, innerEnd));
-    }
+  for (const h of hervorhebungen(text)) {
+    ranges.push(markMarkerDecoration.range(h.innenVon, h.innenBis));
   }
   return Decoration.set(ranges, true);
 }

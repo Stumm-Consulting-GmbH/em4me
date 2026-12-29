@@ -28,7 +28,11 @@ import { getPaneEls, state } from '../app/app-state.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import { ensurePanelTabActive, registerSidebarPanel } from '../sidebar-layout.js';
 import { openInPane, reportMenuStateNow } from '../tabs/tabs.js';
-import { normalizedAnchorId, scrollToAnchorAfterOpen } from '../views/anchor-navigation.js';
+import {
+  normalizedAnchorId,
+  scrollToAnchorAfterOpen,
+  sprungZielAusMarkdownVerweis,
+} from '../views/anchor-navigation.js';
 // 4T-002935 (Epic 3E-000454): Der Klick folgt der gemeinsamen Ziel-Suche,
 // derselben wie der Klick in Ansicht und Editor.
 import { folgeVerweis } from '../views/link-navigation.js';
@@ -443,9 +447,13 @@ export async function openOutgoingTarget(paneIdx, link, sourcePath) {
     // und meldete jedes Bild, jedes PDF und jeden Ordner als nicht zu öffnen.
     // R3-06/R4-09 (4T-000186): Anker normalisieren (Slug bzw. ^-Strip) und der
     // tatsaechlichen Ziel-Pane folgen.
+    // 4T-003267: Ein Markdown-Verweis springt nach derselben Regel wie sein Klick
+    // in der Ansicht (`sprungOf` in link-navigation.js).
+    const sprungZiel =
+      link.type === 'markdownLink' ? sprungZielAusMarkdownVerweis : normalizedAnchorId;
     const oeffne = async (ziel) => {
       const realPane = await openInPane(paneIdx, [ziel], { zielFolgt: !!link.anchor });
-      if (link.anchor) scrollToAnchorAfterOpen(realPane, normalizedAnchorId(link.anchor));
+      if (link.anchor) scrollToAnchorAfterOpen(realPane, sprungZiel(link.anchor));
     };
     const art = NAMENS_ARTEN.has(link.type) ? 'name' : 'pfad';
     await folgeVerweis(paneIdx, sourcePath, link.target, art, oeffne);

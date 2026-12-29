@@ -34,6 +34,7 @@ const path = require('node:path');
 
 const { isInsideArea } = require('../area/area-path.js');
 const { leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { LAGEN } = require('./record-auftrag-pruefung.js');
 const { belegPfadFuer } = require('./change-log.js');
 const { tabellenName } = require('./table-catalog.js');
@@ -58,6 +59,8 @@ const FEHLER = Object.freeze({
   // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117).
   teilPasstNicht:
     'Eine Datei gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht.',
+  // 4T-003494: `pfad` nennt die fehlende Datei.
+  teilFehlt: 'Von dieser geteilten Tabelle fehlt eine Datei.',
 });
 
 function fehler(code, angaben = {}) {
@@ -135,6 +138,9 @@ async function dateienDerTabelle({ fsp, wurzel, kopf }) {
       return fehler('teilPasstNicht', { pfad: path.join(path.dirname(kopf), datei), grund });
     return fehler('lesenFehlgeschlagen', { pfad: datei || kopf, grund });
   }
+  const unvollstaendig = teilFehltLage(bestand);
+  if (unvollstaendig !== null)
+    return fehler('teilFehlt', { pfad: path.join(path.dirname(kopf), unvollstaendig.datei) });
 
   const kartei = istKarteiForm(bestand.definition);
   const segmente = [];

@@ -128,6 +128,8 @@ function rueckfallFund(lines, bereich, text, zeiger, belegt) {
       break;
     }
   }
+  // 4T-003243: Der Zustand reist auch ausserhalb einer Flow-Sammlung weiter,
+  // solange eine Anfuehrung offen ist; ihre Folgezeilen sind Text des Skalars.
   let zustand = null;
   let blockEinzug = null;
   // Befund D1: Einzug einer ausgelassenen verschachtelten Struktur (alles tiefer
@@ -139,6 +141,7 @@ function rueckfallFund(lines, bereich, text, zeiger, belegt) {
     const line = lines[z];
     const einzug = line.length - line.trimStart().length;
     const ab = z === zeiger.z ? zeiger.spalte : 0;
+    const inAnfuehrung = Boolean(zustand && zustand.quote);
     if (z > bereich.von && offeneFlowAuslassung) {
       const { ende } = wertZeichen(line, 0, true, offeneFlowAuslassung);
       offeneFlowAuslassung = ende.ebene > 0 ? ende : null;
@@ -170,6 +173,7 @@ function rueckfallFund(lines, bereich, text, zeiger, belegt) {
     }
     let von;
     if (z === bereich.von) von = bereich.wertAb;
+    else if (inAnfuehrung) von = 0;
     else {
       if (istLeerOderKommentar(line)) continue;
       if (!flow) {
@@ -192,12 +196,12 @@ function rueckfallFund(lines, bereich, text, zeiger, belegt) {
       }
       von = flow ? 0 : line.match(/^\s*(?:-(?:\s+|$))?/)[0].length;
     }
-    if (!flow && BLOCK_KOPF_RE.test(line.slice(von).trim())) {
+    if (!flow && !inAnfuehrung && BLOCK_KOPF_RE.test(line.slice(von).trim())) {
       blockEinzug = z === bereich.von ? 0 : einzug;
       continue;
     }
     const { info, ende } = wertZeichen(line, von, flow, zustand);
-    if (flow) zustand = ende;
+    zustand = flow || ende.quote ? ende : null;
     if (z < zeiger.z) continue;
     const treffer = trefferInZeile(line, text, info, {
       ab: Math.max(von, ab),
@@ -221,13 +225,16 @@ function rueckfallFund(lines, bereich, text, zeiger, belegt) {
 // nur am Wert-Anfang, also als erstes Nicht-Leerzeichen ab `von` und in einer
 // Flow-Sammlung nach `[`, `{` oder `,`; ueberall sonst ist es Text
 // (`Peter's [[Alt]]` ist ein Skalar ohne Anfuehrungszeichen). `zustand` traegt
-// Klammer-Ebene und Wert-Erwartung einer Flow-Sammlung ueber Zeilen hinweg.
+// Klammer-Ebene und Wert-Erwartung einer Flow-Sammlung ueber Zeilen hinweg,
+// seit 4T-003243 dazu eine offene Anfuehrung: Ein Verweis auf der
+// Fortsetzungszeile galt bis dahin als Wert ohne Anfuehrungszeichen, und ein
+// neuer Name mit Apostroph machte den Kopf-Block ungueltig.
 function wertZeichen(line, von, flow, zustand) {
   const info = new Array(line.length).fill(null);
-  let quote = null;
+  let quote = (zustand && zustand.quote) || null;
   let ebene = zustand ? zustand.ebene : 0;
   let erwarteWert = zustand ? zustand.erwarteWert : true;
-  let skalarVon = null;
+  let skalarVon = quote === null ? null : von;
   for (let p = von; p < line.length; p++) {
     const c = line.charAt(p);
     if (quote !== null) {
@@ -266,7 +273,7 @@ function wertZeichen(line, von, flow, zustand) {
     }
     info[p] = { quote: null, ebene, skalarVon };
   }
-  return { info, ende: { ebene, erwarteWert } };
+  return { info, ende: { ebene, erwarteWert, quote } };
 }
 
 // Die erste Stelle von `text` ab `opt.ab`, die ganz in einem Skalar des Werts

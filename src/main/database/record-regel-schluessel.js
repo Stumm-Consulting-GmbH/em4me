@@ -67,6 +67,7 @@ const { schluesselKey } = require('../../shared/database/record-schluessel.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { ART_ANLEGEN, ART_AENDERN, ART_LOESCHEN } = require('./record-auftrag-pruefung.js');
 const { datensatzVon } = require('./record-auftrag-plan.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { wertIn } = require('./record-regel-hilfen.js');
 const { REGEL_LAGEN, regelBefund } = require('./record-regeln.js');
 
@@ -258,6 +259,18 @@ function befundFuer(bewertet, form, imBestand, imAuftrag) {
   return null;
 }
 
+// 4T-003494: Fehlt der Tabelle eine Datei, lässt sich nicht prüfen, ob ein neuer
+// Schlüssel darin schon vergeben ist. Ein Schlüssel, der gleich bleibt, zählt
+// nicht; das Anlegen hält schon vor den Regeln an (`record-auftrag-teile.js`).
+function befundOhneDatei({ schritt, beruehrt }, bestand) {
+  if (!beruehrt || schritt.anweisung.art !== ART_AENDERN) return null;
+  const fehlt = teilFehltLage(bestand);
+  if (fehlt === null) return null;
+  const { position, tabelle } = schritt.anweisung;
+  const angaben = { position, tabelle, id: schritt.id, zieltabelle: tabelle, datei: fehlt.datei };
+  return regelBefund(REGEL_LAGEN.teilFehlt, angaben);
+}
+
 // Prüft die Schritte einer Tabelle des Auftrags.
 function pruefeTabelle(bestand, schritte, ersetzungen) {
   const form = schluesselForm(bestand);
@@ -269,6 +282,11 @@ function pruefeTabelle(bestand, schritte, ersetzungen) {
   const imAuftrag = new Map();
   const befunde = [];
   for (const eintrag of bewertet) {
+    const ohneDatei = befundOhneDatei(eintrag, bestand);
+    if (ohneDatei !== null) {
+      befunde.push(ohneDatei);
+      continue;
+    }
     if (!eintrag.pruefen) continue;
     const befund = befundFuer(eintrag, form, imBestand, imAuftrag);
     if (befund !== null) befunde.push(befund);

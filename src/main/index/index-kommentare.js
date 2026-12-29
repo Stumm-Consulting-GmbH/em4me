@@ -22,8 +22,10 @@
 // (index-schalter.js): gesetzt beim Start (ipc/index-views.js) und bei jedem
 // Umlegen der Erweiterungen (ipc/settings-verteilung.js). Er bestimmt nur noch
 // die Regeln der Sonder-Blöcke; ob Kommentare entfallen, hängt seit
-// 4T-003046 nicht mehr an ihm, ein Umlegen von «Private Kommentare» baut den
-// Index deshalb nicht mehr neu auf.
+// 4T-003046 nicht mehr an ihm. Seit 4T-003267 bildet der Index mit demselben
+// Zerleger die Sprungziele der Überschriften (index-anker.js). Einige
+// Erweiterungen ändern sie (shared/markdown/anker-erweiterungen.js); das Umlegen
+// einer davon baut den Index neu auf, das der übrigen nicht (`regelSchluessel`).
 //
 // **Der Kopf-Block bleibt roh**, wie in der Anzeige (`fm.body`): Ein `%%` in
 // einem Eigenschafts-Wert ist dort Text.
@@ -36,6 +38,9 @@ const {
   zellTextMitGeleertenKommentaren,
 } = require('../../shared/markdown/plugins/comments-geleert.js');
 const { stripPercentComments } = require('../../shared/markdown/plugins/comments.js');
+const { ANKER_NEUTRAL } = require('../../shared/markdown/anker-erweiterungen.js');
+
+const ankerNeutral = new Set(ANKER_NEUTRAL);
 
 let deaktiviert = new Set();
 let zerlegerModul = null;
@@ -46,6 +51,22 @@ let regelZaehler = 0;
 /** Stand der gesetzten Erweiterungen, für gemerkte Ergebnisse. */
 function regelStand() {
   return regelZaehler;
+}
+
+/**
+ * Die abgeschalteten Erweiterungen, die den Anker einer Überschrift ändern
+ * können, als Text; über Programmstarts hinweg vergleichbar (anders als
+ * `regelStand`). Er steht als `ankerRegel` am Index und in seiner Ablage
+ * (4T-003267). Ausgelassen wird nur, was als neutral geführt ist; eine
+ * unbekannte Kennung zählt mit.
+ *
+ * @returns {string}
+ */
+function regelSchluessel() {
+  return [...deaktiviert]
+    .filter((id) => !ankerNeutral.has(id))
+    .sort()
+    .join(',');
 }
 
 /**
@@ -75,6 +96,11 @@ function setzeKommentarRegel(effektivDeaktiviert) {
   if (zerlegerModul) zerlegerModul.configureExtensions([...deaktiviert]);
 }
 
+/**
+ * Der Zerleger der Anzeige nach dem gesetzten Stand, geladen beim ersten Bedarf.
+ *
+ * @returns {object} markdown-it-Instanz.
+ */
 function zerleger() {
   if (!zerlegerModul) {
     zerlegerModul = require('../../shared/markdown/markdown.js');
@@ -206,6 +232,7 @@ module.exports = {
   feldTextOhneKommentare,
   kommentareAusblenden,
   kommentarSperre,
+  regelSchluessel,
   regelStand,
   setzeKommentarRegel,
   stelleCodeFrageSicher,

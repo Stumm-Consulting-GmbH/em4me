@@ -148,9 +148,9 @@ function buildMenu(win, state, actions) {
     viewMode,
     // 4T-002024 (Epic 3E-000192): seither der gemeldete Wert statt fest false.
     // Die beiden Diagramm-Einträge müssen im nicht änderbaren Dokument «nicht
-    // wählbar» sein. Kein anderer Menü-Eintrag liest das Feld; die drei
-    // Bedingungen, die es sonst lesen, sind menüfrei (Wächter in
-    // test/unit/diagramm-menue-ort.test.js).
+    // wählbar» sein; seit 4T-002843 ebenso die schreibenden Befehle der
+    // Kanban-Tafel. Welche Einträge das Feld lesen dürfen, hält der Wächter in
+    // test/unit/diagramm-menue-ort.test.js fest.
     editMode: !!(state && state.editMode),
     hasArea: !!(state && state.hasArea),
     hasBook: !!(state && state.hasBook),
@@ -263,10 +263,7 @@ function buildMenu(win, state, actions) {
     areaName: null,
   };
   const variantsSubmenu = [
-    {
-      label: t('menu.view.sidebarLayoutStandard'),
-      click: send('menu:resetSidebarLayout'),
-    },
+    { label: t('menu.view.sidebarLayoutStandard'), click: send('menu:resetSidebarLayout') },
   ];
   if (variantsState.global.length > 0) {
     variantsSubmenu.push({ type: 'separator' });
@@ -1353,6 +1350,12 @@ function buildMenu(win, state, actions) {
             type: 'checkbox',
             checked: !!(state && state.focusMode),
             accelerator: acc('view.toggleFocusMode'),
+            // 4T-003288: Das Kürzel bleibt im Menü sichtbar, wird aber nicht beim
+            // System angemeldet. Der Tastendruck erreicht so immer zuerst den
+            // Anzeige-Prozess, wo der Ereignis-Block bei Fokus darin seine
+            // Filter öffnet; außerhalb des Blocks führt der Kürzel-Verteiler
+            // (app-commands.js) den Fokus-Modus wie bisher aus.
+            registerAccelerator: false,
             enabled: avail('view.toggleFocusMode'),
             click: send('menu:toggleFocusMode'),
           }),

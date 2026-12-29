@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 const { oeffneEinstellungsSeite } = require('../helpers/eingabe');
 const { SEL } = require('../helpers/selectors');
 
@@ -116,7 +116,7 @@ async function paletteTreffer(page, text) {
 // Workflow-Datei, sie steht also in jener Liste (Befund des
 // Epic-Abschluss-Tests vom 2026-10-23).
 async function fangeMenue(app, page) {
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   const fensterId = await hauptLesen(fenster, (w) => w.id);
   await hauptSenden(
     app,

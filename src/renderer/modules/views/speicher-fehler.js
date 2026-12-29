@@ -14,8 +14,8 @@ import { api } from '../app/api.js';
 let umgebung = null;
 
 // `u`: { zustand, withDialog, showStatusbarHint, renderTabbar, updateWindowTitle,
-// persistState }; `zustand()` liefert `state` aus app-state.js, die übrigen
-// rufen die gleichnamigen Funktionen.
+// persistState, reloadFile }; `zustand()` liefert `state` aus app-state.js, die
+// übrigen rufen die gleichnamigen Funktionen.
 export function verdrahteSpeicherFehler(u) {
   umgebung = u;
 }
@@ -118,6 +118,90 @@ export async function frageBereichFehlt(tab, wege) {
   if (wahl === 'retry') return wege.saveTab(ort.paneIdx, ort.tabIdx);
   if (wahl === 'saveAs') return wege.saveTabAs(ort.paneIdx, ort.tabIdx);
   return false;
+}
+
+// 4T-003504: Ausgang des Schreibens, wenn der Anwender im Dialog «Sicherung
+// nicht möglich» den Weg «Speichern unter…» gewählt hat. Geschrieben ist nichts.
+export const SPEICHERN_UNTER = Symbol('speichernUnter');
+
+// 4T-003504: Die Gründe, zu denen es einen eigenen Satz gibt. Ein Wert von
+// außen wählt nie selbst einen Schlüssel.
+export function sicherungsGrund(antwort) {
+  return ['defekt', 'gesperrt'].find((g) => antwort && g === antwort.grund) || 'sonstig';
+}
+
+// Die Rückfragen, die vor dem Schreiben stehen können, in der Reihe des Pfads:
+// der Zusammenstoß mit einem fremden Stand (4T-000945, 4T-002876) und die
+// Sicherung, die nicht gelingt (4T-003504). Beide können einander folgen.
+//
+// Zusammenstoß: «Eigene Version behalten» gilt nur gegen den Stand, der beim
+// Erscheinen des Dialogs vorlag (`res.vorgefunden`). Ist danach etwas
+// dazugekommen, meldet der Hauptprozess erneut einen Zusammenstoß, und der
+// Dialog erscheint noch einmal, nun mit dem Grund (`erneut`). Fehlt der
+// vorgefundene Stand, weist der Hauptprozess ab (`force-ohne-stand`).
+//
+// Sicherung: Der Hauptprozess hat nicht geschrieben, weil er den Stand, der
+// verloren ginge, nicht weglegen konnte. «Ohne Sicherung speichern»
+// wiederholt genau den abgewiesenen Aufruf mit `ohneSicherung`, nach «Eigene
+// Version behalten» also gegen den dort gezeigten Stand; liegt inzwischen ein
+// anderer vor, ist das wieder ein Zusammenstoß. Die Antwort gilt nie
+// stillschweigend für einen anderen fremden Stand. «Abbrechen» lässt Text und
+// Markierung, wie sie sind.
+//
+// Jede Runde verlangt eine Antwort des Anwenders; eine Schleife ohne ihn gibt
+// es nicht. Liefert `{ res, geschrieben }` zum Weiterarbeiten oder `{ ende }`
+// mit dem Ergebnis des Speicherns (false oder `SPEICHERN_UNTER`).
+export async function klaereVorDemSchreiben(tab, ersteAntwort, ersterText) {
+  let res = ersteAntwort;
+  let geschrieben = ersterText;
+  let erneut = false;
+  let gezeigt;
+  while (res && (res.reason === 'conflict' || res.reason === 'sicherung')) {
+    if (res.reason === 'conflict') {
+      const angabe = { detail: tab.path, erneut };
+      const choice = await umgebung.withDialog(() => api.confirmConflict(angabe));
+      if (choice !== 'keepOurs') {
+        // Neu laden: Der eigene Puffer weicht dem fremden Stand. Der Dialog
+        // ist bereits beantwortet, deshalb ohne zweite Rückfrage.
+        await umgebung.reloadFile(tab.path, { alreadyConfirmed: true });
+        return { ende: false };
+      }
+      // Geschrieben ist dann der Text dieses Aufrufs; die überschriebene
+      // fremde Fassung sichert der Hauptprozess vorher in der Historie.
+      gezeigt = res.vorgefunden;
+      geschrieben = tab.content;
+      res = await api.saveFile(tab.path, geschrieben, { expected: gezeigt, force: true });
+      erneut = true;
+      continue;
+    }
+    const angabe = { pfad: tab.path, grund: sicherungsGrund(res), fremd: res.fremd === true };
+    const wahl = await umgebung.withDialog(() => api.showBackupFailed(angabe));
+    if (wahl !== 'ohne' || !findeReiterOrt(tab)) {
+      return { ende: wahl === 'saveAs' ? SPEICHERN_UNTER : false };
+    }
+    geschrieben = tab.content;
+    res = erneut
+      ? await api.saveFile(tab.path, geschrieben, {
+          expected: gezeigt,
+          force: true,
+          ohneSicherung: true,
+        })
+      : await speichereGegenStand(tab, geschrieben, { ohneSicherung: true });
+  }
+  return { res, geschrieben };
+}
+
+// Die beiden Ausgänge des Schreibens, die einen Dialog oder einen weiteren Weg
+// nach der Freigabe der Speicher-Reihe verlangen, weil «Speichern unter…» und
+// «Erneut versuchen» sich wieder in sie einreihen. Jedes andere Ergebnis geht
+// unverändert zurück. Gilt für «Speichern» wie für «Speichern unter» auf eine
+// Datei des eigenen Dokuments (4T-003504): Kein innerer Ausgang ist ein
+// Ergebnis für die Aufrufer, die ein Ja oder Nein erwarten.
+export function loeseAusgang(ergebnis, tab, wege) {
+  if (ergebnis === BEREICH_FEHLT) return frageBereichFehlt(tab, wege);
+  if (ergebnis !== SPEICHERN_UNTER) return ergebnis;
+  const ort = findeReiterOrt(tab);
+  return ort ? wege.saveTabAs(ort.paneIdx, ort.tabIdx) : false;
 }
 
 // 4T-003204 (Entscheidung zu T4): Bei fehlendem Bereichs-Ordner liegt die

@@ -31,7 +31,7 @@ Benvenuto nel manuale di EM4me. Questa pagina di panoramica è il punto di ingre
 
 - [Liste di attività](tasks.md) — liste di attività con stati standard ed estesi.
 - [Promemoria](reminders.md) — momenti di avviso sulle attività con ⏰: dialogo di notifica e di recupero in tutte le finestre con la provenienza, elenco promemoria; l'avviso funziona solo con l'applicazione in esecuzione.
-- [Eventi](events.md) — appuntamenti, compleanni e anniversari nel documento: blocco eventi con differenze di tempo scaglionate, traguardi, filtri e quattro viste, aggregazione tramite frontmatter, collegamenti.
+- [Eventi](events.md) — appuntamenti, compleanni e anniversari nel documento: blocco eventi con differenze di tempo scaglionate, traguardi, filtri e sei viste, aggregazione tramite frontmatter, collegamenti.
 - [Sistemi di calendario](custom-calendars.md) — cronologie liberamente definibili per area: blocchi con calendari paralleli, livelli con cinque tipi di relazione, epoche, conversione, modelli forniti, sintassi dei valori nel documento e selettore.
 
 ## Metadati, dati e query

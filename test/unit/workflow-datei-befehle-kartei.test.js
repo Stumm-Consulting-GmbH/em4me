@@ -205,7 +205,8 @@ function welt({
   const auftraege = [];
   const gezaehlt = {
     fuehreAuftragAus: (wurzel, auftrag, ...rest) => {
-      auftraege.push({ auftrag, zusatz: rest.length });
+      const automatisch = rest.length > 0 && rest[0].automatisch === true;
+      auftraege.push({ auftrag, zusatz: rest.length, automatisch });
       if (schnittstelleWirft) throw new TypeError('Schnittstelle kaputt');
       return schnittstelle.fuehreAuftragAus(wurzel, auftrag, ...rest);
     },
@@ -525,7 +526,7 @@ describe('delete einer Karteikarte über die Weiche (AK2)', () => {
       effect: { kind: 'trashed', paths: [w.ada], via: 'disk' },
     });
     expect(w.auftraege.map((a) => a.auftrag.anweisungen[0].art)).toEqual(['delete']);
-    expect(w.auftraege[0].zusatz).toBe(1);
+    expect(w.auftraege[0]).toMatchObject({ zusatz: 1, automatisch: true });
     const kette = await belegeDesDatensatzes(w.autoren, 'r-00001');
     expect(kette.belege.map((b) => b.art)).toEqual([ART_DELETE]);
     expect(w.da('Autoren/Ada.md')).toBe(false);
@@ -595,7 +596,7 @@ describe('copy einer Karteikarte über die Weiche (AK3)', () => {
     expect(kopfVon(w.lies('Autoren/Ada.md'))).toContain('db-record: r-00001');
     const belege = await belegeVon(w.abs('Autoren/Ada 2.md'));
     expect(belege.map((b) => [b.art, b.id])).toEqual([[ART_CREATE, 'r-00003']]);
-    expect(w.auftraege[0].zusatz).toBe(1);
+    expect(w.auftraege[0]).toMatchObject({ zusatz: 1, automatisch: true });
     // Die Lauf-Marke trägt die neue Karte mit ihrem Inhalt: Kein Ereignis-Workflow.
     const marke = w.gemerkt.find((m) => m.pfad === w.abs('Autoren/Ada 2.md'));
     expect(marke).toBeDefined();
@@ -649,6 +650,15 @@ describe('copy einer Karteikarte über die Weiche (AK3)', () => {
     } finally {
       fehler.mockRestore();
     }
+  });
+
+  it('4T-003456: eine Karteikarte ohne UTF-8 wird nicht kopiert', async () => {
+    const w = welt();
+    w.schreibe('Autoren/Ada.md', Buffer.from(`${ADA}\nÖl\n`, 'latin1'));
+    const res = await w.lauf('copy', ['Autoren/Ada.md', 'Autoren/Ada 2.md']);
+    expect(res).toEqual({ ok: false, code: 'keinUtf8', detail: { path: 'Autoren/Ada.md' } });
+    expect(w.da('Autoren/Ada 2.md')).toBe(false);
+    expect(w.lies('Autoren/Autoren.md')).toBe(AUTOREN);
   });
 
   it('ein belegter Name ist targetExists, ohne freie Nummer', async () => {

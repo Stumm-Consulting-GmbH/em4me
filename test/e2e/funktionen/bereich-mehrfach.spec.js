@@ -25,7 +25,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, oeffneDokumentImFenster } = require('../helpers/app');
-const { hauptSenden, hauptLesen, hauptModulPfad } = require('../helpers/haupt-zugriff');
+const {
+  fensterGriff,
+  hauptSenden,
+  hauptLesen,
+  hauptModulPfad,
+} = require('../helpers/haupt-zugriff');
 
 const BASIS = path.resolve(__dirname, '..', '..', 'fixtures', 'smoke', 'basis.md');
 const NACHFRAGE_TITEL = 'Bereich läuft bereits';
@@ -216,7 +221,7 @@ test.describe('BM-01: Nachfrage und zweite Applikation auf demselben Ordner (4T-
 
       // Menü-Weg (Ordner-Dialog) und Zuletzt-Liste zeigen dieselbe Nachfrage
       // (jeweils Abbrechen).
-      const basisFenster = await app.browserWindow(page);
+      const basisFenster = await fensterGriff(app, page);
       await hauptSenden(basisFenster, (w) => w.webContents.send('menu:openArea'));
       await expect.poll(async () => (await fragen(app)).length).toBe(2);
       await zuletztEintragKlicken(app, 'basis', dir);

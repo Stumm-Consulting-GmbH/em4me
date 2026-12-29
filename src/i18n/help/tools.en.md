@@ -11,8 +11,8 @@ The linter subtly marks ten typical issues in the editor (Source, Split and Live
 | Bare URL | `See https://example.org for details.` | `See [example](https://example.org) for details.` |
 | Empty link text | `[](https://example.org)` | `[Example](https://example.org)` |
 | Missing alt text | `![](image.png)` | `![Architecture sketch](image.png)` |
-| Wiki link without target | `[[Typo-name]]` | `[[Project plan]]` (existing file) |
-| Broken wiki anchor | `[[Project plan#Missing]]` | `[[Project plan#Milestones]]` (existing anchor) |
+| Link or embed without target | `[[Typo-name]]`, `![[missing.png]]`, `[Text](missing.md)` | `[[Project plan]]` (existing file) |
+| Broken anchor | `[[Project plan#Missing]]`, `[Text](<Project plan.md#missing>)` | `[[Project plan#Milestones]]` (existing anchor) |
 | Name matches several files | `[[Minutes]]` (`Project-A/Minutes.md` and `Project-B/Minutes.md` in the area) | `[[Project-A/Minutes]]` (path in the link) |
 | Ambiguous record name | `[[Personen#^Anna Muster]]` (two records with this display form) | `[[Personen#^r-00042]]` (identifier of the intended record) |
 | Block anchor hides a record | `[[Personen#^Bert]]` (block anchor `^Bert` in the table file) | `[[Personen#^r-00002]]` (identifier of the record) |

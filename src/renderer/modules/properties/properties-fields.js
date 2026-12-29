@@ -7,7 +7,7 @@
 import { t } from '../../i18n.js';
 import { api } from '../app/api.js';
 import { getPaneEls, state } from '../app/app-state.js';
-import { teileHinweis } from '../app/teil-zustand.js';
+import { leseStandVon, teileHinweis } from '../app/teil-zustand.js';
 import { isAllEmpty } from '../views/views.js';
 // 4T-001156: Öffnen eines Verweis-Ziels über den Wiki-Link-Weg.
 import { activateLink } from '../views/link-navigation.js';
@@ -229,11 +229,7 @@ function zeichneProperties(paneIdx) {
     for (const el of bedienung) el.disabled = true;
     if (els.propertiesAddBtn) {
       els.propertiesAddBtn.disabled = true;
-      els.propertiesAddBtn.title = teileHinweis(
-        { fehlend: tab.fehlendeTeile, ausgelassen: tab.ausgelasseneTeile },
-        t,
-        api.basename,
-      ).text;
+      els.propertiesAddBtn.title = teileHinweis(leseStandVon(tab), t, api.basename).text;
     }
   }
 }

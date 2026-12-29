@@ -6,6 +6,7 @@
   "templates.noFolder": "Aucun dossier de modèles configuré.",
   "templates.folderMissing": "Le dossier de modèles configuré est illisible.",
   "templates.readFailed": "Le modèle n'a pas pu être lu.",
+  "templates.notUtf8": "Le modèle n'est pas en UTF-8 et ne peut pas être utilisé. Enregistrez-le en UTF-8 dans un autre programme.",
   "templates.newFile.title": "Nouveau fichier à partir d'un modèle",
   "templates.newFile.description": "Nom du nouveau fichier ; '/' crée une sous-page.",
   "templates.newFile.placeholder": "Nom de fichier",

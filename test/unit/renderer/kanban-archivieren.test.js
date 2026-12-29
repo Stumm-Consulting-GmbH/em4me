@@ -402,7 +402,7 @@ describe('Ohne Wahl und im nicht änderbaren Dokument (4T-001906, AK7)', () => {
 // --- Verdrahtung über alle Zugänge ------------------------------------------------------
 
 describe('Kommando «Karte auf der Tafel archivieren» über alle Zugänge (4T-001906, AK9)', () => {
-  it('steht in der Registry, ohne Vorgabe-Kürzel, verfügbar an der offenen Tafel', () => {
+  it('steht in der Registry, ohne Vorgabe-Kürzel, verfügbar an der änderbaren Tafel', () => {
     const { COMMANDS } = cjs('../../../src/shared/commands/commands.js');
     const cmd = COMMANDS.find((c) => c.id === 'kanban.archiveCard');
     expect(cmd).toMatchObject({
@@ -410,7 +410,7 @@ describe('Kommando «Karte auf der Tafel archivieren» über alle Zugänge (4T-0
       labelKey: 'command.kanban.archiveCard',
       menu: true,
       editorScoped: false,
-      availability: 'tafelKarte',
+      availability: 'tafelAenderbar',
     });
   });
 

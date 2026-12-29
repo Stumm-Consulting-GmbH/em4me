@@ -33,6 +33,7 @@ import {
 } from '../../src/main/backlinks.js';
 import { BESTAND_ZEITLIMIT, SCHWER_ZEITLIMIT } from '../zeitlimits.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 // 4T-002035 (Epic 3E-000260): Anzeige-Name eines Abfrage-Treffers aus der
 // Herkunft seiner Zeile in der Ergebnismenge.
 import { displayName } from '../../src/shared/query/result-display.js';
@@ -64,10 +65,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey) {
   let result = backlinksFor(activeFile, ownerKey);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey));
   return result;
 }
 
@@ -690,10 +688,7 @@ describe('backlinks.js — Bereichsweiter Index (4T-000347)', () => {
   async function indexForArea(activeFile, areaRoot) {
     let result = backlinksFor(activeFile, undefined, areaRoot);
     openRoots.add(rootForActiveFile(activeFile, areaRoot));
-    for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      result = backlinksFor(activeFile, undefined, areaRoot);
-    }
+    result = await bisIndexSteht(result, () => backlinksFor(activeFile, undefined, areaRoot));
     return result;
   }
 
@@ -867,10 +862,7 @@ describe('backlinks.js — Bild-Vorschlaege der Canvas-Karte (4T-001748)', () =>
   async function indexForArea(activeFile, areaRoot) {
     let result = backlinksFor(activeFile, undefined, areaRoot);
     openRoots.add(rootForActiveFile(activeFile, areaRoot));
-    for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      result = backlinksFor(activeFile, undefined, areaRoot);
-    }
+    result = await bisIndexSteht(result, () => backlinksFor(activeFile, undefined, areaRoot));
     return result;
   }
 
@@ -932,10 +924,7 @@ describe('backlinks.js — Bild-Vorschlaege der Canvas-Karte (4T-001748)', () =>
 describe('4T-001742: zwei Bereichs-Halter derselben Wurzel', () => {
   async function bereit(datei, wurzel) {
     let lage = tagsFor(datei, undefined, wurzel);
-    for (let i = 0; i < 500 && lage.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      lage = tagsFor(datei, undefined, wurzel);
-    }
+    lage = await bisIndexSteht(lage, () => tagsFor(datei, undefined, wurzel));
     return lage.status;
   }
   // 4T-002885: Baut dieser Aufruf den Index ab, schreibt das Programm den

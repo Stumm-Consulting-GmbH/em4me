@@ -80,6 +80,7 @@
   "query.syntax.havingWithoutGroupBy": "Query non valida: HAVING verifica gruppi ed è ammesso solo insieme a GROUP BY; usare WHERE per filtrare i singoli risultati",
   "query.syntax.havingUngrouped": "Query non valida: in HAVING '{name}' non è né in GROUP BY né in una funzione di aggregazione; usare WHERE per filtrare i singoli risultati",
   "query.syntax.placeholderPosition": "Query non valida: un segnaposto ($name) può comparire solo in WHERE o HAVING (posizione {pos})",
+  "query.syntax.eventsFilesOnly": "Query non valida: gli eventi vengono letti dai file; BLOCKS, TASKS e RECORDS non sono possibili qui",
   "query.group.none": "(senza valore)",
   "query.tasks.count.one": "1 attività",
   "query.tasks.count.other": "{n} attività",

@@ -31,7 +31,7 @@ const {
   effectiveDisabledSet,
 } = require('../../shared/extensions/extensions-core');
 const { setzeDatensatzErfassung } = require('../index/index-schalter.js');
-const { setzeKommentarRegel } = require('../index/index-kommentare.js');
+const { regelSchluessel, setzeKommentarRegel } = require('../index/index-kommentare.js');
 // 4T-002449 (Epic 3E-000378): Schalter-Stand des Funktions-Katalogs im
 // Haupt-Prozess (Abfragen rechnen hier).
 const { setDisabledFunctionExtensions } = require('../../shared/query/query-functions.js');
@@ -60,6 +60,17 @@ const VERTEIL_SCHLUESSEL = [
   'kanban.archivZeitstempel',
   'kanban.archivObergrenze',
   'kanban.datumTagesnotiz',
+  // 4T-003294 (Epic 3E-000504): Schalter «Bisheriges Verhalten» der Ereignisse.
+  'eventsLegacy.spanDiff',
+  'eventsLegacy.zeroParts',
+  'eventsLegacy.leapDay',
+  'eventsLegacy.timelineList',
+  'eventsLegacy.dashboard',
+  'eventsLegacy.calendar',
+  'eventsLegacy.softEndCheck',
+  'eventsLegacy.colors',
+  'eventsLegacy.links',
+  'eventsLegacy.gantt',
   'language',
   'taskStates',
   'bookmarksTree',
@@ -147,6 +158,27 @@ function createSettingsVerteilung(deps) {
         if (!w.isDestroyed()) w.webContents.send('kanbanAnzeige:changed', meldung);
       }
       applyMenuToAllWindows();
+    }
+    // 4T-003294 (Epic 3E-000504): Schalter «Bisheriges Verhalten» der
+    // Ereignisse (Liste in src/shared/events/events-legacy.js) an alle Fenster,
+    // auch an den Sender, der einen unveränderten Wert übergeht. Die Schlüssel
+    // stehen einzeln da wie bei der Kanban-Tafel; ein Menü hängt nicht daran.
+    if (
+      key === 'eventsLegacy.spanDiff' ||
+      key === 'eventsLegacy.zeroParts' ||
+      key === 'eventsLegacy.leapDay' ||
+      key === 'eventsLegacy.timelineList' ||
+      key === 'eventsLegacy.dashboard' ||
+      key === 'eventsLegacy.calendar' ||
+      key === 'eventsLegacy.softEndCheck' ||
+      key === 'eventsLegacy.colors' ||
+      key === 'eventsLegacy.links' ||
+      key === 'eventsLegacy.gantt'
+    ) {
+      const meldung = { schluessel: key, wert: value };
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send('eventsLegacy:changed', meldung);
+      }
     }
     // M-08 (4T-000185): Sprachwechsel an alle anderen offenen Fenster
     // verteilen — vorher wirkte er nur im ausloesenden Fenster, die
@@ -263,11 +295,16 @@ function createSettingsVerteilung(deps) {
       // wirksamen Stand der Erweiterungen (Regeln der Sonder-Blöcke).
       // 4T-003046 (Story 4S-000127, AK10): Kommentare entfallen im Index in
       // jedem Arbeitsmodus; das Umlegen von «Private Kommentare» löst deshalb
-      // keinen Neuaufbau mehr aus.
+      // keinen Neuaufbau aus.
+      // 4T-003267: Einige Erweiterungen ändern die Sprungziele der
+      // Überschriften (etwa «attributes» die eigene Kennung). Nur ihr Umlegen
+      // ändert den Schlüssel und baut neu auf, zusammen mit dem
+      // Datensatz-Schalter genau einmal.
+      const regelVorher = regelSchluessel();
       setzeKommentarRegel(effectiveDisabledSet(value));
-      if (setzeDatensatzErfassung(isExtensionEnabled('database', value))) {
-        alleIndizesNeuAufbauen();
-      }
+      const regelNeu = regelSchluessel() !== regelVorher;
+      const bestandNeu = setzeDatensatzErfassung(isExtensionEnabled('database', value));
+      if (regelNeu || bestandNeu) alleIndizesNeuAufbauen();
     }
     // 4T-000298 (Epic 3E-000053): Schalt-Zustand der EXTERNEN Erweiterungen an
     // alle Fenster broadcasten (auch an den Sender — der Empfangspfad laedt

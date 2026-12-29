@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron, test, expect } = require('@playwright/test');
 const { SEL } = require('./selectors');
-const { hauptSenden, hauptLesen } = require('./haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('./haupt-zugriff');
 // 4T-001101: Zustands-Anteil der Profil-Vorbelegung aus der einen Quelle.
 const { schreibeProfilVorbelegung } = require('../../../scripts/profil-vorbelegung.js');
 // 4T-002759: Sperre gegen Starts am Bildschirm des Rechners.
@@ -230,7 +230,7 @@ async function warteAufDateiArgument(page, dateiname) {
  * (src/main/app/startup.js); die Oberfläche öffnet sie in `onOpenExternal`
  * (src/renderer/modules/app/app-broadcasts.js) über `openInPane`. Genau diese
  * Nachricht geht hier an das Fenster der Seite, benannt über
- * `app.browserWindow(page)` statt über eine Fenster-Position.
+ * `fensterGriff(app, page)` statt über eine Fenster-Position.
  *
  * **Genau einmal, nach der Bereitschaft.** Die Nachricht ist nicht idempotent:
  * Zwei überlappende Sendungen legen zwei Einträge derselben Datei an
@@ -246,7 +246,7 @@ async function warteAufDateiArgument(page, dateiname) {
 async function oeffneDokumentImFenster(app, page, pfade) {
   const liste = Array.isArray(pfade) ? pfade : [pfade];
   await warteAufRendererBereit(page);
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   const fensterId = await hauptLesen(fenster, (w) => w.id);
   await hauptSenden(
     app,

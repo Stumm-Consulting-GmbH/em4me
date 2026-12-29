@@ -57,8 +57,17 @@ const NEU = ['chart.insert', 'chart.edit'];
 // Dateikopf und ist nach seiner Story nur in einer änderbaren Präsentation
 // verfügbar (Bedingung praesentationAenderbar). Die Wächter unten prüfen
 // weiterhin, dass kein Bestands-Eintrag still dem Feld folgt.
-const SPAETER_MIT_EDITMODE = ['presentation.gestaltung'];
-const EDITMODE_BEDINGUNGEN_SPAETER = ['praesentationAenderbar'];
+// 4T-002843 (Epic 3E-000499): Dazu die schreibenden Befehle der Kanban-Tafel
+// mit Menü-Eintrag (Bedingung tafelAenderbar); im Lese-Zustand bewirkten sie
+// nichts.
+const TAFEL_SCHREIBEND = [
+  'kanban.addCard',
+  'kanban.archiveCard',
+  'kanban.addColumn',
+  'kanban.boardSettings',
+];
+const SPAETER_MIT_EDITMODE = ['presentation.gestaltung', ...TAFEL_SCHREIBEND];
+const EDITMODE_BEDINGUNGEN_SPAETER = ['praesentationAenderbar', 'tafelAenderbar'];
 const MARKE_UNTERMENUE = "submenuOrNull('menu.view.chart', [";
 const MARKE_CANVAS = "submenuOrNull('menu.view.canvasEdit', [";
 const MARKE_BEARBEITEN = "label: t('menu.view.edit'),";
@@ -420,7 +429,10 @@ describe('Diagramm: das echte editMode ändert keinen anderen Menü-Eintrag (4T-
   ZUSTAENDE.push({ viewMode: 'source', hasActiveTab: true, leeresDokument: true });
 
   it('am gebauten Baum: jeder andere Eintrag hat mit und ohne Bearbeiten dieselbe Freigabe', () => {
-    const ausgenommen = [`/${UNTERMENUE}/`];
+    const ausgenommen = [
+      `/${UNTERMENUE}/`,
+      ...TAFEL_SCHREIBEND.map((id) => `/${tForLocale('de', `command.${id}`)}`),
+    ];
     expect(baumBefunde(ZUSTAENDE, ausgenommen)).toEqual([]);
     // Der Vergleich umfasst den ganzen Baum, nicht eine Handvoll Einträge.
     expect(freigaben(baue(ZUSTAENDE[0])).size).toBeGreaterThan(80);

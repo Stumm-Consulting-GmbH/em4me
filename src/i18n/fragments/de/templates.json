@@ -6,6 +6,7 @@
   "templates.noFolder": "Kein Vorlagen-Ordner konfiguriert.",
   "templates.folderMissing": "Der konfigurierte Vorlagen-Ordner ist nicht lesbar.",
   "templates.readFailed": "Die Vorlage konnte nicht gelesen werden.",
+  "templates.notUtf8": "Die Vorlage liegt nicht in UTF-8 vor und lässt sich nicht verwenden. Speichern Sie sie in einem anderen Programm als UTF-8.",
   "templates.newFile.title": "Neue Datei aus Vorlage",
   "templates.newFile.description": "Dateiname der neuen Datei; '/' legt eine Unterseite an.",
   "templates.newFile.placeholder": "Dateiname",

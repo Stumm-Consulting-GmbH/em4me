@@ -26,3 +26,11 @@ Klammer-Paar ohne erlaubtes Attribut am Absatzende bleibt Text: Menge {foo}
 Ebenso mit Gleichheitszeichen: Menge {x=1}
 
 Gültige Klasse am Absatzende wirkt: Klasse {.rot}
+
+Dasselbe in Kopf- und Datenzelle einer Tabelle, daneben je eine gültige Klasse:
+
+| Kopf {foo} | Kopf {.rot} |
+| ---------- | ----------- |
+| a {foo}    | b {.rot}    |
+
+Und hinter einer Auszeichnung: Text *x*{foo} weiter, gültig: Text *y*{.rot} weiter.

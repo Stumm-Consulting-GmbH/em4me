@@ -40,7 +40,8 @@ import { openInPane } from '../tabs/tabs.js';
 import { showStatusbarHint } from '../views/views.js';
 import { pathCompareKey } from '../../../shared/platform.js';
 import { tabellenSofort } from './datenbank-bereich.js';
-import { karteikarteImReiter } from './karteikarte-erkennung.js';
+import { karteikarteMitGrund, maskeGesperrtGrund } from './karteikarte-erkennung.js';
+import { meldeNichtVerfuegbarGrundAn } from '../command-palette.js';
 
 // Öffnet die Einzel-Maske eines Datensatzes über das Ereignis der Masken-Seite.
 function oeffneMaskeUeberEreignis(tabelle, kennung) {
@@ -113,6 +114,16 @@ export function datensatzWeiche(hit) {
 
 setzeDatensatzWeiche(datensatzWeiche);
 
+// 4T-003241: Derselbe Grund an allen Zugängen. Die Palette zeigt ihn in der
+// Zeile des Eintrags, die zentrale Ausführung (platzierte Schaltfläche,
+// Kontextmenü, Makro-Schritt) meldet ihn hier in der Statusleiste, mit Dauer
+// und Fehler-Farbe wie der Handgriff unten.
+const zeigeGrund = (schluessel) => showStatusbarHint(schluessel, { duration: 4000, error: true });
+meldeNichtVerfuegbarGrundAn('database.openInForm', {
+  grund: (tab) => maskeGesperrtGrund(tab),
+  melde: zeigeGrund,
+});
+
 /**
  * Der Weg des Kommandos «In der Maske öffnen»: die Einzel-Maske des Datensatzes,
  * den das aktive Dokument als Karteikarte trägt, sonst ein Hinweis in der
@@ -122,9 +133,12 @@ setzeDatensatzWeiche(datensatzWeiche);
  */
 export async function aktiveKarteikarteInMaske() {
   if (!isExtensionActive('database')) return false;
-  const karte = await karteikarteImReiter(activeTab());
+  const { karte, grund } = await karteikarteMitGrund(activeTab());
   if (karte === null) {
-    showStatusbarHint('database.card.noCardActive', { duration: 4000, error: true });
+    // 4T-003241: Während des Einlesens fehlt der Überblick; an einem Dokument
+    // mit Datensatz-Kennung heißt der Grund dann «wird noch eingelesen» und
+    // nicht «keine Karteikarte».
+    zeigeGrund(grund || 'database.card.noCardActive');
     return false;
   }
   oeffneMaskeUeberEreignis(karte.tabelle, karte.kennung);

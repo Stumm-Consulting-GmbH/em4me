@@ -9,9 +9,17 @@
 // neue Kanal des Vorlagen-Ordners die Brücke nicht wachsen lässt. Die eigenen
 // Kanäle der Erlaubnisse (4T-002650) gehören ebenfalls hierher.
 //
-// Reine Kanal-Bindungen ohne eigenen Zustand. `ipcRenderer` kommt als Parameter
-// und nicht per Require, damit das Modul ohne Electron prüfbar bleibt.
+// 4T-003294 (Epic 3E-000504): dazu die Schalter «Bisheriges Verhalten» der
+// Ereignisse — die Meldung an alle Fenster und der Weg ihres Stands in die
+// Render-Pipeline, die im selben Prozess lebt.
+//
+// Kanal-Bindungen ohne eigenen Zustand; einzig `configureEventsLegacy` reicht
+// seinen Wert-Satz ohne Kanal an den Stand der Pipeline weiter, der in
+// `shared/markdown/events-legacy-stand.js` liegt. `ipcRenderer` kommt als
+// Parameter und nicht per Require, damit das Modul ohne Electron prüfbar bleibt.
 'use strict';
+
+const { configureEventsLegacy } = require('../shared/markdown/events-legacy-stand.js');
 
 /**
  * Die Kanal-Bindungen der Einstellungs-Wege.
@@ -36,6 +44,10 @@ function settingsBridge(ipcRenderer) {
     reportExternalExtensionError: (id, text) =>
       ipcRenderer.invoke('extensions:reportError', id, text),
     setScriptsRun: (on) => ipcRenderer.invoke('settings:setScriptsRun', on),
+    // 4T-003294: Wert-Satz { name: boolean } in die Pipeline; die Meldung trägt
+    // { schluessel, wert }.
+    configureEventsLegacy: (werte) => configureEventsLegacy(werte),
+    onEventsLegacyChanged: (cb) => ipcRenderer.on('eventsLegacy:changed', (_e, m) => cb(m)),
   };
 }
 

@@ -18,6 +18,9 @@
 // (BS-10), gespeicherter und ungespeicherter Stand (BS-11) und die
 // ausgeschaltete Erweiterung (BS-12).
 //
+// 4T-002412 (Epic 3E-000497): BS-13 die Seite, die während des Index-Aufbaus
+// geöffnet wurde, holt ihre Zahlen nach dessen Ende einmal von selbst nach.
+//
 // Änderungen (4T-000953). describe-Titel tragen die Matrix-ID
 // (test/abdeckungs-matrix.json, S-118).
 'use strict';
@@ -104,9 +107,10 @@ const STATS_PAGE = '.pane-group[data-pane="0"] .area-stats-page';
 //
 // 4T-002181: Die geöffnete Seite ist nur der Vorbote der erhobenen Zahlen
 // (Stabilitätsregel 12). Steht der Bereichs-Index beim Öffnen noch im Aufbau,
-// zeigt sie «Der Bereichs-Index wird aufgebaut …» und zieht danach nicht von
-// selbst nach (erhebeUndZeichne in area-stats-page.js läuft beim Öffnen und auf
-// «Aktualisieren», sonst nicht). Dass es bisher gutging, liegt naheliegend
+// zeigt sie «Der Bereichs-Index wird aufgebaut …» und zog danach bis 4T-002412
+// nicht von selbst nach (seither einmal nach dem Aufbau, geprüft von BS-13; der
+// Knopf unten bleibt, weil er nicht auf die Meldung des Index angewiesen ist).
+// Dass es bisher gutging, liegt naheliegend
 // daran, dass der erste Menü-Befehl vor dem Binden des Empfängers verpuffte und
 // der Poll ihn erst später wiederholte; diese Verzögerung gab dem Index die
 // Zeit (Vermutung, nicht gemessen). Seit launchApp auf das Bereit-Zeichen
@@ -167,6 +171,70 @@ test.describe('BS-01: Statistik-Seite öffnet als read-only Tab mit allen Abschn
 
       // Häufigkeits-Tabelle der Tags: der eine Tag mit einer Datei.
       await expect(page.locator(`${STATS_PAGE} .area-stats-table`).first()).toBeVisible();
+    } finally {
+      await closeApp(app, userData);
+      cleanupDir(areaRoot);
+    }
+  });
+});
+
+// 4T-002412: Der Aufbau des Bereichs-Index wird im Hauptprozess angehalten, bis
+// der Prüffall ihn freigibt: Jedes Lesen einer Markdown-Datei des Bereichs über
+// `fs.promises.readFile`, den Weg des Aufbaus (parseFileAsync), wartet auf die
+// Freigabe. Ohne diesen Halt entschiede die Geschwindigkeit des Rechners, ob die
+// Seite den Aufbau überhaupt noch sieht, und der Fall wäre grün, ohne etwas zu
+// prüfen.
+async function halteIndexAufbauAn(app, areaRoot) {
+  await hauptSenden(
+    app,
+    (_electron, wurzel) => {
+      const nfs = process.getBuiltinModule('node:fs');
+      const npath = process.getBuiltinModule('node:path');
+      const lies = nfs.promises.readFile;
+      const halt = new Promise((resolve) => {
+        globalThis.__em4meAufbauFreigeben = () => {
+          nfs.promises.readFile = lies;
+          resolve();
+        };
+      });
+      const kern = npath.basename(wurzel);
+      nfs.promises.readFile = async (pfad, ...rest) => {
+        if (String(pfad).includes(kern) && String(pfad).endsWith('.md')) await halt;
+        return lies.call(nfs.promises, pfad, ...rest);
+      };
+    },
+    areaRoot,
+  );
+}
+
+test.describe('BS-13: Seite während des Index-Aufbaus geöffnet (S-118)', () => {
+  test('zeigt den Aufbau-Hinweis und danach ohne Klick die Zahlen', async () => {
+    const areaRoot = makeArea();
+    const { app, page, userData } = await launchApp();
+    try {
+      await halteIndexAufbauAn(app, areaRoot);
+      await bindArea(page, areaRoot);
+      await expect
+        .poll(async () => {
+          if ((await page.locator(STATS_PAGE).count()) === 0) {
+            await sendMenuChannel(app, 'menu:openAreaStats');
+          }
+          return page.locator(STATS_PAGE).count();
+        })
+        .toBe(1);
+
+      // Vorbedingung: Die Seite steht wirklich im Aufbau-Hinweis.
+      const seite = page.locator(STATS_PAGE);
+      const stand = page.locator(`${STATS_PAGE} .area-stats-stand`);
+      await expect(seite).toContainText('Der Bereichs-Index wird aufgebaut');
+      await expect(stand).toHaveCount(0);
+
+      await hauptSenden(app, () => globalThis.__em4meAufbauFreigeben());
+
+      // Kein Klick auf «Aktualisieren»: Die Seite holt die Zahlen selbst nach.
+      await expect(stand).toBeVisible();
+      await expect(figure(page, 'Markdown-Dateien')).toContainText('3');
+      await expect(seite).not.toContainText('Der Bereichs-Index wird aufgebaut');
     } finally {
       await closeApp(app, userData);
       cleanupDir(areaRoot);
@@ -331,6 +399,17 @@ test.describe('BS-07: Stand-Ausweis bei ungespeicherten Änderungen (S-118)', ()
     try {
       await bindArea(page, areaRoot);
       await oeffneDokumentImFenster(app, page, path.join(areaRoot, 'Start.md'));
+      // 4T-002401, Regressionstest: Das Einlesen des Dokuments ist eine
+      // Doc-Änderung, und der Editor meldet auch den unveränderten Stand nach
+      // dem Melde-Takt der Overlay-Schicht (300 ms). Bis zur Behebung zählte
+      // die Statistik jede Meldung statt nur die ungespeicherten. Grün blieb der Fall nur, solange die erste Erhebung
+      // vor dem Melde-Takt lag. Die Pause legt die Erhebung sicher dahinter.
+      // Sie ist die begründete Ausnahme zur Regel «keine feste Pause»
+      // (test/README.md): Geprüft wird, dass nach Ablauf des Takts etwas
+      // NICHT eingetreten ist, und für eine Abwesenheit gibt es keinen
+      // Zustand, auf den sich warten ließe. Eine zu kurze Pause macht den
+      // Fall nur nachsichtig, nie fälschlich rot.
+      await page.waitForTimeout(1500);
       await openStatsAndWait(app, page);
 
       // Anker: Der erste Satz steht immer, der zweite noch nicht — es gibt
@@ -377,11 +456,78 @@ test.describe('BS-07: Stand-Ausweis bei ungespeicherten Änderungen (S-118)', ()
       // Und die Zahlen selbst sind unverändert: Die Seite rechnet den
       // Puffer nicht ein, sie weist ihn aus.
       await expect(figure(page, 'Markdown-Dateien')).toContainText('3');
+
+      // 4T-002401, AK2: Nach dem Speichern zählt das Dokument nicht mehr.
+      await page.locator(SEL.tabs0, { hasText: 'Start' }).first().click();
+      await page.locator(SEL.editorContent0).click();
+      await page.keyboard.press('Control+s');
+      await expect(page.locator(SEL.dirtyTab0)).toHaveCount(0);
+      await page.locator(SEL.tabs0, { hasText: 'Bereichs-Statistik' }).first().click();
+      await expect(page.locator(STATS_PAGE)).toBeVisible();
+      // Erfüllt erst mit vollständigem Hinweis: Ein leerer Text während der
+      // Erhebung enthielte die Zeile ebenfalls nicht.
+      await expect
+        .poll(
+          async () => {
+            if (await knopf.isEnabled()) await knopf.click();
+            const text = (await hinweis.textContent()) || '';
+            return (
+              text.includes('gespeicherten Stand') && !text.includes('ungespeicherte Änderungen')
+            );
+          },
+          { timeout: 30000, intervals: [1000] },
+        )
+        .toBe(true);
+
+      // 4T-002401: Wird der Reiter wieder gleich dem gespeicherten Stand, meldet
+      // der Editor ihn als unverändert. Erst ändern und abwarten, bis die
+      // Statistik das Dokument zählt (dann steht der Eintrag in der
+      // Overlay-Schicht), danach das getippte Zeichen wieder löschen: Der
+      // Eintrag bleibt stehen, darf aber nicht mehr zählen. Gelöscht wird mit der
+      // Rücktaste statt mit Strg+Z, weil das Rückgängig in diesem Ablauf den
+      // gespeicherten Stand nicht verlässlich wiederherstellte (Prüfmaschine,
+      // 2026-11-24); der Übergang im Editor ist derselbe.
+      await page.locator(SEL.tabs0, { hasText: 'Start' }).first().click();
+      await page.locator(SEL.editorContent0).click();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('x');
+      await expect(page.locator(SEL.dirtyTab0).first()).toBeVisible();
+      await page.locator(SEL.tabs0, { hasText: 'Bereichs-Statistik' }).first().click();
+      await expect(page.locator(STATS_PAGE)).toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            if (await knopf.isEnabled()) await knopf.click();
+            return (await hinweis.textContent()) || '';
+          },
+          { timeout: 30000, intervals: [1000] },
+        )
+        .toContain('Ein offenes Dokument');
+      await page.locator(SEL.tabs0, { hasText: 'Start' }).first().click();
+      await page.locator(SEL.editorContent0).click();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.press('Backspace');
+      await expect(page.locator(SEL.dirtyTab0)).toHaveCount(0);
+      await page.locator(SEL.tabs0, { hasText: 'Bereichs-Statistik' }).first().click();
+      await expect(page.locator(STATS_PAGE)).toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            if (await knopf.isEnabled()) await knopf.click();
+            const text = (await hinweis.textContent()) || '';
+            return (
+              text.includes('gespeicherten Stand') && !text.includes('ungespeicherte Änderungen')
+            );
+          },
+          { timeout: 30000, intervals: [1000] },
+        )
+        .toBe(true);
     } finally {
-      // force: true, weil dieser Fall bewusst einen ungespeicherten Reiter
-      // hinterlaesst — ohne das Kennzeichen fragt das Fenster beim Schliessen
-      // nach dem Speichern, der Dialog bleibt stehen und der Worker laeuft in
-      // sein Teardown-Zeitlimit (Muster der Erhebungs-Spec 4t-0936).
+      // force: true als Schutz: Reißt der Fall, bevor er am Ende wieder auf
+      // dem gespeicherten Stand steht, bleibt ein ungespeicherter Reiter
+      // zurück — ohne das Kennzeichen fragt das Fenster beim Schliessen nach
+      // dem Speichern, der Dialog bleibt stehen und der Worker laeuft in sein
+      // Teardown-Zeitlimit (Muster der Erhebungs-Spec 4t-0936).
       await closeApp(app, userData, { force: true });
       cleanupDir(areaRoot);
     }

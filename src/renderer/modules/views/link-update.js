@@ -51,7 +51,8 @@ export async function runLinkUpdatePreview(oldPath, newBase) {
     text: linkUpdateDisplayName(it.path),
     detail:
       t('linkUpdate.hits').replace('{n}', String(it.count)) +
-      (isPathDirty(it.path) ? ` · ${t('linkUpdate.dirty')}` : ''),
+      (isPathDirty(it.path) ? ` · ${t('linkUpdate.dirty')}` : '') +
+      (it.keinUtf8 ? ` · ${t('linkUpdate.notUtf8')}` : ''),
   }));
   const summary =
     items.length > 0 ? t('linkUpdate.preview.summary').replace('{n}', String(items.length)) : '';
@@ -64,9 +65,50 @@ export async function runLinkUpdatePreview(oldPath, newBase) {
   });
 }
 
+// 4T-003243: die im Kopf-Block stehen gebliebenen Verweise der ungespeicherten
+// Dokumente dieses Fensters aus dem jüngsten Nachzug, je Pfad. Für sie gilt der
+// Stand im Fenster, nicht der auf der Platte.
+let pufferAuslassungen = new Map();
+
+function merkePufferAuslassungen(payload) {
+  pufferAuslassungen = new Map();
+  for (const pane of state.panes) {
+    for (const tab of pane.tabs) {
+      if (!tab.path || !tab.dirty || tab.manualPage || tab.systemPage) continue;
+      const { ausgelassen } = rechnePuffer(tab, payload);
+      pufferAuslassungen.set(tab.path, ausgelassen);
+    }
+  }
+}
+
+// Die Zeilen des Abschnitts «Im Kopf-Block nicht angepasst», je Stelle eine.
+function auslassungsZeilen(linkUpdate) {
+  const jePfad = new Map((linkUpdate.ausgelassen || []).map((a) => [a.path, a.stellen || []]));
+  for (const [pfad, stellen] of pufferAuslassungen) jePfad.set(pfad, stellen);
+  const rows = [];
+  for (const [pfad, stellen] of jePfad) {
+    for (const s of stellen) {
+      const key =
+        s.grund === 'unlesbar'
+          ? 'linkUpdate.report.skippedUnreadable'
+          : 'linkUpdate.report.skippedDetail';
+      rows.push({
+        text: linkUpdateDisplayName(pfad),
+        detail: t(key)
+          .replace('{zeile}', String(s.zeile))
+          .replace('{verweis}', () => s.verweis),
+      });
+    }
+  }
+  return rows;
+}
+
 // 4T-000346: Ergebnis-Bericht aus dem file:rename-Ergebnis (umbenannt, angepasst,
 // fehlgeschlagen).
-export function showLinkUpdateReport(result) {
+// `ohneNachzug` (4T-003456): Verweise wurden nicht angepasst; der gemerkte
+// Stand der Fenster stammt dann von einem früheren Umbenennen und gilt nicht.
+export function showLinkUpdateReport(result, { ohneNachzug = false } = {}) {
+  if (ohneNachzug) pufferAuslassungen = new Map();
   const lu = result.linkUpdate || { updated: [], failed: [] };
   const renamedRows = (result.renamed || [result.path]).map((p) => ({
     text: linkUpdateDisplayName(p),
@@ -85,6 +127,10 @@ export function showLinkUpdateReport(result) {
   // blieben, weil der Bereichs-Index noch aufgebaut wurde, nennt der Bericht
   // unter den Abschnitten.
   const ohneIndex = ohneIndexText(ohneIndexAngabe(lu), t);
+  // 4T-003243: Der vierte Abschnitt erscheint nur mit Inhalt.
+  const skippedRows = auslassungsZeilen(lu);
+  const notes = ohneIndex ? [ohneIndex] : [];
+  if (skippedRows.length > 0) notes.push(t('linkUpdate.report.skippedNote'));
   return showLinkReportDialog({
     title: t('linkUpdate.report.title'),
     sections: [
@@ -103,9 +149,27 @@ export function showLinkUpdateReport(result) {
         rows: failedRows,
         emptyText: t('linkUpdate.report.empty'),
       },
+      ...(skippedRows.length > 0
+        ? [{ title: t('linkUpdate.report.skipped'), rows: skippedRows }]
+        : []),
     ],
-    notes: ohneIndex ? [ohneIndex] : [],
+    notes,
     okLabel: t('dialog.ok'),
+  });
+}
+
+// Der Nachzug am ungespeicherten Stand eines Tabs.
+// 4T-003143 (Epic 3E-000488): Die Auskunft des Hauptprozesses über
+// Bereichs-Wurzel und gleichnamige Dateien geht mit, damit der Puffer
+// nach derselben Regel nachzieht wie die Dateien auf der Platte.
+function rechnePuffer(tab, payload) {
+  return computeLinkRewrites(tab.content, {
+    renames: payload.renames,
+    contextPath: tab.path,
+    bereichsWurzel: payload.bereichsWurzel,
+    gleichnamige: payload.gleichnamige,
+    // 4T-003231: welche Datei ein Wiki-Name ohne Endung vorher öffnete.
+    oeffnet: payload.oeffnet,
   });
 }
 
@@ -117,7 +181,8 @@ export function showLinkUpdateReport(result) {
 // Jedes Fenster verarbeitet den Broadcast selbst (Mehrfach-Instanzen).
 export async function handleLinkUpdateApplied(payload) {
   if (!payload || !Array.isArray(payload.renames)) return;
-  const renames = payload.renames;
+  // Vor dem ersten Warten: Der Bericht des auslösenden Fensters liest es.
+  merkePufferAuslassungen(payload);
   const updatedPaths = new Set((payload.updated || []).map((u) => u && u.path).filter(Boolean));
   for (let p = 0; p < state.panes.length; p++) {
     const pane = state.panes[p];
@@ -130,17 +195,7 @@ export async function handleLinkUpdateApplied(payload) {
         // Buffer-Fix: frisch parsen, ganzes Dokument in einem Dispatch (= eine
         // Undo-Einheit). Der Editor-Update-Listener zieht tab.content und den
         // Dirty-Stand nach (Fix ist ungespeichert, Tab bleibt dirty).
-        // 4T-003143 (Epic 3E-000488): Die Auskunft des Hauptprozesses über
-        // Bereichs-Wurzel und gleichnamige Dateien geht mit, damit der Puffer
-        // nach derselben Regel nachzieht wie die Dateien auf der Platte.
-        const res = computeLinkRewrites(tab.content, {
-          renames,
-          contextPath: tab.path,
-          bereichsWurzel: payload.bereichsWurzel,
-          gleichnamige: payload.gleichnamige,
-          // 4T-003231: welche Datei ein Wiki-Name ohne Endung vorher öffnete.
-          oeffnet: payload.oeffnet,
-        });
+        const res = rechnePuffer(tab, payload);
         if (!res.changed) continue;
         const view = paneEditors[p];
         if (isActive && view) {

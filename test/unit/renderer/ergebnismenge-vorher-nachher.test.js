@@ -55,6 +55,7 @@ import {
 import { stateResponse } from '../../../src/main/index/query-result-set.js';
 import { validateResultSet } from '../../../src/shared/query/result-set.js';
 import { createTaskStatusTypeResolver } from '../../../src/shared/markdown/plugins.js';
+import { bisIndexSteht } from '../index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { setzeDatensatzErfassung } = require_('../../../src/main/index/index-schalter.js');
@@ -171,10 +172,7 @@ async function warteAufIndex() {
 
 async function warteAuf(datei) {
   let result = backlinksFor(datei, BESITZER);
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    result = backlinksFor(datei, BESITZER);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(datei, BESITZER));
   return result;
 }
 

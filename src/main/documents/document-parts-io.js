@@ -38,6 +38,7 @@ const { schreibReihenfolge, planeZerlegung } = require('../../shared/document-sp
 // 4T-003048: Vorgaben der Teilung je Text, für `planeTeilung`.
 const { teilungsOptionen } = require('./teilungs-optionen');
 const { normalizeForCompare } = require('./save-guard');
+const { istBearbeitbar, keinUtf8Ausgang } = require('./text-bytes');
 // 4T-001292: Lesen und Schreiben der Zuordnungs-Zeile für die Umbenennen-Kaskade.
 const {
   readPartLine,
@@ -173,6 +174,9 @@ async function writeCatalog(headPath, catalog, markSelfWriting) {
  * Liefert { ok, geteilt, path, text, parts, luecken, dubletten } oder
  * { ok:false, error }. `luecken` nennt fehlende Positionen; sie werden hier
  * nur gemeldet, das Verhalten bei einem fehlenden Teil entscheidet Paket 4.
+ * 4T-003456: `keinUtf8` nennt die Dateien weiterer Teile, deren Bytes sich nicht
+ * unverändert zurückschreiben lassen (text-bytes.js); die geöffnete Datei selbst
+ * prüft der Aufrufer, der ihre Bytes gelesen hat.
  */
 async function readAssembledDocument(absolute, content, opts = {}) {
   const info = partInfoOf(content);
@@ -224,6 +228,7 @@ async function readAssembledDocument(absolute, content, opts = {}) {
   const nachNamen = orderPartFiles(headBasename, basenames, pathCompareKey);
 
   const gelesen = [];
+  const andereKodierung = new Set();
   for (const part of nachNamen.parts) {
     const datei = dateien.get(pathCompareKey(part.basename));
     const pfad = path.join(dir, datei || `${part.basename}${ext}`);
@@ -235,7 +240,8 @@ async function readAssembledDocument(absolute, content, opts = {}) {
       continue;
     }
     try {
-      const raw = await fs.readFile(pfad, 'utf8');
+      const bytes = await fs.readFile(pfad);
+      const raw = bytes.toString('utf8');
       // BOM abschneiden und Zeilenenden auf LF normalisieren, genau wie der
       // Lese-Weg es mit der geöffneten Datei tut (src/main/ipc/files.js).
       // Ohne das mischte ein Teil mit CRLF sich in einen LF-Puffer, und der
@@ -246,6 +252,7 @@ async function readAssembledDocument(absolute, content, opts = {}) {
         pfad,
         content: raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'),
       });
+      if (!istBearbeitbar(bytes)) andereKodierung.add(pfad);
     } catch (err) {
       return {
         ok: false,
@@ -344,6 +351,9 @@ async function readAssembledDocument(absolute, content, opts = {}) {
     // Dateien mit dem Namen eines Folgeteils, die nicht im Text stehen. Steht
     // ihre Position auch in `fehlend`, reißt die Datei eine Lücke.
     ausgelassen,
+    // Nur Dateien, deren Text im Dokument steht; eine ausgelassene fremde Datei
+    // wird nie geschrieben und sperrt nichts.
+    keinUtf8: inhalte.filter((teil) => andereKodierung.has(teil.pfad)).map((teil) => teil.pfad),
     katalogGenutzt: stimmt,
   };
 }
@@ -360,11 +370,16 @@ async function readAssembledDocument(absolute, content, opts = {}) {
  * Liefert { ok:true, geteilt, text, teile, grenzen, basisName, headPath } oder
  * { ok:false, code, error }. Eine fehlende Datei kommt mit code 'ENOENT'
  * zurück; sie ist eine Neuanlage und kein Fehler, das entscheidet der Aufrufer.
+ *
+ * 4T-003456 (Story 4S-001314): Lässt sich die Datei oder einer ihrer Teile nicht
+ * unverändert zurückschreiben, kommt { ok:false, code:'keinUtf8', pfad } mit der
+ * betroffenen Datei. Der Text dürfte weder geschrieben noch in ein anderes
+ * Dokument übernommen werden, denn er trägt Ersatzzeichen.
  */
 async function readStateForSave(absolute) {
-  let raw;
+  let bytes;
   try {
-    raw = await fs.readFile(absolute, 'utf8');
+    bytes = await fs.readFile(absolute);
   } catch (err) {
     return {
       ok: false,
@@ -372,9 +387,11 @@ async function readStateForSave(absolute) {
       error: err && err.message ? err.message : String(err),
     };
   }
-  const content = normalizeForCompare(raw);
+  if (!istBearbeitbar(bytes)) return keinUtf8Ausgang(absolute);
+  const content = normalizeForCompare(bytes.toString('utf8'));
   const doc = await readAssembledDocument(absolute, content, { ohneKatalog: true });
   if (!doc.ok) return { ok: false, code: 'part-missing', error: doc.error, ...doc };
+  if (doc.keinUtf8 && doc.keinUtf8.length > 0) return keinUtf8Ausgang(doc.keinUtf8[0]);
   return {
     ok: true,
     geteilt: doc.geteilt,

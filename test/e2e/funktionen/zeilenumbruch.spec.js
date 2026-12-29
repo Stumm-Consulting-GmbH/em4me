@@ -693,3 +693,162 @@ test.describe('ZU-08: Code-Block im Live-Modus folgt dem Zeilenumbruch', () => {
     }
   });
 });
+
+// === 4T-003518 (Epic 3E-000161): Kein Buchstabe unter dem Balken einer Box ===
+//
+// Der hängende Einzug rückt die erste Bildschirm-Zeile nach links. In einer
+// Zeile mit eigenem linken Balken (Hinweis-Box, Zitat, neutrale Box) darf der
+// Text dabei nicht unter den Balken geraten.
+
+const BOX_IN_LISTE = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  'fixtures',
+  'funktionen',
+  'box-in-liste.md',
+);
+
+// Kante rechts neben dem linken Balken der Zeile mit `wort`, dazu die Breite
+// des Balkens.
+async function balken(page, wort) {
+  return await page.evaluate((w) => {
+    const zeile = [...document.querySelectorAll('.cm-editor .cm-line')].find((z) =>
+      z.textContent.includes(w),
+    );
+    if (!zeile) return null;
+    const breite = parseFloat(getComputedStyle(zeile).borderLeftWidth);
+    return { breite, rechts: zeile.getBoundingClientRect().left + breite };
+  }, wort);
+}
+
+async function textNebenBalken(page, wort) {
+  const { breite, rechts } = await balken(page, wort);
+  const { kanten, wortKante } = await lage(page, wort);
+  const protokoll = `${wort}: ${JSON.stringify({ breite, rechts, kanten, wortKante })}`;
+  expect(breite, protokoll).toBeGreaterThan(0);
+  expect(kanten.length, protokoll).toBeGreaterThan(0);
+  for (const kante of kanten) expect(kante, protokoll).toBeGreaterThan(rechts);
+  return { rechts, abstand: kanten[0] - rechts, kanten, wortKante, protokoll };
+}
+
+test.describe('ZU-09: Text einer Box in einer Liste steht neben dem Balken', () => {
+  test('Hinweis-Box, Zitat und neutrale Box, auch in der Zeile mit der Schreibmarke', async () => {
+    const { app, page, userData } = await launchApp({ args: [BOX_IN_LISTE] });
+    try {
+      await bearbeitbar(app, page, 'live');
+      await markeAnsEnde(page, 'Ruheplatz');
+      await expect(
+        page.locator('.cm-editor .cm-line.cm-live-callout', { hasText: 'Boxtext' }),
+      ).toBeAttached();
+
+      // Maßstab ist die Box außerhalb einer Liste: Jede Zeile beginnt im selben
+      // Abstand zu ihrem Balken.
+      const frei = await textNebenBalken(page, 'Freitext');
+      const gleicherAbstand = ({ abstand, protokoll }) =>
+        expect(Math.abs(abstand - frei.abstand), protokoll).toBeLessThanOrEqual(1);
+      gleicherAbstand(await textNebenBalken(page, 'Kopfzeile'));
+      gleicherAbstand(await textNebenBalken(page, 'Zitatkopf'));
+
+      // Umgebrochene Zeilen: Jede Fortsetzung beginnt unter dem ersten Wort, im
+      // Text der Box ebenso wie im Listenpunkt innerhalb einer Box.
+      const zeilen = {};
+      for (const wort of [
+        'Boxtext',
+        'Zitattext',
+        'Hinweispunkt',
+        'Fettfolge',
+        'Hinweisaufgabe',
+        'Behälterpunkt',
+        'Behälterfett',
+        'Behälteraufgabe',
+        'Freitext',
+      ]) {
+        zeilen[wort] = await textNebenBalken(page, wort);
+        const { kanten, wortKante, protokoll } = zeilen[wort];
+        gleicherAbstand(zeilen[wort]);
+        expect(kanten.length, protokoll).toBeGreaterThan(1);
+        for (const kante of kanten.slice(1)) {
+          expect(Math.abs(kante - wortKante), protokoll).toBeLessThanOrEqual(1);
+        }
+      }
+
+      // Der Balken einer Box ist gerade, in jeder Schreibweise und auch neben
+      // einer Aufgabe.
+      const geraderBalken = async (erste, woerter) => {
+        const { rechts } = await balken(page, erste);
+        for (const wort of woerter) {
+          const zeile = await balken(page, wort);
+          expect(zeile.breite, wort).toBeGreaterThan(0);
+          expect(Math.abs(zeile.rechts - rechts), `Balken neben ${wort}`).toBeLessThanOrEqual(1);
+        }
+      };
+      await geraderBalken('Kopfzeile', ['Boxtext', 'Boxpunkt', 'Boxfett', 'Boxaufgabe']);
+      await geraderBalken('Hinweiskopf', [
+        'Hinweispunkt',
+        'Fettfolge',
+        'Hinweisaufgabe',
+        'Aufgabenfolge',
+      ]);
+      await geraderBalken('Innenkopf', ['Innentext']);
+      await geraderBalken('eigen', ['Behälterpunkt', 'Behälterfett', 'Behälteraufgabe']);
+      for (const wort of ['Boxpunkt', 'Boxfett', 'Boxaufgabe']) await textNebenBalken(page, wort);
+
+      // Eine Hinweis-Box in der Liste einer Box mit drei Doppelpunkten rückt um
+      // den Einzug der Liste und dazu um eine Ebene (1em) ein.
+      for (const wort of ['Innenkopf', 'Innentext']) await textNebenBalken(page, wort);
+      const linkeKante = async (wort) => {
+        const { rechts, breite } = await balken(page, wort);
+        return rechts - breite;
+      };
+      const ebene = await page
+        .locator('.cm-editor .cm-line', { hasText: 'Innentext' })
+        .evaluate((zeile) => parseFloat(getComputedStyle(zeile).fontSize));
+      const listenEinzug = (await linkeKante('Boxtext')) - (await linkeKante('Freitext'));
+      const versatz = (await linkeKante('Innentext')) - (await linkeKante('eigen'));
+      expect(listenEinzug).toBeGreaterThan(0);
+      expect(
+        Math.abs(versatz - listenEinzug - ebene),
+        `Innentext: ${versatz} statt ${listenEinzug + ebene}`,
+      ).toBeLessThanOrEqual(1);
+
+      // Die Folgezeile eines Listenpunkts oder einer Aufgabe steht unter deren
+      // Text, auch wenn sie fett beginnt.
+      const unterDemText = async (folge, kopf) => {
+        const { wortKante } = await lage(page, folge);
+        const soll = zeilen[kopf].wortKante;
+        const protokoll = `${folge} unter ${kopf}: ${wortKante} statt ${soll}`;
+        expect(Math.abs(wortKante - soll), protokoll).toBeLessThanOrEqual(1);
+      };
+      await unterDemText('Fettfolge', 'Hinweispunkt');
+      await unterDemText('Aufgabenfolge', 'Hinweisaufgabe');
+      await unterDemText('Behälterfett', 'Behälterpunkt');
+
+      // Mit der Schreibmarke in der Zeile steht der rohe Text da: Kein Zeichen
+      // ist mehr verborgen.
+      for (const wort of ['Boxtext', 'Zitattext']) {
+        const zeile = page.locator('.cm-editor .cm-line', { hasText: `> ${wort}` });
+        await expect(zeile.locator('.cm-live-marker-hidden')).not.toHaveCount(0);
+        await markeAnsEnde(page, wort);
+        await expect(zeile).toHaveCount(1);
+        await expect(zeile.locator('.cm-live-marker-hidden')).toHaveCount(0);
+        gleicherAbstand(await textNebenBalken(page, wort));
+      }
+      // In einer Box mit drei Doppelpunkten bleibt der Text bei der Schreibmarke
+      // ebenfalls neben dem Balken, und der Balken bleibt gerade.
+      const kante = { Hinweis: 'Fettfolge', Behälter: 'Behälterfett' };
+      for (const [box, nachbar] of Object.entries(kante)) {
+        for (const wort of [`${box}punkt`, `${box}aufgabe`]) {
+          await markeAnsEnde(page, wort);
+          const zeile = page.locator('.cm-editor .cm-line', { hasText: wort });
+          await expect(zeile.locator('.cm-live-marker-hidden')).toHaveCount(0);
+          await expect(zeile.locator('.cm-live-task-marker')).toHaveCount(0);
+          gleicherAbstand(await textNebenBalken(page, wort));
+          await geraderBalken(nachbar, [wort]);
+        }
+      }
+    } finally {
+      await closeApp(app, userData, { force: true });
+    }
+  });
+});

@@ -55,12 +55,14 @@ import { CHART_EXTENSION_ID } from '../../../shared/markdown/perspective-chart.j
 
 const BLOECKE = '.perspective-datatable, .perspective-chart';
 
-// Vergleich des Inhalts tolerant gegen CRLF und das abschließende Zeilenende
-// des Containers (Muster `normalizeBody` im Zell-Editor der Datentabelle).
+// Vergleich des Inhalts tolerant gegen CRLF und die Zeilenenden am Schluss
+// (Muster `normalizeBody` im Zell-Editor der Datentabelle). 4T-003397: alle
+// Zeilenenden am Schluss, damit ein Block mit Leerzeile am Schluss
+// wiedergefunden wird.
 function normalisiere(s) {
   return String(s || '')
     .replace(/\r\n/g, '\n')
-    .replace(/\n$/, '');
+    .replace(/\n+$/, '');
 }
 
 // Der Inhalt eines Blocks aus dem Dokument, wie ihn der Render-Weg in das

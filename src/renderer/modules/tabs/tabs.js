@@ -61,6 +61,7 @@ import {
 // Tab-Gruppen-Imports).
 import { PANEL_ACCESS } from '../../../shared/panel-access.js';
 import { uebernimmLeseZustand } from '../app/teil-zustand.js';
+import { findTabAcrossPanes } from './reiter-suche.js';
 // 4T-001789 (Epic 3E-000255): Die Endungen der Markdown-Data-Familie kommen aus
 // dem gemeinsamen Modul; die eigene Liste dieser Stelle ist damit entfallen.
 import { isMarkdownDataPath } from '../../../shared/markdown-data-family.js';
@@ -86,7 +87,7 @@ import {
   updateTagsToggleButton,
 } from '../properties/properties-tags.js';
 import { applyAllLayouts } from '../views/pane-render.js';
-import { findeReiterOrt, meldeFehlendeTeile, saveTab } from '../views/save-export.js';
+import { findeReiterOrt, meldeLeseZustand, saveTab } from '../views/save-export.js';
 import { updateScrollSyncButton } from '../views/scroll-sync.js';
 import { renderTabbar } from '../views/tabbar.js';
 import { persistState, showStatusbarHint } from '../views/views.js';
@@ -166,6 +167,21 @@ export async function openDialog() {
   if (files.length > 0) await openInPane(state.activePaneIndex, files);
 }
 
+/**
+ * 4T-003450 (Epic 3E-000492): Weist eine Bearbeitung, «Speichern unter» oder
+ * die Ausgabe als portables Markdown ab, wenn der geladene Text des Reiters eine
+ * Lücke hat, und nennt den fehlenden Teil. Ein Reiter, dem ein Teil erst nach dem
+ * vollständigen Laden abhandenkam, trägt das Merkmal nicht und bleibt bearbeitbar
+ * (app/teil-zustand.js).
+ *
+ * @param {object|null} tab Reiter.
+ * @returns {boolean} true, wenn abgewiesen wurde.
+ */
+export function weiseTextLueckeAb(tab) {
+  if (tab?.textUnvollstaendig) meldeLeseZustand(tab);
+  return !!tab?.textUnvollstaendig;
+}
+
 // Cross-Pane-Lookup (Variante B): wenn die Datei in IRGENDEINER Pane offen ist,
 // dorthin springen und Tab aktivieren — kein Duplikat.
 // 4T-000631 (Epic 3E-000102): inheritGroup kennzeichnet Öffnungen, die ein Klick
@@ -181,23 +197,21 @@ export async function openDialog() {
 // eine Reiter-Positions-Regel, keine Gruppen-Funktion); die Gruppen-Zuordnung
 // übernimmt insertTabNextTo aus dem Herkunfts-Tab und hält damit die
 // Zusammenhangs-Invariante.
-/**
- * 4T-003450 (Epic 3E-000492): Weist eine Bearbeitung, «Speichern unter» oder
- * die Ausgabe als portables Markdown ab, wenn der geladene Text des Reiters eine
- * Lücke hat, und nennt den fehlenden Teil. Ein Reiter, dem ein Teil erst nach dem
- * vollständigen Laden abhandenkam, trägt das Merkmal nicht und bleibt bearbeitbar
- * (app/teil-zustand.js).
- *
- * @param {object|null} tab Reiter.
- * @returns {boolean} true, wenn abgewiesen wurde.
- */
-export function weiseTextLueckeAb(tab) {
-  if (tab?.textUnvollstaendig) meldeFehlendeTeile(tab.fehlendeTeile, tab.ausgelasseneTeile);
-  return !!tab?.textUnvollstaendig;
-}
-
+// 4T-003248: `ohneVerlauf` setzt allein ein Schritt aus «Zurück» oder «Vor»;
+// seine Aktivierung legt dann keinen Verlaufs-Eintrag an.
 export async function openInPane(targetPaneIdx, paths, optionen = {}) {
   const { inheritGroup = false, ausserhalbErlaubt = false, zielFolgt = false } = optionen;
+  const zeigeReiter = (paneIdx, tabIdx) => {
+    const aktiviere = () => {
+      activatePane(paneIdx);
+      activateTab(paneIdx, tabIdx);
+    };
+    if (!optionen.ohneVerlauf) return aktiviere();
+    // Hat der Anwender während des Lesens gewechselt, verlässt die Aktivierung
+    // seinen neuen Ort; in der Hülle bliebe dessen Stelle ungemessen.
+    merkeVorSchliessen();
+    return ohneVerlauf(aktiviere);
+  };
   // R4-09 (4T-000186): tatsaechliche Ziel-Pane zurueckgeben — wenn die Datei
   // bereits in der anderen Spalte offen ist, landet die Aktivierung dort,
   // und Anker-/Zeilen-Sprünge der Aufrufer muessen dieser Pane folgen.
@@ -234,10 +248,9 @@ export async function openInPane(targetPaneIdx, paths, optionen = {}) {
       showStatusbarHint('statusbar.mddFile', { duration: 3000, error: true });
       continue;
     }
-    const found = findTabAcrossPanes(p);
+    const found = findTabAcrossPanes(state.panes, p);
     if (found) {
-      activatePane(found.paneIdx);
-      activateTab(found.paneIdx, found.tabIdx);
+      zeigeReiter(found.paneIdx, found.tabIdx);
       api.pushRecent(p);
       landedPaneIdx = found.paneIdx;
       continue;
@@ -262,9 +275,7 @@ export async function openInPane(targetPaneIdx, paths, optionen = {}) {
       tab.stelleOffen = stelle;
       // Nachtrag vom 2026-12-23: auch dann, wenn das Dokument bearbeitbar bleibt
       // und nur eine Datei mit dem Namen eines Teils ausgelassen wurde.
-      if (data.nurLesen === 'partsMissing' || tab.ausgelasseneTeile) {
-        meldeFehlendeTeile(data.fehlend, data.ausgelassen);
-      }
+      if (tab.textUnvollstaendig || tab.ausgelasseneTeile) meldeLeseZustand(tab);
       // 4T-000648: unmittelbar rechts neben dem Herkunfts-Tab einfügen (Gruppe
       // wird dabei aus ihm übernommen); ohne Herkunft — oder wenn sie
       // inzwischen geschlossen bzw. in die andere Spalte gewandert ist — wie
@@ -278,8 +289,7 @@ export async function openInPane(targetPaneIdx, paths, optionen = {}) {
       // Mehrere Pfade in einem Aufruf: der nächste folgt diesem Tab, sonst
       // stünden sie in umgekehrter Reihenfolge hinter der Herkunft.
       if (refTab) refTab = tab;
-      activatePane(targetPaneIdx);
-      activateTab(targetPaneIdx, newIdx);
+      zeigeReiter(targetPaneIdx, newIdx);
       api.pushRecent(data.path);
       landedPaneIdx = targetPaneIdx;
     } catch (err) {
@@ -295,14 +305,6 @@ export async function openInPane(targetPaneIdx, paths, optionen = {}) {
   applyAllLayouts();
   persistState();
   return landedPaneIdx;
-}
-
-export function findTabAcrossPanes(path) {
-  for (let p = 0; p < state.panes.length; p++) {
-    const idx = state.panes[p].tabs.findIndex((t) => t.path === path);
-    if (idx >= 0) return { paneIdx: p, tabIdx: idx };
-  }
-  return null;
 }
 
 // --- Pane-Aktivierung -------------------------------------------------------
@@ -1120,7 +1122,7 @@ export async function handleAppendTabFromOtherWindow(payload) {
   }
 
   if (payload.path) {
-    const existing = findTabAcrossPanes(payload.path);
+    const existing = findTabAcrossPanes(state.panes, payload.path);
     if (existing) {
       const target = state.panes[existing.paneIdx].tabs[existing.tabIdx];
       if (
@@ -1147,6 +1149,7 @@ export async function handleAppendTabFromOtherWindow(payload) {
           // 4T-003450: Ungespeicherter Text ist immer vollständig geladen worden;
           // die Lücke des bisherigen Textes gilt für ihn nicht.
           target.textUnvollstaendig = false;
+          target.keinUtf8 = false; // 4T-003456: ebenso
           target.dirty = target.content !== target.originalContent;
         }
       }

@@ -98,13 +98,30 @@ describe('Regal-Ansicht: gescheiterte Zuordnung wird gemeldet (4T-003135)', () =
     });
     knopf(de['shelfView.assignAction']).click();
     await ruhe();
-    window.api.shelves.unassignBook = vi.fn(async () => ({ ok: false, error: 'no-shelf' }));
+    window.api.shelves.unassignBook = vi.fn(async () => ({ ok: false, error: 'write-failed' }));
     knopf(de['shelfView.unassignAction']).click();
     await ruhe();
     expect(fehlerHinweise()).toEqual([
       meldung('shelfView.assignFailed', 'save.writeOther'),
       meldung('shelfView.unassignFailed', 'save.writeOther'),
     ]);
+  });
+
+  // 4T-003227: Eine fachliche Ablehnung ist kein gescheitertes Schreiben.
+  it.each([
+    ['assignBook', 'assign', 'not-a-book', 'shelfView.rejectedNotABook'],
+    ['assignBook', 'assign', 'unknown-dir', 'shelfView.rejectedFolderMissing'],
+    ['assignBook', 'assign', 'duplicate-book', 'shelfView.rejectedDuplicate'],
+    ['unassignBook', 'unassign', 'unknown-book', 'shelfView.rejectedNotInShelf'],
+    ['unassignBook', 'unassign', 'no-shelf', 'shelfView.noShelf'],
+    ['unassignBook', 'unassign', 'invalid', 'shelf.invalidSettingsMessage'],
+    ['assignBook', 'assign', 'invalid-name', 'shelf.createInvalidNameMessage'],
+  ])('%s: fachliche Ablehnung (%s, %s) nennt ihren Grund', async (kanal, weg, error, grund) => {
+    window.api.shelves[kanal] = vi.fn(async () => ({ ok: false, error }));
+    knopf(de[`shelfView.${weg}Action`]).click();
+    await ruhe();
+    expect(de[grund]).toBeTruthy();
+    expect(fehlerHinweise()).toEqual([meldung(`shelfView.${weg}Failed`, grund)]);
   });
 
   it('Wächter: gelungenes Aufnehmen und Lösen bleiben ohne Meldung', async () => {

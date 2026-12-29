@@ -72,6 +72,7 @@ import {
   queryChartSuitability,
   buildQueryChartInput,
 } from '../../src/shared/query/result-chart.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // Ein Block mit einer Diagramm-Form; die beiden älteren Fälle der Seite
 // lassen ihn aus, der Fall 4T-002174 prüft ihn.
@@ -684,10 +685,7 @@ describe('Demo-Area: Datensatz-Abfragen von «08 Queries» liefern Ergebnisse (4
   async function indexiere(datei) {
     let stand = backlinksFor(datei);
     wurzel = rootForActiveFile(datei);
-    for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      stand = backlinksFor(datei);
-    }
+    stand = await bisIndexSteht(stand, () => backlinksFor(datei));
     expect(stand.status).toBe('ready');
   }
 
@@ -1182,10 +1180,7 @@ describe('Demo-Area: Kartei-Form der Autoren (4T-002391)', () => {
     const datei = path.join(dest, 'Library Database.md');
     let stand = backlinksFor(datei);
     wurzel = rootForActiveFile(datei);
-    for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      stand = backlinksFor(datei);
-    }
+    stand = await bisIndexSteht(stand, () => backlinksFor(datei));
     expect(stand.status).toBe('ready');
     const { sicht } = datenbankSicht(null, dest);
     expect(sicht).not.toBeNull();

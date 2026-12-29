@@ -18,7 +18,7 @@
 
 const yaml = require('js-yaml');
 
-const { kopfVerweisFunde } = require('./markdown/link-scan.js');
+const { kopfVerweisFunde, maskInlineCode } = require('./markdown/link-scan.js');
 
 // --- Verweise im Kopf-Block (4T-002503, Epic 3E-000403) --------------------
 
@@ -38,19 +38,28 @@ const { kopfVerweisFunde } = require('./markdown/link-scan.js');
 // Index erfasst aus ihm ebenfalls keine Verweise, und die Nachfuehrung haelt
 // sich an dasselbe Bild. Das ist kein Fehlerfall des Umbenennens; der Koerper
 // derselben Datei zieht unveraendert nach.
+//
+// 4T-003243: Ergebnis ist { scan, ohneStelle, daten, unlesbar }: die Map, die
+// Funde ohne woertliche Stelle, das gelesene Objekt und ob das YAML ungueltig
+// ist.
 function kopfScanZeilen(zeilenTexte, fmStart) {
   const scan = new Map();
-  if (fmStart <= 2) return scan; // kein Kopf-Block oder ein leerer
+  const ohneStelle = [];
+  // kein Kopf-Block oder ein leerer
+  if (fmStart <= 2) return { scan, ohneStelle, daten: null, unlesbar: false };
   let daten;
   try {
-    daten = yaml.load(zeilenTexte.slice(1, fmStart - 1).join('\n'), { schema: yaml.JSON_SCHEMA });
+    daten = leseKopf(zeilenTexte, fmStart);
   } catch {
-    return scan; // ungueltiges YAML: kein Nachzug im Kopf-Block (siehe oben)
+    return { scan, ohneStelle, daten: null, unlesbar: true }; // siehe oben
   }
   for (const fund of kopfVerweisFunde(daten, zeilenTexte, fmStart)) {
     // Nur woertlich gefundene Stellen sind byte-genau ersetzbar; ein Verweis
     // hinter einer YAML-Escape-Folge bleibt stehen.
-    if (fund.spalte < 0) continue;
+    if (fund.spalte < 0) {
+      ohneStelle.push(fund);
+      continue;
+    }
     const roh = zeilenTexte[fund.zeilenIndex];
     const bisher = scan.get(fund.zeilenIndex) || {
       zeile: ' '.repeat(roh.length),
@@ -67,10 +76,15 @@ function kopfScanZeilen(zeilenTexte, fmStart) {
       block: fund.block,
       flow: fund.flow,
       skalar: fund.skalar,
+      fund,
     });
     scan.set(fund.zeilenIndex, bisher);
   }
-  return scan;
+  return { scan, ohneStelle, daten, unlesbar: false };
+}
+
+function leseKopf(zeilenTexte, fmStart) {
+  return yaml.load(zeilenTexte.slice(1, fmStart - 1).join('\n'), { schema: yaml.JSON_SCHEMA });
 }
 
 // 4T-002503 (Befund B2 des Reviews): Der neue Name steht nach dem Ersetzen im
@@ -106,24 +120,28 @@ function brauchtAnfuehrung(name, flow) {
 // Skalar als Ganzes ersetzt: sein Text mit allen Ersetzungen darin, mit `\` und
 // `"` maskiert, in doppelten Anfuehrungszeichen. Ist seine Spanne nicht sicher
 // bekannt (mehrzeiliger Skalar), bleibt der Verweis stehen, statt das YAML zu
-// beschaedigen; der Linter bleibt das Netz.
+// beschaedigen. 4T-003243: Ergebnis ist { ersetzungen, angewandt, unsicher };
+// `angewandt` und `unsicher` sind Paare { f, spanne } der Treffer, die in den
+// Ersetzungen stecken bzw. stehen bleiben.
 function kopfErsetzungen(line, kopf, treffer) {
   const roh = treffer.map((f) => ({
     f,
     spanne: kopf.spannen.find((s) => f.spanStart >= s.von && f.spanStart < s.bis) || null,
   }));
   const einfassen = new Map(); // Anfangs-Spalte des Skalars -> Spanne des Skalars
-  const unsicher = new Set(); // Treffer, die ohne sicheres Einfassen stehen bleiben
-  for (const { f, spanne } of roh) {
+  const unsicher = []; // Treffer, die ohne sicheres Einfassen stehen bleiben
+  const angewandt = [];
+  for (const paar of roh) {
+    const { f, spanne } = paar;
+    angewandt.push(paar);
     if (!spanne || spanne.quote || spanne.block) continue;
     if (!brauchtAnfuehrung(f.replacement, spanne.flow)) continue;
     if (spanne.skalar) einfassen.set(spanne.skalar.von, spanne.skalar);
-    else unsicher.add(f);
+    else unsicher.push(angewandt.pop());
   }
   const out = [];
   const teile = new Map(); // Anfangs-Spalte des Skalars -> Treffer darin
-  for (const { f, spanne } of roh) {
-    if (unsicher.has(f)) continue;
+  for (const { f, spanne } of angewandt) {
     const skalar = spanne && spanne.skalar;
     if (skalar && einfassen.has(skalar.von)) {
       if (!teile.has(skalar.von)) teile.set(skalar.von, []);
@@ -150,7 +168,158 @@ function kopfErsetzungen(line, kopf, treffer) {
       fullStart: skalar.von,
     });
   }
+  return { ersetzungen: out, angewandt, unsicher };
+}
+
+// --- Nachzug mit Auslassungen und Probe (4T-003243, Epic 3E-000499) ----------
+
+// Ein Treffer, der denselben Text ergibt (Verschieben ohne neuen Namen), laesst
+// nichts stehen und zaehlt nicht als Auslassung.
+function aendert(f, zeile) {
+  return zeile.slice(f.spanStart, f.spanStart + f.spanLen) !== f.replacement;
+}
+
+// Der Nachzug im Kopf-Block. `sammle(zeile, maskiert)` sind die
+// Wiki-Ersetzungen des Kerns fuer eine Zeile (collectWikiRewrites). Ergebnis:
+//   - `jeZeile`: Map Zeilen-Index -> Ersetzungen dieser Zeile,
+//   - `ausgelassen`: die gemeinten Verweise, die stehen bleiben, je
+//     { zeile (1-basiert), verweis, grund }.
+// Ersetzt wird eine Stelle nur, wenn ihr Verweis woertlich im Text steht, die
+// Schreibweise ihres Skalars feststeht und der umgeschriebene Kopf-Block die
+// Ruecklese-Probe besteht. Gruende: `nichtWoertlich` (YAML-Escape-Folge, Alias),
+// `mehrzeilig` (Einfassen noetig, Ende des Werts nicht sicher bekannt),
+// `unlesbar` (ungueltiges YAML), `probe` (Probe nicht bestanden; dann bleibt der
+// ganze Kopf-Block stehen).
+function kopfNachzug(zeilenTexte, fmStart, sammle) {
+  const jeZeile = new Map();
+  const ausgelassen = [];
+  const { scan, ohneStelle, daten, unlesbar } = kopfScanZeilen(zeilenTexte, fmStart);
+  if (unlesbar) {
+    for (let z = 1; z < fmStart - 1; z++) {
+      const line = zeilenTexte[z];
+      if (/^\s*#/.test(line)) continue; // Kommentar-Zeile
+      for (const f of sammle(line, maskInlineCode(line))) {
+        if (!aendert(f, line)) continue;
+        ausgelassen.push({
+          zeile: z + 1,
+          verweis: f.fullText.replace(/^!/, ''),
+          grund: 'unlesbar',
+        });
+      }
+    }
+    return { jeZeile, ausgelassen };
+  }
+  const angewandt = []; // { fund, von, laenge, neu }: Ersetzung im gelesenen Wert
+  const offen = []; // dieselbe Form, dazu `grund`
+  const imWert = (f, fund, anfang) => ({
+    fund,
+    von: fund.match.index + f.spanStart - anfang,
+    laenge: f.spanLen,
+    neu: f.replacement,
+  });
+  for (const fund of ohneStelle) {
+    for (const f of sammle(fund.text, fund.match[0])) {
+      if (aendert(f, fund.text)) offen.push({ ...imWert(f, fund, 0), grund: 'nichtWoertlich' });
+    }
+  }
+  for (const [z, kopf] of scan) {
+    const line = zeilenTexte[z];
+    const teil = kopfErsetzungen(line, kopf, sammle(line, kopf.zeile));
+    if (teil.ersetzungen.length) jeZeile.set(z, teil.ersetzungen);
+    for (const { f, spanne } of teil.angewandt) {
+      if (spanne) angewandt.push(imWert(f, spanne.fund, spanne.von));
+    }
+    for (const { f, spanne } of teil.unsicher) {
+      offen.push({ ...imWert(f, spanne.fund, spanne.von), grund: 'mehrzeilig' });
+    }
+  }
+  let stehen = offen;
+  if (jeZeile.size > 0) {
+    const neueZeilen = zeilenTexte.slice(0, fmStart);
+    for (const [z, ersetzungen] of jeZeile) neueZeilen[z] = setzeEin(neueZeilen[z], ersetzungen);
+    const probe = kopfProbe(daten, neueZeilen, fmStart, angewandt, offen);
+    if (probe.ok) stehen = offen.filter((o) => !probe.mitgezogen.has(o));
+    else {
+      jeZeile.clear();
+      stehen = offen.concat(angewandt.map((a) => ({ ...a, grund: 'probe' })));
+    }
+  }
+  for (const { fund, grund } of stehen) {
+    ausgelassen.push({ zeile: fund.zeilenIndex + 1, verweis: fund.text, grund });
+  }
+  ausgelassen.sort((a, b) => a.zeile - b.zeile);
+  return { jeZeile, ausgelassen };
+}
+
+// Die Ersetzungen { spanStart, spanLen, replacement } in `text` einsetzen, von
+// hinten nach vorn, damit die Offsets stehen bleiben.
+function setzeEin(text, ersetzungen) {
+  let out = text;
+  for (const e of [...ersetzungen].sort((a, b) => b.spanStart - a.spanStart)) {
+    out = out.slice(0, e.spanStart) + e.replacement + out.slice(e.spanStart + e.spanLen);
+  }
   return out;
 }
 
-module.exports = { kopfScanZeilen, kopfErsetzungen, yamlMaskiert, brauchtAnfuehrung };
+// Die Ruecklese-Probe: Der umgeschriebene Kopf-Block muss sich lesen lassen und
+// genau die alten Daten ergeben, mit den Ersetzungen `angewandt` in ihren Werten.
+// Eine Stelle aus `offen` darf dabei mitgezogen sein: Ein Alias (`*x`) steht
+// nicht woertlich da, folgt aber dem Wert seines Ankers; solche Stellen nennt
+// `mitgezogen`, sie sind nicht ausgelassen.
+function kopfProbe(daten, neueZeilen, fmStart, angewandt, offen) {
+  const mitgezogen = new Set();
+  const nein = { ok: false, mitgezogen };
+  let neu;
+  try {
+    neu = leseKopf(neueZeilen, fmStart);
+  } catch {
+    return nein;
+  }
+  if (!neu || typeof neu !== 'object' || Array.isArray(neu)) return nein;
+  const schluessel = Object.keys(daten);
+  if (Object.keys(neu).length !== schluessel.length) return nein;
+  const gesehen = new Map();
+  const wertPasst = (key, eintrag, alt, neuerWert) => {
+    if (typeof alt !== 'string') return gleich(alt, neuerWert, gesehen);
+    const hier = (e) => e.fund.schluessel === key && e.fund.eintrag === eintrag;
+    const mit = (liste) =>
+      setzeEin(
+        alt,
+        liste.map((e) => ({ spanStart: e.von, spanLen: e.laenge, replacement: e.neu })),
+      );
+    const fest = angewandt.filter(hier);
+    if (neuerWert === mit(fest)) return true;
+    const folgt = offen.filter(hier);
+    if (folgt.length === 0 || neuerWert !== mit(fest.concat(folgt))) return false;
+    for (const o of folgt) mitgezogen.add(o);
+    return true;
+  };
+  for (const key of schluessel) {
+    if (!Object.prototype.hasOwnProperty.call(neu, key)) return nein;
+    const alt = daten[key];
+    const jetzt = neu[key];
+    if (Array.isArray(alt)) {
+      if (!Array.isArray(jetzt) || jetzt.length !== alt.length) return nein;
+      if (!alt.every((wert, i) => wertPasst(key, i, wert, jetzt[i]))) return nein;
+    } else if (!wertPasst(key, null, alt, jetzt)) return nein;
+  }
+  return { ok: true, mitgezogen };
+}
+
+// Tiefer Vergleich zweier gelesener YAML-Werte. `gesehen` haelt verglichene
+// Paare fest: Aliase teilen sich dasselbe Objekt, ohne den Merker wuechse der
+// Vergleich bei verschachtelten Aliasen ueber alle Grenzen.
+function gleich(a, b, gesehen) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (gesehen.has(a)) return gesehen.get(a) === b;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (Object.keys(b).length !== keys.length) return false;
+  gesehen.set(a, b);
+  return keys.every(
+    (k) => Object.prototype.hasOwnProperty.call(b, k) && gleich(a[k], b[k], gesehen),
+  );
+}
+
+module.exports = { kopfNachzug, kopfProbe };

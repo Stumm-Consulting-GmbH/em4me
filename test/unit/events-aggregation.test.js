@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { backlinksFor, eventsForQuery, rootForActiveFile } from '../../src/main/backlinks.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -28,10 +29,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   return result;
 }
 
@@ -129,6 +127,38 @@ describe('events-aggregation — Grundmenge und Verfeinerung (4T-000515)', () =>
     const tasks = eventsForQuery(start, 'LIST TASKS', root, OPTS);
     expect(tasks.queryError && tasks.queryError.code).toBe('eventsFilesOnly');
   });
+
+  // 4T-003290 (AK4): Die getrennten Zahlen der Aggregation lesen die beiden
+  // Listen-Eigenschaften. Der Index liefert sie je Richtung getrennt, als Liste
+  // wie als einzelnen Namen; eine Datei ohne Verknüpfung trägt keine der beiden.
+  it('liefert Vorgänger und Nachfolger je Richtung getrennt, als Liste und als Einzelwert', async () => {
+    const root = makeRoot();
+    const start = write(root, 'Start.md', '# Start\n');
+    write(root, 'Anna.md', '---\nclass: Ereignis\nevent-date: 1990-03-10\n---\n');
+    write(
+      root,
+      'Messe.md',
+      [
+        '---',
+        'class: Ereignis',
+        'event-date: 2026-01-05',
+        'event-predecessors:',
+        '  - Anna',
+        '  - Projekt',
+        'event-successors: Abbau',
+        '---',
+        '',
+      ].join('\n'),
+    );
+    await indexFor(start);
+    const all = eventsForQuery(start, '', root, OPTS);
+    const messe = all.events.find((e) => e.name === 'Messe');
+    expect(messe.fields.predecessors).toEqual(['Anna', 'Projekt']);
+    expect(messe.fields.successors).toBe('Abbau');
+    const anna = all.events.find((e) => e.name === 'Anna');
+    expect(anna.fields.predecessors == null).toBe(true);
+    expect(anna.fields.successors == null).toBe(true);
+  });
 });
 
 // 4T-002152 (Epic 3E-000371): Die Aggregation baut den Link-Graph bei Bedarf
@@ -190,12 +220,9 @@ describe('events-aggregation — Vorlagen-Ausschluss (4T-002126)', () => {
     // Als Bereich indexiert: Eine Ordner-Wurzel hat eine Tiefen-Grenze von zwei
     // Ebenen (SCAN_DEPTH in src/main/index/scan.js), der Unterordner der
     // Vorlagen liegt eine Ebene tiefer.
-    let result = backlinksFor(start, 'ev-tpl', root);
+    const result = backlinksFor(start, 'ev-tpl', root);
     openRoots.add(rootForActiveFile(start, root));
-    for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      result = backlinksFor(start, 'ev-tpl', root);
-    }
+    await bisIndexSteht(result, () => backlinksFor(start, 'ev-tpl', root));
     const templatesFolder = path.join(root, 'Meta', 'Vorlagen');
     const namen = (query, folder) =>
       eventsForQuery(start, query, root, { ...OPTS, templatesFolder: folder })

@@ -1,5 +1,7 @@
 {
-  "history.defectHint": "Cronologia del documento: file .mdd danneggiato, registrazione sospesa",
+  "history.defectHint.defekt": "Cronologia del documento: file di accompagnamento (.mdd) danneggiato, registrazione sospesa",
+  "history.defectHint.gesperrt": "Cronologia del documento: file di accompagnamento (.mdd) protetto da scrittura o in uso, registrazione sospesa",
+  "history.defectHint.sonstig": "Cronologia del documento: impossibile leggere o scrivere il file di accompagnamento (.mdd), registrazione sospesa",
   "history.source.file": "impostazione del file",
   "history.source.area": "valore predefinito dell'area",
   "history.source.app": "impostazione dell'app",

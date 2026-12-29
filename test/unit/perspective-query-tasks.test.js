@@ -40,6 +40,7 @@ import {
 } from '../../src/shared/query/result-display.js';
 import { localIsoDateOf } from '../../src/main/index/query-task-helfer.js';
 import { computeUrgency } from '../../src/shared/tasks/task-recurrence.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // --- Setup/Teardown (Muster aus backlinks.test.js) ----------------------------
 
@@ -62,10 +63,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   return result;
 }
 

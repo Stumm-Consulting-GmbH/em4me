@@ -102,7 +102,9 @@ function nurObjekte(liste) {
 // 4T-002863 (Epic 3E-000449): `ohneKommentare` ist die Kommentar-Regel des
 // aufzubauenden Index; ein Speicher nach der anderen Regel gilt als fehlend,
 // sonst übernähme der Warmstart unveränderte Dateien nach der alten Regel.
-async function loadAreaCache(cachePath, wurzel, ohneKommentare = true) {
+// 4T-003267: Dasselbe gilt für `ankerRegel`, den Stand der Erweiterungen, die
+// die Sprungziele der Überschriften ändern können.
+async function loadAreaCache(cachePath, wurzel, ohneKommentare = true, ankerRegel = '') {
   const map = new Map();
   let raw;
   try {
@@ -113,6 +115,7 @@ async function loadAreaCache(cachePath, wurzel, ohneKommentare = true) {
   const res = parseCacheContainer(raw);
   if (!res.ok) return map; // defekt/versionsfremd
   if ((res.container.ohneKommentare !== false) !== (ohneKommentare !== false)) return map;
+  if ((res.container.ankerRegel || '') !== ankerRegel) return map;
   const files = res.container.linkIndex.files;
   for (const relPath of Object.keys(files)) {
     const rec = files[relPath];
@@ -167,6 +170,7 @@ async function writeAreaCache(entry) {
   const wurzel = entry.wurzel;
   const container = emptyCacheContainer();
   container.ohneKommentare = entry.ohneKommentare !== false;
+  container.ankerRegel = entry.ankerRegel || '';
   for (const absPath of entry.files.keys()) {
     const meta = entry.cacheFiles.get(absPath);
     if (!meta) continue;

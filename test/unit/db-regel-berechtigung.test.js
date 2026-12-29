@@ -28,6 +28,7 @@ import { REGEL_LAGEN, erzeugePruefNaht } from '../../src/main/database/record-re
 import { loeseRechte } from '../../src/shared/database/rechte.js';
 import { legeRollenAus } from '../../src/shared/database/rollen-angaben.js';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const WURZEL = path.resolve('/bereich');
 const TABELLEN = ['Library', 'Loans'];
@@ -397,11 +398,8 @@ describe('Berechtigung: ein ungespeichert unlesbarer Steckbrief öffnet keinen W
     const kopf = path.join(wurzel, 'Library.md');
     fs.writeFileSync(steckbrief, MIT_ROLLEN, 'utf8');
     fs.writeFileSync(kopf, '---\ndb-table:\n  fields:\n    - name: titel\n---\n', 'utf8');
-    let lage = backlinks.backlinksFor(kopf, undefined, wurzel);
-    for (let i = 0; i < 500 && lage.status === 'indexing'; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-      lage = backlinks.backlinksFor(kopf, undefined, wurzel);
-    }
+    const lage = backlinks.backlinksFor(kopf, undefined, wurzel);
+    await bisIndexSteht(lage, () => backlinks.backlinksFor(kopf, undefined, wurzel));
     const herkunft = () => ({ benutzer: 'anna', rechner: 'pc' });
     // Derselbe Aufbau wie in der Verdrahtung: Sicht des gespeicherten Stands.
     const gespeichert = erzeugeRechteFuer({

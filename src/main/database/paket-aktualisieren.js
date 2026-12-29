@@ -78,6 +78,7 @@ const {
 const { schemaStandVon } = require('../../shared/database/schema-schritte.js');
 const { ART_DEFINITION, ART_CHANGE_LOG } = require('./lock-store.js');
 const { loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
 const { bestandNachPlan } = require('./schema-regel-wirkung.js');
 const { ZIEL_CODES, pruefeZiel } = require('./schema-typ-wechsel.js');
 const { PLAN_CODES } = require('./schema-auftrag-plan.js');
@@ -258,6 +259,11 @@ function erzeugePaketAktualisierung(deps) {
           datei: bestand.lage.datei,
         });
       if (!bestand.ok) continue;
+      // 4T-003494: Vorschau und Anwenden halten vor dem ersten Schritt an, statt
+      // eine Tabelle mit fehlender Datei zu übergehen.
+      const unvollstaendig = teilFehltLage(bestand);
+      if (unvollstaendig !== null)
+        return abgewiesen(SCHEMA_CODES.teilFehlt, { tabelle: name, datei: unvollstaendig.datei });
       t.bestand = bestand;
       const storage = istKarteiForm(bestand.definition) ? 'cards' : 'table';
       empfaenger[name] = { storage, definition: bestand.definition };

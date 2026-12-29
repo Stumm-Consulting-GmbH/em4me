@@ -138,7 +138,12 @@ import {
   renderPaneContent,
 } from './views/pane-render.js';
 import { newUntitledTab, openDraftsAsUntitled } from './views/untitled-tabs.js';
-import { persistSetting, persistState, showStatusbarHint } from './views/views.js';
+import {
+  persistSetting,
+  persistState,
+  showStatusbarHint,
+  zeigeBegleitdateiHinweis,
+} from './views/views.js';
 // 4T-000332 (Epic 3E-000060): Statusbar-Element der Dokument-Historie.
 import { initHistoryStatus, updateHistoryStatus } from './views/history-status.js';
 // 4T-000333 (Epic 3E-000060): Historien-Ansicht — Registrierung explizit über
@@ -193,6 +198,9 @@ import './settings/format-toolbar-settings.js';
 import './settings/mindmap-settings.js';
 // 4T-001955 (Epic 3E-000319): Abschnitt «Kanban-Tafel» der Einstellungen.
 import './settings/kanban-settings.js';
+// 4T-003294 (Epic 3E-000504): Abschnitt «Ereignisse» der Einstellungen samt Schalter-Stand.
+import './settings/events-settings.js';
+import { ladeEventsLegacy } from './events/events-legacy-schalter.js';
 // 4T-002282 (Epic 3E-000348): Abschnitt «Folien-Themes» der Einstellungen.
 import './settings/presentation-themes-settings.js';
 // 4T-000522 (Epic 3E-000094): Makros — initMacros injiziert Handler-Map und
@@ -536,6 +544,9 @@ async function init() {
   // 4T-000471 (Epic 3E-000087): Nummerierungs-Setting laden und die Preload-
   // Pipeline konfigurieren, bevor die Panes gerendert werden.
   await initHeadingNumberingFromStore();
+  // 4T-003294 (Epic 3E-000504): Schalter «Bisheriges Verhalten» der Ereignisse
+  // laden, bevor die Panes den ersten Ereignis-Block zeichnen.
+  await ladeEventsLegacy();
   // 4T-001048: Mindmap-Voreinstellung laden, bevor eine Karte gezeichnet wird.
   await initMindmapOptionenFromStore();
   // 4T-000412 (Epic 3E-000078): Skript-Block-Schalter laden, bevor die Panes
@@ -918,8 +929,8 @@ async function init() {
   api.onFileRemoved((p) => markFileMissing(p));
   // 4T-000331 (Epic 3E-000060): defekte .mdd — Protokollierung ist main-seitig
   // ausgesetzt, der Nutzer sieht den Grund in der Statusbar.
-  api.onMddDefect(() => {
-    showStatusbarHint('history.defectHint', { duration: 5000, error: true });
+  api.onMddDefect((meldung) => {
+    zeigeBegleitdateiHinweis(meldung);
     // Zustand koennte auf pausiert gewechselt haben.
     void updateHistoryStatus();
   });

@@ -24,7 +24,7 @@ const {
   oeffneDokumentImFenster,
   warteAufRendererBereit,
 } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 const { SEL } = require('../helpers/selectors');
 
 // Wartezeit der Rückfrage: deutlich über den 500 ms der verzögerten Sicherung.
@@ -62,7 +62,7 @@ async function rueckfrageVerzoegertVerwerfen(app, wartezeitMs) {
 
 // Menü-Kanal an genau dieses Fenster schicken.
 async function sendeMenueKanal(app, page, kanal) {
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   const fensterId = await hauptLesen(fenster, (w) => w.id);
   await hauptSenden(
     app,

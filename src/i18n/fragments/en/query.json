@@ -80,6 +80,7 @@
   "query.syntax.havingWithoutGroupBy": "Invalid query: HAVING tests groups and is only allowed together with GROUP BY; use WHERE to filter individual results",
   "query.syntax.havingUngrouped": "Invalid query: '{name}' in HAVING is neither in GROUP BY nor inside an aggregate function; use WHERE to filter individual results",
   "query.syntax.placeholderPosition": "Invalid query: a placeholder ($name) may only appear in WHERE or HAVING (position {pos})",
+  "query.syntax.eventsFilesOnly": "Invalid query: events are read from files; BLOCKS, TASKS and RECORDS are not possible here",
   "query.group.none": "(no value)",
   "query.tasks.count.one": "1 task",
   "query.tasks.count.other": "{n} tasks",

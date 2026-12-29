@@ -7,8 +7,9 @@
 'use strict';
 
 const path = require('node:path');
-const { githubLikeSlug } = require('../../shared/markdown/slug.js');
-const { SUBPAGE_SEP, expandRelativeTarget, isRelativeTarget } = require('../../shared/subpages.js');
+const { ankerKandidaten } = require('../../shared/markdown/slug.js');
+const subpages = require('../../shared/subpages.js');
+const { SUBPAGE_SEP, expandRelativeTarget, isRelativeTarget } = subpages;
 // 4T-001749 (Epic 3E-000289): NAMENS_LINK_TYPEN nennt die Treffer-Arten, deren
 // Ziel ueber einen NAMEN aufgeloest wird. Der Verweis einer Canvas-Karte gehoert
 // dazu; er traegt seinen eigenen Typ, damit die Herkunft bis in die Anzeige
@@ -30,7 +31,13 @@ const { istTabellenDatei, loeseDatensatzVerweis } = require('./datensatz-verweis
 const { datensatzErfassungAktiv } = require('./index-schalter.js');
 // 4T-002896 (Epic 3E-000454): Grenze und Pfad-Vergleich wie bei der
 // gemeinsamen Ziel-Suche (ziel-aufloesung.js).
-const { containmentWurzel } = require('../documents/embed-path.js');
+const { containmentWurzel, resolveContainedEmbedPath } = require('../documents/embed-path.js');
+// 4T-003244: der Auflösungs-Weg des Klicks, der ein Fehlen bestätigt.
+const {
+  loeseZielDreistufig,
+  mitMarkdownEndung,
+  sucheVerweisZiel,
+} = require('./ziel-aufloesung.js');
 const { isInsideArea } = require('../area/area-path.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 
@@ -488,10 +495,110 @@ function doppelteKandidaten(kandidaten, quelleAbs, name, grenze) {
   return innen;
 }
 
+// 4T-003244: Führt der Index die Datei unter diesem Pfad? Nachgeschlagen wird
+// über den Namen, damit ein Prüf-Lauf nicht alle Pfade vergleicht. Liefert den
+// Pfad in der Schreibung des Index oder null.
+function pfadImIndex(entry, abs) {
+  const name = path.basename(abs);
+  const gesucht = pathCompareKey(abs);
+  const mengen = [
+    entry.nameMap.get(normalizeNameKey(name.replace(MD_EXT_RE, ''))),
+    entry.assetNameMap && entry.assetNameMap.get(normalizeNameKey(name)),
+  ];
+  for (const menge of mengen) {
+    for (const f of menge || []) if (pathCompareKey(f) === gesucht) return f;
+  }
+  return null;
+}
+
+// Anker eines Markdown-Verweises, dekodiert wie beim Klick.
+function dekodierterAnker(anker) {
+  try {
+    return decodeURIComponent(anker).trim();
+  } catch {
+    return anker;
+  }
+}
+
+/**
+ * 4T-003244 (Epic 3E-000499): Urteil der Editor-Prüfung über Einbettungen und
+ * Markdown-Verweise, auch auf Bilder und Anhänge. Zuerst spricht der Index,
+ * ohne Zugriff auf die Platte. Was er nicht kennt, gilt erst als fehlend, wenn
+ * der Auflösungs-Weg des Klicks es ebenfalls nicht findet, denn der Index
+ * lässt Ordner aus, deren Dateien sich öffnen lassen.
+ *
+ * Ein Ziel außerhalb der Grenze bekommt kein Urteil und keinen Zugriff; die
+ * Grenzprüfung steht in beiden Wegen vor dem Nachsehen. Auch ein Pfad, dessen
+ * Kodierung sich nicht lesen lässt, bleibt ohne Urteil. Ein Anker zählt nur an
+ * einer Datei, deren Anker der Index führt (`datei.pdf#page=2` ist keiner).
+ *
+ * Die Liste der Verweise ohne Ziel in der Bereichs-Statistik geht diesen Weg
+ * bewusst nicht: Ziele auf Anlagen beurteilt sie nicht.
+ *
+ * @param {string} filePath Dokument, in dem die Ziele stehen.
+ * @param {{ziel: string, art: 'einbettung'|'pfad'}[]} pfade Geschriebene Ziele samt Anker.
+ * @param {string|null} areaRoot Bereichs-Wurzel des Fensters.
+ * @returns {Promise<{missingPath: object[], brokenPathAnchor: object[]}>} Einträge
+ *   aus `pfade`; beide Listen leer, solange der Index nicht bereit ist.
+ */
+async function pfadZieleOhneZiel(filePath, pfade, areaRoot) {
+  const missingPath = [];
+  const brokenPathAnchor = [];
+  const einbettungen = pfade.filter((p) => p.art === 'einbettung').map((p) => p.ziel);
+  const urteil = existingWikiTargets(filePath, einbettungen, areaRoot);
+  if (urteil.status !== 'ready') return { missingPath, brokenPathAnchor };
+  const entry = indexes.get(resolveRootInfo(filePath, areaRoot).root);
+  const gefunden = new Set([...urteil.existing, ...urteil.ambiguous]);
+  const ankerFehlt = new Set(urteil.brokenAnchor);
+
+  for (const p of pfade) {
+    const raute = p.ziel.indexOf('#');
+    const datei = (raute >= 0 ? p.ziel.slice(0, raute) : p.ziel).trim();
+    const anker = raute >= 0 ? p.ziel.slice(raute + 1).trim() : '';
+    if (!datei) continue;
+    if (p.art === 'einbettung') {
+      if (gefunden.has(p.ziel)) continue;
+      if (ankerFehlt.has(p.ziel)) {
+        const { kandidaten } = zielKandidaten(entry, datei);
+        const ohneAnker =
+          kandidaten.length > 0 && !kandidaten.some((k) => entry.anchorsPerFile.has(k));
+        if (!ohneAnker) brokenPathAnchor.push(p);
+        continue;
+      }
+      const ziel = await loeseZielDreistufig({
+        basePath: filePath,
+        ziel: mitMarkdownEndung(datei),
+        areaRoot,
+        kind: 'other',
+        subpages,
+        resolveWikiTargetInIndex: zielImIndex,
+        mehrdeutigMelden: true,
+      });
+      if (!ziel.ok && ziel.error === 'not found') missingPath.push(p);
+      continue;
+    }
+    const ort = resolveContainedEmbedPath(filePath, datei, areaRoot, 'other');
+    if (!ort.ok) continue;
+    const imIndex = pfadImIndex(entry, ort.abs);
+    if (!imIndex) {
+      const ziel = await sucheVerweisZiel({
+        basePath: filePath,
+        ziel: datei,
+        areaRoot,
+        art: 'pfad',
+      });
+      if (!ziel.ok && ziel.error === 'not found') missingPath.push(p);
+    } else if (anker && entry.anchorsPerFile.has(imIndex)) {
+      if (!anchorExistsInFile(entry, imIndex, dekodierterAnker(anker))) brokenPathAnchor.push(p);
+    }
+  }
+  return { missingPath, brokenPathAnchor };
+}
+
 // 4T-000054: Prueft, ob die Datei einen Heading-Slug oder eine Block-ID
 // fuehrt, die dem Anker entspricht. Anker mit '^'-Prefix sind Block-IDs;
-// alle anderen werden via githubLikeSlug zu einem Slug normalisiert und
-// gegen die Heading-Slugs der Datei geprueft.
+// alle anderen werden gegen die Sprungziele der Ueberschriften geprueft, erst
+// woertlich und dann als Slug (4T-003267, `ankerKandidaten`).
 //
 // 4T-001612 (Epic 3E-000252): Dazu kommt eine DRITTE Herkunft. Der
 // Funktions-Katalog sagt dem Anwender die Schreibweise `[[Tabelle#^r-00042]]`
@@ -567,8 +674,8 @@ function anchorExistsInFile(entry, filePath, anchor) {
     return false;
   }
   if (!meta) return false;
-  const slug = githubLikeSlug(anchor);
-  return meta.headings.has(slug);
+  // 4T-003267: erst die Kennung wörtlich, dann ihre Slug-Form.
+  return ankerKandidaten(anchor).some((k) => meta.headings.has(k));
 }
 
 // 4T-000050: Aufloesung eines Wiki-Link-Basenames ueber den Alias-Index.
@@ -663,6 +770,8 @@ module.exports = {
   resolveWikiLinkDetailed,
   backlinksFor,
   existingWikiTargets,
+  // 4T-003244: Einbettungen und Markdown-Verweise der Editor-Prüfung.
+  pfadZieleOhneZiel,
   // 4T-002782 (Epic 3E-000392): Kern des Urteils und Anker-Prüfung für die
   // Liste der Verweise ohne Ziel.
   urteileWikiZiele,

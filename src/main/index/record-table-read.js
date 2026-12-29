@@ -40,7 +40,10 @@
 //
 // **Weich beim eigenen Wert** (E22): Ein Wert, der nicht zu seinem Typ passt, ist
 // «fehlend» (`null`), ein unlesbarer Teil fehlt und wird genannt. Nichts davon
-// bricht die Abfrage ab.
+// bricht die Abfrage ab. Seit 4T-002409 gilt dasselbe für eine leere
+// Pflicht-Angabe und für einen Wert, der die Regel seines Feldes verletzt
+// (`record-lese-pruefung.js`): Der Wert ist «fehlend», der Datensatz bleibt, und
+// sein Text (`texts`, `display`, `key`) bleibt, wie er geschrieben steht.
 //
 // **Aus-Zustand** (E15.4): Ruht der Datensatz-Bestand des Index, liest das Modul
 // keine Datei und liefert `null`.
@@ -75,6 +78,9 @@ const { parseRecordBlock } = require('../../shared/database/record-block.js');
 const { ROLLE_KOPF, datensatzRumpf } = require('../../shared/database/record-segment.js');
 const { zellTexte } = require('../../shared/database/record-write.js');
 const { zellWert } = require('../../shared/database/record-values.js');
+// 4T-002409: Pflicht-Angabe und Feld-Regel beim Lesen, eine Stelle für beide
+// Ablage-Formen und den Entwurfs-Datensatz.
+const { bereiteLesePruefung } = require('../../shared/database/record-lese-pruefung.js');
 const { anzeigeSpalte } = require('../../shared/database/record-identity.js');
 const { VERWEIS_ARTEN, legeVerweisZelleAus } = require('../../shared/database/record-verweis.js');
 const { parseIsoLocalMs } = require('../../shared/query/query-format.js');
@@ -263,12 +269,15 @@ function parseDocument(text, head) {
   // ist bereits mit seinen Folge-Segmenten zusammengesetzt; die Regel gilt
   // damit für alle Teile.
   const block = istKarteiForm(definition) ? null : datensatzRumpf(text);
-  // Ohne `fields`: Pflicht und Feld-Regeln wirken beim Lesen nicht auf den Wert
-  // einer Abfrage, und ihre Auswertung kostete hier nur Zeit.
+  // Ohne `fields`: Der Block liefert hier allein Kennung, Zeile und Zell-Texte.
+  // Die Werte entstehen unten je Feld der Definition, und Pflicht-Angabe und
+  // Feld-Regel wirken dort über die Lese-Prüfung (4T-002409); eine zweite
+  // Auslegung im Block legte jede Zelle doppelt aus.
   const istKopf = block && block.rolle === ROLLE_KOPF;
   // 4T-003206 (Bündel 3E-000494): Code bleibt Code, bevor ein Wert mit `%%` gelesen wird.
   if (istKopf) stelleCodeFrageSicher(block.rumpf);
   const parsed = istKopf ? parseRecordBlock(block.rumpf, null) : null;
+  const pruefung = bereiteLesePruefung(fields);
   const displayField = anzeigeSpalte(definition);
   const displayIndex = columnIndex(fields, displayField);
   const keyIndexes = Array.isArray(definition.key)
@@ -297,7 +306,15 @@ function parseDocument(text, head) {
       // Verweise löst die Ergebnis-Stufe auf; der Platzhalter hält die
       // Reihenfolge der Definition in der Zuordnung.
       const isRef = type === LINK_TYPE || type === VERWEIS_TYP;
-      values.set(fields[i].name.toLowerCase(), isRef ? null : visibleValue(type, cell(i)));
+      // 4T-003206: Wert, Pflicht-Angabe und Feld-Regel sehen den sichtbaren
+      // Text, wie im Datensatz-Block der Lese-Ansicht (`legeWerteAus`).
+      const sichtbar = isRef ? '' : sichtbarerZellText(cell(i));
+      let value = isRef ? null : typedValue(type, sichtbar);
+      // 4T-002409: Eine leere Pflicht-Angabe und ein regelwidriger Wert sind
+      // «fehlend» wie ein Typ-Fehler. Gefragt wird nur, wo es etwas zu prüfen
+      // gibt und ein Wert dasteht.
+      if (pruefung.aktiv && value !== null && pruefung.faelltAus(i, sichtbar)) value = null;
+      values.set(fields[i].name.toLowerCase(), value);
     }
     // 4T-003206: Die Anzeige-Form ist sichtbarer Text; `texts` bleibt der Rohtext.
     const display = displayIndex >= 0 ? sichtbarerZellText(cell(displayIndex)).trim() : '';
@@ -476,14 +493,28 @@ function buildResult(root, entry, base, stand) {
   let records = base.records;
   let byId = base.byId;
   if (linkFields.length > 0 || refFields.length > 0) {
+    // 4T-002409: Auch ein Verweis-Feld kann eine Regel tragen; sie prüft seinen
+    // Text wie im Datensatz-Block. Die Auflösung selbst und die Auslegung in
+    // `refs` bleiben, wie sie sind; allein der Wert ist dann «fehlend».
+    const pruefung = bereiteLesePruefung(base.fields);
+    // 4T-003206: Im Datensatz-Block sieht die Regel den sichtbaren Text, in
+    // einer Karteikarte den Text, wie er dasteht (`regelTexte`). Der Wert eines
+    // Datei-Verweises entsteht aus demselben Text; aus dem Rohtext zeigte die
+    // Abfrage einen privaten Kommentar im Klartext. Der Datensatz-Verweis bleibt
+    // beim Rohtext, gegen den Kennung und Schlüssel geschrieben und geprüft sind;
+    // sein Wert ist der gefundene Datensatz oder «fehlend», nie der Text.
+    const regelText = istKarteiForm(base.definition) ? (text) => text : sichtbarerZellText;
+    const geprueft = (i, text, value) =>
+      pruefung.aktiv && value !== null && pruefung.faelltAus(i, regelText(text)) ? null : value;
     records = base.records.map((record) => {
       const cell = (i) => (i < record.texts.length ? record.texts[i] : '');
       const values = new Map(record.values);
       const refs = new Map();
-      for (const { i, name } of linkFields) values.set(name, linkValue(entry, cell(i)));
+      for (const { i, name } of linkFields)
+        values.set(name, geprueft(i, cell(i), linkValue(entry, regelText(cell(i)))));
       for (const { i, name, target } of refFields) {
         const resolved = recordRef(target, cell(i));
-        values.set(name, resolved.value);
+        values.set(name, geprueft(i, cell(i), resolved.value));
         refs.set(name, resolved.ref);
       }
       return { ...record, values, refs };
@@ -607,24 +638,36 @@ function entwurfAlsDatensatz(root, tableRef, kennung, entwurf) {
   const texte = entwurf && typeof entwurf === 'object' ? entwurf : {};
   // 4T-003206 (Bündel 3E-000494): Der Entwurf eines Datensatz-Blocks wird wie
   // der gelesene Stand am sichtbaren Text ausgelegt, der einer Karteikarte nicht.
-  const auslegen = istKarteiForm(table.definition) ? typedValue : visibleValue;
+  const kartei = istKarteiForm(table.definition);
+  const auslegen = kartei ? typedValue : visibleValue;
+  const regelText = kartei ? (text) => text : sichtbarerZellText;
   const deps = new Map();
-  for (const field of table.definition.fields) {
+  // 4T-002409: Der Entwurf bekommt dieselbe Lese-Prüfung wie die gelesene
+  // Zeile. Die Felder ohne Entwurf tragen sie bereits aus dem Bestand; ohne sie
+  // am Entwurf rechnete die Maske im Bearbeiten mit einem Wert, den dieselbe
+  // Maske ohne Entwurf und jede Abfrage als «fehlend» lesen.
+  const pruefung = bereiteLesePruefung(table.definition.fields);
+  const spalte = table.definition.display ? table.definition.display.toLowerCase() : null;
+  // Die Anzeige-Form folgt dem Text und nicht der Prüfung, wie beim Lesen.
+  let anzeige = spalte ? values.get(spalte) : null;
+  table.definition.fields.forEach((field, i) => {
     const name = field.name.toLowerCase();
     const text = texte[field.name];
     if (typeof text !== 'string') {
       if (!values.has(name)) values.set(name, null);
-      continue;
+      return;
     }
-    if (field.type === LINK_TYPE) values.set(name, linkValue(entry, text));
+    let value;
+    if (field.type === LINK_TYPE) value = linkValue(entry, regelText(text));
     else if (field.type === VERWEIS_TYP) {
       const resolved = recordRef(targetOf(root, entry, field, stand, deps), text);
-      values.set(name, resolved.value);
+      value = resolved.value;
       refs.set(name, resolved.ref);
-    } else values.set(name, auslegen(field.type, text));
-  }
-  const spalte = table.definition.display;
-  const anzeige = spalte ? values.get(spalte.toLowerCase()) : null;
+    } else value = auslegen(field.type, text);
+    if (name === spalte) anzeige = value;
+    if (pruefung.aktiv && value !== null && pruefung.faelltAus(i, regelText(text))) value = null;
+    values.set(name, value);
+  });
   const display =
     typeof anzeige === 'string' && anzeige.trim() !== ''
       ? anzeige.trim()

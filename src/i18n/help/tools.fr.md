@@ -11,8 +11,8 @@ Le linter marque discrètement dix défauts typiques dans l'éditeur (vues Sourc
 | URL nue | `Voir https://example.org à ce sujet.` | `Voir [l'exemple](https://example.org) à ce sujet.` |
 | Texte de lien vide | `[](https://example.org)` | `[Exemple](https://example.org)` |
 | Texte alternatif manquant | `![](image.png)` | `![Croquis d'architecture](image.png)` |
-| Lien wiki sans cible | `[[Nom-erroné]]` | `[[Plan projet]]` (fichier existant) |
-| Ancre wiki cassée | `[[Plan projet#Absent]]` | `[[Plan projet#Jalons]]` (ancre existante) |
+| Lien ou incorporation sans cible | `[[Nom-erroné]]`, `![[absent.png]]`, `[Texte](absent.md)` | `[[Plan projet]]` (fichier existant) |
+| Ancre cassée | `[[Plan projet#Absent]]`, `[Texte](<Plan projet.md#absent>)` | `[[Plan projet#Jalons]]` (ancre existante) |
 | Le nom correspond à plusieurs fichiers | `[[Compte-rendu]]` (`Projet-A/Compte-rendu.md` et `Projet-B/Compte-rendu.md` dans la zone) | `[[Projet-A/Compte-rendu]]` (chemin dans le lien) |
 | Nom d'enregistrement ambigu | `[[Personen#^Anna Muster]]` (deux enregistrements avec cette forme d'affichage) | `[[Personen#^r-00042]]` (identifiant de l'enregistrement visé) |
 | Une ancre de bloc masque un enregistrement | `[[Personen#^Bert]]` (ancre de bloc `^Bert` dans le fichier de table) | `[[Personen#^r-00002]]` (identifiant de l'enregistrement) |

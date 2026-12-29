@@ -13,6 +13,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { baueIndizesAb } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const mddStore = require('../../src/main/documents/mdd-store.js');
@@ -354,12 +355,9 @@ describe('Zeitplan-Prüfer sieht keine fremden Workflows (Abgrenzung der Story)'
       workflowText('Zeitplan', 'trigger: schedule\nschedule: every 30 minutes\n'),
     );
     // Der eigene Index ist bereit; die Quelle ist zugestimmt und gelistet.
-    let r = backlinks.backlinksFor(start, 'test:workflow-linked', a);
+    const r = backlinks.backlinksFor(start, 'test:workflow-linked', a);
     offeneWurzeln.add(backlinks.rootForActiveFile(start, a));
-    for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-      await new Promise((res) => setTimeout(res, 10));
-      r = backlinks.backlinksFor(start, 'test:workflow-linked', a);
-    }
+    await bisIndexSteht(r, () => backlinks.backlinksFor(start, 'test:workflow-linked', a));
     const quellen = createLinkedWorkflowSources({ getStore: () => speicher(), mddStore });
     expect((await quellen.list(a))[0].workflows[0].absPath).toBe(fremd);
 

@@ -621,6 +621,8 @@ const ZWEITE_FASSUNGEN = Object.freeze({
   // zwei Lagen der Schnittstelle nennen ihren wahren Grund.
   auftragFeldReserviertTabelle: LAGEN.feldReserviert,
   auftragKarteiVorlageKennungDoppelt: LAGEN.karteiVorlageUnbrauchbar,
+  // 4T-003456: Eine Datei der Tabelle liegt nicht in UTF-8 vor.
+  auftragSchreibenKeinUtf8: LAGEN.schreibenFehlgeschlagen,
 });
 const REGEL_CODES = Object.values(REGEL_LAGEN);
 const REGEL_SCHLUESSEL = new Set(

@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const path = require('node:path');
@@ -158,9 +159,8 @@ async function bereichMitIndex() {
   fs.writeFileSync(path.join(w, 'Anderes.md'), '- [ ] Fremd\n', 'utf8');
   backlinks.ensureAreaIndex(w, BESITZER);
   const schluessel = path.resolve(w);
-  for (let i = 0; i < 500 && store.indexes.get(schluessel)?.status !== 'ready'; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-  }
+  const eintragJetzt = () => store.indexes.get(schluessel);
+  await bisIndexSteht(eintragJetzt(), eintragJetzt, { baut: (e) => e?.status !== 'ready' });
   const e = store.indexes.get(schluessel);
   expect(e && e.status).toBe('ready');
   if (e.watcher) await e.watcher.close();
@@ -304,9 +304,8 @@ describe('am echten Bereichs-Index', () => {
       await baueAb();
       fs.writeFileSync(abs, '# Woche\n\n- [x] Probe-Aufgabe\n', 'utf8');
       backlinks.ensureAreaIndex(wurzel, BESITZER);
-      for (let i = 0; i < 500 && store.indexes.get(path.resolve(wurzel))?.status !== 'ready'; i++) {
-        await new Promise((r) => setTimeout(r, 10));
-      }
+      const eintragJetzt = () => store.indexes.get(path.resolve(wurzel));
+      await bisIndexSteht(eintragJetzt(), eintragJetzt, { baut: (e) => e?.status !== 'ready' });
       eintrag = store.indexes.get(path.resolve(wurzel));
       if (eintrag.watcher) await eintrag.watcher.close();
       eintrag.watcher = null;

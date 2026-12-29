@@ -191,8 +191,13 @@ describe('Eigene Version behalten im Hauptprozess (4T-002876)', () => {
     expect(r).toMatchObject({ ok: true, gesichert: true });
     expect(lies(datei)).toBe('eigen\n');
     // Die überschriebene fremde Fassung liegt als alter Stand in der Historie,
-    // auch bei abgeschalteter Historisierung.
-    expect(k.historie).toEqual([['fremd\n', 'eigen\n']]);
+    // auch bei abgeschalteter Historisierung. 4T-003504: Sie wird vor dem
+    // Schreiben gesichert (erster Eintrag, alter und neuer Stand gleich), der
+    // geschriebene Stand folgt danach.
+    expect(k.historie).toEqual([
+      ['fremd\n', 'fremd\n'],
+      ['fremd\n', 'eigen\n'],
+    ]);
   });
 
   it('AK3: eine Änderung nach dem Dialog wird nicht überschrieben, der Konflikt kommt erneut', async () => {

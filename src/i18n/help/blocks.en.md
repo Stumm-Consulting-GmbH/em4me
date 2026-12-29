@@ -14,7 +14,7 @@ Hint boxes: `> [!type]` as the first line of a blockquote, optionally with a cus
 > [!tip] Custom title
 > Box content, normal Markdown allowed.
 
-A `+` or `-` after the type makes the callout collapsible: `+` starts open, `-` collapsed — folding works here in the manual too.
+A `+` or `-` after the type makes the callout collapsible: `+` starts open, `-` collapsed — folding works in the rendered view and in Live mode, and here in the manual too.
 
 ```markdown
 > [!note]- Started collapsed

@@ -14,7 +14,7 @@ Cuadros de aviso: `> [!tipo]` como primera línea de una cita, opcionalmente con
 > [!tip] Título propio
 > Contenido del cuadro, se permite Markdown normal.
 
-Un `+` o `-` tras el tipo hace el callout plegable: `+` empieza abierto, `-` plegado — el plegado funciona también aquí en el manual.
+Un `+` o `-` tras el tipo hace el callout plegable: `+` empieza abierto, `-` plegado — el plegado funciona en la vista renderizada y en el modo en vivo, y también aquí en el manual.
 
 ```markdown
 > [!note]- Empieza plegado

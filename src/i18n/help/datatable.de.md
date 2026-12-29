@@ -123,6 +123,7 @@ In der **geteilten Ansicht** und im **Live-Modus** ist das Grid direkt bearbeitb
 - **Zeilen**: Der Knopf unter der Tabelle fügt eine Zeile am Daten-Ende an; das ×-Symbol am Zeilenanfang löscht die Zeile.
 - Zellen berechneter Spalten sind nicht bearbeitbar; Eingaben in ihren Eingangs-Spalten aktualisieren sie sofort.
 - Eine Tabelle mit Struktur-Fehlern (siehe unten) ist im Grid nicht bearbeitbar, bis der Fehler im Quelltext behoben ist. Dasselbe gilt für eine Tabelle mit einem privaten Kommentar außerhalb einer Zelle, etwa in einer eigenen Zeile im Block oder am Ende der Zeile `columns:` ([Inline-Konstrukte](inline.md), Abschnitt «Kommentare»); sie wird normal angezeigt, bearbeitbar ist sie nur im Quelltext. Den Grund nennt die Statusbar: bei einem Struktur-Fehler nach einem Klick in eine Zelle, bei einem privaten Kommentar nach einem Klick in eine Zelle, `Enter` oder `F2` auf einer Zelle oder einem Klick auf die Knöpfe für Zeilen.
+- Eine Tabelle in einem Zitat, in einem Callout (`> [!note]`), in einem Listenpunkt oder in einer Definitionsliste ist im Grid nicht bearbeitbar: Eine Änderung wird mit der Meldung „Datentabelle im Quelltext nicht eindeutig gefunden, Änderung verworfen" abgewiesen. Geändert wird eine solche Tabelle im Quelltext. In einem Container-Block (`::: note`, auch als neutrale Box) und im Mehrspalten-Block bleibt sie bearbeitbar.
 
 ## Sortieren und Filtern (Ansicht)
 

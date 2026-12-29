@@ -223,12 +223,15 @@ export function journalAufklapper(laufZelle, w, spalten) {
 // 4T-003402 (Nachtrag Fehler-Release 2): Ein Schritt `rename` oder `move` hat
 // Verweise ohne Endung in Dokumenten stehen lassen, deren Bereichs-Index noch
 // aufgebaut wurde; sein Punkt im Journal nennt Zahl und erstes Dokument.
+// 4T-003456: ebenso Dokumente, die nicht in UTF-8 vorliegen.
 function ohneIndexAnhaengen(liste, eintraege) {
   const punkte = liste.children;
   eintraege.forEach((e, i) => {
-    const o = e.ohneIndex;
-    if (!o || !punkte[i]) return;
-    const zusatz = einsetzen(t('workflow.seite.journal.ohneIndex'), { n: o.anzahl, name: o.name });
-    punkte[i].appendChild(el('span', 'wf-runs-journal-ohne-index', ` (${zusatz})`));
+    for (const feld of ['ohneIndex', 'keinUtf8']) {
+      const o = e[feld];
+      if (!o || !punkte[i]) continue;
+      const zusatz = einsetzen(t(`workflow.seite.journal.${feld}`), { n: o.anzahl, name: o.name });
+      punkte[i].appendChild(el('span', 'wf-runs-journal-ohne-index', ` (${zusatz})`));
+    }
   });
 }

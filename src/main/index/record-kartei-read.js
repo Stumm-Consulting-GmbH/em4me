@@ -46,6 +46,8 @@
 
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter.js');
 const { karteikartenKennung, karteikartenWerte } = require('../../shared/database/karteikarte.js');
+// 4T-002409: dieselbe Lese-Prüfung wie in der Tabellen-Form.
+const { bereiteLesePruefung } = require('../../shared/database/record-lese-pruefung.js');
 const { pathCompareKey } = require('../../shared/platform.js');
 const { VERWEIS_TYP } = require('../database/record-regel-hilfen.js');
 const { indexes, indexStand } = require('./store.js');
@@ -116,6 +118,7 @@ function leseKarteikarten({ root, head, parsed, helfer }) {
     ? definition.key.map((name) => spaltenIndex(fields, name))
     : null;
   const dateien = kartenDateien(root, head);
+  const pruefung = bereiteLesePruefung(fields);
   const karten = [];
   const records = [];
   const byId = new Map();
@@ -141,7 +144,11 @@ function leseKarteikarten({ root, head, parsed, helfer }) {
       const type = fields[i].type;
       // Verweise löst die Ergebnis-Stufe auf, wie in der Tabellen-Form.
       const isRef = type === LINK_TYPE || type === VERWEIS_TYP;
-      values.set(fields[i].name.toLowerCase(), isRef ? null : helfer.typedValue(type, cell(i)));
+      let value = isRef ? null : helfer.typedValue(type, cell(i));
+      // 4T-002409: Eine leere Pflicht-Angabe und ein regelwidriger Wert sind
+      // «fehlend» wie ein Typ-Fehler, wie in der Tabellen-Form.
+      if (pruefung.aktiv && value !== null && pruefung.faelltAus(i, cell(i))) value = null;
+      values.set(fields[i].name.toLowerCase(), value);
     }
     const display = displayIndex >= 0 ? cell(displayIndex).trim() : '';
     const record = {

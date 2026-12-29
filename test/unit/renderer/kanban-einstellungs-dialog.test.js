@@ -474,7 +474,7 @@ describe('Kommando «Einstellungen dieser Tafel…» über alle Zugänge (AK5)',
     expect(cmd).toMatchObject({
       labelKey: 'command.kanban.boardSettings',
       menu: true,
-      availability: 'tafelKarte',
+      availability: 'tafelAenderbar',
       defaultBindings: [],
     });
     const menu = lies('src/main/menu/menu.js');

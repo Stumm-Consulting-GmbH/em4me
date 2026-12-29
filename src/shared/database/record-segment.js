@@ -24,13 +24,30 @@ const { extractFrontmatter } = require('../markdown/frontmatter.js');
 // nicht aus einer eigenen Kopie. Bis dahin stand hier ein eigener Vergleich,
 // der nur das Zeichen und nicht die Länge prüfte.
 const { RECORD_FENCE, RECORD_MARKER, zaunOeffnung, schliesstZaun } = require('./record-block.js');
-const { PART_FRONTMATTER_KEY } = require('../document-parts.js');
+const { FIRST_PART_INDEX, PART_FRONTMATTER_KEY, parsePartValue } = require('../document-parts.js');
 // Die EINE Quelle der Auskunft «ist das eine Tabellen-Datei» (4T-001550).
 const { istTabellenDatei } = require('../document-split-punkte.js');
 
 // Die beiden Rollen, die eine Datei im Ablage-Format einnehmen kann.
 const ROLLE_KOPF = 'kopf';
 const ROLLE_FOLGE = 'folge';
+
+const BOM = String.fromCharCode(0xfeff);
+
+/**
+ * 4T-003498: Der Datei-Inhalt ohne Byte-Order-Mark.
+ *
+ * Manche Editoren setzen es an den Anfang einer Textdatei. Die Teil-Suche nimmt
+ * eine solche Folge-Datei an, der Dateikopf wurde hier aber nicht erkannt: Ihre
+ * Datensätze fehlten in Ausgabe und Prüfung, und ein neuer wurde abgewiesen.
+ * Abgenommen wird es deshalb an dieser einen Stelle, für jede Auskunft dieses
+ * Moduls. Zeilen-Angaben bleiben gültig, weil das Zeichen in der ersten Zeile
+ * steht; geschrieben wird weiter der rohe Text, und die Datei behält es.
+ */
+function ohneBom(text) {
+  const s = typeof text === 'string' ? text : '';
+  return s.startsWith(BOM) ? s.slice(BOM.length) : s;
+}
 
 /**
  * Billige Vorprüfung, bevor Frontmatter ausgelegt wird.
@@ -62,8 +79,9 @@ function kommtUeberhauptInFrage(text) {
  * @param {object} [fm] Bereits ausgelegtes Frontmatter, wenn der Aufrufer es hat.
  */
 function istFolgeSegment(text, fm) {
-  const s = typeof text === 'string' ? text : '';
-  const kopf = fm || extractFrontmatter(s);
+  const s = ohneBom(text);
+  // Ein übergebenes Frontmatter gilt nur für den Text, aus dem es stammt.
+  const kopf = fm && s === text ? fm : extractFrontmatter(s);
   const daten = kopf && kopf.data;
   if (!daten || typeof daten !== 'object' || daten[PART_FRONTMATTER_KEY] === undefined)
     return false;
@@ -81,10 +99,10 @@ function istFolgeSegment(text, fm) {
  * @returns {'kopf'|'folge'|null} null für jede Datei, die keine ist.
  */
 function rolleVon(text, fm) {
-  const s = typeof text === 'string' ? text : '';
+  const s = ohneBom(text);
   if (!s) return null;
   if (istTabellenDatei(s)) return ROLLE_KOPF;
-  if (istFolgeSegment(s, fm)) return ROLLE_FOLGE;
+  if (istFolgeSegment(s, s === text ? fm : undefined)) return ROLLE_FOLGE;
   return null;
 }
 
@@ -151,6 +169,43 @@ function folgeRumpf(zeilen, abZeile) {
 }
 
 /**
+ * 4T-003498: Ist dieser Text ein Folge-Segment OHNE Datensatz?
+ *
+ * `istFolgeSegment` erkennt ein Folge-Segment am ersten Datensatz-Marker. Sind
+ * alle Datensätze einer Datei gelöscht, oder hat der Anwender eine verlorene
+ * Datei durch eine leere mit ihrer Zuordnungs-Zeile ersetzt, fehlt dieses
+ * Merkmal, und der Schreibweg wies jeden neuen Datensatz ab. Erkannt wird die
+ * leere Datei deshalb eigens und eng: Die Zuordnungs-Zeile nennt eine Position
+ * hinter der Kopf-Datei, und der Rumpf trägt nichts außer Leerzeilen und dem
+ * schließenden Zaun am Datei-Ende (`folgeRumpf`). Jede andere Zeile gehört
+ * jemandem; dann bleibt es bei der Abweisung.
+ *
+ * Eine eigene Auskunft für den Schreibweg: `rolleVon` bleibt, wie es ist, weil
+ * Index und Suche eine Datei ohne Datensatz nicht als Tabellen-Datei führen.
+ * Ob die Datei zur Tabelle gehört, weiß der Aufrufer aus Name und Position.
+ *
+ * @param {string} text Datei-Inhalt.
+ * @returns {{vonZeile: number}|null} `vonZeile` ist der 0-basierte Zeilen-Index
+ *   in der Datei, an dem der erste Datensatz stünde.
+ */
+function leererFolgeRumpf(text) {
+  const s = ohneBom(text);
+  const fm = extractFrontmatter(s);
+  if (!fm.data || fm.parseError) return null;
+  const zuordnung = parsePartValue(fm.data[PART_FRONTMATTER_KEY]);
+  if (zuordnung === null || zuordnung.index <= FIRST_PART_INDEX) return null;
+  if (istTabellenDatei(s)) return null;
+
+  const zeilen = s.split('\n');
+  // Endet die Datei mit der Schluss-Zeile des Dateikopfs ohne Zeilenumbruch,
+  // beginnt der Rumpf hinter der letzten Zeile.
+  const ab = s[fm.endOffset - 1] === '\n' ? rumpfZeile(s, fm.endOffset) : zeilen.length;
+  const grenzen = folgeRumpf(zeilen, ab);
+  for (let i = grenzen.von; i < grenzen.bis; i++) if (zeilen[i].trim() !== '') return null;
+  return { vonZeile: grenzen.von };
+}
+
+/**
  * Der Datensatz-Rumpf einer Datei samt seiner Anfangs-Zeile.
  *
  * Liefert `null`, wenn die Datei keine Datensätze trägt — der Regelfall, und er
@@ -163,7 +218,7 @@ function folgeRumpf(zeilen, abZeile) {
  *   Zeilen-Angabe aus `parseRecordBlock`.
  */
 function datensatzRumpf(text) {
-  const s = typeof text === 'string' ? text : '';
+  const s = ohneBom(text);
   if (!kommtUeberhauptInFrage(s)) return null;
 
   const fm = extractFrontmatter(s);
@@ -182,10 +237,12 @@ function datensatzRumpf(text) {
 module.exports = {
   ROLLE_KOPF,
   ROLLE_FOLGE,
+  ohneBom,
   kommtUeberhauptInFrage,
   istFolgeSegment,
   rolleVon,
   datensatzRumpf,
+  leererFolgeRumpf,
   // 4T-001833 (Epic 3E-000254, B5): Die Grenze des Folge-Segments braucht auch
   // die Bereichs-Suche; sie nimmt sie von hier statt einer eigenen Kopie.
   folgeRumpf,

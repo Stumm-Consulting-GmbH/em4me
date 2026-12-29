@@ -40,7 +40,7 @@ import { getDocText } from '../app/api.js';
 // Unkritisch, weil alle Zugriffe erst zur Laufzeit (im Event-Handler) erfolgen.
 import { renderPaneContent } from '../views/pane-render.js';
 import { showStatusbarHint } from '../views/views.js';
-import { activeTabOfPane, renderedPaneIndex } from '../views/pane-lookup.js';
+import { activeTabOfPane, renderedPaneIndex, waehleBlock } from '../views/pane-lookup.js';
 // 4T-002797 (Epic 3E-000449): Filter und Sortierung sehen den Zelltext ohne
 // privaten Kommentar; das Bearbeiten einer Zelle bleibt roh.
 // 4T-000986: die Datatable-Familie ist geschnitten; die Namen kommen direkt
@@ -103,7 +103,7 @@ function resolveContext(el) {
   const tab = activeTabOfPane(state.panes, paneIdx);
   const view = paneEditors[paneIdx];
   if (!tab || !view) return null;
-  const modeOk = live ? tab.viewMode === 'live' : tab.viewMode === 'split';
+  const modeOk = zeigtDasRaster({ live, tab });
   const blocked = !!container.querySelector('.pdt-errors') || rohMitFehlern(container);
   // 4T-003025: Ohne die Sperre wäre das Raster hier bearbeitbar; nur dann
   // nennen Zell-Klick und Taste den Sperr-Grund. Lese-Ansicht, ausgeschaltetes
@@ -136,12 +136,16 @@ function rohMitFehlern(container) {
   return parsePerspectiveDatatable(normalizeBody(quelle)).errors.length > 0;
 }
 
-// Fence-Body-Vergleich tolerant gegen CRLF und das abschließende Newline
-// des Fence-Token-Contents.
+// Fence-Body-Vergleich tolerant gegen CRLF und die Zeilenenden am Schluss.
+// 4T-003397: Alle Zeilenenden am Schluss fallen weg, nicht nur eines. Der
+// Render-Weg reicht den Inhalt samt jedem Zeilenende herein, der Zeilen-Scan
+// des Dokuments liefert ihn ohne das letzte; mit nur einem entfernten
+// Zeilenende blieb ein Block mit Leerzeile am Schluss ungleich und wurde nie
+// wiedergefunden (Muster `normalizeBody` in events/events-editor.js).
 function normalizeBody(s) {
   return String(s || '')
     .replace(/\r\n/g, '\n')
-    .replace(/\n$/, '');
+    .replace(/\n+$/, '');
 }
 
 // Lokalisiert den Fence des Containers im aktuellen Doc. null, wenn die
@@ -149,7 +153,7 @@ function normalizeBody(s) {
 function locateFence(ctx) {
   const doc = ctx.view.state.doc;
   const fences = findPerspectiveDatatableFences(getDocText(doc));
-  const expected = normalizeBody(ctx.container.dataset.dtSource);
+  const quelle = String(ctx.container.dataset.dtSource || '').replace(/\r\n/g, '\n');
   if (ctx.live) {
     let pos;
     try {
@@ -160,14 +164,11 @@ function locateFence(ctx) {
     if (typeof pos !== 'number' || pos < 0) return null;
     const line = doc.lineAt(Math.min(pos, doc.length)).number;
     const hit = fences.find((f) => line >= f.openLine && line <= f.closeLine);
-    return hit && normalizeBody(hit.body) === expected ? hit : null;
+    return hit && normalizeBody(hit.body) === normalizeBody(quelle) ? hit : null;
   }
-  const byIndex = Number.isFinite(ctx.dtIndex) ? fences[ctx.dtIndex] : null;
-  if (byIndex && normalizeBody(byIndex.body) === expected) return byIndex;
-  // Index-Versatz (z.B. eingerückter Fence, den der Scan nicht zählt):
-  // eindeutiger Body-Treffer genügt.
-  const matching = fences.filter((f) => normalizeBody(f.body) === expected);
-  return matching.length === 1 ? matching[0] : null;
+  // 4T-003397: Außerhalb des Live-Modus zählt nur ein wortgleicher Block; welcher
+  // und wann keiner, regelt waehleBlock für beide Block-Arten gemeinsam.
+  return waehleBlock(ctx.container, quelle, fences, ctx.dtIndex, doc.lines);
 }
 
 // --- Rückschreiben -------------------------------------------------------------
@@ -286,18 +287,29 @@ function startCellEdit(ctx, td) {
   if (typeof input.select === 'function' && input.type === 'text') input.select();
 }
 
+// Zeigt wieder den Inhalt vor der Bearbeitung; `false`, wenn die Zelle nicht mehr
+// im Baum hängt.
+function stelleZelleZurueck({ td, originalHtml }) {
+  if (!td.isConnected) return false;
+  td.classList.remove('pdt-editing');
+  td.innerHTML = originalHtml;
+  return true;
+}
+
 function cancelActiveEdit(refocus = true) {
   if (!activeEdit) return;
   cellSuggestions.close(); // 4T-001987: keine Liste überlebt ihr Feld
-  const { td, originalHtml } = activeEdit;
+  const edit = activeEdit;
   activeEdit = null;
-  if (td.isConnected) {
-    td.classList.remove('pdt-editing');
-    td.innerHTML = originalHtml;
-    // Nur bei aktivem Abbruch (Esc) den Fokus zurück auf die Zelle;
-    // beim Blur-Abbruch bleibt der Fokus, wo der Nutzer hingeklickt hat.
-    if (refocus) td.focus();
-  }
+  // Nur bei aktivem Abbruch (Esc) den Fokus zurück auf die Zelle;
+  // beim Blur-Abbruch bleibt der Fokus, wo der Nutzer hingeklickt hat.
+  if (stelleZelleZurueck(edit) && refocus) edit.td.focus();
+}
+
+// Ob die Ansicht des Reiters das Raster noch bearbeitbar zeigt. Nach einem Wechsel
+// der Ansicht bleibt das Feld der geteilten Ansicht verdeckt stehen.
+function zeigtDasRaster({ live, tab }) {
+  return tab.viewMode === (live ? 'live' : 'split');
 }
 
 // Übernimmt die offene Zell-Bearbeitung. true, wenn die Bearbeitung
@@ -307,12 +319,25 @@ function commitActiveEdit(move) {
   if (!activeEdit) return true;
   cellSuggestions.close();
   const edit = activeEdit;
+  // 4T-003458: Zeigt die Spalte inzwischen ein anderes Dokument, nie dorthin
+  // schreiben, auch nicht in eine wortgleiche Tabelle.
+  if (activeTabOfPane(state.panes, paneEditors.indexOf(edit.ctx.view)) !== edit.ctx.tab) {
+    cancelActiveEdit(false);
+    abortWithHint();
+    return true;
+  }
   const raw = String(edit.input.value || '').trim();
   // 4T-002797 (Z6): Mit privatem Kommentar zählt der sichtbare Wert; seit
   // 4T-003046 (Story 4S-000127, AK10) in jedem Arbeitsmodus.
   const zelle = eingegebeneZelle(edit.colType, raw, true);
   if (zelle.error) {
     showStatusbarHint(`datatable.cellError.${zelle.error}`, { error: true, duration: 2500 });
+    // 4T-003458: Ein Feld, das nicht mehr zu sehen ist, lässt sich weder berichtigen
+    // noch verwerfen. Bliebe es offen, ließe sich das Fenster nie mehr schließen.
+    if (!edit.input.isConnected || !zeigtDasRaster(edit.ctx)) {
+      cancelActiveEdit(false);
+      return true;
+    }
     edit.input.classList.add('pdt-input-invalid');
     return false;
   }
@@ -323,33 +348,21 @@ function commitActiveEdit(move) {
   const di = model ? dataIndexFor(model, edit.colIdx) : null;
   if (!fence || di == null || !model.rows[edit.rowIdx]) {
     // Zuordnung verloren (externe Änderung): Bearbeitung abbrechen.
-    if (edit.td.isConnected) {
-      edit.td.classList.remove('pdt-editing');
-      edit.td.innerHTML = edit.originalHtml;
-    }
+    stelleZelleZurueck(edit);
     abortWithHint();
     return true;
   }
-  const before = model.rows[edit.rowIdx][di];
-  if (!zelleGeaendert(before, zelle)) {
-    if (edit.td.isConnected) {
-      edit.td.classList.remove('pdt-editing');
-      edit.td.innerHTML = edit.originalHtml;
-    }
-  } else {
-    model.rows[edit.rowIdx][di] = zelle;
-    // 4T-002053: Nicht geschrieben (etwa schreibgeschützt): Zelle zurückstellen.
-    if (!writeBody(edit.ctx, fence, model) && edit.td.isConnected) {
-      edit.td.classList.remove('pdt-editing');
-      edit.td.innerHTML = edit.originalHtml;
-    }
-  }
+  const geaendert = zelleGeaendert(model.rows[edit.rowIdx][di], zelle);
+  if (geaendert) model.rows[edit.rowIdx][di] = zelle;
+  // 4T-002053: Nicht geschrieben (etwa schreibgeschützt): Zelle zurückstellen.
+  if (!geaendert || !writeBody(edit.ctx, fence, model)) stelleZelleZurueck(edit);
   if (move) focusCellAfterUpdate(edit, move);
   return true;
 }
 
 // 4T-002053: Übernimmt eine offene Zell-Eingabe des Rasters, bevor Bearbeiten
-// ausgeschaltet wird (Muster `uebernimmOffeneZellEingabe` der Pipe-Tabelle).
+// ausgeschaltet oder das Fenster geschlossen wird (4T-003458,
+// Muster `uebernimmOffeneZellEingabe` der Pipe-Tabelle).
 // `false`, wenn der Wert ungültig ist und die Zelle offen bleibt; der Aufrufer
 // bricht dann ab, damit die Eingabe nicht verloren geht.
 export function uebernimmOffeneDatentabellenEingabe() {
@@ -744,7 +757,7 @@ function onRootClick(e) {
   // 2026-09-28): Ein Klick auf einen Verweis oder ein Schlagwort in einer Zelle
   // folgt ihm; die Bearbeitung öffnet ein Klick daneben. Den Verweis-Weg
   // tragen in der geteilten Ansicht der Klick-Pfad der Anzeige, in der
-  // Live-Ansicht bindDatentabellenVerweisKlicks (live-interaction.js).
+  // Live-Ansicht bindTabellenVerweisKlicks (live-interaction.js).
   if (e.target.closest('td.pdt-cell a[href]')) return;
   const delBtn = e.target.closest('.pdt-del-btn');
   const addBtn = e.target.closest('.pdt-add-btn');

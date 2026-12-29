@@ -40,7 +40,7 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, warteAufDateiArgument } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 const {
   SEITE,
   oeffneArbeitsbereicheSeite,
@@ -92,7 +92,7 @@ async function legeAn(app, page, name, color) {
 // (setSize 600 ergibt 601); verlangt ist deshalb eine Breite von höchstens
 // zwei Bildpunkten über der gesetzten, nie darunter (4T-002337).
 async function setzeFenster(app, page, breite) {
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   await hauptSenden(fenster, (w, b) => w.setSize(b, 800), breite);
   await expect
     .poll(async () => {
@@ -404,7 +404,7 @@ test.describe('WS-13: Kleinste Fensterbreite mit und ohne Seitenleiste (4T-00222
 
       // Seitenleiste einklappen: Die Seite wird breiter, die Regeln gelten
       // weiter, weil sie an der Breite der Seite hängen.
-      const fenster = await app.browserWindow(page);
+      const fenster = await fensterGriff(app, page);
       await hauptSenden(fenster, (w) => w.webContents.send('menu:toggleSidebarLeft'));
       await expect(links).toHaveClass(/collapsed/);
       await expect

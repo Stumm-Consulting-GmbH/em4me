@@ -81,7 +81,7 @@ import {
   speichernVonHandOffen,
   stampTabTimestamps,
 } from './save-export.js';
-import { speichereGegenStand } from './speicher-fehler.js';
+import { sicherungsGrund, speichereGegenStand } from './speicher-fehler.js';
 import { zeigeDefinitionsBelegHinweis, zeigeKarteiBefunde } from './speicher-hinweise.js';
 import { renderTabbar } from './tabbar.js';
 import {
@@ -105,6 +105,11 @@ let hintTimer = null;
 // 4T-002935: Zustand der gekürzten Statusleisten-Meldung unter dem Zeiger.
 let hintDauer = 1000;
 let hintUnterZeiger = false;
+// 4T-003504: Ein Hinweis mit `halten` steht; die jüngste gewöhnliche Meldung wartet.
+let hintGehalten = false;
+let hintDanach = null;
+// Ruft den Absender, wenn eine andere Meldung seine vor Ablauf ersetzt.
+let hintVerdraengt = null;
 let hintZeigerGebunden = false;
 
 // --- View-Modus + Toggles (alle pro Tab) ------------------------------------
@@ -362,6 +367,11 @@ function planeHinweisEnde(duration) {
     hintTimer = null;
     if (hintUnterZeiger) return;
     statusbarHint.classList.remove('visible');
+    hintGehalten = false;
+    hintVerdraengt = null;
+    const danach = hintDanach;
+    hintDanach = null;
+    if (danach) showStatusbarHint(...danach);
   }, duration);
 }
 
@@ -387,9 +397,20 @@ export function speicherHinweisUmgebung() {
   return { hinweis: showStatusbarHint, state, getPaneEls };
 }
 
+// `halten` (4T-003504): Der Hinweis bleibt seine Dauer stehen. Eine Meldung ohne
+// `error` wartet so lange und erscheint danach; ein Fehler ersetzt ihn sofort.
+// `verdraengt`: Rückruf, wenn eine andere Meldung ihn vor Ablauf seiner Dauer ersetzt.
 export function showStatusbarHint(messageKey, opts = {}) {
   if (!statusbarHint) return;
-  const { error = false, duration = 1000, text } = opts;
+  const { error = false, duration = 1000, text, halten = false, verdraengt = null } = opts;
+  if (hintGehalten && !error) {
+    hintDanach = [messageKey, opts];
+    return;
+  }
+  if (hintVerdraengt) hintVerdraengt();
+  hintVerdraengt = verdraengt;
+  hintGehalten = halten;
+  hintDanach = null;
   const inhalt = text != null ? text : t(messageKey);
   bindeHinweisZeiger();
   statusbarHint.textContent = inhalt;
@@ -412,6 +433,13 @@ export function showStatusbarHint(messageKey, opts = {}) {
     return;
   }
   planeHinweisEnde(duration);
+}
+
+// 4T-003504: Die Begleitdatei wird nicht mehr geschrieben (`mdd:defect`), mit dem
+// Grund aus mdd-history.js; «Gespeichert» verdeckt den Hinweis nicht.
+export function zeigeBegleitdateiHinweis(meldung) {
+  const optionen = { duration: 5000, error: true, halten: true };
+  showStatusbarHint(`history.defectHint.${sicherungsGrund(meldung)}`, optionen);
 }
 
 export function scheduleAutoSave() {
@@ -504,12 +532,23 @@ async function speichereImHintergrund(tab, pfad) {
   // 4T-003204: Der Ordner des Bereichs fehlt. Kein Dialog im Hintergrund; der
   // Hinweis nennt den Grund, das Speichern von Hand zeigt den Ausweg.
   if (res && res.code === 'bereichFehlt') return 'bereichFehlt';
+  // 4T-003504: Die Sicherung vor dem Überschreiben gelang nicht, geschrieben
+  // ist nichts. Kein Dialog im Hintergrund und kein Aussetzen: Der Reiter
+  // bleibt geändert, das nächste Speichern im Hintergrund versucht es wieder,
+  // und der Hinweis kommt einmal je Reiter und Pfad, bis wieder gespeichert
+  // ist. Gemeldet gilt er erst, wenn er zu sehen war (performAutoSave).
+  if (res && res.reason === 'sicherung') {
+    if (tab.sicherungGemeldet === pfad) return 'uebersprungen';
+    return `sicherung.${sicherungsGrund(res)}`;
+  }
   if (!res || !res.ok) {
     const fehler = new Error((res && res.error) || 'save failed');
     // Nachtrag vom 2026-12-23 (Antwort 122): Eine fremde Datei trägt den Namen
     // eines neuen Teils. Ohne den Satz bliebe unklar, warum jedes Speichern im
     // Hintergrund scheitert und was dagegen hilft.
     if (res && res.code === 'fremde-datei') fehler.satz = res.satz;
+    // 4T-003456: ebenso eine Datei, die inzwischen nicht mehr in UTF-8 vorliegt.
+    if (res && res.code === 'keinUtf8') fehler.satz = t('save.notUtf8');
     throw fehler;
   }
   // 4T-001923 (AK9): Erwartung auf den geschriebenen Stand; die Aenderungs-
@@ -517,6 +556,7 @@ async function speichereImHintergrund(tab, pfad) {
   tab.originalContent = geschrieben;
   tab.dirty = tab.content !== geschrieben;
   tab.foreignOverride = null;
+  tab.sicherungGemeldet = false;
   const jetzt = findeReiterOrt(tab);
   if (jetzt) renderTabbar(jetzt.paneIdx);
   // 4T-002404 (Epic 3E-000266): die Befunde einer Karteikarte, im Hintergrund
@@ -539,6 +579,7 @@ export async function performAutoSave() {
   let konflikt = false;
   let splitOffen = false;
   let bereichFehlt = false;
+  const sicherungFehlt = [];
   let definitionOffen = false;
   for (let p = 0; p < state.panes.length; p++) {
     for (let i = 0; i < state.panes[p].tabs.length; i++) {
@@ -556,6 +597,8 @@ export async function performAutoSave() {
         else if (ergebnis === 'split') splitOffen = true;
         else if (ergebnis === 'bereichFehlt') bereichFehlt = true;
         else if (ergebnis === 'definition') definitionOffen = true;
+        else if (ergebnis.startsWith('sicherung.'))
+          sicherungFehlt.push([tab, pfad, ergebnis.slice(10)]);
       } catch (err) {
         console.error('Auto-Save fehlgeschlagen:', pfad, err);
         failed = true;
@@ -572,8 +615,24 @@ export async function performAutoSave() {
     // Ebenfalls handlungs-bedürftig: Ohne den Hinweis bliebe unerklärlich,
     // warum ein Reiter geändert stehen bleibt, während die anderen speichern.
     showStatusbarHint('statusbar.splitPending', { error: true, duration: 6000 });
+  } else if (sicherungFehlt.length) {
+    // 4T-003504: vor dem fehlenden Ordner, der sich in jedem Durchlauf meldet.
+    // Bei verschiedenen Gründen gilt der allgemeine Satz.
+    const [, , grund] = sicherungFehlt[0];
+    const einer = sicherungFehlt.every((s) => s[2] === grund);
+    // Wird der Satz vor Ablauf ersetzt, kommt er mit dem nächsten Durchlauf wieder.
+    const merke = (gemeldet) => {
+      for (const [tab, pfad] of sicherungFehlt) tab.sicherungGemeldet = gemeldet && pfad;
+    };
+    showStatusbarHint(`statusbar.backupFailed.${einer ? grund : 'sonstig'}`, {
+      error: true,
+      duration: 12000,
+      halten: true, // sonst verdrängt ihn jedes «Gespeichert» eines anderen Reiters
+      verdraengt: () => merke(false),
+    });
+    merke(true);
   } else if (bereichFehlt) {
-    // 4T-003204: handlungs-bedürftig wie die beiden darüber.
+    // 4T-003204: handlungs-bedürftig wie die darüber.
     showStatusbarHint('statusbar.areaMissing', { error: true, duration: 6000 });
   } else if (definitionOffen) {
     // 4T-002539: dieselbe Lage wie beim Teilen, mit eigenem Grund.

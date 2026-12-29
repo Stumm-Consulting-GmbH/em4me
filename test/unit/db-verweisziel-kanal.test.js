@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { registerDatabaseIpc } from '../../src/main/ipc/database.js';
 import { datenbankBruecke } from '../../src/main/preload-datenbank.js';
 import { backlinksFor, releaseRoot, rootForActiveFile } from '../../src/main/backlinks.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { indexes } = require_('../../src/main/index/store.js');
@@ -84,12 +85,9 @@ async function bereich(tabellenText = TABELLE) {
   tmpDirs.push(wurzel);
   const kopf = lege(wurzel, 'Library.md', tabellenText);
   const notiz = lege(wurzel, 'Notiz.md', 'Siehe [[Library#^r-1]].');
-  let r = backlinksFor(notiz);
+  const r = backlinksFor(notiz);
   openRoots.add(rootForActiveFile(notiz));
-  for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-    await new Promise((fertig) => setTimeout(fertig, 10));
-    r = backlinksFor(notiz);
-  }
+  await bisIndexSteht(r, () => backlinksFor(notiz));
   return { wurzel, kopf, notiz, sicht: indexes.get(rootForActiveFile(notiz)) };
 }
 

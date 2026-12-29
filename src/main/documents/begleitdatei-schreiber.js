@@ -152,7 +152,7 @@ async function aendereBegleitdatei(dokumentPfad, opts) {
  */
 function alsFehlerAntwort(ausgang) {
   const reason = ausgang && ausgang.reason;
-  if (reason === 'collision' || reason === 'busy')
+  if (['collision', 'busy', 'keinUtf8'].includes(reason))
     return { ok: false, error: reason, code: reason };
   if (reason === 'definitionAbgewiesen') {
     const code = ausgang.urteil && ausgang.urteil.code;

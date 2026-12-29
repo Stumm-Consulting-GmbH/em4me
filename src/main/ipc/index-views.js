@@ -11,7 +11,8 @@
 // tagRename:scan, calendarEpoch:scan, index:overlay,
 // perspectiveScript:data, autocomplete:*, linter:resolveWikiTargets.
 //
-// Eigener Zustand: keiner; der Index und der Suchraum gehoeren ihren Modulen
+// Eigener Zustand: keiner bis auf die Merkliste der suchenden Fenster
+// (4T-003276, areaSearch:run); der Index und der Suchraum gehoeren ihren Modulen
 // und kommen als Deps.
 'use strict';
 
@@ -61,8 +62,32 @@ const { istFeldKonflikt } = require('../documents/save-guard.js');
 // Antwort-Form eines abgewiesenen Laufs.
 const { pruefeAbfrageParams } = require('./dashboard.js');
 const { stateResponse } = require('../index/query-result-set.js');
+// 4T-003244: Einbettungen und Markdown-Verweise der Editor-Prüfung.
+const { pfadZieleOhneZiel } = require('../index/resolve.js');
 // 4T-002813 (Epic 3E-000444): zeilen-genaues Rückschreiben, auch in Teile zerlegter Dokumente.
 const { createAufgabenZeileSchreiben, meldungFuer } = require('./aufgaben-zeile-schreiben.js');
+
+// 4T-003244: Obergrenzen der Ziele eines Prüf-Laufs. Sie fangen einen
+// fehlgeformten Aufruf ab; was darüber liegt, bleibt ohne Urteil.
+const MAX_PFAD_ZIELE = 2000;
+const MAX_PFAD = 4096;
+
+// 4T-003244: Die Angabe kommt aus dem Anzeige-Prozess. Weiter reicht allein,
+// was nach Art und Länge ein Ziel sein kann.
+function gueltigePfadZiele(pfade) {
+  if (!Array.isArray(pfade)) return [];
+  return pfade
+    .slice(0, MAX_PFAD_ZIELE)
+    .filter(
+      (p) =>
+        p &&
+        (p.art === 'pfad' || p.art === 'einbettung') &&
+        typeof p.ziel === 'string' &&
+        p.ziel !== '' &&
+        p.ziel.length <= MAX_PFAD,
+    )
+    .map((p) => ({ ziel: p.ziel, art: p.art }));
+}
 
 /**
  * Registriert die Kanaele der Index-Sichten, der Bereichs-Suche und der Embeds.
@@ -550,6 +575,11 @@ function registerIndexViewsIpc(handle, deps) {
   // Pfad der aktiven Datei, deren Treffer er selbst aus dem Editor-Stand
   // beisteuert. Ohne geoeffneten Bereich liefert der Kanal ein leeres
   // Ergebnis, statt auf einen Ordner-Scan auszuweichen.
+  //
+  // 4T-003276: Das suchende Fenster kommt hier hinzu und nie aus `params`, damit
+  // ein Lauf nur Läufe desselben Fensters überholt. Schließt das Fenster, ohne
+  // die Suchleiste zu schließen, gibt `destroyed` seinen Anteil am Vorrat frei.
+  const suchendeFenster = new WeakSet();
   handle('areaSearch:run', async (event, params) => {
     const areaRoot = areaRootForEvent(event);
     if (!areaRoot) {
@@ -561,7 +591,13 @@ function registerIndexViewsIpc(handle, deps) {
         vorratModus: 'leer',
       };
     }
+    const absender = event.sender.id;
+    if (!suchendeFenster.has(event.sender)) {
+      suchendeFenster.add(event.sender);
+      event.sender.once('destroyed', () => gibBereichsVorratFrei(null, absender));
+    }
     return sucheImBereich(areaRoot, {
+      absender,
       muster: params && params.muster,
       flags: params && params.flags,
       aktiv: params && params.aktiv,
@@ -572,10 +608,10 @@ function registerIndexViewsIpc(handle, deps) {
 
   // Gibt den Speicher-Vorrat frei (Suchleiste geschlossen, Bereich
   // gewechselt). Der Cache bleibt bestehen; er ist der Zweck des naechsten
-  // Starts.
+  // Starts. 4T-003276: Frei wird nur der Anteil dieses Fensters; ein anderes, das
+  // im selben Bereich sucht, behält Vorrat und laufenden Suchlauf.
   handle('areaSearch:release', (event) => {
-    const areaRoot = areaRootForEvent(event);
-    gibBereichsVorratFrei(areaRoot || null);
+    gibBereichsVorratFrei(areaRootForEvent(event), event.sender.id);
     return true;
   });
 
@@ -728,16 +764,21 @@ function registerIndexViewsIpc(handle, deps) {
   // 4T-000020: Linter-Lookup fuer broken-wiki-link. Batch-Endpunkt: pro Lint-
   // Lauf ein Roundtrip mit allen Basenames des Dokuments. Antwort siehe
   // existingWikiTargets in backlinks.js (status + Liste der gefundenen).
-  // Triggert keinen Index-Aufbau; falls kein Index vorliegt, wird 'unavailable'
-  // zurueckgegeben und der Linter unterdrueckt die Regel.
-  handle('linter:resolveWikiTargets', (event, params) => {
+  // Liegt kein Index vor, stößt der Aufruf seinen Aufbau an; bis er bereit ist,
+  // unterdrückt der Linter die Regel.
+  // 4T-003244: `pfade` nennt Einbettungen und Markdown-Verweise als
+  // { ziel, art: 'einbettung' | 'pfad' }; die Antwort führt dazu `missingPath`
+  // und `brokenPathAnchor` mit denselben Einträgen.
+  handle('linter:resolveWikiTargets', async (event, params) => {
     const filePath = params && params.filePath;
     const basenames = params && Array.isArray(params.basenames) ? params.basenames : [];
     // B-18 (4T-000187): Linter-Bedarf baut den Index bei Bedarf auf; bis er
     // ready ist, unterdrueckt der 'indexing'-Status die Regel wie bisher.
     const areaRoot = areaRootForEvent(event);
     backlinks.ensureIndexForDemand(filePath, `${event.sender.id}:demand`, areaRoot);
-    return backlinks.existingWikiTargets(filePath, basenames, areaRoot);
+    const antwort = backlinks.existingWikiTargets(filePath, basenames, areaRoot);
+    const pfade = gueltigePfadZiele(params && params.pfade);
+    return { ...antwort, ...(await pfadZieleOhneZiel(filePath, pfade, areaRoot)) };
   });
 
   // 4T-000050 (Epic 3E-000010): Wiki-Link-Klick mit Alias-Fallback. Wird vom

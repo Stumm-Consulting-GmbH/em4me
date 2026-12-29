@@ -269,6 +269,12 @@ export function messeStelle(paneIdx) {
 
 // --- Setzen --------------------------------------------------------------------
 
+/** Höhe der sichtbaren Titelzeile der Lese-Fläche, ausgeblendet 0. */
+export function hoeheDerTitelzeile(flaeche) {
+  const kopf = flaeche.querySelector(':scope > .title-line');
+  return kopf && !kopf.hidden ? kopf.getBoundingClientRect().height : 0;
+}
+
 // 4T-002783 (Epic 3E-000392, Befund der Abnahme 3E-000392/001): Die Titelzeile
 // der Ansicht «Gerendert» klebt am oberen Rand der Lese-Fläche. Ein Sprung mit
 // `block: 'start'` legte das Ziel genau darunter, sichtbar war erst die
@@ -280,8 +286,7 @@ export function messeStelle(paneIdx) {
 export function rolleLeseZielInSicht(els, ziel, verhalten = 'smooth') {
   const flaeche = els && els.renderedEl;
   if (flaeche && flaeche.style) {
-    const kopf = flaeche.querySelector(':scope > .title-line');
-    const hoehe = kopf && !kopf.hidden ? kopf.getBoundingClientRect().height : 0;
+    const hoehe = hoeheDerTitelzeile(flaeche);
     flaeche.style.scrollPaddingTop = hoehe > 0 ? `${Math.ceil(hoehe)}px` : '';
   }
   ziel.scrollIntoView({ behavior: verhalten, block: 'start' });

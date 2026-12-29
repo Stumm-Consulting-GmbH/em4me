@@ -131,3 +131,56 @@ describe('countChanges und splitLines (4T-000331)', () => {
     expect(splitLines('a\n')).toEqual(['a', '']);
   });
 });
+
+// 4T-003511: `splice(at, n, ...ins)` übergab jede eingefügte Zeile als eigenen
+// Aufruf-Parameter und brach ab rund 125.000 Zeilen am Aufruf-Stapel ab.
+describe('applyOps mit sehr vielen Zeilen in einer Änderung (4T-003511)', () => {
+  const zeilen = (n, wort) => Array.from({ length: n }, (_, i) => `${wort} ${i}`);
+  // Weit über der gemessenen Grenze, damit eine größere Stapel-Tiefe den Fall
+  // nicht unbemerkt grün macht. Die Zahl ist krumm: Bei einem Vielfachen der
+  // Abschnitts-Größe von 20.000 fiele ein verlorener Rest nicht auf.
+  const VIELE = 400_007;
+  const kopf = zeilen(3, 'Kopf');
+  const fuss = zeilen(3, 'Fuß');
+  const text = (...teile) => teile.flat().join('\n');
+
+  // Verglichen wird mit `===`: Ein Unterschied in so langen Texten ließe die
+  // Prüfumgebung minutenlang eine Gegenüberstellung berechnen.
+  it.each([
+    ['einfügen', [], zeilen(VIELE, 'neu')],
+    ['ersetzen durch mehr Zeilen', zeilen(10, 'alt'), zeilen(VIELE, 'neu')],
+    ['ersetzen durch weniger Zeilen', zeilen(VIELE + 7, 'alt'), zeilen(VIELE, 'neu')],
+    ['löschen', zeilen(VIELE, 'alt'), []],
+  ])('rekonstruiert zeichengleich: %s', (_was, alt, neu) => {
+    const basis = text(kopf, alt, fuss);
+    const ziel = text(kopf, neu, fuss);
+    expect(applyOps(basis, diffLines(basis, ziel)) === ziel).toBe(true);
+  });
+
+  // Rund um die Abschnitts-Größe und mit einem Rest hinter vollen Abschnitten.
+  it.each([19_999, 20_000, 20_001, 39_999, 40_000, 40_001, 145_001])(
+    'verliert und verdoppelt keine Zeile bei %i eingefügten Zeilen',
+    (anzahl) => {
+      const basis = text(kopf, zeilen(2, 'alt'), fuss);
+      const ziel = text(kopf, zeilen(anzahl, 'neu'), fuss);
+      const ergebnis = applyOps(basis, diffLines(basis, ziel));
+      expect(splitLines(ergebnis)).toHaveLength(anzahl + 6);
+      expect(ergebnis === ziel).toBe(true);
+    },
+  );
+
+  it('setzt mehrere Änderungen hinter einer sehr großen an die richtige Stelle', () => {
+    const ops = [
+      { at: 1, del: ['b'], ins: zeilen(VIELE, 'neu') },
+      { at: 3, del: ['d'], ins: ['D1', 'D2'] },
+      { at: 5, del: [], ins: ['Ende'] },
+    ];
+    const erwartet = text(['a'], zeilen(VIELE, 'neu'), ['c', 'D1', 'D2', 'e', 'Ende']);
+    expect(applyOps('a\nb\nc\nd\ne', ops) === erwartet).toBe(true);
+  });
+
+  it('weist ein Delta weiter ab, das nicht zum Basistext passt', () => {
+    const ops = [{ at: 0, del: ['anders'], ins: zeilen(VIELE, 'neu') }];
+    expect(() => applyOps('a\nb', ops)).toThrow('Delta passt nicht zum Basistext');
+  });
+});

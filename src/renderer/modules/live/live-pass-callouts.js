@@ -14,17 +14,70 @@ import {
   liveCalloutHeaderLineDeco,
   liveCalloutLineDeco,
   liveContainerHeaderLineDeco,
+  liveContainerInnenLineDeco,
   liveContainerLineDeco,
+  liveDoppelpunktBoxLineDeco,
   liveMarkerHiddenDeco,
 } from './live-deco.js';
 import { computeContainerScan } from './live-scans.js';
 import { positionInsideCode } from './live-shared.js';
+import { BoxKlappWidget, boxIstOffen } from './live-box-klappen.js';
 import { CalloutDefaultTitleWidget, CalloutIconWidget } from './live-widget-inline.js';
 
-// 4T-000996: Callout- und Container-Pass eines Sichtbereichs.
+// Trenner zwischen zwei Spalten, synchron zur Regel `column_break` in
+// src/shared/markdown/plugins/callouts.js.
+const SPALTEN_TRENNER_RE = /^ {0,3}\+{3,}[ \t]*$/;
+
+// 4T-003250 (Epic 3E-000498): Die gerenderte Ansicht zeigt den eigenen Titel einer
+// Box als reinen Text, private Kommentare darin gar nicht. Merkt die Stelle für
+// `ohneTitelAuszeichnung` vor und verbirgt die Kommentare. Liefert false, wenn vom
+// Titel nichts zu sehen bleibt; dann gilt der Standard-Titel.
+function setzeRohenTitel(ctx, von, bis) {
+  const { state, ranges, commentRanges = [], titelZonen = [] } = ctx;
+  if (von >= bis) return false;
+  titelZonen.push({ from: von, to: bis });
+  let sichtbar = '';
+  let stelle = von;
+  for (const k of commentRanges) {
+    if (k.to <= stelle || k.from >= bis) continue;
+    const kommentarVon = Math.max(k.from, stelle);
+    sichtbar += state.doc.sliceString(stelle, kommentarVon);
+    stelle = Math.min(k.to, bis);
+    ranges.push(liveMarkerHiddenDeco.range(kommentarVon, stelle));
+  }
+  sichtbar += state.doc.sliceString(stelle, bis);
+  return sichtbar.trim() !== '';
+}
+
+// 4T-003250: Die Bausteine der übrigen Durchläufe ohne die, die ganz in einem
+// eigenen Titel liegen.
+export function ohneTitelAuszeichnung({ ranges, titelZonen }) {
+  if (titelZonen.length === 0) return ranges;
+  return ranges.filter((r) => !titelZonen.some((z) => r.from >= z.from && r.to <= z.to));
+}
+
+function standardTitel(type, language, pos) {
+  return Decoration.widget({
+    widget: new CalloutDefaultTitleWidget(type, language),
+    side: 1,
+  }).range(pos);
+}
+
+// 4T-003250: Zu welchem Container eine Zeile gehört (der innerste zählt) und in
+// wie vielen anderen er steht. `infos` nennt äußere vor inneren.
+function containerJeZeile(infos) {
+  const zeilen = new Map();
+  for (const info of infos) {
+    const tiefe = (zeilen.get(info.headerLineNo)?.tiefe ?? -1) + 1;
+    for (let n = info.headerLineNo; n <= info.endLineNo; n++) zeilen.set(n, { info, tiefe });
+  }
+  return zeilen;
+}
+
+// 4T-000996: Callout- und Container-Pass des Ausschnitts `from` bis `to`.
 export function runCalloutPasses(ctx) {
   const { state, ranges, activeLines, frontmatterEndLine } = ctx;
-  const { calloutInfos, from, to } = ctx;
+  const { calloutInfos, from, to, calloutLines = new Set() } = ctx;
   // === 4T-000087: Callout-Decoration-Pass ===
   // Pro Callout-Info aus dem Pre-Pass: Line-Decorations auf alle Block-
   // Zeilen, Hide-Range fuer den Header-Marker `> [!type][+-]?`, Hide-
@@ -47,13 +100,15 @@ export function runCalloutPasses(ctx) {
       // Marker-Range in der Header-Zeile: optionale Einrueckung +
       // `> [!type][+-]?` plus folgendes Whitespace bis zum
       // (optionalen) Override-Titel.
-      const headerText = state.doc.sliceString(headerLine.from, headerLine.to);
+      // 4T-003249: Listen-Zeichen vor der Box bleiben stehen.
+      const kopfVon = headerLine.from + info.praefix;
+      const headerText = state.doc.sliceString(kopfVon, headerLine.to);
       // R1-13 (4T-000186): Muster synchron zur Pre-Pass-Erkennung halten.
       // 4T-001864 (Epic 3E-000320): deshalb auch hier jede Schreibweise des
       // Typs (Stelle 5); ohne das bliebe `[!NOTE]` als Roh-Text vor der Box.
       const markerMatch = headerText.match(/^( {0,3}>[ \t]*\[!([A-Za-z]+)\][+-]?)([ \t]*)/);
       if (!markerMatch) continue;
-      const markerEnd = headerLine.from + markerMatch[1].length;
+      const markerEnd = kopfVon + markerMatch[1].length;
       const markerEndWithWs = markerEnd + markerMatch[3].length;
       const headerActive = activeLines.has(info.headerLineNo);
       // Icon-Widget vor dem Header-Anfang (Box-Border ist links, Icon
@@ -64,18 +119,21 @@ export function runCalloutPasses(ctx) {
         Decoration.widget({
           widget: new CalloutIconWidget(info.type),
           side: -1,
-        }).range(headerLine.from),
+        }).range(kopfVon),
       );
       if (!headerActive) {
-        ranges.push(liveMarkerHiddenDeco.range(headerLine.from, markerEndWithWs));
-        if (!info.overrideTitle) {
-          ranges.push(
-            Decoration.widget({
-              widget: new CalloutDefaultTitleWidget(info.type, language),
-              side: 1,
-            }).range(markerEndWithWs),
-          );
+        ranges.push(liveMarkerHiddenDeco.range(kopfVon, markerEndWithWs));
+        if (!setzeRohenTitel(ctx, markerEndWithWs, headerLine.to)) {
+          ranges.push(standardTitel(info.type, language, markerEndWithWs));
         }
+      }
+      if (info.foldChar) {
+        const offen = boxIstOffen(state, info, activeLines);
+        ranges.push(
+          Decoration.widget({ widget: new BoxKlappWidget(offen, language), side: 2 }).range(
+            headerLine.to,
+          ),
+        );
       }
       // Body-Zeilen: `> ` (auch verschachtelt `> > `) pro Zeile
       // verstecken, in Cursor-Zeile sichtbar lassen.
@@ -105,20 +163,43 @@ export function runCalloutPasses(ctx) {
     const vpFromLine = state.doc.lineAt(from).number;
     const vpToLine = state.doc.lineAt(to).number;
     const language = getLanguage();
-    const { containerInfos } = computeContainerScan(state.doc);
-    for (const info of containerInfos) {
-      if (info.endLineNo < vpFromLine || info.headerLineNo > vpToLine) continue;
-      if (info.headerLineNo <= frontmatterEndLine) continue;
-      const headerLine = state.doc.line(info.headerLineNo);
-      if (positionInsideCode(state, headerLine.from)) continue;
-      for (let lineNo = info.headerLineNo; lineNo <= info.endLineNo; lineNo++) {
-        const line = state.doc.line(lineNo);
+    const containerInfos = computeContainerScan(state.doc).containerInfos.filter(
+      (info) =>
+        info.endLineNo >= vpFromLine &&
+        info.headerLineNo <= vpToLine &&
+        info.headerLineNo > frontmatterEndLine &&
+        !positionInsideCode(state, state.doc.line(info.headerLineNo).from),
+    );
+    for (const [lineNo, { info, tiefe }] of containerJeZeile(containerInfos)) {
+      const line = state.doc.line(lineNo);
+      // Die Zeilen einer Hinweis-Box im Container tragen schon deren Aussehen.
+      const inHinweisBox = calloutLines.has(lineNo);
+      if (!inHinweisBox) {
         ranges.push(
           (info.isCallout ? liveCalloutLineDeco(info.type) : liveContainerLineDeco).range(
             line.from,
           ),
+          liveDoppelpunktBoxLineDeco.range(line.from),
         );
       }
+      const einzug = tiefe + (inHinweisBox ? 1 : 0);
+      if (einzug > 0) ranges.push(liveContainerInnenLineDeco(einzug).range(line.from));
+    }
+    // Die gerenderte Ansicht verbirgt den Trenner auch in einer Box innerhalb des
+    // Mehrspalten-Blocks; eine Zeile gehört dabei nur einmal behandelt.
+    const trenner = new Set();
+    for (const info of containerInfos) {
+      if (info.kind !== 'columns') continue;
+      for (let n = info.headerLineNo + 1; n <= info.endLineNo; n++) {
+        const line = state.doc.line(n);
+        if (trenner.has(n) || activeLines.has(n) || !SPALTEN_TRENNER_RE.test(line.text)) continue;
+        if (positionInsideCode(state, line.from)) continue;
+        trenner.add(n);
+        ranges.push(liveMarkerHiddenDeco.range(line.from, line.to));
+      }
+    }
+    for (const info of containerInfos) {
+      const headerLine = state.doc.line(info.headerLineNo);
       if (info.kind === 'plain') ranges.push(liveContainerHeaderLineDeco.range(headerLine.from));
       if (info.isCallout) {
         ranges.push(liveCalloutHeaderLineDeco.range(headerLine.from));
@@ -136,9 +217,11 @@ export function runCalloutPasses(ctx) {
           // 4T-001914: Name in jeder Schreibweise (Container-Stelle 6).
           const hm = headerText.match(/^ {0,3}:{3,}\s*[A-Za-z][A-Za-z0-9-]*[ \t]*/);
           if (hm) {
-            ranges.push(
-              liveMarkerHiddenDeco.range(headerLine.from, headerLine.from + hm[0].length),
-            );
+            const titelVon = headerLine.from + hm[0].length;
+            ranges.push(liveMarkerHiddenDeco.range(headerLine.from, titelVon));
+            if (!setzeRohenTitel(ctx, titelVon, headerLine.to)) {
+              ranges.push(standardTitel(info.type, language, headerLine.to));
+            }
           }
         } else if (info.kind === 'plain') {
           // 4T-001914: `:::` samt Leerraum vor dem Namen und jeden Text
@@ -154,14 +237,7 @@ export function runCalloutPasses(ctx) {
           }
         } else {
           ranges.push(liveMarkerHiddenDeco.range(headerLine.from, headerLine.to));
-          if (info.isCallout) {
-            ranges.push(
-              Decoration.widget({
-                widget: new CalloutDefaultTitleWidget(info.type, language),
-                side: 1,
-              }).range(headerLine.to),
-            );
-          }
+          if (info.isCallout) ranges.push(standardTitel(info.type, language, headerLine.to));
         }
       }
       if (

@@ -356,6 +356,8 @@
   background: var(--bg-alt);
 }
 .markdown-body .wiki-embed-broken,
+.cm-editor .cm-live-embed .wiki-embed-broken,
+.cm-editor .cm-live-embed .wiki-embed-depth-exceeded,
 .markdown-body .wiki-embed-depth-exceeded {
   padding: 6px 12px;
   background: rgba(220, 53, 69, 0.08);
@@ -366,6 +368,8 @@
   font-style: italic;
 }
 [data-theme='dark'] .markdown-body .wiki-embed-broken,
+[data-theme='dark'] .cm-editor .cm-live-embed .wiki-embed-broken,
+[data-theme='dark'] .cm-editor .cm-live-embed .wiki-embed-depth-exceeded,
 [data-theme='dark'] .markdown-body .wiki-embed-depth-exceeded {
   background: rgba(255, 118, 118, 0.08);
   border-color: rgba(255, 118, 118, 0.25);

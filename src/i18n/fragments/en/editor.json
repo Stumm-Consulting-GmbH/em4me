@@ -127,6 +127,8 @@
   "callout.danger.title": "Danger",
   "callout.example.title": "Example",
   "callout.quote.title": "Quote",
+  "callout.fold.expand": "Expand",
+  "callout.fold.collapse": "Collapse",
   "tocBlock.empty": "This document has no headings.",
   "linter.unknownCalloutType.short": "Unknown callout type",
   "linter.unknownCalloutType.tooltip": "Callout type '{type}' is not in the whitelist. Allowed: note, info, tip, success, question, warning, failure, danger, example, quote.",

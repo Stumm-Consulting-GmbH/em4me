@@ -77,18 +77,6 @@ export function chartOtherTarget(body) {
   return ref && ref.kind === 'other' ? ref.file : null;
 }
 
-/**
- * Inhalt eines Code-Blocks aus dem Syntax-Baum (ohne Zaun und Info-String).
- *
- * @returns {string}
- */
-export function fenceBody(state, syntaxNode) {
-  for (let kind = syntaxNode.firstChild; kind; kind = kind.nextSibling) {
-    if (kind.name === 'CodeText') return state.doc.sliceString(kind.from, kind.to);
-  }
-  return '';
-}
-
 // Der Vorspann zu einem Namen nach dem Ergebnis der Heimat.
 function vorspannFuer(doc, zaeune, name, heimat) {
   const zeile = heimat.lineById.get(name);

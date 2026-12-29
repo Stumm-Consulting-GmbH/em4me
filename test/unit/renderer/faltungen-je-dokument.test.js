@@ -4,7 +4,8 @@
 //
 // Hier stehen die Ränder: die Schreibmarke im gefalteten Kapitel, Schließen und
 // erneutes Öffnen, ein Reiter, der eine andere Datei bekommt, gefaltete Listen,
-// der Wechsel der Spalte und ein entferntes, später wiederkehrendes Kapitel.
+// der Wechsel der Spalte, ein entferntes, später wiederkehrendes Kapitel und
+// eine umbenannte Überschrift (4T-003271).
 // Der Wechsel des Reiters je Ansicht samt der Liste des Inhaltsverzeichnisses
 // steht in `gliederung-zuklappen.test.js`.
 //
@@ -443,6 +444,186 @@ describe('Faltung im Text: Eingabe bei Schreibmarke im zugeklappten Kapitel', ()
     klickeMarkeAmRand(view, KAPITEL_A);
     expect(gefaltet(KAPITEL_A)).toBe(true);
     expect(document.activeElement).toBe(view.scrollDOM);
+  });
+});
+
+// 4T-003271 (Epic 3E-000500): Der Schlüssel eines Eintrags enthält den Text der
+// Überschrift. Nach dem Umbenennen fand die Liste ihn nicht mehr und zeigte das
+// Kapitel offen, während es im Text gefaltet blieb.
+describe('Umbenannte Überschrift: Liste und Text zeigen denselben Zustand (4T-003271)', () => {
+  const GLEICHNAMIG = [
+    '# Titel',
+    '',
+    '## Kapitel A',
+    '',
+    '### Abschnitt',
+    '',
+    'Text eins.',
+    '',
+    '## Kapitel A',
+    '',
+    '### Abschnitt',
+    '',
+    'Text zwei.',
+  ].join('\n');
+  const ZWEITES_A = 9;
+
+  const zeichne = () => {
+    baumVollstaendig(paneEditors[0]);
+    renderOutline(0);
+  };
+
+  // Eine Eingabe des Anwenders in der Zeile; `zeichnen` steht für den Neuaufbau
+  // der Liste, der im Programm 200 ms nach der letzten Eingabe läuft.
+  function tausche(zeile, alt, neu, zeichnen = true) {
+    const { doc } = paneEditors[0].state;
+    const { from, text } = doc.line(zeile);
+    const ab = from + text.indexOf(alt);
+    paneEditors[0].dispatch({
+      changes: { from: ab, to: ab + alt.length, insert: neu },
+      selection: { anchor: ab + neu.length },
+      userEvent: neu ? 'input.type' : 'delete.backward',
+    });
+    if (zeichnen) zeichne();
+  }
+
+  const eintrag = (zeile) =>
+    document.querySelector(`.pane-group[data-pane="0"] .outline-entry[data-line="${zeile}"]`);
+  const titel = (zeile) => eintrag(zeile).querySelector('.outline-label').textContent;
+  const inListeZu = (zeile) => eintrag(zeile).firstElementChild.textContent === '›';
+  const zustand = (zeile) => ({ liste: inListeZu(zeile), text: gefaltet(zeile) });
+  const ZU = { liste: true, text: true };
+  const OFFEN = { liste: false, text: false };
+
+  for (const ansicht of ['source', 'split', 'live']) {
+    it(`bleibt in «${ansicht}» zugeklappt, und ein Klick klappt Liste und Text gemeinsam auf`, () => {
+      zeige(0, [reiter(neuerPfad(), TEXT, ansicht)]);
+      klickeDreieck(KAPITEL_A);
+      tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+      expect(titel(KAPITEL_A)).toBe('Kapitel X');
+      expect(gefaltet(KAPITEL_A)).toBe(true);
+      expect(listeZu()).toBe(true);
+      klickeDreieck(KAPITEL_A);
+      expect(listeZu()).toBe(false);
+      expect(gefaltet(KAPITEL_A)).toBe(false);
+    });
+  }
+
+  it('bleibt zugeklappt, wenn der Text am Ende Zeichen für Zeichen geändert wird', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    klickeDreieck(KAPITEL_A);
+    for (const [alt, neu] of [
+      [' A', ' '],
+      ['Kapitel ', 'Kapitel X'],
+      ['Kapitel X', 'Kapitel XY'],
+    ]) {
+      tausche(KAPITEL_A, alt, neu);
+      expect(zustand(KAPITEL_A)).toEqual(ZU);
+    }
+  });
+
+  it('bleibt offen, wenn sie offen war', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual(OFFEN);
+  });
+
+  it('übernimmt eine Faltung, die über die Spur am Rand entstanden ist', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    falte(KAPITEL_A);
+    expect(inListeZu(KAPITEL_A)).toBe(false);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+  });
+
+  it('erbt nach dem Rückbenennen nicht den alten Zustand', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, 'Kapitel X', 'Kapitel A');
+    expect(zustand(KAPITEL_A)).toEqual(OFFEN);
+  });
+
+  it('bleibt zugeklappt, wenn die Zeile zwischendurch leer ist', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, '## Kapitel A', '');
+    const imText = foldedRanges(paneEditors[0].state).size === 1;
+    tausche(KAPITEL_A, '', '## Kapitel X');
+    expect(imText).toBe(true);
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+  });
+
+  it('hält die zweite von zwei gleichnamigen zu, wenn die erste umbenannt wird', () => {
+    zeige(0, [reiter(neuerPfad(), GLEICHNAMIG)]);
+    klickeDreieck(ZWEITES_A);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual(OFFEN);
+    expect(zustand(ZWEITES_A)).toEqual(ZU);
+    klickeDreieck(ZWEITES_A);
+    expect(zustand(ZWEITES_A)).toEqual(OFFEN);
+  });
+
+  it('überträgt die Faltung der ersten von zwei gleichnamigen nicht auf die zweite', () => {
+    zeige(0, [reiter(neuerPfad(), GLEICHNAMIG)]);
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+    expect(zustand(ZWEITES_A)).toEqual(OFFEN);
+    // Zurück zum gemeinsamen Namen: Jede behält ihren eigenen Zustand.
+    tausche(KAPITEL_A, 'Kapitel X', 'Kapitel A');
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+    expect(zustand(ZWEITES_A)).toEqual(OFFEN);
+  });
+
+  it('zeigt die zweite von zwei gleichnamigen offen, wenn die zugeklappte erste gelöscht wird', () => {
+    zeige(0, [reiter(neuerPfad(), GLEICHNAMIG)]);
+    klickeDreieck(KAPITEL_A);
+    const { doc } = paneEditors[0].state;
+    paneEditors[0].dispatch({
+      changes: { from: doc.line(KAPITEL_A).from, to: doc.line(ZWEITES_A).from },
+      userEvent: 'delete.selection',
+    });
+    zeichne();
+    expect(titel(KAPITEL_A)).toBe('Kapitel A');
+    expect(zustand(KAPITEL_A)).toEqual(OFFEN);
+  });
+
+  it('behält in der Lese-Ansicht den Zustand der Liste, der Text ist dort nie gefaltet', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT, 'rendered')]);
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual({ liste: true, text: false });
+  });
+
+  it('bleibt zugeklappt, wenn vor dem Neuaufbau der Liste der Reiter wechselt', () => {
+    const tabs = [reiter(neuerPfad(), TEXT), reiter(neuerPfad(), ANDERER_TEXT)];
+    zeige(0, tabs, 0);
+    klickeDreieck(KAPITEL_A);
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X', false);
+    zeige(0, tabs, 1);
+    expect(zustand(KAPITEL_A)).toEqual(OFFEN);
+    zeige(0, tabs, 0);
+    expect(titel(KAPITEL_A)).toBe('Kapitel X');
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+  });
+
+  it('bleibt zugeklappt, wenn das Inhaltsverzeichnis beim Umbenennen ausgeblendet ist', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    klickeDreieck(KAPITEL_A);
+    state.outline.visibleByPane[0] = false;
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X', false);
+    state.outline.visibleByPane[0] = true;
+    zeichne();
+    expect(zustand(KAPITEL_A)).toEqual(ZU);
+  });
+
+  it('lässt die Zustände anderer Kapitel stehen, auch wo Liste und Text sich unterscheiden', () => {
+    zeige(0, [reiter(neuerPfad(), TEXT)]);
+    falte(9); // «Kapitel B» über die Spur: nur der Text
+    tausche(KAPITEL_A, 'Kapitel A', 'Kapitel X');
+    expect(zustand(9)).toEqual({ liste: false, text: true });
   });
 });
 

@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 // mehrfach auf ihn, wie der Fall zur Speicher-Datei in backlinks.test.js; Wert
 // und Begründung: test/zeitlimits.js.
 import { SCHWER_ZEITLIMIT } from '../zeitlimits.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 // Über `require` wie in parse.js, damit Schalter und Gedächtnis dieselben
@@ -313,12 +314,9 @@ describe('Index eines Ordners mit geteiltem Dokument', () => {
   });
 
   async function index(datei) {
-    let r = backlinks.backlinksFor(datei, OWNER, null);
+    const r = backlinks.backlinksFor(datei, OWNER, null);
     wurzel = backlinks.rootForActiveFile(datei, null);
-    for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      r = backlinks.backlinksFor(datei, OWNER, null);
-    }
+    await bisIndexSteht(r, () => backlinks.backlinksFor(datei, OWNER, null));
     return store.indexes.get(wurzel);
   }
 
@@ -345,12 +343,8 @@ describe('Warmstart eines Bereichs', () => {
   const HALTER = 'test:teil-kommentare-bereich';
 
   async function bereit(wurzel) {
-    for (let i = 0; i < 500; i++) {
-      const eintrag = store.indexes.get(wurzel);
-      if (eintrag && eintrag.status === 'ready') return eintrag;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    throw new Error('Index nicht bereit');
+    const frage = () => store.indexes.get(wurzel);
+    return bisIndexSteht(frage(), frage, { baut: (e) => e?.status !== 'ready' });
   }
 
   function abbauen(wurzel) {

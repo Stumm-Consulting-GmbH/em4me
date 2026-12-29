@@ -104,10 +104,15 @@ function handgriffe(liste, zeile) {
 
 // 4T-002311 (Story AK4): Eine Zeile, deren Ändern die Rolle verwehrt, nennt
 // Rolle und Tabelle im Titel; gedämpft ist sie, wenn ihr kein Handgriff bleibt.
+// Bei mehreren Steckbriefen gilt keine Rolle; dann steht dort der Satz der
+// Einzel-Maske mit diesem Grund.
 function rolleLesend(tr, liste, translate, rechte) {
   const rolle = typeof liste.rolle === 'string' && liste.rolle !== '' ? liste.rolle : '—';
   const tabelle = (liste.tabelle && liste.tabelle.name) || '';
-  tr.title = translate('database.list.rolleKeinUpdate')
+  const key = liste.steckbriefMehrdeutig
+    ? 'database.form.steckbriefMehrdeutig'
+    : 'database.list.rolleKeinUpdate';
+  tr.title = translate(key)
     .replace('{rolle}', () => rolle)
     .replace('{tabelle}', () => tabelle);
   if (!rechte.loeschen) tr.classList.add('db-list-row-readonly');

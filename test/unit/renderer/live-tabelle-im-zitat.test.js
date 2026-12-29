@@ -133,11 +133,22 @@ describe('Außerhalb eines Zitats unverändert (AK4)', () => {
     expect(liste[0].key).not.toContain(':zitat:');
   });
 
-  it('Tabelle in einem Listen-Eintrag behält ihre Einrückung', () => {
+  // 4T-003249: Die Einrückung des Listen-Eintrags zählt wie das Zitat-Zeichen
+  // zum umschließenden Block. Das Widget zeigt die Tabelle ohne sie, im
+  // Dokument bleibt sie stehen.
+  it('Tabelle in einem Listen-Eintrag: ohne Einrückung angezeigt, mit ihr geschrieben', () => {
     const doc = ['- Punkt', '', '  | a | b |', '  |---|---|', '  | 1 | 2 |'].join('\n');
     const tabelle = widgets(doc).liste.find((w) => w.key.startsWith('table:'));
-    expect(tabelle.source).toBe('| a | b |\n  |---|---|\n  | 1 | 2 |');
-    expect(tabelle.key).not.toContain(':zitat:');
+    expect(tabelle.source).toBe('| a | b |\n|---|---|\n| 1 | 2 |');
+    const state = zustand(doc);
+    const block = blockAmAnker(state.doc, doc.indexOf('| a'), tabelle.source);
+    expect(block.praefixe).toEqual(['', '  ', '  ']);
+    const modell = parsePipeTable(tabelle.source.split('\n'));
+    const zelle = zellBereich(block, modell, { rowKind: 'body', rowIndex: 0, col: 1 });
+    const nach = state.update({ changes: { from: zelle.from, to: zelle.to, insert: '25' } });
+    expect(nach.state.doc.toString()).toBe(doc.replace('| 2 |', '| 25 |'));
+    const anlage = neueZeileFuerBlock(block, tabelle.source, modell.columnCount);
+    expect(anlage.einfuegen.startsWith('\n  |')).toBe(true);
   });
 
   it('Tabelle direkt unter einer Textzeile ohne Zitat: wie bisher eine Tabelle', () => {

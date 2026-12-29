@@ -6,6 +6,7 @@
   "templates.noFolder": "No templates folder configured.",
   "templates.folderMissing": "The configured templates folder is not readable.",
   "templates.readFailed": "The template could not be read.",
+  "templates.notUtf8": "The template is not in UTF-8 and cannot be used. Save it as UTF-8 in another program.",
   "templates.newFile.title": "New file from template",
   "templates.newFile.description": "File name of the new file; '/' creates a subpage.",
   "templates.newFile.placeholder": "File name",

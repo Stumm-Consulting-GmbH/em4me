@@ -74,6 +74,8 @@ const {
 const { zieheVorgang, hebeVorgangMindestensAuf } = require('./vorgangs-kennung.js');
 const { haengtNoch } = require('./intent-recovery.js');
 const { abweisungZu, loeseTabelle, leseTabellenBestand } = require('./record-auftrag-bestand.js');
+const { teilFehltLage } = require('./record-auftrag-teile.js');
+const { SCHEMA_CODES, BEWEGT_SPALTEN } = require('./schema-lagen.js');
 const { leseRechteAntwort } = require('./record-regeln.js');
 const { istErlaubt, nameDerAngabe } = require('./record-regel-berechtigung.js');
 const { baueDefinitionsBeleg } = require('./definitions-beleg.js');
@@ -101,29 +103,6 @@ const WARTE_ABSTAENDE_MS = Object.freeze([10, 20, 40, 80, 160, 320, 640, 1000, 1
 function schlafe(ms) {
   return new Promise((fertig) => setTimeout(fertig, ms));
 }
-
-// Sprachneutrale Codes des Ablaufs; die der Planung stehen in `schema-auftrag-plan.js`.
-const SCHEMA_CODES = Object.freeze({
-  erweiterungAus: 'schemaErweiterungAus',
-  form: 'schemaAuftragUngueltig',
-  tabelleUnbekannt: 'schemaTabelleUnbekannt',
-  // Nachtrag vom 2026-12-23 (von der Steuerung entschieden, Antwort 117):
-  // eine Datei, die nur dem Namen nach zur Tabelle gehört, mit `datei`.
-  teilPasstNicht: 'schemaTeilPasstNicht',
-  nichtErlaubt: 'schemaNichtErlaubt',
-  rechteNichtBestimmbar: 'schemaRechteNichtBestimmbar',
-  ungespeichert: 'schemaDateiUngespeichert',
-  // Ohne «sperr» im Code: Der Schlüssel des Textes trägt den Code, und Schlüssel
-  // mit «sperr» gehören allein der Familie des Sperr-Ordners (Wächter in
-  // `db-sperr-ordnername.test.js`).
-  datensatzGesperrt: 'schemaDatensatzBelegt',
-  gesperrt: 'schemaDefinitionBelegt',
-  haengt: 'schemaAuftragHaengt',
-  vorgangFehlt: 'schemaVorgangNichtGezogen',
-  // 4T-002535: Ohne bereite Sicht des Bereichs kein Nachweis und kein Umbenennen.
-  nachweisFehlt: 'schemaNachweisNichtBereit',
-  unerwartet: 'schemaUnerwartet',
-});
 
 // 4T-002541: interne Antwort der Vorbereitung «nichts zu tun»; sie verlässt das
 // Modul nie, `fuehreSchritteAus` macht daraus den Erfolg ohne Änderung.
@@ -291,6 +270,9 @@ function erzeugeSchemaAuftrag(deps) {
   async function plane(bereichsWurzel, ziel, auftrag, mitVerwendungen = false, ersetzt = null) {
     const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
     if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, SCHEMA_CODES);
+    const unvollstaendig = teilFehltLage(bestand);
+    if (unvollstaendig !== null && BEWEGT_SPALTEN.has(auftrag.schritt.art))
+      return abweisungZu(unvollstaendig, ziel.tabelle, SCHEMA_CODES);
     // 4T-002536: Der Typ-Wechsel schreibt allein die Definition; ein neuer
     // Datensatz-Verweis braucht eine Ziel-Tabelle, die im Bereich steht.
     const typWechsel = auftrag.schritt.art === SCHEMA_ARTEN.typWechsel;
@@ -618,6 +600,10 @@ function erzeugeSchemaAuftrag(deps) {
     if (gesperrt !== null) return gesperrt;
     const bestand = await leseTabellenBestand(fsp, ziel.pfad, ziel.tabelle);
     if (!bestand.ok) return abweisungZu(bestand.lage, ziel.tabelle, SCHEMA_CODES);
+    // 4T-003494: Ein Mehr-Schritt-Plan, also die Aktualisierung aus einem Paket
+    // oder der Wechsel der Ablage-Form, hält immer an.
+    const unvollstaendig = teilFehltLage(bestand);
+    if (unvollstaendig !== null) return abweisungZu(unvollstaendig, ziel.tabelle, SCHEMA_CODES);
     const geplant = await plane(bestand, {
       sicht: sichtDes(bereichsWurzel),
       zaehle: (vorher, plan) => pruefeGegenPlan(bereichsWurzel, vorher, plan),

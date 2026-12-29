@@ -13,7 +13,7 @@
 // synchron entschieden (Kontext der Kommando-Palette), deshalb liest
 // `karteikarteImReiterSofort` die zuletzt bereite Auskunft
 // (`tabellenSofort`). Der Handgriff selbst wartet auf die frische Auskunft
-// (`karteikarteImReiter`).
+// (`karteikarteMitGrund`, seit 4T-003241 samt dem Grund aus derselben Antwort).
 //
 // **Ein Blatt-Modul.** Die Kommando-Palette fragt hier für ihren Kontext, und
 // die Reiter-Verwaltung importiert die Palette; ein Import der Reiter oder der
@@ -25,10 +25,19 @@ import { extractFrontmatter } from '../../../shared/markdown/frontmatter.js';
 import {
   imOrdnerDerTabelle,
   karteikartenArt,
+  karteikartenKennung,
   KARTEIKARTEN_ARTEN,
 } from '../../../shared/database/karteikarte.js';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
-import { datenbankAuskunft, tabellenSofort } from './datenbank-bereich.js';
+import {
+  bereichWirdEingelesenSofort,
+  datenbankAuskunft,
+  tabellenSofort,
+} from './datenbank-bereich.js';
+
+// 4T-003241: Der Grund, aus dem «In der Maske öffnen» während des Einlesens
+// nicht wählbar ist; Palette, Kürzel und Schaltfläche nennen denselben Text.
+export const GRUND_WIRD_EINGELESEN = 'database.card.indexing';
 
 // Der Pfad eines Reiters, der ein Dokument zeigt, oder null bei einer System-
 // oder Handbuch-Seite.
@@ -79,16 +88,51 @@ export function karteikarteImReiterSofort(tab) {
   return karteikarteAus(pfad, tab.content, tabellenSofort());
 }
 
+// Trägt der Dateikopf des Reiters eine Datensatz-Kennung? Dann kann das
+// Dokument eine Karteikarte sein, auch wenn der Überblick noch fehlt.
+function traegtKennung(tab) {
+  const text = tab && typeof tab.content === 'string' ? tab.content : '';
+  const ohneBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  if (!ohneBom.startsWith('---')) return false;
+  const kopf = extractFrontmatter(text);
+  if (kopf.parseError || !kopf.data) return false;
+  return karteikartenKennung(kopf.data).kennung !== null;
+}
+
 /**
- * Dieselbe Frage mit der frischen Auskunft, für den Handgriff.
+ * Warum ist «In der Maske öffnen» am Reiter gerade nicht möglich, obwohl das
+ * Dokument eine Karteikarte sein kann?
+ *
+ * 4T-003241: Solange der Bereich eingelesen wird, fehlt der Überblick, und die
+ * Erkennung antwortet für jedes Dokument «keine Karteikarte». Trägt der
+ * Dateikopf eine Datensatz-Kennung, ist das die falsche Auskunft; richtig ist
+ * der Grund «wird noch eingelesen». Ein Dokument ohne Kennung bekommt keinen
+ * Grund, es bleibt bei «keine Karteikarte».
  *
  * @param {object|null} tab Der Reiter.
- * @returns {Promise<{tabelle: string, kennung: string}|null>}
+ * @param {boolean} [wirdEingelesen] Stand des Einlesens; ohne Angabe die
+ *   Auskunft ohne Warten, der Handgriff reicht den frisch erfragten Stand.
+ * @returns {string|null} Der i18n-Schlüssel des Grundes oder null.
  */
-export async function karteikarteImReiter(tab) {
+export function maskeGesperrtGrund(tab, wirdEingelesen = bereichWirdEingelesenSofort()) {
   if (!isExtensionActive('database')) return null;
-  const pfad = dokumentPfad(tab);
-  if (pfad === null) return null;
+  if (dokumentPfad(tab) === null) return null;
+  if (!wirdEingelesen) return null;
+  return traegtKennung(tab) ? GRUND_WIRD_EINGELESEN : null;
+}
+
+/**
+ * Die Karteikarte des Reiters mit der frischen Auskunft und, wenn es keine
+ * ist, der Grund aus derselben Antwort (4T-003241); eine Anfrage für beides.
+ *
+ * @param {object|null} tab Der Reiter.
+ * @returns {Promise<{karte: {tabelle: string, kennung: string}|null, grund: string|null}>}
+ */
+export async function karteikarteMitGrund(tab) {
+  const pfad = isExtensionActive('database') ? dokumentPfad(tab) : null;
+  if (pfad === null) return { karte: null, grund: null };
   const auskunft = await datenbankAuskunft();
-  return karteikarteAus(pfad, tab.content, auskunft.tabellen);
+  const karte = karteikarteAus(pfad, tab.content, auskunft.tabellen);
+  if (karte !== null) return { karte, grund: null };
+  return { karte, grund: maskeGesperrtGrund(tab, auskunft.status === 'indexing') };
 }

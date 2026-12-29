@@ -36,6 +36,7 @@ import { backlinksFor, releaseRoot, rootForActiveFile } from '../../src/main/bac
 import { readRecordTable, clearCaches } from '../../src/main/index/record-table-read.js';
 import { erzeugeProfilFelderZugang } from '../../src/main/documents/profil-felder.js';
 import { karteikartenWerte, feldTextVon } from '../../src/shared/database/karteikarte.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { erfasseDatensaetze, definitionAusText, vergissAlleDefinitionen } = require_(
@@ -634,10 +635,7 @@ describe('Kartei-Form: keine Datensätze im Index (4T-002386, AK5)', () => {
     const pfad = lege(wurzel, 'Autoren.md', karteiMitBlock());
     let antwort = backlinksFor(pfad);
     openRoots.add(rootForActiveFile(pfad));
-    for (let i = 0; i < 500 && antwort.status === 'indexing'; i++) {
-      await new Promise((fertig) => setTimeout(fertig, 10));
-      antwort = backlinksFor(pfad);
-    }
+    antwort = await bisIndexSteht(antwort, () => backlinksFor(pfad));
     expect(antwort.status).toBe('ready');
     const tabelle = readRecordTable(rootForActiveFile(pfad), 'Autoren');
     expect(tabelle.records).toEqual([]);

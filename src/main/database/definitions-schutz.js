@@ -55,6 +55,18 @@
 // zusätzlicher Name aufgelöst, damit eine Rolle mit `define` an allen Tabellen
 // sie anlegen darf.
 //
+// **Ein Kopf, den der Index nicht mehr ganz auswertet, gilt als Änderung**
+// (4T-003584). Die Grenze liegt beim Index (`zeilenMarken`). Was er darüber an den
+// Zeilen des alten oder des neuen Stands erkennt, zählt als geänderte Definition,
+// auch in einem Dokument, das sonst keine trägt. Die Regel steht allein hier und
+// nicht in `vergleicheDefinition`: Der Beleg, die Rückfrage und das Urteil der
+// Workflows fragen dort nach einer Änderung des Inhalts.
+//
+// **Der Schutz vergleicht in beiden Lesarten des Dateikopfs** (4T-003598): in der
+// Lesart der Anzeige (`extractFrontmatter`) und in der des Index
+// (`frontmatterBodyStart`). Ändert sich eine Definition in einer von beiden, gilt
+// sie als geändert. Auch diese Regel steht allein hier, aus demselben Grund.
+//
 // Im Aus-Zustand der Erweiterung «Datenbank» prüft das Modul nichts (S11).
 'use strict';
 
@@ -65,12 +77,15 @@
 const { abweisungsText, schutzMeldung } = require('../../shared/database/abweisungs-text');
 
 const { extractFrontmatter } = require('../../shared/markdown/frontmatter');
+const { frontmatterGrenze } = require('../../shared/markdown/frontmatter-grenze');
+const { frontmatterBodyStart } = require('../../shared/markdown/link-scan');
 const {
   DB_TABLE_KEY,
   DB_DATABASE_KEY,
   datenbankMarken,
 } = require('../../shared/database/behaelter');
 const { tabellenName } = require('./table-catalog.js');
+const { zeilenMarken } = require('../index/parse.js');
 const { wirksameBereichsWurzel, bisherigeBereichsWurzel } = require('../area/area-path');
 // 4T-002769 (A5): der Name des Unter-Behälters, an seiner einen Stelle.
 const {
@@ -107,6 +122,25 @@ function frontmatterVon(text) {
   if (typeof text !== 'string') return { data: null, lesbar: true };
   const fm = extractFrontmatter(text.replace(BOM_RE, ''));
   return { data: fm.parseError ? null : fm.data, lesbar: !fm.parseError };
+}
+
+// 4T-003598: Der Text, wie er gespeichert und danach vom Index gelesen wird: durch
+// dieselbe UTF-8-Kodierung, mit der `schreibeSchattenkopie` ihn schreibt.
+const wieGespeichert = (text) =>
+  typeof text === 'string' ? Buffer.from(text, 'utf8').toString('utf8') : text;
+
+// 4T-003598: Derselbe Kopf in der Lesart des Index, mit dessen Zerlegung in Zeilen
+// und dessen Bestimmung des Kopf-Endes (`parseContent` in index/parse.js). Der Index
+// endet nie hinter `frontmatterGrenze`, deshalb wird nur der Text bis dorthin zerlegt.
+function frontmatterDesIndex(text) {
+  if (typeof text !== 'string') return frontmatterVon(null);
+  const roh = text.replace(BOM_RE, '');
+  if (!roh.startsWith('---')) return frontmatterVon(null);
+  const grenze = frontmatterGrenze(roh);
+  const zeilen = (grenze ? roh.slice(0, grenze.ende) : roh).split(/\r?\n/);
+  const rumpfAb = frontmatterBodyStart(zeilen);
+  if (rumpfAb === 0) return frontmatterVon(null);
+  return frontmatterVon(['---', ...zeilen.slice(1, rumpfAb - 1), '---', ''].join('\n'));
 }
 
 function behaelterForm(fm, schluessel) {
@@ -147,13 +181,15 @@ function behaelterForm(fm, schluessel) {
  *
  * @param {string|null} alterText Gespeicherter Stand (null bei neuer Datei).
  * @param {string} neuerText Der Stand, der geschrieben werden soll.
+ * @param {(text: string|null) => {data: object|null, lesbar: boolean}} [lesart]
+ *   Liest den Dateikopf eines Stands.
  * @returns {{tabelle: boolean, steckbrief: boolean, tabelleGeaendert: boolean,
  *   steckbriefGeaendert: boolean}} `tabelle` und `steckbrief` sagen, ob einer
  *   der beiden Stände die Marke trägt.
  */
-function vergleicheDefinition(alterText, neuerText) {
-  const alt = frontmatterVon(alterText);
-  const neu = frontmatterVon(neuerText);
+function vergleicheDefinition(alterText, neuerText, lesart = frontmatterVon) {
+  const alt = lesart(alterText);
+  const neu = lesart(neuerText);
   const marken = new Set([...datenbankMarken(alt.data), ...datenbankMarken(neu.data)]);
   const tabelle = marken.has('table');
   const steckbrief = marken.has('database');
@@ -198,11 +234,22 @@ function erzeugeDefinitionsSchutz({ tabellenSicht, rechteFuer, erweiterungAktiv 
     pfad,
     bereichsWurzel = null,
     alterText,
-    neuerText,
+    neuerText: uebergeben,
   }) {
     if (typeof erweiterungAktiv === 'function' && !erweiterungAktiv())
       return { abgewiesen: false, lage: 'ausgeschaltet' };
+    const neuerText = wieGespeichert(uebergeben);
     const v = vergleicheDefinition(alterText, neuerText);
+    const imIndex = vergleicheDefinition(alterText, neuerText, frontmatterDesIndex);
+    for (const angabe of Object.keys(v)) v[angabe] = v[angabe] || imIndex[angabe];
+    const zeilenNeu = zeilenMarken(neuerText);
+    if (zeilenNeu) {
+      v.tabelleGeaendert = v.tabelle;
+      v.steckbriefGeaendert = v.steckbrief;
+    }
+    const zeilen = new Set([...(zeilenMarken(alterText) || []), ...(zeilenNeu || [])]);
+    if (zeilen.has('table')) v.tabelle = v.tabelleGeaendert = true;
+    if (zeilen.has('database')) v.steckbrief = v.steckbriefGeaendert = true;
     if (!v.tabelle && !v.steckbrief) return { abgewiesen: false, lage: 'keineDefinition' };
     if (!v.tabelleGeaendert && !v.steckbriefGeaendert)
       return { abgewiesen: false, lage: 'unveraendert' };

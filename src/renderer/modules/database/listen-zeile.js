@@ -88,7 +88,7 @@ import {
 } from './masken-speichern.js';
 import { ZWECK_BEARBEITEN, ZWECK_LOESCHEN, erzeugeSperrAblauf } from './masken-sperre.js';
 import { erzeugeVerweisHilfe } from './masken-verweise.js';
-import { entferneNeueZeile, eroeffneNeuanlage } from './listen-neu.js';
+import { benenneKarteikarte, entferneNeueZeile, eroeffneNeuanlage } from './listen-neu.js';
 import { erzeugeSammler, istGeloescht, zeigeVorgemerkt } from './listen-sammeln.js';
 import {
   abschirmen,
@@ -179,7 +179,8 @@ function bereiterStand(antwort) {
  * @param {Function} [n.hat] Gibt es einen Schlüssel?
  * @param {(() => string|null)|string|null} [n.sprache] Aktive Sprache.
  * @param {(iso: string) => string} n.zeitpunkt Zeit-Formatierung der Oberfläche.
- * @param {(key: string) => void} n.hinweis Hinweis in der Statuszeile.
+ * @param {(key: string, mehr?: object) => void} n.hinweis Hinweis in der
+ *   Statuszeile; `mehr` trägt Text, Dauer und Fehler-Kennzeichen (4T-002530).
  * @param {() => void} n.beiGeschrieben Den Block neu befüllen.
  * @param {(aktiv: boolean) => void} n.blaetternSperren Blättern und «Bearbeiten»
  *   der übrigen Zeilen sperren oder freigeben; `false` meldet zugleich das Ende
@@ -428,7 +429,9 @@ export function erzeugeZeilenBearbeitung(n) {
       beende(zustand);
       return;
     }
-    return sende(zustand, auftrag);
+    // 4T-002530: Über einer Kartei-Tabelle wird der Schlüssel der Name der
+    // Karteikarte; ohne Schlüssel kommt statt des Namens der Befund zurück.
+    return sende(zustand, auftrag, benenneKarteikarte(zustand, auftrag, t));
   }
 
   // Eine Neuanlage schreibt ohne Sperr-Ablauf (Festlegung 3), alles andere über
@@ -436,7 +439,10 @@ export function erzeugeZeilenBearbeitung(n) {
   async function schicke(zustand, auftrag) {
     zustand.sendet = true;
     zeichne(zustand);
-    const senden = (a) => n.auftrag({ auftrag: a });
+    // 4T-002530: Der sammelnde Modus bekommt die Zeile mit, weil die Anweisung
+    // einer neuen Karteikarte keine Kennung trägt, an der die Maske sie
+    // wiedererkennt. An den Kanal geht sie nicht.
+    const senden = (a) => n.auftrag(sammelnd ? { auftrag: a, zeile: zustand.tr } : { auftrag: a });
     let ergebnis;
     try {
       ergebnis =
@@ -450,8 +456,10 @@ export function erzeugeZeilenBearbeitung(n) {
     return ergebnis;
   }
 
-  async function sende(zustand, auftrag) {
-    const ergebnis = await schicke(zustand, auftrag);
+  // 4T-002530: Mit `befunde` (leerer Schlüssel einer neuen Karteikarte) geht
+  // kein Auftrag hinaus; die Zeile zeigt ihn wie eine Abweisung der Schnittstelle.
+  async function sende(zustand, auftrag, befunde = null) {
+    const ergebnis = befunde ? null : await schicke(zustand, auftrag);
     if (aktiv !== zustand || !zustand.gueltig) return;
     if (ergebnis && ergebnis.ok === true) {
       if (sammelnd) return void sammler.merke(zustand, false);
@@ -463,12 +471,14 @@ export function erzeugeZeilenBearbeitung(n) {
     }
     // Die Eingaben bleiben stehen, die Zeile in Bearbeitung (B5).
     zustand.auftrag = auftrag;
-    zustand.befunde = verarbeiteErgebnis(ergebnis, {
-      t,
-      hat: n.hat,
-      sprache: sprache(),
-      felder: zustand.felder.map((f) => f.name),
-    });
+    zustand.befunde =
+      befunde ||
+      verarbeiteErgebnis(ergebnis, {
+        t,
+        hat: n.hat,
+        sprache: sprache(),
+        felder: zustand.felder.map((f) => f.name),
+      });
     zeichne(zustand);
     fokussiere(zustand.tr, zustand.befunde.fokus);
   }

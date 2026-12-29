@@ -10,10 +10,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   backlinksFor,
   clearAllBufferOverlays,
-  overlaysUnder,
+  clearBufferOverlay,
   releaseRoot,
   rootForActiveFile,
   setBufferOverlay,
@@ -22,6 +23,10 @@ import {
 import { collectAreaStats, verweisSchalter } from '../../src/main/area/area-stats.js';
 import { registerIndexViewsIpc } from '../../src/main/ipc/index-views.js';
 import { createTaskStatusTypeResolver } from '../../src/shared/markdown/plugins/tasks.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
+
+// Dieselbe Modul-Instanz, die der Hauptprozess-Code über require() lädt.
+const { setPlatformForTests } = createRequire(import.meta.url)('../../src/shared/platform.js');
 
 const openRoots = new Set();
 let tmpDirs = [];
@@ -69,10 +74,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile, ownerKey, areaRoot) {
   let result = backlinksFor(activeFile, ownerKey, areaRoot);
   openRoots.add(rootForActiveFile(activeFile, areaRoot));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile, ownerKey, areaRoot);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile, ownerKey, areaRoot));
   return result;
 }
 
@@ -305,30 +307,30 @@ describe('collectAreaStats — Stand-Ausweis bei ungespeicherten Änderungen (4T
     await indexFor(start, 'test:stats-ungespeichert', root);
 
     // Anker: ohne Puffer meldet die Seite nichts auszuweisen.
-    const ohne = await collectAreaStats(root, { statusTypeOf }, { statsFor, overlaysUnder });
+    const ohne = await collectAreaStats(root, { statusTypeOf }, { statsFor });
     expect(ohne.hinweise.ungespeicherteDokumente).toBe(0);
 
     setBufferOverlay(start, '# Start\n\n#frisch\n');
-    const eins = await collectAreaStats(root, { statusTypeOf }, { statsFor, overlaysUnder });
+    const eins = await collectAreaStats(root, { statusTypeOf }, { statsFor });
     expect(eins.hinweise.ungespeicherteDokumente).toBe(1);
 
     // Ein zweites offenes Dokument desselben Bereichs zählt mit; eines
     // AUSSERHALB der Wurzel nicht — die Zahl gehört zu diesem Bereich.
     setBufferOverlay(path.join(root, 'Unter', 'Tief.md'), '# Tief\n');
     setBufferOverlay(path.join(os.tmpdir(), 'em4me-fremd-Datei.md'), '# Fremd\n');
-    const zwei = await collectAreaStats(root, { statusTypeOf }, { statsFor, overlaysUnder });
+    const zwei = await collectAreaStats(root, { statusTypeOf }, { statsFor });
     expect(zwei.hinweise.ungespeicherteDokumente).toBe(2);
   });
 
   it('lässt die Kennzahlen selbst unberührt — die Seite bleibt am gespeicherten Stand', async () => {
     const { root, start } = makeFixture();
     await indexFor(start, 'test:stats-unveraendert', root);
-    const vorher = await collectAreaStats(root, { statusTypeOf }, { statsFor, overlaysUnder });
+    const vorher = await collectAreaStats(root, { statusTypeOf }, { statsFor });
 
     // Ein Puffer, der einen Tag hinzufügt und den Text verlängert. Beides
     // würde sich in den Zahlen zeigen, wenn die Seite ihn einrechnete.
     setBufferOverlay(start, '# Start\n\n#ganzfrischertag\n\nVerlaengerung.\n');
-    const nachher = await collectAreaStats(root, { statusTypeOf }, { statsFor, overlaysUnder });
+    const nachher = await collectAreaStats(root, { statusTypeOf }, { statsFor });
 
     expect(nachher.tags).toEqual(vorher.tags);
     expect(nachher.speicher).toEqual(vorher.speicher);
@@ -336,6 +338,80 @@ describe('collectAreaStats — Stand-Ausweis bei ungespeicherten Änderungen (4T
     expect(nachher.inhalte).toEqual(vorher.inhalte);
     // … und der Hinweis sagt genau das aus, was die Zahlen verschweigen.
     expect(nachher.hinweise.ungespeicherteDokumente).toBe(1);
+  });
+
+  // 4T-002401: Das Fenster meldet auch unveränderte Stände, mit dem Merkmal
+  // «ungespeichert: false». Gezählt wird nach diesem Merkmal, nicht nach der
+  // bloßen Meldung.
+  const zahl = async (root) =>
+    (await collectAreaStats(root, { statusTypeOf }, { statsFor })).hinweise.ungespeicherteDokumente;
+
+  it('4T-002401: ein frisch geöffnetes, unverändertes Dokument zählt nicht', async () => {
+    const { root, start } = makeFixture();
+    await indexFor(start, 'test:stats-sauber', root);
+    const platte = fs.readFileSync(start, 'utf8');
+
+    setBufferOverlay(start, platte, 11, false);
+    expect(await zahl(root)).toBe(0);
+
+    // Getippt zählt es, auf den gespeicherten Text zurückgetippt nicht mehr.
+    setBufferOverlay(start, `${platte}x`, 11, true);
+    expect(await zahl(root)).toBe(1);
+    setBufferOverlay(start, platte, 11, false);
+    expect(await zahl(root)).toBe(0);
+
+    // Gespeichert: Das Fenster nimmt seinen Stand zurück.
+    setBufferOverlay(start, `${platte}x`, 11, true);
+    clearBufferOverlay(start, 11);
+    expect(await zahl(root)).toBe(0);
+  });
+
+  it('4T-002401: geändert in einem und sauber im anderen Fenster zählt einmal, in jeder Melde-Reihenfolge', async () => {
+    const { root, start } = makeFixture();
+    await indexFor(start, 'test:stats-zwei-fenster', root);
+    const platte = fs.readFileSync(start, 'utf8');
+
+    setBufferOverlay(start, `${platte}x`, 11, true);
+    setBufferOverlay(start, platte, 22, false);
+    expect(await zahl(root)).toBe(1);
+
+    setBufferOverlay(start, `${platte}x`, 11, true);
+    expect(await zahl(root)).toBe(1);
+
+    // Auch zwei geänderte Stände derselben Datei sind ein Dokument.
+    setBufferOverlay(start, `${platte}y`, 22, true);
+    expect(await zahl(root)).toBe(1);
+
+    clearBufferOverlay(start, 11);
+    clearBufferOverlay(start, 22);
+    expect(await zahl(root)).toBe(0);
+  });
+
+  it('4T-002401: ohne Merkmal gemeldete Stände zählen weiter als ungespeichert', async () => {
+    const { root, start } = makeFixture();
+    await indexFor(start, 'test:stats-ohne-merkmal', root);
+    setBufferOverlay(start, '# Start\n');
+    expect(await zahl(root)).toBe(1);
+  });
+
+  it('4T-002401: zwei Schreibweisen desselben Pfads zählen nur ohne Unterscheidung der Schreibung einmal', async () => {
+    const { root, start } = makeFixture();
+    await indexFor(start, 'test:stats-schreibweise', root);
+    setBufferOverlay(start, '# Start\n\na\n', 11, true);
+    setBufferOverlay(
+      path.join(root, path.basename(start).toUpperCase()),
+      '# Start\n\nb\n',
+      22,
+      true,
+    );
+    try {
+      setPlatformForTests('win32');
+      expect(await zahl(root)).toBe(1);
+      setPlatformForTests('linux');
+      expect(await zahl(root)).toBe(2);
+    } finally {
+      setPlatformForTests();
+    }
   });
 });
 

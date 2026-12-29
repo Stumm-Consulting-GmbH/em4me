@@ -12,6 +12,9 @@
 //          Geschriebene — keine Schreibweise wird umgeschrieben (AK7, AK15).
 //   HK-03, HK-04  Dieselbe Regel für die Container-Blöcke `::: name` (4T-001914,
 //          Beschreibung am Abschnitt unten).
+//   HK-05  Schriftbild und Klappen in der Live-Ansicht (4T-003250): Text und Titel
+//          aufrecht, der Titel in der Akzentfarbe, eine Einbettung ohne Ziel als
+//          Kasten, das Klapp-Zeichen öffnet die zugeklappt angelegte Box.
 //
 // Die Datei entsteht je Fall in einem Wegwerf-Ordner, weil HK-02 und HK-04
 // schreiben.
@@ -336,6 +339,76 @@ test.describe('HK-04: Container umschreiben, speichern, erneut öffnen', () => {
       // Öffnen allein schreibt nichts um.
       expect(fs.readFileSync(file, 'utf8')).toBe(erwartet);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const SCHRIFTBILD_INHALT = [
+  '# Schriftbild',
+  '',
+  '> [!warning] Eigener **Titel**',
+  '> Text der Box mit *Betonung*',
+  '',
+  '> [!note]- Zugeklappt',
+  '> Verborgener Inhalt',
+  '',
+  '> Ein gewöhnliches Zitat',
+  '',
+  '![[Gibt-es-nicht]]',
+  '',
+  'Schluss-Absatz.',
+  '',
+].join('\n');
+
+test.describe('HK-05: Schriftbild und Klappen in der Live-Ansicht', () => {
+  test('Box und Einbettung ohne Ziel sehen aus wie gesetzt, das Zeichen klappt (4T-003250 AK2, AK7)', async () => {
+    const { dir, file } = legeDateiAn(SCHRIFTBILD_INHALT);
+    const { app, page, userData } = await launchApp({ args: [file] });
+    try {
+      await inDieLiveAnsicht(app, page);
+      const inhalt = page.locator(SEL.editorContent0);
+      const zeile = (text) => inhalt.locator('.cm-line').filter({ hasText: text });
+      await expect(zeile('Text der Box')).toHaveCount(1);
+      // Stil an dem Element, das den Text wirklich trägt.
+      const stil = (text) =>
+        zeile(text).evaluate((el, gesucht) => {
+          const lauf = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          while (lauf.nextNode()) {
+            if (!lauf.currentNode.data.includes(gesucht)) continue;
+            const s = getComputedStyle(lauf.currentNode.parentElement);
+            return { schrift: s.fontStyle, farbe: s.color, zeile: getComputedStyle(el).color };
+          }
+          return null;
+        }, text);
+      const titel = await stil('Eigener');
+      expect(titel.schrift).toBe('normal');
+      expect(titel.farbe).toBe(
+        await inhalt
+          .locator('.cm-live-callout-warning .cm-live-callout-icon')
+          .evaluate((el) => getComputedStyle(el).color),
+      );
+      expect((await stil('Text der Box')).schrift).toBe('normal');
+      expect((await stil('Betonung')).schrift).toBe('italic');
+      expect((await stil('Ein gewöhnliches Zitat')).schrift).toBe('italic');
+
+      const hinweis = inhalt.locator('.wiki-embed-broken');
+      await expect(hinweis).toHaveCount(1);
+      const rahmen = await hinweis.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { breite: s.borderTopWidth, art: s.borderTopStyle, grund: s.backgroundColor };
+      });
+      expect(rahmen.breite).toBe('1px');
+      expect(rahmen.art).toBe('solid');
+      expect(rahmen.grund).not.toBe('rgba(0, 0, 0, 0)');
+
+      await expect(inhalt).not.toContainText('Verborgener Inhalt');
+      await inhalt.locator('.cm-live-callout-klapp').click();
+      await expect(inhalt).toContainText('Verborgener Inhalt');
+      await inhalt.locator('.cm-live-callout-klapp').click();
+      await expect(inhalt).not.toContainText('Verborgener Inhalt');
+    } finally {
+      await closeApp(app, userData, { force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

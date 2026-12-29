@@ -34,7 +34,7 @@ Le champ d'édition offre les mêmes aides de mise en forme que l'éditeur princ
 
 La note est enregistrée **automatiquement**, sans bouton d'enregistrement : peu après la frappe, ainsi qu'en quittant le champ, en changeant de document et en fermant la fenêtre. La note ne fait pas partie du contenu du document ; elle ne marque donc **pas** l'onglet du document comme modifié, et l'enregistrement du document en est indépendant.
 
-Si la note ne peut pas être enregistrée, la barre d'état le signale avec la raison. Le texte reste dans le champ et est de nouveau enregistré à la prochaine frappe ou en quittant le champ. Le changement de document déclenche lui aussi une nouvelle tentative ; si elle échoue également, le texte non enregistré est perdu, et la barre d'état le signale aussi.
+Si la note ne peut pas être enregistrée, la barre d'état le signale avec la raison. Le texte reste dans le champ et est de nouveau enregistré à la prochaine frappe ou en quittant le champ. Le changement de document déclenche lui aussi une nouvelle tentative ; si elle échoue également, le texte non enregistré est perdu, et la barre d'état le signale aussi. Si la note ne peut pas être enregistrée à la fermeture de la fenêtre, le programme pose d'abord la question.
 
 ## Emplacement et distinction avec l'historique
 

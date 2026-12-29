@@ -728,7 +728,7 @@ describe('Kommando „Spalte auf der Tafel anlegen" ueber alle Zugaenge (4T-0018
     expect(block[0]).toContain('defaultBindings: [],');
     expect(block[0]).toContain("labelKey: 'command.kanban.addColumn'");
     expect(block[0]).toContain('menu: true');
-    expect(block[0]).toContain("availability: 'tafelKarte'");
+    expect(block[0]).toContain("availability: 'tafelAenderbar'");
   });
 
   it('Menue, Bruecke und Dispatcher tragen es durchgaengig', () => {

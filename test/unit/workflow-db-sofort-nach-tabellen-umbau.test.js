@@ -30,6 +30,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { INDEX_WARTE_ZEITLIMIT } from '../zeitlimits.js';
 import { merkeZwischenspeicher, warteAufZwischenspeicher } from './index-abbau-helfer.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require = createRequire(import.meta.url);
 const backlinks = require('../../src/main/backlinks.js');
@@ -139,10 +140,7 @@ const folgeText = (gerade) =>
 
 async function baueIndex(b) {
   let stand = backlinks.backlinksFor(b.notiz, BESITZER, b.wurzel);
-  for (let i = 0; i < 500 && stand.status === 'indexing'; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    stand = backlinks.backlinksFor(b.notiz, BESITZER, b.wurzel);
-  }
+  stand = await bisIndexSteht(stand, () => backlinks.backlinksFor(b.notiz, BESITZER, b.wurzel));
   expect(stand.status).toBe('ready');
   // Eine Änderung vor der Bereitschaft des Beobachters ginge in seiner ersten
   // Aufnahme des Ordners auf und würde nie gemeldet.

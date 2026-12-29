@@ -37,6 +37,7 @@ import {
   tagsFor,
   areaTaskLines,
 } from '../../src/main/backlinks.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 // 4T-001203: Die Plattform-Eigenschaft wird ueber DIESELBE Modul-Instanz
 // gesetzt, die overlay.js benutzt (Muster area-search.test.js).
@@ -72,10 +73,7 @@ function write(root, rel, content) {
 async function indexFor(activeFile) {
   let result = backlinksFor(activeFile);
   openRoots.add(rootForActiveFile(activeFile));
-  for (let i = 0; i < 500 && result.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    result = backlinksFor(activeFile);
-  }
+  result = await bisIndexSteht(result, () => backlinksFor(activeFile));
   return result;
 }
 

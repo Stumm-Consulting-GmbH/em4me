@@ -68,6 +68,7 @@ const {
 } = require('../../shared/clock/clock-options');
 const { PDF_PAGE_SIZES, PDF_MARGIN_PRESETS } = require('../../shared/pdf-options');
 const { KANBAN_VORGABEN } = require('../../shared/kanban-anzeige');
+const { EVENTS_LEGACY_SCHALTER } = require('../../shared/events/events-legacy');
 
 const DISPLAY = 1;
 const PERMISSION = 2;
@@ -205,6 +206,8 @@ const DISPLAY_KEYS = Object.freeze({
   ...Object.fromEntries(
     KANBAN_VORGABEN.map((v) => [v.schluessel, v.art === 'zahl' ? num(true) : bool()]),
   ),
+  // Ereignisse: die Schalter «Bisheriges Verhalten» aus ihrer geteilten Liste.
+  ...Object.fromEntries(EVENTS_LEGACY_SCHALTER.map((s) => [s.schluessel, bool()])),
   // Sichtbarkeit der Panels je Spalte
   ...Object.fromEntries(
     PANELS_WITH_VISIBILITY.flatMap((panel) => [

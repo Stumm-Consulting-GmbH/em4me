@@ -42,6 +42,7 @@ const {
 const {
   lineBlocksPlugin,
   superscriptPlugin,
+  hervorhebungPlugin,
   spoilerPlugin,
   criticMarkupPlugin,
 } = require('./plugins/inline.js');
@@ -94,6 +95,7 @@ module.exports = {
   customContainersPlugin,
   parseColumnsCount,
   superscriptPlugin,
+  hervorhebungPlugin,
   spoilerPlugin,
   criticMarkupPlugin,
   TASK_STATE_DEFAULTS,

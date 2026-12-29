@@ -144,7 +144,10 @@ function frontmatterBodyStart(lines) {
 //   - `flow`: ob sie in einer Flow-Liste (`[…]`) steht,
 //   - `skalar`: bei einem einzeiligen Skalar ohne Anfuehrungszeichen seine
 //     Spanne { von, bis } in der Zeile, sonst null (fuer das Einfassen in
-//     Anfuehrungszeichen beim Umschreiben, link-rewrite.js).
+//     Anfuehrungszeichen beim Umschreiben, link-rewrite.js),
+//   - `schluessel`, `eintrag`: Schluessel der obersten Ebene und Index des
+//     Listen-Eintrags (null bei einem Skalar), fuer die Ruecklese-Probe des
+//     Umschreibers (4T-003243).
 //
 // 4T-002503 (Befund B1 des Reviews): Die Zeile des Werts wird zuerst aus der
 // Struktur bestimmt, nicht im Bereich des Schluessels gesucht — sonst traf das
@@ -226,7 +229,7 @@ function kopfVerweisFunde(daten, lines, fmBodyStartLine) {
             zeigerSpalte = treffer.spalte + text.length;
           }
         }
-        ergebnisse.push({ match: m, text, fund, ersatzZeile });
+        ergebnisse.push({ match: m, text, fund, ersatzZeile, eintrag: eintrag.index });
       }
     }
     // Zweiter Durchgang (C1): der Rueckfall fuer alles, was die Struktur-Regel
@@ -247,14 +250,14 @@ function kopfVerweisFunde(daten, lines, fmBodyStartLine) {
       }
     }
     for (const e of ergebnisse) {
+      const ort = { match: e.match, text: e.text, schluessel: key, eintrag: e.eintrag };
       funde.push(
         e.fund
-          ? { match: e.match, text: e.text, ...e.fund }
+          ? { ...ort, ...e.fund }
           : {
-              match: e.match,
+              ...ort,
               zeilenIndex: e.ersatzZeile,
               spalte: -1,
-              text: e.text,
               quote: null,
               block: false,
               flow: false,

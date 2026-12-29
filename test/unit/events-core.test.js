@@ -7,7 +7,6 @@ import {
   EVENT_PROFILE_NAME,
   EVENT_FIELDS,
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_COLORS,
   eventProfileFields,
   eventProfile,
   injectEventProfile,
@@ -19,6 +18,9 @@ import {
   JUBILEE_YEARS,
   eventMilestones,
   nextOccurrence,
+  entryTimeDiff,
+  diffLineParts,
+  recurrenceInfo,
   nextEventId,
   toggleEventLink,
   cleanupEventLinks,
@@ -51,6 +53,7 @@ import {
   ganttOffsets,
 } from '../../src/shared/events/events-views.js';
 import { resolveProfileFields } from '../../src/shared/property-profiles.js';
+import { normalisiereEventsLegacy } from '../../src/shared/events/events-legacy.js';
 
 // Kompakter Helfer: parst und erwartet fehlerfreie Struktur.
 function parseOk(body) {
@@ -88,17 +91,6 @@ describe('events-core — internes Profil', () => {
     expect(missing).toEqual([]);
     expect(fields).toHaveLength(8);
     expect(fields.every((f) => f.profile === EVENT_PROFILE_NAME)).toBe(true);
-  });
-
-  it('trägt für jede Kategorie eine Hell- und Dunkel-Farbe', () => {
-    for (const cat of EVENT_CATEGORIES) {
-      const colors = EVENT_CATEGORY_COLORS[cat];
-      expect(colors, cat).toBeTruthy();
-      expect(colors.light.bg).toMatch(/^#[0-9a-f]{6}$/);
-      expect(colors.light.fg).toMatch(/^#[0-9a-f]{6}$/);
-      expect(colors.dark.bg).toMatch(/^#[0-9a-f]{6}$/);
-      expect(colors.dark.fg).toMatch(/^#[0-9a-f]{6}$/);
-    }
   });
 
   it('kennzeichnet das Profil als intern und datei-los', () => {
@@ -239,10 +231,14 @@ describe('events-core — Wiederkehr und Spanne', () => {
     });
   });
 
-  it('klemmt den 29. Februar in Nicht-Schaltjahren', () => {
-    const occ = nextOccurrence('1992-02-29', '2026-07-15');
-    expect(occ.dateIso).toBe('2027-02-28');
-    expect(occ.years).toBe(35);
+  it('legt den 29. Februar in Nicht-Schaltjahren auf den 1. März (4T-003282)', () => {
+    const tag = (heute, legacy) => nextOccurrence('1992-02-29', heute, legacy).dateIso;
+    expect(tag('2026-07-15')).toBe('2027-03-01');
+    expect(tag('2027-03-01')).toBe('2027-03-01');
+    expect(tag('2027-03-02')).toBe('2028-02-29');
+    // Schalter 3 bringt allein den 28. Februar zurück.
+    expect(tag('2026-07-15', { leapDay: true })).toBe('2027-02-28');
+    expect(tag('2027-03-01', { leapDay: true })).toBe('2028-02-29');
   });
 
   it('nimmt zukünftige Zeitpunkte selbst als nächstes Vorkommen', () => {
@@ -260,6 +256,46 @@ describe('events-core — Wiederkehr und Spanne', () => {
     expect(span.tiers.weeks).toEqual({ weeks: 2, days: 0 });
     expect(spanDiff('2026-01-15', '2026-01-01').invalidOrder).toBe(true);
     expect(spanDiff('2026-01-01', 'defekt').valid).toBe(false);
+  });
+});
+
+describe('events-core — Zeitdifferenz eines Eintrags (4T-003282)', () => {
+  const zeilen = (entry, legacy) =>
+    diffLineParts(entryTimeDiff(entry, '2026-12-19', legacy).diff, legacy).map((zeile) =>
+      zeile.map((teil) => `${teil.n} ${teil.unit}`).join(' '),
+    );
+  const leben = { date: '1927-05-17', end: '2019-09-13' };
+
+  it('rechnet mit Ende die Spanne und erkennt darauf die Meilensteine', () => {
+    expect(zeilen(leben)[3]).toBe('92 year 3 month 3 week 6 day');
+    const { milestones } = entryTimeDiff({ date: '2000-06-15', end: '2016-06-15' }, '2026-12-19');
+    expect(milestones).toEqual([{ kind: 'years', value: 16 }]);
+  });
+
+  it('bleibt ohne gültiges Ende und mit Schalter 1 beim Abstand zum Stichtag', () => {
+    const bisHeute = eventDiff('1927-05-17', '2026-12-19');
+    for (const end of ['', 'defekt', '1927-05-16']) {
+      const ohne = { ...leben, end };
+      expect(entryTimeDiff(ohne, '2026-12-19')).toMatchObject({ isSpan: false, diff: bisHeute });
+    }
+    expect(entryTimeDiff(leben, '2026-12-19', { spanDiff: true }).diff).toEqual(bisHeute);
+  });
+
+  it('lässt Null-Anteile und wortgleiche Zeilen weg, Schalter 2 bringt sie zurück', () => {
+    const spanne = { date: '2026-01-01', end: '2026-01-15' };
+    expect(zeilen(spanne)).toEqual(['14 day', '2 week']);
+    expect(zeilen(spanne, { zeroParts: true })).toEqual(['14 day', '2 week 0 day']);
+    expect(zeilen({ ...spanne, end: '2026-01-01' })).toEqual(['0 day']);
+  });
+
+  it.each([
+    ['1930-05-02', '2026-12-19', { age: 97, inDays: 134, jubilee: { value: 100, inYears: 3 } }],
+    ['1986-12-19', '2026-12-19', { age: 40, inDays: 0, jubilee: null }],
+    ['1992-12-20', '2026-12-19', { age: 34, inDays: 1, jubilee: null }],
+    ['2028-01-01', '2026-12-19', { age: 0, inDays: 378, jubilee: null }],
+  ])('nennt Alter, Countdown und Jubiläum: %s am %s', (date, heute, erwartet) => {
+    expect(recurrenceInfo({ date, recurring: true }, heute)).toMatchObject(erwartet);
+    expect(recurrenceInfo({ date, recurring: false }, heute)).toBeNull();
   });
 });
 
@@ -585,7 +621,8 @@ describe('events-core — Filter-Logik (4T-000513)', () => {
   it('kombiniert Kriterien als UND-Verknüpfung und zählt aktive Kriterien', () => {
     const combined = spec({ categories: ['projekt'], from: '2026-01-01', text: 'review' });
     expect(filterEventIndices(entries, combined)).toEqual([0]);
-    expect(eventFilterActiveCount(combined)).toBe(3);
+    // 4T-003288: Die Suche zählt nicht mit (Referenz-Analyse 7.7, Regel 7).
+    expect(eventFilterActiveCount(combined)).toBe(2);
     expect(eventFilterActiveCount(emptyFilterSpec())).toBe(0);
     expect(eventFilterActiveCount(spec({ notes: true, recurring: true, timespan: true }))).toBe(3);
     expect(matchesEventFilter(entries[0], null)).toBe(true);
@@ -771,17 +808,12 @@ describe('events-core — Gantt-Ansicht (4T-000722)', () => {
       // Ende vor Beginn wird zum Punkt, statt rückwärts zu zeichnen.
       mkEntry({ date: '2026-09-01', end: '2026-08-01', text: 'Ende zu früh' }),
     ];
+    // 4T-003293: Zeilen tragen dazu open (offener Balken) und recurring.
+    const ohne = { open: false, recurring: false, shifted: false, years: 0 };
     expect(ganttRows(entries, [0, 1, 2, 3], TODAY)).toEqual([
-      { index: 1, startIso: '2026-07-20', endIso: null, kind: 'point', shifted: false, years: 0 },
-      {
-        index: 0,
-        startIso: '2026-08-01',
-        endIso: '2026-08-10',
-        kind: 'bar',
-        shifted: false,
-        years: 0,
-      },
-      { index: 3, startIso: '2026-09-01', endIso: null, kind: 'point', shifted: false, years: 0 },
+      { index: 1, startIso: '2026-07-20', endIso: null, kind: 'point', ...ohne },
+      { index: 0, startIso: '2026-08-01', endIso: '2026-08-10', kind: 'bar', ...ohne },
+      { index: 3, startIso: '2026-09-01', endIso: null, kind: 'point', ...ohne },
     ]);
   });
 
@@ -795,7 +827,8 @@ describe('events-core — Gantt-Ansicht (4T-000722)', () => {
     expect(ganttRows(entries, [0, 1], TODAY).map((r) => r.index)).toEqual([0, 1]);
   });
 
-  it('verschiebt Wiederkehr auf das nächste Vorkommen und nimmt das Ende mit', () => {
+  // 4T-003293: Das Verschieben ist seither das bisherige Verhalten (Schalter 10).
+  it('verschiebt Wiederkehr mit Schalter 10 auf das nächste Vorkommen und nimmt das Ende mit', () => {
     const entries = [
       mkEntry({ date: '1990-03-10', text: 'Geburtstag', recurring: true }),
       // Zurückliegende Spanne mit Wiederkehr: die Dauer bleibt erhalten.
@@ -803,12 +836,14 @@ describe('events-core — Gantt-Ansicht (4T-000722)', () => {
       // Zukünftiger Zeitpunkt bleibt, wo er ist.
       mkEntry({ date: '2026-12-24', text: 'Weihnachten', recurring: true }),
     ];
-    const rows = ganttRows(entries, [0, 1, 2], TODAY);
+    const rows = ganttRows(entries, [0, 1, 2], TODAY, normalisiereEventsLegacy({ gantt: true }));
     expect(rows.find((r) => r.index === 0)).toEqual({
       index: 0,
       startIso: '2027-03-10',
       endIso: null,
       kind: 'point',
+      open: false,
+      recurring: true,
       shifted: true,
       years: 37,
     });

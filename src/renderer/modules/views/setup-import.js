@@ -51,6 +51,8 @@ function wirkungsText(eintrag, texte) {
     if (eintrag.grund === 'no-area') return t('exchange.import.skippedNoArea');
     // Review-Befund S2 vom 2026-11-22: Ordner in einem geschützten Ordner.
     if (eintrag.grund === 'protected-folder') return t('exchange.import.skippedProtectedFolder');
+    // 4T-003240: Die Datei nennt keinen Ordner, es gibt nichts zu übernehmen.
+    if (eintrag.grund === 'empty-folder') return t('exchange.import.skippedNoFolder');
     return t('exchange.import.skippedForm');
   }
   if (eintrag.action === 'append') {
@@ -83,6 +85,8 @@ function detailZeilen(eintrag, texte) {
       t('exchange.import.keptPermission').replace('{namen}', eintrag.behalten.join(', ')),
     );
   }
+  // 4T-003240: Die Regeln werden ersetzt, der Ordner nicht.
+  if (eintrag.ordnerBleibt) zeilen.push(t('exchange.import.keptFolder'));
   // 4T-001590: Ein Eintrag, dessen Definition unvollständig ist, kommt nicht
   // an — und wird namentlich genannt statt stillschweigend weggelassen. Der
   // Unterschied zu «verworfen» daneben: Dort passte die FORM eines Pfads

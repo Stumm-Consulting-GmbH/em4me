@@ -64,7 +64,7 @@ const {
 } = require('./markdown/link-scan.js');
 // 4T-002503 (Epic 3E-000403): der Kopf-Block-Anteil, aus Budget-Gruenden nach
 // Fachlichkeit in ein eigenes Modul geschnitten.
-const { kopfScanZeilen, kopfErsetzungen } = require('./link-rewrite-kopf.js');
+const { kopfNachzug } = require('./link-rewrite-kopf.js');
 // 4T-002013 (Epic 3E-000332): Lage der Text-Zellen einer Datentabelle, dieselbe
 // Quelle, aus der auch der Bereichs-Index liest.
 const {
@@ -99,6 +99,7 @@ const {
   oeffnetFuer,
   istDokument,
   nachNamenGemeint,
+  mehrfachAus,
 } = require('./link-rewrite-pfad.js');
 
 // URI-Dekodierung mit Fallback (wie der Klick-/Index-Pfad): ungueltige Kodierung
@@ -137,15 +138,18 @@ function splitLinesWithOffsets(text) {
 //
 // 4T-003231: `frage` ist der geschriebene Name samt Endung, mit dem das Tor
 // `nachNamenGemeint` entscheidet, ob eine Datei, die kein Dokument ist, gemeint
-// ist; `null` lässt über den Namen nur Dokumente zu.
-function resolveWikiNewName(core, ctx, frage) {
+// ist; `nurDokument` lässt über den Namen nur Dokumente zu (4T-003568: bis
+// dahin `frage === null`; seither fragt auch eine solche Stelle, wenn mehrere
+// Dokumente den Namen tragen).
+function resolveWikiNewName(core, ctx, frage, nurDokument) {
   if (isRelativeTarget(core)) {
-    return resolveRelativeWikiNewName(core, ctx, frage);
+    return resolveRelativeWikiNewName(core, ctx, frage, nurDokument);
   }
   // Direkter Name oder Slash-Unterseiten-Form: Slash -> U+2215 (Datei-Basename-
   // Form), Vergleich gegen die alten Basenames der Umbenennungen.
   const asFileBase = toFileBasename(core);
-  const r = nachNamenGemeint(ctx.renameByOldBase.get(normalizeNameKey(asFileBase)), frage, ctx);
+  const umbenannt = ctx.renameByOldBase.get(normalizeNameKey(asFileBase));
+  const r = nachNamenGemeint(umbenannt, frage, ctx, nurDokument);
   if (!r) return null;
   // Wiki-Links schreiben '/', nicht das U+2215-Trennzeichen.
   return toLogicalName(r.newBase);
@@ -156,12 +160,13 @@ function resolveWikiNewName(core, ctx, frage) {
 // Umbenennung bricht. Bleibt die Form gueltig (Kontext und Ziel wurden gemeinsam
 // umbenannt), bleibt sie unveraendert, weil die relative Form semantisch
 // gewollt ist (Vorlagen-Faehigkeit aus 3E-000061).
-function resolveRelativeWikiNewName(core, ctx, frage) {
+function resolveRelativeWikiNewName(core, ctx, frage, nurDokument) {
   // Worauf zeigte der relative Link VOR der Umbenennung (gegen den alten
   // Kontext-Basename)?
   const oldTarget = expandRelativeTarget(ctx.oldContextBase, core);
   if (!oldTarget) return null; // nicht aufloesbar ('..' auf Top-Level)
-  const r = nachNamenGemeint(ctx.renameByOldBase.get(normalizeNameKey(oldTarget)), frage, ctx);
+  const umbenannt = ctx.renameByOldBase.get(normalizeNameKey(oldTarget));
+  const r = nachNamenGemeint(umbenannt, frage, ctx, nurDokument);
   if (!r) return null; // Ziel nicht umbenannt -> relative Form bleibt gueltig
   // Zeigt die relative Form gegen den NEUEN Kontext-Basename weiterhin aufs
   // neue Ziel? Dann bleibt sie gueltig und unveraendert.
@@ -189,7 +194,7 @@ function neuerWikiName(core, ctx, nurDokument = false) {
   const endung = (core.match(MD_EXT_RE) || [''])[0];
   const ohneEndung = endung ? core.slice(0, core.length - endung.length) : core;
   if (!ohneEndung) return null;
-  const neu = resolveWikiNewName(ohneEndung, ctx, nurDokument ? null : core);
+  const neu = resolveWikiNewName(ohneEndung, ctx, core, nurDokument);
   if (neu !== null) return neu + endung;
   // 4T-003049 (Epic 3E-000463): Ein Ziel mit anderer Endung, etwa
   // `![[bild.png]]` oder `cover: "[[bild.png]]"`, sucht die Anwendung über den
@@ -549,25 +554,39 @@ function collectDashboardRewrites(line, fund, ctx) {
 //                Kaskade alle Rename-Paare des Baums.
 //   contextPath: absoluter Pfad der bearbeiteten Datei (nach der Umbenennung,
 //                falls sie selbst Teil der Kaskade war); '/'-normalisiert.
+//   kopfPfad (4T-003272, wahlfrei): Pfad der Kopf-Datei, wenn die bearbeitete
+//                Datei ein hinterer Teil eines geteilten Dokuments ist, auf
+//                demselben Stand wie contextPath. Relative Unterseiten-Formen
+//                beziehen sich dann auf das Dokument. Ob die Datei wirklich
+//                dazugehört, weiß nur der Hauptprozess; der Kern schließt es
+//                nicht aus dem Namen.
 //   bereichsWurzel, gleichnamige (4T-003143, beide wahlfrei): Wurzel des
 //                Bereichs und die absoluten Pfade der Dateien, die außer den
-//                umbenannten deren alten Dateinamen tragen. Nur der Weg der
+//                umbenannten deren alten Dateinamen tragen. Der Weg der
 //                Bild-Angaben liest sie (link-rewrite-pfad.js); ohne sie ist
 //                die Grenze der Ordner des Dokuments und die Menge leer.
+//                4T-003568: Die Dokumente darunter sagen dem Namens-Weg, dass
+//                ein umbenanntes Dokument seinen alten Namen mit einem anderen
+//                teilt; dann zieht ein Verweis über den Namen nur mit der
+//                Auskunft `oeffnet` nach.
 //   oeffnet, fragen (4T-003231, beide wahlfrei): `oeffnet` ist die Auskunft
 //                des Hauptprozesses, welche Datei ein Wiki-Name ohne Endung
 //                vor der Bewegung öffnete, je Eintrag `[Dokument,
 //                geschriebener Name, geöffnete Datei]`; ohne sie zieht ein
-//                solcher Name nur für Dokumente nach. In die Liste `fragen`
+//                solcher Name nur für Dokumente nach, deren Name im Suchraum
+//                einmal vorkommt. In die Liste `fragen`
 //                legt der Kern die Namen, die eine Auskunft brauchen
 //                (`nachNamenGemeint` in link-rewrite-pfad.js).
-// Rueckgabe: { changed, newContent, hits: [{ zeile, alt, neu, typ }] }.
+// Rueckgabe: { changed, newContent, hits: [{ zeile, alt, neu, typ }],
+// ausgelassen: [{ zeile, verweis, grund }] }. `ausgelassen` nennt die gemeinten
+// Verweise im Kopf-Block, die stehen blieben (4T-003243, Gruende in
+// link-rewrite-kopf.js).
 function computeLinkRewrites(content, options) {
   const opts = options || {};
   const renames = Array.isArray(opts.renames) ? opts.renames : [];
   const contextPath = opts.contextPath || '';
   if (typeof content !== 'string' || !content || renames.length === 0) {
-    return { changed: false, newContent: content, hits: [] };
+    return { changed: false, newContent: content, hits: [], ausgelassen: [] };
   }
 
   // BOM abtrennen und am Ende wieder voranstellen: haelt die Offsets stabil und
@@ -580,17 +599,27 @@ function computeLinkRewrites(content, options) {
   const bom = hasBom ? content.charAt(0) : '';
   const body = hasBom ? content.slice(1) : content;
 
-  const newContextBase = posixBasename(contextPath).replace(MD_EXT_RE, '');
   // Alter Kontext-Basename: die Kontext-Datei kann selbst Teil der Kaskade
   // gewesen sein (dann ihr oldBase), sonst unveraendert.
   const ctxRename = renames.find(
     (r) => normalizeNameKey(toPosix(r.newAbs)) === normalizeNameKey(toPosix(contextPath)),
   );
+  // 4T-003272: Bezug der relativen Unterseiten-Formen ist das Dokument, bei
+  // einem hinteren Teil also die Kopf-Datei. In der Vorschau liegt sie noch
+  // unter ihrem alten Pfad; ihr neuer Name steht dann in der Umbenennung, sonst
+  // zählte die Vorschau einen Verweis, den das Umbenennen stehen lässt.
+  const bezugsPfad = opts.kopfPfad || contextPath;
+  const bezugUnter = (feld) =>
+    renames.find(
+      (r) => normalizeNameKey(toPosix(r[feld])) === normalizeNameKey(toPosix(bezugsPfad)),
+    );
+  const bezugRename = (opts.kopfPfad ? bezugUnter('newAbs') : ctxRename) || bezugUnter('oldAbs');
+  const bezugsName = posixBasename(bezugsPfad).replace(MD_EXT_RE, '');
   const ctx = {
     renameByOldBase: new Map(),
     renameByOldAbs: new Map(),
-    oldContextBase: ctxRename ? ctxRename.oldBase : newContextBase,
-    newContextBase,
+    oldContextBase: bezugRename ? bezugRename.oldBase : bezugsName,
+    newContextBase: bezugRename ? bezugRename.newBase : bezugsName,
     contextDir: posixDirname(contextPath),
     // 4T-001749 (Epic 3E-000289): Der Namens-Weg der Bild-Angabe vergleicht
     // ueber den vollen Dateinamen MIT Endung; dafuer braucht er die
@@ -603,6 +632,9 @@ function computeLinkRewrites(content, options) {
         normalizeNameKey(toPosix(g)),
       ),
     ),
+    // 4T-003568: die Dokument-Namen darunter. Trägt ein umbenanntes Dokument
+    // einen davon, entscheidet die Auskunft des Öffnens statt des Namens.
+    mehrfach: mehrfachAus(opts.gleichnamige),
     // 4T-003231: Auskunft des Öffnens für dieses Dokument, unter seinem Pfad
     // vor der Bewegung, und der Sammler der offenen Fragen.
     oeffnet: oeffnetFuer(opts.oeffnet, ctxRename ? ctxRename.oldAbs : contextPath),
@@ -621,8 +653,11 @@ function computeLinkRewrites(content, options) {
   const lines = splitLinesWithOffsets(body);
   const zeilenTexte = lines.map((l) => l.text);
   const fmStart = frontmatterBodyStart(zeilenTexte);
-  // 4T-002503 (Epic 3E-000403): die Scan-Zeilen der Verweise im Kopf-Block.
-  const kopfScan = kopfScanZeilen(zeilenTexte, fmStart);
+  // 4T-002503 (Epic 3E-000403): die Ersetzungen im Kopf-Block je Zeile, seit
+  // 4T-003243 samt den Verweisen, die dort stehen bleiben.
+  const kopf = kopfNachzug(zeilenTexte, fmStart, (zeile, maskiert) =>
+    collectWikiRewrites(zeile, maskiert, ctx),
+  );
   // 4T-002517 (Epic 3E-000402): die Kacheln mit Abfrage-Datei, je Marker-Zeile.
   const dashboardFunde = new Map(
     dashboardVerweisFunde(zeilenTexte, fmStart).map((f) => [f.zeilenIndex, f]),
@@ -662,16 +697,9 @@ function computeLinkRewrites(content, options) {
     const lineNum = i + 1;
     if (i < fmStart) {
       // Frontmatter ausklammern — 4T-002503 (Epic 3E-000403): ausser den
-      // Wiki-Verweisen in Werten der obersten Ebene (kopfScanZeilen). Bis dahin
+      // Wiki-Verweisen in Werten der obersten Ebene (kopfNachzug). Bis dahin
       // stand hier ein bedingungsloses `continue`.
-      const kopf = kopfScan.get(i);
-      if (kopf !== undefined) {
-        uebernimm(
-          kopfErsetzungen(line, kopf, collectWikiRewrites(line, kopf.zeile, ctx)),
-          lineStart,
-          lineNum,
-        );
-      }
+      uebernimm(kopf.jeZeile.get(i) || [], lineStart, lineNum);
       continue;
     }
 
@@ -752,7 +780,7 @@ function computeLinkRewrites(content, options) {
   }
 
   if (reps.length === 0) {
-    return { changed: false, newContent: content, hits: [] };
+    return { changed: false, newContent: content, hits: [], ausgelassen: kopf.ausgelassen };
   }
   reps.sort((a, b) => a.start - b.start);
   let out = '';
@@ -762,7 +790,7 @@ function computeLinkRewrites(content, options) {
     pos = rep.end;
   }
   out += body.slice(pos);
-  return { changed: true, newContent: bom + out, hits };
+  return { changed: true, newContent: bom + out, hits, ausgelassen: kopf.ausgelassen };
 }
 
 module.exports = { computeLinkRewrites };

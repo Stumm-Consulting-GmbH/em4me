@@ -21,7 +21,6 @@ const MarkdownIt = require('markdown-it');
 const taskLists = require('markdown-it-task-lists');
 const markdownItAnchor = require('markdown-it-anchor');
 const markdownItKatex = require('@vscode/markdown-it-katex').default;
-const markdownItMark = require('markdown-it-mark');
 const markdownItFootnote = require('markdown-it-footnote');
 
 const { escapeHtml, githubLikeSlug } = require('./slug.js');
@@ -55,6 +54,7 @@ const {
   lineBlocksPlugin,
   customContainersPlugin,
   superscriptPlugin,
+  hervorhebungPlugin,
   spoilerPlugin,
   criticMarkupPlugin,
   extendedTaskStatesPlugin,
@@ -77,6 +77,8 @@ const { baueZellRenderer } = require('./cell-links-html.js');
 const { CHART_FENCE, CHART_EXTENSION_ID, renderChartContainer } = require('./perspective-chart.js');
 // 4T-000512 (Epic 3E-000092): Ereignis-Fence — Tabellen-HTML für den Fence-Override.
 const { localTodayIso, renderPerspectiveEventsViewer } = require('./perspective-events.js');
+// 4T-003294 (Epic 3E-000504): Stand der Schalter «Bisheriges Verhalten».
+const { eventsLegacyStand } = require('./events-legacy-stand.js');
 // 4T-001668 (Epic 3E-000287): Canvas-Fence — der Block, mit dem die Fläche
 // außerhalb der Canvas-Ansicht erscheint (Entscheidung E8). Das Markup baut
 // das Nachbar-Modul; hier bleibt allein die Weiche.
@@ -89,6 +91,8 @@ const { istDashboardFence, dashboardFenceHtml } = require('./dashboard-block.js'
 // 4T-002558 (Epic 3E-000390): Inhaltsverzeichnis-Block, Zaun `toc`; hier bleiben
 // Einhängen und Weiche, Sammeln und Bau liegen im Nachbar-Modul.
 const { TOC_FENCE, TOC_EXTENSION_ID, tocPlugin, tocZaunHtml } = require('./plugins/toc.js');
+// 4T-003251 (Epic 3E-000498): Überschriften und Definitionen für einen Live-Block.
+const { umgebungLiveBlock } = require('./umgebung-live-block.js');
 // 4T-001548 (Epic 3E-000251): Die statische Konvertierung aller Fence-Konstrukte
 // des portablen Exports; hier bleibt allein die Klammer darum (KaTeX-Abschaltung
 // und Marker an der Datei-Spitze).
@@ -410,7 +414,7 @@ function buildPipelines(enabled) {
   // 4T-000062 (Epic 3E-000012): Highlight `==Text==` als <mark>-Element. Inline-
   // Token, Escape `\==` bleibt Klartext. Registrierung NACH KaTeX, damit das
   // `==` in `$...$`-Math-Bloecken nicht als Highlight interpretiert wird.
-  if (enabled('highlight')) md.use(markdownItMark);
+  if (enabled('highlight')) md.use(hervorhebungPlugin);
 
   // 4T-000063 (Epic 3E-000012): Footnotes. Klassisch `[^id]` mit `[^id]: Def` am
   // Datei-Ende, plus Inline-Variante `^[Direkt hier]`. Library-Default rendert
@@ -459,7 +463,7 @@ function buildPipelines(enabled) {
   // mit inline-Style, damit das <mark>-Element auch ohne styles.css beim
   // Empfaenger sichtbar gelb hinterlegt erscheint.
   if (enabled('highlight')) {
-    mdPortable.use(markdownItMark);
+    mdPortable.use(hervorhebungPlugin);
     mdPortable.renderer.rules.mark_open = () =>
       '<mark style="background:#fff3a3;padding:0 0.15em;border-radius:2px;">';
     mdPortable.renderer.rules.mark_close = () => '</mark>';
@@ -681,16 +685,16 @@ function buildPipelines(enabled) {
         // ueber data-i18n; der Client baut Ansichten mit t() neu).
         const evToday = localTodayIso();
         const evLang = (env && env.lang) || 'de';
+        const legacy = eventsLegacyStand();
+        const evOpts = { todayIso: evToday, lang: evLang, legacy };
+        // 4T-003289: Schalter «Farben» am Block; das Stilblatt liest ihn dort,
+        // also auch im HTML-Export, der die Anzeige kopiert.
         return (
           `<div class="perspective-events" data-ev-index="${evIndex}" ` +
           `data-ev-line-start="${lineStart}" data-ev-line-end="${lineEnd}" ` +
           `data-source-line="${lineStart}" data-ev-source="${escapeHtml(body)}" ` +
-          `data-ev-today="${evToday}">` +
-          `${renderPerspectiveEventsViewer(ereignisRumpf(body), {
-            todayIso: evToday,
-            lang: evLang,
-            labels: portableLabels(evLang),
-          })}</div>\n`
+          `data-ev-today="${evToday}"${legacy.colors ? ' data-ev-colors="legacy"' : ''}>` +
+          `${renderPerspectiveEventsViewer(ereignisRumpf(body), { ...evOpts, labels: portableLabels(evLang) })}</div>\n`
         );
       }
       // 4T-001547 (Epic 3E-000251, E3): Der Datensatz-Block der Datenbank.
@@ -1017,8 +1021,8 @@ function renderMarkdown(text, lang, opts) {
     // 4T-002054: Druck und PDF zeichnen eine gekürzte Datentabelle mit allen
     // Zeilen neu (print-preparation.js); die Anzeige kennt die Option nicht.
     datatableAlleZeilen: !!(opts && opts.datatableAlleZeilen),
-    // 4T-002558: die Überschriften des Dokuments für den Live-Block (plugins/toc.js).
-    tocQuelle: opts && opts.tocQuelle,
+    // 4T-002558, 4T-003251: was ein Live-Block vom übrigen Dokument braucht.
+    ...umgebungLiveBlock(renderer, opts),
   });
   const showBlock =
     frontmatterDisplayEnabled && fm.raw != null && !(opts && opts.frontmatterBlock === false);
@@ -1135,6 +1139,7 @@ function convertMarkdownPortable(markdownText, addMarker = true, lang = 'de', la
       zellHtml: zellHtmlPortabel,
       ohneKommentare: true,
       eventsEnabled: !activeEffectiveDisabled.has('events'),
+      eventsLegacy: eventsLegacyStand(),
       recordsEnabled: !activeEffectiveDisabled.has('database'),
       tocEnabled: !activeEffectiveDisabled.has(TOC_EXTENSION_ID),
       fields: (parseTableDefinition(fm.data) || {}).fields || [],

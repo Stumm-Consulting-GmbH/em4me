@@ -64,7 +64,7 @@ import { bildDoppelklickDurchlassen, liveBlockCacheGet, liveBlockCacheSet } from
 // asynchron nachladen (Diagramm zu einem anderen Dokument, Einbettung).
 import { beobachteWidgetHoehe, loeseWidgetHoehenBeobachtung } from './live-widget-hoehe.js';
 import {
-  bindDatentabellenVerweisKlicks,
+  bindTabellenVerweisKlicks,
   bindFrontmatterQueryClicks,
   bindTocKlicks,
 } from './live-interaction.js';
@@ -91,6 +91,8 @@ export class ImageWidget extends WidgetType {
     this.basePath = basePath || '';
     this.sourceText = (opts && opts.sourceText) || '';
     this.standalone = !!(opts && opts.standalone);
+    // 4T-003253: Ziel des Verweises um das Bild, leer ohne Verweis.
+    this.verweis = (opts && opts.verweis) || '';
   }
   eq(other) {
     return (
@@ -99,7 +101,8 @@ export class ImageWidget extends WidgetType {
       other.url === this.url &&
       other.basePath === this.basePath &&
       other.sourceText === this.sourceText &&
-      other.standalone === this.standalone
+      other.standalone === this.standalone &&
+      other.verweis === this.verweis
     );
   }
   toDOM() {
@@ -114,6 +117,7 @@ export class ImageWidget extends WidgetType {
       const html = api.renderMarkdown(md, this.basePath);
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
+      if (this.verweis) this._umschliesse(tmp.querySelector('img'));
       if (this.standalone) {
         const fig = tmp.querySelector('figure');
         if (fig) {
@@ -123,7 +127,7 @@ export class ImageWidget extends WidgetType {
       }
       const img = tmp.querySelector('img');
       if (img) {
-        span.appendChild(img);
+        span.appendChild(img.closest('[data-live-link-href]') || img);
         return span;
       }
     } catch (err) {
@@ -132,9 +136,21 @@ export class ImageWidget extends WidgetType {
     span.textContent = md;
     return span;
   }
+  // 4T-003253: Der Verweis steht wie im Fließtext als Auszeichnung für den
+  // Klick-Behandler, nicht als `<a>`: Der Editor folgt keinem Browser-Verweis.
+  _umschliesse(img) {
+    if (!img) return;
+    const huelle = document.createElement('span');
+    huelle.className = 'cm-live-link';
+    huelle.dataset.liveLinkHref = this.verweis;
+    huelle.dataset.liveLinkWikilink = 'false';
+    img.replaceWith(huelle);
+    huelle.appendChild(img);
+  }
   // 4T-001925: Der Doppelklick auf das Bild erreicht den Editor und öffnet es im
   // Standardprogramm; alle übrigen Ereignisse bleiben ignoriert.
   ignoreEvent(event) {
+    if (this.verweis && event.type === 'mousedown' && event.target.tagName === 'IMG') return false;
     return !bildDoppelklickDurchlassen(event);
   }
 }
@@ -167,7 +183,7 @@ export class MathInlineWidget extends WidgetType {
       const html = api.renderMarkdown(this.source, this.basePath);
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
-      const katex = tmp.querySelector('.katex');
+      const katex = tmp.querySelector('.katex-display') || tmp.querySelector('.katex');
       if (katex) {
         span.appendChild(katex);
         return span;
@@ -291,6 +307,29 @@ export class WikiEmbedWidget extends WidgetType {
   }
 }
 
+// 4T-001801: Inhalte, mit denen ein Block-Widget nach dem Einhängen noch
+// seine Höhe ändert. Jeder steht hier, weil eine Messung ihn als betroffen
+// ausgewiesen hat, die ersten sieben an der gebauten Programmdatei (Versatz der Zeile unter
+// dem Block im kurzen Dokument): Abfrage 114,14 px, Skript mit mehrzeiliger
+// Ausgabe 295,25 px, Journal-Navigation und Journal-Zeitleiste je 19,19 px,
+// Dashboard 159,50 px, Canvas-Block am Klapp-Griff −75,37 px, Ereignisse
+// 38,09 px. Dazu die Datentabelle (30,39 px nach dem Öffnen ihrer
+// Filter-Zeile, gemessen am Quellstand) und das Diagramm, das auf ein anderes
+// Dokument wartet (4T-002023). Ohne Versatz gemessen und deshalb bewusst nicht
+// hier: Tabelle mit Bild (0,00 px). Ein neuer Inhalt kommt nur mit
+// Messwert in die Liste (Entwicklungsrichtlinien, Kapitel 10).
+const NACHTRAEGLICH_HOEHER_ODER_NIEDRIGER = [
+  '.perspective-chart[data-chart-state="pending"]',
+  '.perspective-query',
+  '.perspective-script',
+  '.perspective-journal-nav',
+  '.perspective-journal-timeline',
+  '.perspective-dashboard',
+  '.perspective-canvas',
+  '.perspective-events',
+  '.perspective-datatable',
+].join(', ');
+
 // 4T-000088 (Epic 3E-000014): Generisches Block-Widget fuer Markdown-Inhalt,
 // der durch die preload-Pipeline gerendert wird. Deckt Pipe-Tabellen,
 // Perspective-Tabellen (via Fenced-Code mit Info-Tag) und Fenced-Code mit Syntax-
@@ -339,7 +378,21 @@ export class MarkdownBlockWidget extends WidgetType {
   // für den Inhaltsverzeichnis-Block (live-toc.js), `null` bei jedem anderen
   // Block. Sie geht als Option an die Pipeline (plugins/toc.js) und nicht in den
   // gerenderten Text; ihr Stand steckt im Schlüssel.
-  constructor(source, basePath, cacheKey, docPrefix, dokumentText, dokLaenge, treffer, tocQuelle) {
+  //
+  // 4T-003251 (Epic 3E-000498): `definitionen` sind die Verweis-Ziele, Fußnoten
+  // und Abkürzungen des Dokuments, die der Block benutzt (live-definitionen.js);
+  // auch sie gehen als Option an die Pipeline, ihr Stand steckt im Schlüssel.
+  constructor(
+    source,
+    basePath,
+    cacheKey,
+    docPrefix,
+    dokumentText,
+    dokLaenge,
+    treffer,
+    tocQuelle,
+    definitionen,
+  ) {
     super();
     this.source = source;
     this.basePath = basePath || '';
@@ -350,6 +403,7 @@ export class MarkdownBlockWidget extends WidgetType {
     this.treffer = treffer || [];
     this.trefferSchluessel = trefferSchluessel(this.treffer);
     this.tocQuelle = tocQuelle ?? null;
+    this.definitionen = definitionen ?? null;
   }
   eq(other) {
     return (
@@ -382,10 +436,11 @@ export class MarkdownBlockWidget extends WidgetType {
       // sonst stuende er in jedem Widget noch einmal.
       // 4T-002558: Der Inhaltsverzeichnis-Block bekommt dazu die Überschriften.
       const html =
-        this.docPrefix || this.tocQuelle !== null
+        this.docPrefix || this.tocQuelle !== null || this.definitionen
           ? api.renderMarkdown(this.docPrefix + this.source, this.basePath, {
               frontmatterBlock: false,
               tocQuelle: this.tocQuelle ?? undefined,
+              definitionen: this.definitionen ?? undefined,
             })
           : api.renderMarkdown(this.source, this.basePath);
       const tmp = document.createElement('div');
@@ -477,7 +532,8 @@ export class MarkdownBlockWidget extends WidgetType {
       // 4T-002014 (Epic 3E-000332): Verweise und Schlagworte in den Zellen der
       // Datentabelle folgen dem Klick; ignoreEvent() hält den allgemeinen
       // Klick-Pfad des Live-Modus fern (No-op bei anderen Block-Widgets).
-      bindDatentabellenVerweisKlicks(container);
+      // 4T-003266: ebenso die Verweise in den Zellen einer Perspective-Tabelle.
+      bindTabellenVerweisKlicks(container);
       // 4T-002558 (Epic 3E-000390): Einträge des Inhaltsverzeichnis-Blocks
       // springen zur Überschrift (No-op bei anderen Block-Widgets).
       bindTocKlicks(container);
@@ -511,18 +567,19 @@ export class MarkdownBlockWidget extends WidgetType {
         dokumentText: this.dokumentText,
         art: 'live',
       });
-      // 4T-002023: Eine Tabelle in einem anderen Dokument wird asynchron
-      // gelesen; das Widget kann danach anders hoch sein als beim Einhängen
-      // (Entwicklungsrichtlinien, Kapitel 10: «ja») und meldet das selbst.
-      if (container.querySelector('.perspective-chart[data-chart-state="pending"]')) {
+      // 4T-002023, 4T-001801: Trägt der Block einen Inhalt, der nach dem
+      // Einhängen wächst oder schrumpft, meldet das Widget seine Höhe selbst
+      // (Entwicklungsrichtlinien, Kapitel 10: «ja»). Ein Aufruf für alle; je
+      // DOM-Element hängt höchstens ein Beobachter (live-widget-hoehe.js).
+      if (container.querySelector(NACHTRAEGLICH_HOEHER_ODER_NIEDRIGER)) {
         beobachteWidgetHoehe(container);
       }
     } catch (err) {
       console.warn('MarkdownBlockWidget Nachverarbeitung fehlgeschlagen:', err);
     }
   }
-  // 4T-002023: Gegenstück zur Höhen-Beobachtung eines Diagramm-Widgets; ohne
-  // Beobachter wirkungslos.
+  // 4T-002023, 4T-001801: Gegenstück zur Höhen-Beobachtung; ohne Beobachter
+  // wirkungslos.
   destroy(dom) {
     loeseWidgetHoehenBeobachtung(dom);
   }

@@ -81,6 +81,10 @@ describe('Durchlauf-Wächter: jeder Fehlschlag-Code hat einen Text', () => {
       DB_REJECTED,
       ...EINGRIFF_CODES,
       'partial',
+      // 4T-003504: zusammengesetzte Codes des Platten-Schreibwegs, je Grund.
+      'backupFailed-defekt',
+      'backupFailed-gesperrt',
+      'backupFailed-sonstig',
       'notWorkflow',
       'fileMissing',
       'workflowFailedOhneZeile',
@@ -381,7 +385,12 @@ describe('Halt-Sätze der Datenbank-Regeln (4T-002692)', () => {
       partsMissing: ['{path}', '{teile}'],
       // Nachtrag vom 2026-12-23: Dateien, die nur wie ein Teil heißen.
       partForeign: ['{teile}'],
+      partNotUtf8: ['{teile}', 'UTF-8'],
       partNameTaken: ['{teile}'],
+      // 4T-003504: Die Sicherung vor dem Schreiben mehrerer Teile gelang nicht.
+      'backupFailed-defekt': ['{path}'],
+      'backupFailed-gesperrt': ['{path}'],
+      'backupFailed-sonstig': ['{path}'],
     };
     for (const [code, teile] of Object.entries(erwartet)) {
       for (const teil of teile) expect(satz(k, code), `${code}: ${teil}`).toContain(teil);

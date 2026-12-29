@@ -1,5 +1,7 @@
 {
-  "history.defectHint": "Document history: .mdd file damaged, recording suspended",
+  "history.defectHint.defekt": "Document history: companion file (.mdd) damaged, recording suspended",
+  "history.defectHint.gesperrt": "Document history: companion file (.mdd) read-only or in use, recording suspended",
+  "history.defectHint.sonstig": "Document history: companion file (.mdd) cannot be read or written, recording suspended",
   "history.source.file": "file setting",
   "history.source.area": "area default",
   "history.source.app": "app setting",

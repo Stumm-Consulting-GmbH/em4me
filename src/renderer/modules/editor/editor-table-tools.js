@@ -66,7 +66,8 @@ function getPerspectiveContext(state, line, pos) {
   let child = fence.firstChild;
   while (child) {
     if (child.name === 'CodeInfo') {
-      lang = state.doc.sliceString(child.from, child.to).trim();
+      // 4T-003249: Nur das erste Wort zählt, wie in der Zaun-Regel der Anzeige.
+      lang = state.doc.sliceString(child.from, child.to).trim().split(/\s+/)[0];
       break;
     }
     child = child.nextSibling;

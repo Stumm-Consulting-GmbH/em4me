@@ -272,7 +272,7 @@ describe('Kontext-Vertrag (4T-001635)', () => {
 });
 
 describe('Bedingungs-Katalog (4T-001635)', () => {
-  it('traegt die achtundzwanzig benannten Bedingungen des Katalogs', () => {
+  it('traegt genau die benannten Bedingungen des Katalogs', () => {
     expect(AVAILABILITY_NAMES).toEqual([
       'immer',
       'anyTab',
@@ -322,6 +322,10 @@ describe('Bedingungs-Katalog (4T-001635)', () => {
       // Zuschnitt von canvasKarte — die Karte entsteht in der gezeigten Tafel,
       // und die gibt es nur in dieser Ansicht.
       'tafelKarte',
+      // 4T-002843 (Epic 3E-000499): die Bedingung der schreibenden
+      // Tafel-Befehle — tafelKarte an einem Dokument, das geschrieben werden
+      // darf; sie liest editMode wie praesentationAenderbar.
+      'tafelAenderbar',
       // 4T-001852 (Epic 3E-000110): die Bedingung des Umwandelns — leeres
       // Dokument, das geschrieben werden darf und noch keine Tafel ist. Sie
       // nennt `tafelTab` ausdrücklich, obwohl ein Tafel-Dokument nie leer sein
@@ -992,11 +996,14 @@ const MENUE_BASISLINIE = new Map([
   // Begruendung wie beim Modus darueber — sie entsteht auf dem Zug-Zweig der
   // Kanban-Tafel, und ihre Basislinie ist die Bedingung, mit der sie in das
   // Menue eingehaengt wird: offene Tafel in der Tafel-Ansicht.
-  ['kanban.addCard', 'tafelKarte'],
+  // 4T-002843 (Epic 3E-000499): Die vier schreibenden Tafel-Befehle dieser
+  // Liste verlangen seither zusätzlich den Bearbeitungs-Zustand. Das ist eine
+  // beabsichtigte Änderung des Menü-Verhaltens und kein Nachziehen der Liste.
+  ['kanban.addCard', 'tafelAenderbar'],
   // 4T-001906 (Epic 3E-000318): das Archivieren der gewählten Karte, mit
   // derselben Begründung und derselben Bedingung wie die Karten-Anlage.
-  ['kanban.archiveCard', 'tafelKarte'],
-  ['kanban.addColumn', 'tafelKarte'],
+  ['kanban.archiveCard', 'tafelAenderbar'],
+  ['kanban.addColumn', 'tafelAenderbar'],
   // 4T-001852 (Epic 3E-000110): die beiden Eintraege des Untermenues
   // «Kanban-Tafel». Dieselbe Begruendung wie bei ihren Nachbarn — sie
   // entstehen auf dem Zug-Zweig der Kanban-Tafel, und ihre Basislinie ist die
@@ -1007,14 +1014,15 @@ const MENUE_BASISLINIE = new Map([
   ['kanban.convertToBoard', 'leeresDokumentOhneTafel'],
   // 4T-001904 (Epic 3E-000318): der Schalter «Tags am Kartenfuß» im selben
   // Untermenü. Dieselbe Begründung wie bei seinen Nachbarn; seine Basislinie
-  // ist die Bedingung der Karten-Anlage: offene Tafel in der Tafel-Ansicht.
+  // ist die offene Tafel in der Tafel-Ansicht, ohne Bearbeitungs-Zustand, weil
+  // er nur die Anzeige ändert.
   ['kanban.toggleTagsFooter', 'tafelKarte'],
   // 4T-001903 (Epic 3E-000318): der Schalter «Termine relativ anzeigen»,
   // dieselbe Basislinie wie sein Nachbar.
   ['kanban.toggleRelativeDates', 'tafelKarte'],
   // 4T-001955 (Epic 3E-000319): der Dialog «Einstellungen dieser Tafel…»,
   // dieselbe Basislinie wie die übrigen schreibenden Tafel-Befehle.
-  ['kanban.boardSettings', 'tafelKarte'],
+  ['kanban.boardSettings', 'tafelAenderbar'],
   ['canvas.addCard', 'canvasKarte'],
   // 4T-001701 (Epic 3E-000288): Form-Anlage und die vier Stapel-Befehle.
   // Dieselbe Begruendung wie eine Zeile darueber — sie entstehen auf dem

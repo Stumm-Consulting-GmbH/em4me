@@ -27,6 +27,8 @@ const {
   mitErneutemVersuch,
 } = require('../documents/schreib-reihe');
 const { readDiskState } = require('../documents/save-guard');
+const { sichereVorDemSchreiben } = require('../documents/mdd-history');
+const { KEIN_UTF8, liesZumAnzeigen } = require('../documents/text-bytes');
 // Dieselbe Bestimmung der Plätze eines Dokuments und desselben gelesenen
 // Inhalts je Datei wie der Schreibweg der Workflows (4T-002873).
 const { fehlendePlaetze, gelesenerInhalt } = require('../workflows/workflow-platten-schreibweg');
@@ -207,7 +209,6 @@ function registerFilesIpc(handle, deps) {
     }
     try {
       const absolute = path.resolve(filePath);
-      const raw = await fs.readFile(absolute, 'utf8');
       // M-04 (4T-000173): UTF-8-BOM entfernen. markdown-it normalisiert kein
       // BOM — ein '# Heading' in Zeile 1 wuerde nicht als Heading erkannt,
       // und die Frontmatter-Erkennung ('---' an Zeilenanfang) schluege fehl.
@@ -220,7 +221,7 @@ function registerFilesIpc(handle, deps) {
       // 4T-003050 (Epic 3E-000463): auch das einzelne Wagenruecklauf-Zeichen,
       // denn CodeMirror trennt Zeilen auch dort; sonst galt eine solche Datei
       // nach dem Oeffnen als geaendert.
-      const content = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+      const { text: content, bearbeitbar } = await liesZumAnzeigen(absolute);
       // 4T-001290 (Epic 3E-000224): Ist das Dokument geteilt, wird es HIER zu
       // einem Dokument zusammengesetzt. Dies ist die einzige Lese-Stelle der
       // Anwendung; alles dahinter — Editor, Historie, Beobachtung, Suche —
@@ -233,8 +234,7 @@ function registerFilesIpc(handle, deps) {
       }
       // Wurde ein FOLGETEIL geoeffnet, ist der Pfad der der Kopf-Datei: Ein
       // Reiter auf einem Bruchstueck waere das Gegenteil der Zusicherung.
-      const docPath = doc.path;
-      const docText = doc.text;
+      const { path: docPath, text: docText } = doc;
       // 4T-002811 (Epic 3E-000161): Die Kopf-Datei liegt immer im Ordner der
       // geöffneten Datei. Der Lese-Weg sichert das bereits selbst, bevor er
       // liest oder den Katalog schreibt; diese Prüfung kommt erst danach und
@@ -250,10 +250,14 @@ function registerFilesIpc(handle, deps) {
       // 4T-000331 (Epic 3E-000060): Hash-Abgleich beim Oeffnen — Fremd-
       // Aenderungen landen sofort als external-Paket in der .mdd.
       // Fire-and-forget: das Oeffnen wartet nicht auf die Historie.
+      // 4T-003456: nicht fuer eine Datei ohne UTF-8; ihr Text traegt
+      // Ersatzzeichen und waere als Fassung in der Historie falsch.
+      const keinUtf8 = !bearbeitbar || (doc.keinUtf8 || []).length > 0;
       const readOwner = senderWindow(event);
       void (async () => {
         const resolved = await resolveHistoryFor(readOwner, docPath, docText);
-        if (resolved.effective) await recordMddExternalOnOpen(readOwner, docPath, docText);
+        if (resolved.effective && !keinUtf8)
+          await recordMddExternalOnOpen(readOwner, docPath, docText);
       })();
       // 4T-001292: Fehlt ein Teil, oeffnet das Dokument NUR LESEND und nennt die
       // fehlenden Positionen. Der Anwender sieht damit, dass er ein
@@ -264,7 +268,9 @@ function registerFilesIpc(handle, deps) {
         ok: true,
         path: docPath,
         content: docText,
-        nurLesen: fehlend.length > 0 ? 'partsMissing' : undefined,
+        // 4T-003456 (Story 4S-001314): Eine Datei, die nicht in UTF-8 vorliegt,
+        // oeffnet nur lesend; dieser Grund geht einem fehlenden Teil vor.
+        nurLesen: keinUtf8 ? KEIN_UTF8 : fehlend.length > 0 ? 'partsMissing' : undefined,
         fehlend: fehlend.length > 0 ? fehlend : undefined,
         // Nachtrag vom 2026-12-23 (Antwort 122): Dateien, die nur so heißen.
         ausgelassen: doc.ausgelassen.length > 0 ? doc.ausgelassen : undefined,
@@ -433,6 +439,9 @@ function registerFilesIpc(handle, deps) {
         // 4T-002891 (Epic 3E-000454): Kennung des speichernden Fensters für den
         // Merker eigener Schreibvorgänge (documents/file-watching.js).
         fensterKennung: event && event.sender ? event.sender.id : null,
+        // 4T-003504: «Ohne Sicherung speichern» ist eine Antwort des Anwenders
+        // im Dialog; im Hintergrund hat ihn niemand gefragt, dort gilt sie nie.
+        ohneSicherung: !!opts && opts.ohneSicherung === true && opts.hintergrund !== true,
       };
       // Der Platz entsteht aus dem Namen der genannten Datei samt ihrer
       // Begleitdatei, in die Sicherung und Historie schreiben. Liegen Dateien
@@ -454,8 +463,9 @@ function registerFilesIpc(handle, deps) {
       // `gesichert` sagt dem Aufrufer, ob wirklich eine fremde Fassung
       // ueberschrieben und dabei weggelegt wurde. Nur dann ist der Hinweis
       // auf die Historie wahr; bei unveraenderter Datei waere er eine
-      // Behauptung ohne Gegenstand.
-      const gesichert = force && previousText !== null && previousText !== text;
+      // Behauptung ohne Gegenstand. 4T-003504: Die Auskunft stammt aus der
+      // gelungenen Sicherung vor dem Schreiben, nie aus einer Annahme.
+      const gesichert = ergebnis.gesichert === true;
       // 4T-002404 (Epic 3E-000266): die Befunde einer Karteikarte, gemeldet und
       // nie abgewiesen; geschrieben ist an dieser Stelle bereits. Sie läuft nach
       // dem Platz, weil sie nur liest (4T-002875, Plan-Punkt 8).
@@ -556,16 +566,15 @@ function registerFilesIpc(handle, deps) {
     }
     const { zielPfad, plan, previousText } = lage;
     let geschriebenerText = normalized;
+    // 4T-003504: Vor dem ersten Schreiben wird der Stand gesichert, den das
+    // Schreiben unwiederbringlich ersetzt, auch bei abgeschalteter
+    // Historisierung: beim erzwungenen Überschreiben einer fremden Fassung und
+    // wenn das Schreiben mehr als eine Datei berührt (es gibt keine
+    // Reihenfolge, die zwei Dateien atomar schreibt, AK6). Gelingt die
+    // Sicherung nicht, wird nicht geschrieben (`sichereVorDemSchreiben`).
+    const vor = await sichereVorDemSchreiben(recordMddOnSave, auftrag, lage);
+    if (vor.antwort) return vor.antwort;
     if (plan.geteilt) {
-      // Beruehrt das Schreiben mehr als eine Datei, wird der alte
-      // Gesamt-Stand vorher in die Historie gelegt — auch bei abgeschalteter
-      // Historisierung. Es gibt keine Reihenfolge, die zwei Dateien atomar
-      // schreibt; die Sicherung macht aus einer nicht umkehrbaren Lage eine
-      // umkehrbare, genau wie beim erzwungenen Ueberschreiben (AK6).
-      const mehrDateien = plan.teile.filter((t) => t.geaendert).length > 1;
-      if (mehrDateien && !recordHistory && previousText !== null) {
-        await recordMddOnSave(owner, zielPfad, previousText, previousText);
-      }
       // Vergleich je Teil gegen den eben gelesenen Inhalt (AK1).
       const res = await writeDocumentParts(zielPfad, plan.teile, {
         markSelfWriting: merkeFuerFenster,
@@ -596,10 +605,12 @@ function registerFilesIpc(handle, deps) {
     // Stand an; die Fassung ist damit ueber die Historien-Ansicht abrufbar,
     // und aus einer Entscheidung unter Druck wird eine umkehrbare. 4T-003447:
     // auch dann, wenn die Anwendung sie eben selbst geschrieben hat.
+    // 4T-003504: Wer ohne Sicherung speichert, bekommt keine Begleitdatei
+    // gegen seinen Willen; dann protokolliert nur die eingeschaltete Historie.
     const angaben = { vorstandErhalten: force };
-    if (recordHistory || force)
+    if (recordHistory || (force && !auftrag.ohneSicherung))
       await recordMddOnSave(owner, zielPfad, previousText, geschriebenerText, angaben);
-    return { ok: true, zielPfad, geschriebenerText, previousText, plan };
+    return { ok: true, zielPfad, geschriebenerText, previousText, plan, gesichert: vor.gesichert };
   }
 
   // 4T-001293 (Epic 3E-000224): Die Teile eines Dokuments wieder vereinen.
@@ -768,6 +779,9 @@ function registerFilesIpc(handle, deps) {
         // gliche ihm nie, und jede Rückfrage endete im Zusammenstoß (Zweitblick
         // vom 2026-12-09, Befund 1). Ein Lesefehler fällt hier auf «kein Stand».
         const ziel = await readDiskState(absolute);
+        // 4T-003456: Eine vorhandene Datei, die sich nicht unverändert
+        // zurückschreiben ließe, wird nicht ersetzt; abgewiesen vor jeder Rückfrage.
+        if (ziel.reason === KEIN_UTF8) return bausteinAntwort(owner, { ...ziel, pfad: absolute });
         const alterText = ziel.ok ? ziel.text : null;
         const rueckfrage = await frageDefinition(owner, absolute, alterText, normalized);
         // Ein Fehlschlag mit Satz für den Fehler-Dialog trägt das Ziel wie die
@@ -783,9 +797,7 @@ function registerFilesIpc(handle, deps) {
           mitErneutemVersuch({
             lesen: () => readDiskState(absolute),
             planen: async (stand) => {
-              if (!stand.ok && stand.code !== 'ENOENT') {
-                return { ok: false, code: stand.code || 'unknown', error: stand.error };
-              }
+              if (!stand.ok && stand.code !== 'ENOENT') return stand;
               const vorgefunden = stand.ok ? stand.text : null;
               if (!vorlaufGilt(rueckfrage.gefragt === true, alterText, vorgefunden, text)) {
                 return { ok: false, reason: 'collision' };

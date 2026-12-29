@@ -1,5 +1,7 @@
 {
-  "history.defectHint": "Historique du document : fichier .mdd endommagé, enregistrement suspendu",
+  "history.defectHint.defekt": "Historique du document : fichier compagnon (.mdd) endommagé, enregistrement suspendu",
+  "history.defectHint.gesperrt": "Historique du document : fichier compagnon (.mdd) protégé en écriture ou en cours d’utilisation, enregistrement suspendu",
+  "history.defectHint.sonstig": "Historique du document : fichier compagnon (.mdd) impossible à lire ou à écrire, enregistrement suspendu",
   "history.source.file": "réglage du fichier",
   "history.source.area": "défaut de la zone",
   "history.source.app": "réglage de l'application",

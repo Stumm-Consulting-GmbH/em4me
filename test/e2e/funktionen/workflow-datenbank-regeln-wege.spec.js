@@ -50,7 +50,7 @@ const {
   oeffneDokumentImFenster,
   warteAufRendererBereit,
 } = require('../helpers/app');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 const { SEL } = require('../helpers/selectors');
 const mddStore = require('../../../src/main/documents/mdd-store.js');
 const { localNowString } = require('../../../src/shared/reminders.js');
@@ -394,7 +394,7 @@ test.describe('WF-DB-REGEL: Regeln der Datenbank auf den übrigen Wegen (4T-0026
       const zweites = await neu;
       await zweites.waitForLoadState('domcontentloaded');
       await expect.poll(() => zweites.title()).toContain('(Bereich');
-      const zweitesId = await hauptLesen(await app.browserWindow(zweites), (w) => w.webContents.id);
+      const zweitesId = await hauptLesen(await fensterGriff(app, zweites), (w) => w.webContents.id);
 
       // «Library.md» im zweiten Fenster, Quelltext, Änderungsmodus; zwei
       // Eingaben nur im Puffer.

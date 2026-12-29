@@ -14,7 +14,63 @@
 //
 // Eigenes Modul, damit das Zeilen-Modul (`listen-zeile.js`) unter seinem
 // Budget bleibt; ohne Import des Fenster-Zustands, der Text kommt herein.
+//
+// 4T-002530: **Über einer Kartei-Tabelle legt «Neue Zeile» eine Karteikarte
+// an**, und der Wert des Schlüssel-Feldes wird ihr Dateiname. Eine Karteikarte
+// bekommt ihre Kennung erst mit ihrer Datei; das Eröffnen weist deshalb weiter
+// ab (`auftragKarteiTabelle`), nennt aber das Feld des einteiligen Schlüssels.
+// Ist dieses Feld eine bearbeitbare Spalte der Liste, bleibt die Zeile ohne
+// Kennung stehen, und «Speichern» sendet das Anlegen mit `karteikarte: {name}`
+// (`benenneKarteikarte`); Name, vorhandene Datei, Rolle und Regeln prüft die
+// Schreib-Schnittstelle. Bis dahin entsteht weder eine Datei noch eine Kennung.
+// Ohne einteiligen Schlüssel oder ohne dessen Spalte kann die Zeile keinen
+// Namen liefern; dann steht der Satz mit dem Verweis auf «Neue Karteikarte» da.
 'use strict';
+
+import { tabellenName } from '../../../shared/database/auftrag-text.js';
+
+// Die Lage, mit der das Eröffnen eine Kartei-Tabelle abweist
+// (`record-auftrag-pruefung.js`, LAGEN.karteiTabelle).
+const LAGE_KARTEI = 'auftragKarteiTabelle';
+
+// 4T-002530: Das Schlüssel-Feld, wie es eine bearbeitbare Zelle der Zeile
+// nennt, oder null, wenn die Tabelle keinen einteiligen Schlüssel hat oder
+// sein Feld keine Spalte der Liste ist.
+function schluesselSpalte(tr, ergebnis) {
+  const lage = ergebnis && Array.isArray(ergebnis.lagen) ? ergebnis.lagen[0] : null;
+  const schluessel = lage && typeof lage.schluessel === 'string' ? lage.schluessel : '';
+  if (schluessel === '') return null;
+  const klein = schluessel.toLowerCase();
+  const zelle = [...tr.querySelectorAll('td[data-db-list-field]')].find(
+    (td) => td.dataset.dbListField.toLowerCase() === klein,
+  );
+  return zelle ? zelle.dataset.dbListField : null;
+}
+
+/**
+ * 4T-002530: Trägt in den Auftrag einer neuen Zeile über einer Kartei-Tabelle
+ * den Namen der Karteikarte ein, den Wert des Schlüssel-Feldes. Ohne Schlüssel
+ * geht kein Auftrag hinaus: Zurück kommt dann der Befund für die Zelle des
+ * Schlüssels, in der Gestalt von `verarbeiteErgebnis` (`masken-speichern.js`);
+ * die Eingaben der Zeile bleiben stehen.
+ *
+ * @param {{kartei?: {schluessel: string}, entwurf: object}} zustand
+ * @param {{anweisungen: Array<object>}} auftrag Wird um `karteikarte` ergänzt.
+ * @param {Function} t Übersetzung.
+ * @returns {object|null} null, wenn der Auftrag gesendet werden darf (auch für
+ *   jede Zeile, die keine neue Karteikarte ist), sonst der Befund.
+ */
+export function benenneKarteikarte(zustand, auftrag, t) {
+  if (!zustand.kartei) return null;
+  const feld = zustand.kartei.schluessel;
+  const wert = zustand.entwurf ? zustand.entwurf[feld] : '';
+  if (typeof wert === 'string' && wert.trim() !== '') {
+    auftrag.anweisungen[0].karteikarte = { name: wert };
+    return null;
+  }
+  const amFeld = { [feld]: [t('database.card.nameEmpty')] };
+  return { ok: false, amFeld, markiert: [], kopf: [], fremd: null, fokus: feld };
+}
 
 /** Klasse der Zeile einer Neuanlage. */
 export const ZEILE_NEU_KLASSE = 'db-list-row-new';
@@ -78,7 +134,8 @@ export function entferneNeueZeile(tr) {
  * @param {string} p.tabellenPfad Pfad der Tabellen-Datei.
  * @param {Function} p.t Übersetzung.
  * @param {(params: object) => Promise<object>} [p.neuanlage] Kanal `database:neuanlage`.
- * @param {(key: string) => void} p.hinweis Hinweis in der Statuszeile.
+ * @param {(key: string, mehr?: object) => void} p.hinweis Hinweis in der
+ *   Statuszeile; `mehr` trägt Text, Dauer und Fehler-Kennzeichen.
  * @param {object} p.kern Der Kern des Zeilen-Moduls: `frei()` (keine Zeile in
  *   Bearbeitung, alter Block vergessen), `oeffne(tr, info)` (Zustand im Beginn),
  *   `gilt(zustand)`, `entferne(zustand)` und `lade(zustand)`.
@@ -108,7 +165,22 @@ export async function eroeffneNeuanlage({ container, tabellenPfad, t, neuanlage,
   }
   if (!kern.gilt(zustand)) return;
   if (!ergebnis || ergebnis.ok !== true || typeof ergebnis.kennung !== 'string') {
-    hinweis('database.form.newFailed');
+    const kartei = !!ergebnis && ergebnis.code === LAGE_KARTEI;
+    const schluessel = kartei ? schluesselSpalte(neu.tr, ergebnis) : null;
+    if (schluessel !== null) {
+      // 4T-002530: ohne Kennung weiter; die Karteikarte entsteht beim Speichern.
+      zustand.kartei = { schluessel };
+      await kern.lade(zustand);
+      return;
+    }
+    // 4T-002530: Die Zeile kann keinen Namen liefern; der Satz nennt den Weg
+    // über «Neue Karteikarte». Jede andere Abweisung behält den allgemeinen Satz.
+    const satz = () =>
+      t('database.auftrag.auftragKarteiTabelle').replace('{tabelle}', () =>
+        tabellenName(tabellenPfad),
+      );
+    if (kartei) hinweis('database.form.newFailed', { text: satz(), duration: 6000, error: true });
+    else hinweis('database.form.newFailed');
     kern.entferne(zustand);
     return;
   }

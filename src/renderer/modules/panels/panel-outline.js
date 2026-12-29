@@ -25,7 +25,11 @@ import {
 // 4T-000471 (Epic 3E-000087): Gliederungs-Nummerierung in der Outline. Der Kern
 // liefert die Nummern, der Renderer-Zustand den effektiven Dokument-Kontext.
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
-import { gliederungsSchluessel, zugeklappteEintraege } from '../editor/faltungen-merken.js';
+import {
+  fuehreListeNach,
+  gliederungsSchluessel,
+  zugeklappteEintraege,
+} from '../editor/faltungen-merken.js';
 import { foldStructureField } from '../editor/folding.js';
 import { extractHeadingText, sichtbareUeberschriften } from '../editor/ueberschriften.js';
 // 4T-002864 (Bündel 3E-000494): die Kommentar-Bereiche des Editors.
@@ -39,11 +43,18 @@ import { isAllEmpty, persistSetting } from '../views/views.js';
 // 4T-002642 (Epic 3E-000397): Der Sprung zu einer Überschrift ist ein Besuch.
 import { merkeSprung } from '../views/navigation-verlauf-bedienung.js';
 // Der Sprung geht der gemerkten Lese-Stelle vor, wie bei jeder Sprung-Funktion.
-import { rolleLeseZielInSicht, verwirfStelle } from '../views/lese-position.js';
+import { hoeheDerTitelzeile, rolleLeseZielInSicht, verwirfStelle } from '../views/lese-position.js';
+import { FREMDE_ZEILEN } from '../views/scroll-sync.js';
 import { computeHeadingNumbers } from '../../../shared/heading-numbers.js';
 import { extractFrontmatter } from '../../../shared/markdown/frontmatter.js';
 
 import { applySidebarVisibility } from './panels.js';
+
+// 4T-003234: Bausteine, deren Überschriften die Gliederung nicht kennt. Neben den
+// Hüllen fremder Zeilen sind das die ganze Ausgabe eines Skript-Blocks (auch eine
+// Überschrift aus `pq.el('h2')`) und die Zelle einer `perspective-table`. Eigene
+// Liste, weil an `FREMDE_ZEILEN` auch der Abgleich des Bildlaufs hängt.
+const OHNE_GLIEDERUNG = `${FREMDE_ZEILEN}, .perspective-script, .perspective-table`;
 
 export const OUTLINE_RENDER_DEBOUNCE_MS = 200;
 export const OUTLINE_ACTIVE_DEBOUNCE_MS = 100;
@@ -169,6 +180,7 @@ export function renderOutline(paneIdx) {
   // steht es nur an Einträgen mit Unterkapiteln, sonst hätte es keine Wirkung.
   const leseAnsicht = istLeseAnsicht(paneIdx);
   const vorkommen = new Map();
+  const eintraege = [];
   for (let i = 0; i < headings.length; i++) {
     const h = headings[i];
     const li = document.createElement('li');
@@ -178,6 +190,7 @@ export function renderOutline(paneIdx) {
     li.dataset.level = String(h.level);
     const text = doc ? h.titel : `Heading ${h.fromLine}`;
     li.dataset.schluessel = gliederungsSchluessel(vorkommen, h.level, text);
+    eintraege.push({ zeile: h.fromLine, schluessel: li.dataset.schluessel });
 
     // Ein Platzhalter gleicher Breite hält die Spalte, wo kein Dreieck steht,
     // damit der Einzug der Einträge in jeder Ansicht derselbe bleibt.
@@ -210,6 +223,8 @@ export function renderOutline(paneIdx) {
 
     els.outlineTree.appendChild(li);
   }
+  // 4T-003271: Eine umbenannte Überschrift zeigt den Zustand des Textes.
+  fuehreListeNach(paneIdx, aktiverReiter(paneIdx), eintraege, leseAnsicht);
   wendeZuklappenAn(paneIdx);
   applyOutlineActiveHighlight(paneIdx);
 }
@@ -388,17 +403,21 @@ export function computeActiveLineFromRender(paneIdx, headings) {
   const scrollRect = scrollEl.getBoundingClientRect();
   // R3-04 (4T-000174): Headings aus Markdown-Embeds ausschliessen — sie
   // kommen im Quelltext nicht vor und verschieben sonst das indexbasierte
-  // Mapping (Outline-Highlight verrutscht).
+  // Mapping (Outline-Highlight verrutscht). 4T-003234: ebenso jede andere
+  // Überschrift, die nicht in der Gliederung steht.
   const hElements = Array.from(els.renderedHtml.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(
-    (h) => !h.closest('.wiki-embed-md-body'),
+    (h) => !h.closest(OHNE_GLIEDERUNG),
   );
   if (hElements.length === 0) return headings[0].fromLine;
   // Mapping der DOM-Headings auf die foldStructureField-Headings in Reihenfolge.
   // Beide Listen folgen der Dokument-Reihenfolge, daher Index-basiertes Mapping.
+  // 4T-003234: Der Sprung legt die Überschrift unter die klebende Titelzeile.
+  // Erreicht ist sie deshalb an deren Unterkante, nicht am Rand der Fläche.
+  const grenze = scrollRect.top + hoeheDerTitelzeile(scrollEl) + 8;
   let activeIdx = 0;
   for (let i = 0; i < hElements.length && i < headings.length; i++) {
     const rect = hElements[i].getBoundingClientRect();
-    if (rect.top < scrollRect.top + 8) activeIdx = i;
+    if (rect.top < grenze) activeIdx = i;
     else break;
   }
   return headings[activeIdx].fromLine;

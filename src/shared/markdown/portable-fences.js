@@ -293,9 +293,11 @@ function convertPortableFences(text, opts) {
   // 4T-000512 (Epic 3E-000092): perspective-events (Art 1) wird zur statischen
   // Tabelle mit Staffelung zum Export-Stichtag; Art 2 (query-Direktive) und
   // Struktur-Fehler bleiben unveraendert (PO-Festlegung 2026-07-15).
+  // 4T-003294 (Epic 3E-000504): `eventsLegacy` ist der Stand der Schalter
+  // «Bisheriges Verhalten», damit der Export rechnet wie die Anzeige.
   if (o.eventsEnabled) {
     const r = ersetzeObersteEbene(aktuell, 'perspective-events', (content) =>
-      convertPerspectiveEventsBlockToHtml(content, { labels: o.labels }),
+      convertPerspectiveEventsBlockToHtml(content, { labels: o.labels, legacy: o.eventsLegacy }),
     );
     aktuell = r.text;
     stand.events = r.getroffen;

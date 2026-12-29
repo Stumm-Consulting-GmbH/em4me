@@ -491,8 +491,9 @@ function computeAggregates(model, rows, getValue) {
       if (col.type === 'number') {
         const nums = values.filter((v) => typeof v === 'number');
         if (nums.length === 0) return { func, value: null };
-        if (func === 'min') return { func, value: Math.min(...nums) };
-        if (func === 'max') return { func, value: Math.max(...nums) };
+        // 4T-003264: ohne Spreizen; die Liste wächst mit den Zeilen der Tabelle.
+        if (func === 'min') return { func, value: nums.reduce((a, b) => Math.min(a, b)) };
+        if (func === 'max') return { func, value: nums.reduce((a, b) => Math.max(a, b)) };
         const sum = normalizeFloat(nums.reduce((a, b) => a + b, 0));
         if (func === 'sum') return { func, value: sum };
         // avg rundet auf das Spalten-Format (Dezimalstellen), sonst

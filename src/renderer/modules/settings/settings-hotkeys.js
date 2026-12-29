@@ -20,6 +20,8 @@ import {
   mergeBindings,
 } from '../../../shared/commands/commands.js';
 import { disabledCommandIdSet } from '../../../shared/extensions/extensions-core.js';
+// 4T-003275: Anzeige-Text eines Bindings mit übersetzten Tastennamen.
+import { localizeBinding } from '../../../shared/manual/manual-generated.js';
 import { t } from '../../i18n.js';
 import { state } from '../app/app-state.js';
 import { localizeKey, splitShortcutKeys } from '../editor/autocomplete-help.js';
@@ -186,7 +188,7 @@ function buildHotkeyRow(cmd, hotkeysDraft) {
     const def = defaultBindingOf(cmd);
     resetBtn.title = t('settings.hotkeys.resetTitle').replace(
       '{default}',
-      def ? bindingToDisplayString(def) : '—',
+      def ? localizeBinding(def, t) : '—',
     );
     resetBtn.disabled =
       normalizeBinding(hotkeysDraft[cmd.id] || '') === normalizeBinding(def || '');
@@ -436,7 +438,7 @@ export function validateHotkeysSection(draft) {
     })
     .join(', ');
   return t('settings.hotkeys.duplicate')
-    .replace('{binding}', bindingToDisplayString(first.binding))
+    .replace('{binding}', localizeBinding(first.binding, t))
     .replace('{commands}', labels);
 }
 

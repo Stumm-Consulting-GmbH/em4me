@@ -130,6 +130,14 @@ function einsetzen(key, werte) {
   return text;
 }
 
+// 4T-002696: Eine Zahl der Zusammenfassung mit ihrem Wort. Der Satz trägt drei
+// unabhängige Zahlen, deshalb hat jede ihren Satzteil mit eigener Einzahl
+// (`…One`); 0 steht wie überall im Bestand in der Mehrzahl.
+function zahlMitWort(teil, zahl) {
+  const key = `${PRAEFIX}summary${teil}`;
+  return zahl === 1 ? t(`${key}One`) : einsetzen(key, { count: String(zahl) });
+}
+
 function zaehlerTabelle(tabellen) {
   const tabelle = el('table', 'db-overview-table db-consistency-counts');
   const kopf = document.createElement('tr');
@@ -178,8 +186,10 @@ function aufnahmeZelle(zelle, befund) {
   knopf.addEventListener('click', async () => {
     knopf.disabled = true;
     const nachher = () => {
-      if (typeof zustand.zeichneNeu === 'function')
-        void starteKonsistenzPruefung(zustand.tabelle, zustand.zeichneNeu);
+      if (typeof zustand.zeichneNeu !== 'function') return;
+      // 4T-002529: Die Seite holt auch die Zahl der Karteikarten neu.
+      zustand.zeichneNeu({ neuHolen: true });
+      void starteKonsistenzPruefung(zustand.tabelle, zustand.zeichneNeu);
     };
     if (!(await nimmAlsKarteikarteAuf(befund.pfad, befund.datei, { nachher })))
       knopf.disabled = false;
@@ -252,9 +262,9 @@ export function zeichneKonsistenz(wurzel, umgebung = {}) {
   const datensaetze = tabellen.reduce((summe, e) => summe + (e.datensaetze || 0), 0);
   const zusammenfassung = einsetzen(PRAEFIX + 'summary', {
     dauer: String(ergebnis.dauerMs || 0),
-    tabellen: String(tabellen.length),
-    datensaetze: String(datensaetze),
-    befunde: String(befunde.length),
+    tabellen: zahlMitWort('Tables', tabellen.length),
+    datensaetze: zahlMitWort('Records', datensaetze),
+    befunde: zahlMitWort('Findings', befunde.length),
   });
   block.appendChild(el('p', 'db-overview-note db-consistency-summary', zusammenfassung));
   if (tabellen.length > 0) block.appendChild(zaehlerTabelle(tabellen));

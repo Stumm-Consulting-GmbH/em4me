@@ -1,5 +1,7 @@
 {
-  "history.defectHint": "Historial del documento: archivo .mdd dañado, registro suspendido",
+  "history.defectHint.defekt": "Historial del documento: archivo complementario (.mdd) dañado, registro suspendido",
+  "history.defectHint.gesperrt": "Historial del documento: archivo complementario (.mdd) protegido contra escritura o en uso, registro suspendido",
+  "history.defectHint.sonstig": "Historial del documento: no se puede leer ni escribir el archivo complementario (.mdd), registro suspendido",
   "history.source.file": "ajuste del archivo",
   "history.source.area": "valor predeterminado del área",
   "history.source.app": "ajuste de la aplicación",

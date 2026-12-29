@@ -12,25 +12,31 @@ import { syntaxTree } from '@codemirror/language';
 import { isExtensionActive } from '../extensions/extension-lifecycle.js';
 import {
   liveBlockquoteLineDeco,
-  liveBoldDeco,
-  liveCodeDeco,
   liveHeadingLineDecos,
-  liveItalicDeco,
   liveLinkMarkDeco,
   liveMarkerHiddenDeco,
   liveSetextUnderlineLineDeco,
-  liveStrikeDeco,
 } from './live-deco.js';
+import { istAuszeichnung, setzeAuszeichnung, setzeHtmlBlock } from './live-auszeichnung.js';
 import { HeadingNumberWidget } from './live-heading-numbers.js';
+import { verweisUmBild, zielAusDefinition } from './live-definitionen.js';
 import { runListItemPass } from './live-pass-tasks.js';
-import {
-  LIVE_HEADING_ATTRS_RE,
-  LIVE_HEADING_MARKER_RE,
-  imageIsStandalone,
-  stripAngleDestination,
-} from './live-scans.js';
+import { imageIsStandalone, sichtbareTitelLaenge, stripAngleDestination } from './live-scans.js';
 import { nodeInsideCode } from './live-shared.js';
 import { ImageWidget } from './live-widget-render.js';
+
+// 4T-003252 (Epic 3E-000498): verbirgt am Ende eines Titels, was die gerenderte
+// Ansicht dort nicht zeigt: den Marker der Nummerierung (4T-000471), den
+// Attribut-Block (4T-000202) und, bis `zeilenEnde`, die schließenden Rauten.
+function verbirgTitelEnde({ state, ranges }, von, bis, zeilenEnde) {
+  const laenge = sichtbareTitelLaenge(state.doc.sliceString(von, bis), {
+    marker: isExtensionActive('heading-numbering'),
+    attribute: isExtensionActive('attributes'),
+  });
+  if (von + laenge < zeilenEnde) {
+    ranges.push(liveMarkerHiddenDeco.range(von + laenge, zeilenEnde));
+  }
+}
 
 // 4T-000996: Lezer-Pass eines Sichtbereichs. Der Kontext trägt die einmal je
 // Build ermittelten Werte; die Knoten-Verzweigungen darunter sind
@@ -50,33 +56,20 @@ export function runLezerPass(ctx) {
       // Roh-Quelltext zurueck).
       try {
         const name = node.name;
-        if (name === 'StrongEmphasis' || name === 'Emphasis' || name === 'Strikethrough') {
-          if (nodeInsideCode(node)) return;
-          const lineNo = state.doc.lineAt(node.from).number;
-          // R1-11 (4T-000186): Frontmatter-Zeilen nicht dekorieren (Parity
-          // zum markdown-it-Pfad, der den Block separat verarbeitet).
-          if (lineNo <= frontmatterEndLine) return;
-          if (activeLines.has(lineNo)) return;
-          const styleDeco =
-            name === 'StrongEmphasis'
-              ? liveBoldDeco
-              : name === 'Emphasis'
-                ? liveItalicDeco
-                : liveStrikeDeco;
-          const markerName = name === 'Strikethrough' ? 'StrikethroughMark' : 'EmphasisMark';
-          const markers = [];
-          let inner = node.node.firstChild;
-          while (inner) {
-            if (inner.name === markerName) markers.push({ from: inner.from, to: inner.to });
-            inner = inner.nextSibling;
-          }
-          if (markers.length !== 2) return;
-          const contentFrom = markers[0].to;
-          const contentTo = markers[1].from;
-          if (contentTo <= contentFrom) return;
-          ranges.push(liveMarkerHiddenDeco.range(markers[0].from, markers[0].to));
-          ranges.push(styleDeco.range(contentFrom, contentTo));
-          ranges.push(liveMarkerHiddenDeco.range(markers[1].from, markers[1].to));
+        // 4T-003249: Ein ersetzter Block teilt den Sichtbereich; ein Knoten um
+        // ihn herum liegt dann in beiden Teilen und zählt nur einmal, sonst
+        // stünde etwa das Kästchen einer Aufgabe doppelt.
+        if (node.from < from || node.to > to) {
+          const schluessel = `${name}:${node.from}:${node.to}`;
+          if (ctx.geteilteKnoten.has(schluessel)) return;
+          ctx.geteilteKnoten.add(schluessel);
+        }
+        if (istAuszeichnung(name)) {
+          if (!nodeInsideCode(node)) setzeAuszeichnung(ctx, node);
+          return;
+        }
+        if (name === 'HTMLBlock') {
+          setzeHtmlBlock(ctx, node);
           return;
         }
         if (name === 'HardBreak') {
@@ -92,27 +85,6 @@ export function runLezerPass(ctx) {
           if (lineNo <= frontmatterEndLine) return;
           if (activeLines.has(lineNo)) return;
           ranges.push(liveMarkerHiddenDeco.range(node.from, node.from + 1));
-          return;
-        }
-        if (name === 'InlineCode') {
-          if (nodeInsideCode(node)) return;
-          const lineNo = state.doc.lineAt(node.from).number;
-          // R1-11 (4T-000186): Frontmatter ausklammern.
-          if (lineNo <= frontmatterEndLine) return;
-          if (activeLines.has(lineNo)) return;
-          const markers = [];
-          let inner = node.node.firstChild;
-          while (inner) {
-            if (inner.name === 'CodeMark') markers.push({ from: inner.from, to: inner.to });
-            inner = inner.nextSibling;
-          }
-          if (markers.length !== 2) return;
-          const contentFrom = markers[0].to;
-          const contentTo = markers[1].from;
-          if (contentTo <= contentFrom) return;
-          ranges.push(liveMarkerHiddenDeco.range(markers[0].from, markers[0].to));
-          ranges.push(liveCodeDeco.range(contentFrom, contentTo));
-          ranges.push(liveMarkerHiddenDeco.range(markers[1].from, markers[1].to));
           return;
         }
         if (name === 'Link') {
@@ -139,11 +111,28 @@ export function runLezerPass(ctx) {
             }
             inner = inner.nextSibling;
           }
-          if (linkMarks.length < 4 || urlFrom < 0) return;
+          // 4T-003251 (Epic 3E-000498): Referenz-Form (`[Text][name]`, `[name]`),
+          // die Adresse steht in der Definition; ohne sie bleibt der Text.
+          // 4T-003253: Ein leeres Ziel (`[Text]()`) hat alle vier Marken.
+          if (urlFrom < 0 && linkMarks.length < 4) {
+            const ziel = linkMarks.length >= 2 ? zielAusDefinition(state, node.node) : null;
+            if (ziel === null || linkMarks[1].from <= linkMarks[0].to) return;
+            ranges.push(liveMarkerHiddenDeco.range(linkMarks[0].from, linkMarks[0].to));
+            ranges.push(
+              liveLinkMarkDeco(stripAngleDestination(ziel), false).range(
+                linkMarks[0].to,
+                linkMarks[1].from,
+              ),
+            );
+            ranges.push(liveMarkerHiddenDeco.range(linkMarks[1].from, node.to));
+            return;
+          }
+          if (linkMarks.length < 4) return;
           const contentFrom = linkMarks[0].to;
           const contentTo = linkMarks[1].from;
           if (contentTo <= contentFrom) return;
-          const url = stripAngleDestination(state.doc.sliceString(urlFrom, urlTo));
+          const url =
+            urlFrom < 0 ? '' : stripAngleDestination(state.doc.sliceString(urlFrom, urlTo));
           ranges.push(liveMarkerHiddenDeco.range(linkMarks[0].from, linkMarks[0].to));
           ranges.push(liveLinkMarkDeco(url, false).range(contentFrom, contentTo));
           ranges.push(liveMarkerHiddenDeco.range(linkMarks[1].from, linkMarks[1].to));
@@ -180,44 +169,25 @@ export function runLezerPass(ctx) {
               }).range(headingLine.from),
             );
           }
-          let headerMarkEnd = -1;
-          let inner = node.node.firstChild;
-          while (inner) {
-            if (inner.name === 'HeaderMark') {
-              headerMarkEnd = inner.to;
-              break;
-            }
-            inner = inner.nextSibling;
-          }
-          if (headerMarkEnd < 0) return;
-          const tail = state.doc.sliceString(headerMarkEnd, headingLine.to);
+          const [anfang, schluss] = node.node.getChildren('HeaderMark');
+          if (!anfang) return;
+          const tail = state.doc.sliceString(anfang.to, headingLine.to);
           const wsMatch = tail.match(/^[ \t]+/);
-          const hideTo = headerMarkEnd + (wsMatch ? wsMatch[0].length : 0);
-          ranges.push(liveMarkerHiddenDeco.range(node.from, hideTo));
-          // 4T-000202: trailing {#id}/{.klasse}-Attribut-Block ausblenden
-          // (der Render strippt ihn aus dem Heading-Text). 4T-000293: nur
-          // bei aktiver attributes-Erweiterung.
-          const headingText = state.doc.sliceString(headingLine.from, headingLine.to);
-          // 4T-000471 (Epic 3E-000087): echten {-}/{+}-Marker verstecken (wenn
-          // die Nummerierung aktiv ist); sonst wie bisher den Attribut-Block.
-          // Bei beidem gewinnt der Marker am Zeilenende (Rand-Fall {#id} {-}).
-          const markerMatch = isExtensionActive('heading-numbering')
-            ? headingText.match(LIVE_HEADING_MARKER_RE)
-            : null;
-          const attrsMatch = isExtensionActive('attributes')
-            ? headingText.match(LIVE_HEADING_ATTRS_RE)
-            : null;
-          const hideMatch = markerMatch || attrsMatch;
-          if (hideMatch) {
-            ranges.push(
-              liveMarkerHiddenDeco.range(headingLine.from + hideMatch.index, headingLine.to),
-            );
+          const textAb = anfang.to + (wsMatch ? wsMatch[0].length : 0);
+          ranges.push(liveMarkerHiddenDeco.range(node.from, textAb));
+          // 4T-003252: Schließende Rauten stehen als zweite Marke im Baum; mit
+          // ihnen fällt der Leerraum davor weg.
+          let textBis = schluss ? schluss.from : headingLine.to;
+          if (schluss) {
+            textBis = textAb + state.doc.sliceString(textAb, textBis).trimEnd().length;
           }
+          if (textBis >= textAb) verbirgTitelEnde(ctx, textAb, textBis, headingLine.to);
           return;
         }
         // 4T-000083: Setext-Headings (`Titel\n===` oder `Titel\n---`). Knoten
         // umfasst Titel-Zeile und Unterstreichungs-Zeile; HeaderMark-Child
-        // markiert die Unterstreichung. Titel-Zeile bekommt cm-live-h1/h2,
+        // markiert die Unterstreichung. Jede Titel-Zeile bekommt cm-live-h1/h2
+        // (4T-003252: ein Titel kann mehrere Zeilen haben),
         // Unterstreichungs-Zeile bekommt cm-live-setext-underline und wird
         // in Nicht-Cursor-Position als Marker versteckt.
         const setextMatch = name.match(/^SetextHeading([12])$/);
@@ -225,7 +195,6 @@ export function runLezerPass(ctx) {
           const level = parseInt(setextMatch[1], 10);
           const titleLine = state.doc.lineAt(node.from);
           if (titleLine.number <= frontmatterEndLine) return;
-          ranges.push(liveHeadingLineDecos[level - 1].range(titleLine.from));
           // 4T-000471 (Epic 3E-000087): Nummer-Widget vor der Titel-Zeile (nur inaktiv).
           if (!activeLines.has(titleLine.number)) {
             const setextNum = headingNumberByLine
@@ -252,26 +221,17 @@ export function runLezerPass(ctx) {
           }
           if (underlineFrom < 0) return;
           const underlineLine = state.doc.lineAt(underlineFrom);
+          for (let nr = titleLine.number; nr < underlineLine.number; nr++) {
+            ranges.push(liveHeadingLineDecos[level - 1].range(state.doc.line(nr).from));
+          }
           ranges.push(liveSetextUnderlineLineDeco.range(underlineLine.from));
           if (!activeLines.has(underlineLine.number)) {
             ranges.push(liveMarkerHiddenDeco.range(underlineFrom, underlineTo));
           }
-          // 4T-000202: trailing Attribut-Block der Titel-Zeile ausblenden
-          // (4T-000293: nur bei aktiver attributes-Erweiterung).
-          if (!activeLines.has(titleLine.number)) {
-            const titleText = state.doc.sliceString(titleLine.from, titleLine.to);
-            const markerMatch = isExtensionActive('heading-numbering')
-              ? titleText.match(LIVE_HEADING_MARKER_RE)
-              : null;
-            const attrsMatch = isExtensionActive('attributes')
-              ? titleText.match(LIVE_HEADING_ATTRS_RE)
-              : null;
-            const hideMatch = markerMatch || attrsMatch;
-            if (hideMatch) {
-              ranges.push(
-                liveMarkerHiddenDeco.range(titleLine.from + hideMatch.index, titleLine.to),
-              );
-            }
+          // Attribut-Block und Marker gelten am Ende des ganzen Titels.
+          const letzte = state.doc.line(underlineLine.number - 1);
+          if (!activeLines.has(letzte.number)) {
+            verbirgTitelEnde(ctx, Math.max(letzte.from, node.from), letzte.to, letzte.to);
           }
           return;
         }
@@ -298,6 +258,17 @@ export function runLezerPass(ctx) {
             const quoteMatch = lineText.match(/^[ \t]*(?:>[ \t]*)+/);
             if (quoteMatch && quoteMatch[0].length > 0) {
               ranges.push(liveMarkerHiddenDeco.range(line.from, line.from + quoteMatch[0].length));
+            }
+            // 4T-003249: Hinter einem Listen-Zeichen beginnt das Zitat erst an
+            // seinem Knoten; das Listen-Zeichen bleibt sichtbar.
+            if (
+              lineNo === firstLine.number &&
+              node.from >= line.from + (quoteMatch?.[0].length ?? 0)
+            ) {
+              const imEintrag = state.doc.sliceString(node.from, line.to).match(/^(?:>[ \t]*)+/);
+              if (imEintrag) {
+                ranges.push(liveMarkerHiddenDeco.range(node.from, node.from + imEintrag[0].length));
+              }
             }
           }
           return;
@@ -336,18 +307,28 @@ export function runLezerPass(ctx) {
             }
             inner = inner.nextSibling;
           }
-          if (urlFrom < 0) return;
-          const url = stripAngleDestination(state.doc.sliceString(urlFrom, urlTo));
+          // 4T-003251: Referenz-Form wie beim Verweis.
+          const ziel =
+            urlFrom < 0
+              ? zielAusDefinition(state, node.node)
+              : state.doc.sliceString(urlFrom, urlTo);
+          if (ziel === null) return;
+          const url = stripAngleDestination(ziel);
           const fullText = state.doc.sliceString(node.from, node.to);
           const altMatch = fullText.match(/^!\[([^\]]*)\]/);
           const alt = altMatch ? altMatch[1] : '';
           // 4T-000198: allein stehende Bilder rendern im Render-Pane als
           // <figure> (implicit-figures) — das Widget zieht dann die
           // komplette Figure inkl. Caption nach.
-          const standalone = imageIsStandalone(state, imgLine, fullText);
+          // 4T-003253: Ein verlinktes Bild behält Verweis und Unterschrift.
+          const verweis = verweisUmBild(state, node.from, node.to);
+          const standalone = imageIsStandalone(state, imgLine, verweis?.allein || fullText);
           ranges.push(
             Decoration.replace({
-              widget: new ImageWidget(alt, url, basePath, { standalone }),
+              widget: new ImageWidget(alt, url, basePath, {
+                standalone,
+                verweis: verweis && stripAngleDestination(verweis.ziel),
+              }),
             }).range(node.from, node.to),
           );
           return;

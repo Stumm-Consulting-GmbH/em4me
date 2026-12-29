@@ -14,6 +14,694 @@ Commit-Anzahl zum Release-Commit und macht den Stand eindeutig einordenbar; die
 dreiteilige Version (Git-Tag, EXE-Dateinamen, `package.json`) bleibt
 maßgeblich.
 
+## [1.167.0.9725] - 2026-12-29 — Ereignisse mit Zeitachse und ständig sichtbarer Suche, «Live» näher an «Gerendert», Datenbank ohne regelwidrige Werte in Abfragen, dazu viele weitere Fehlerbehebungen
+
+Zug
+3E-000496,
+der Fehler-Zug von Anfang Januar 2027, mit den Mitgliedern
+3E-000497,
+dem Bündel zu Datenbank, Masken und Bereichs-Statistik mit fünfzehn Behebungen
+(Abschluss-Anteil in
+4T-003255),
+3E-000504,
+der Überarbeitung der Ereignis-Verwaltung mit sechs Behebungen (Abschluss-Anteil
+in
+4T-003292),
+3E-000498,
+dem Bündel zur Anzeige in «Live», zu Diagrammen und Export mit vierzehn Behebungen
+(Abschluss-Anteil in
+4T-003256),
+3E-000499,
+dem Bündel zu Verweisen, Navigation, Suche und Einstellungen mit fünfzehn
+Behebungen (Abschluss-Anteil in
+4T-003257),
+und
+3E-000500,
+dem Bündel zu Bereich, Umbenennen, Seitenleiste und Tastenkürzeln mit dreizehn
+Behebungen (Abschluss-Anteil in
+4T-003277).
+Dazu kommen ohne eigenes Bündel die Behebungen zur CSV-Ausgabe aus
+4T-003501,
+zur Dokument-Historie aus
+4T-003511,
+zur Sicherung vor dem Überschreiben aus
+4T-003504,
+zu Tabellen mit fehlender oder leerer Datei aus
+4T-003494
+und
+4T-003498
+sowie zum Einlesen von Paketen mit Windows-Zeilenenden aus
+4T-003506,
+zur Prüfung im Editor aus
+4T-003545,
+zum Balken einer Hinweis-Box aus
+4T-003518,
+zum Wiederherstellen aus der Dokument-Historie aus
+4T-003563,
+zum Nachholen abgebrochener Datenbank-Aufträge aus
+4T-003562,
+zum Umbenennen bei gleichnamigen Dokumenten aus
+4T-003568,
+zum Hinweis bei einer fehlenden Datei eines geteilten Dokuments aus
+4T-003499,
+zu den Rechten und zum Lösch-Schutz einer Datenbank aus
+4T-003584
+und
+4T-003598.
+
+**Was das Bündel zur Datenbank zeigt:** Summen und Bedingungen einer
+Abfrage lassen Werte aus, die eine Pflicht-Angabe oder Prüfregel verletzen.
+«Neue Zeile» legt über einer Tabelle aus Karteikarten eine Karteikarte an, ein
+Klick auf eine Zeile öffnet ihren Datensatz, und die Übersicht der Datenbank
+zählt eine neue Karteikarte sofort mit. Masken nennen den Grund, wenn der Bereich
+noch eingelesen wird oder mehrere Steckbriefe trägt, und die Bereichs-Statistik
+zählt nur wirklich ungespeicherte Dokumente. Zwei Behebungen ändern gewohntes
+Verhalten und sind unter «Behoben» als **Verhaltensänderung** gekennzeichnet.
+Neue Funktionen bringt das Bündel nicht.
+
+**Was die Überarbeitung der Ereignisse zeigt:** Die «Timeline»
+ist eine Zeitachse mit Punkten, Balken und Heute-Linie, das Dashboard zeigt vier
+Kacheln, der Monat Punkte in Kategorie-Farbe, und ein Klick auf einen Tag öffnet
+ein Fenster mit seinen Ereignissen. Suche und Sortierung stehen immer über der
+Anzeige. An zehn Stellen ändert sich gewohntes Verhalten, unten als
+**Verhaltensänderung** gekennzeichnet; für jede davon bringt ein Schalter auf der
+neuen Einstellungs-Seite «Ereignisse» das bisherige Verhalten zurück. Die
+Dokumente selbst bleiben unverändert.
+
+**Was das Bündel zur Anzeige zeigt:** «Live» zeigt Überschriften, Verweise,
+Hinweis-Boxen, Fußnoten und Blöcke in Zitaten und Listen in weit mehr Fällen wie
+«Gerendert». Diagramme erscheinen unverzerrt, und die geteilte Ansicht folgt auch
+in Dokumenten mit Einbettungen. Zwei Behebungen ändern gewohntes Verhalten.
+
+**Was das Bündel zu Verweisen und Suche zeigt:** Der Editor streicht auch
+Einbettungen, Markdown-Verweise und Verweise im Kopf-Block ohne Ziel an. «Zurück»
+führt an die verlassene Stelle, die Suche im Bereich liest beim Weitertippen nicht
+von vorn, und beim Verschieben ganzer Ordner ziehen Verweise auf Bilder nach.
+
+**Was das Bündel zu Bereich und Umbenennen zeigt:** Sprungziele gelten überall wie
+in der Anzeige, die letzten Eingaben überstehen das Schließen des Fensters, und
+eine Datei, die nicht in UTF-8 vorliegt, wird nie überschrieben. Drei Behebungen
+und ein Hinweis unter «Geändert» sind als **Verhaltensänderung** gekennzeichnet.
+
+### Neu
+
+- **Timeline als Zeitachse** (`4T-003285`). Die Ansicht «Timeline» zeigt
+  Monatsspalten statt einer Liste: Einzeltermine und jährliche Vorkommen als
+  Punkte, Zeitspannen als Balken, dazu eine Heute-Linie. «Früher», «Später» und
+  «Heute» verschieben den Ausschnitt, der 3, 6 oder 12 Monate umfasst; er bleibt
+  beim Wechsel der Ansicht stehen. Ein Klick auf einen Punkt öffnet das
+  Tagesfenster, ein Klick auf einen Balken springt zur Tabellen-Zeile.
+  **Verhaltensänderung**: Die Liste nach Jahr und Monat kommt mit dem Schalter
+  zur bisherigen Timeline zurück.
+- **Suche, Sortier-Auswahl und Filter-Marken** (`4T-003288`). Über der Anzeige
+  steht immer eine Suche über Text, Notizen, Zeitpunkt, Ende und Kategorie mit
+  hervorgehobenen Treffern, daneben die Auswahl der Sortierung mit
+  Richtungsknopf. Jeder gesetzte Filter erscheint als Marke mit Kreuz, «Alle
+  zurücksetzen» leert alles, und unter der Anzeige steht «x von y Einträgen».
+  Bei Fokus im Ereignis-Block führt Strg+F in die Suche, Strg+Umschalt+F öffnet
+  «Erweiterte Filter», und Esc setzt im Suchfeld oder bei offenen erweiterten
+  Filtern die Filter zurück; außerhalb des Blocks gelten die Kürzel der
+  Anwendung wie bisher.
+- **Einstellungs-Seite «Ereignisse»** (`4T-003294`). In der Gruppe
+  «Erweiterungen (intern)» steht bei eingeschalteter Erweiterung die Seite
+  «Ereignisse» mit dem Abschnitt «Bisheriges Verhalten». Zehn Schalter, in der
+  Vorgabe alle aus, bringen je an einer Stelle das bisherige Verhalten zurück:
+  Rechnung und Schreibweise der Zeitdifferenz, Jahrestag eines 29. Februar,
+  Timeline, Dashboard, Kalender, Prüfung des Endes, Kategorie-Farben,
+  Verknüpfungen und Gantt-Ansicht. Sie wirken sofort in allen offenen Fenstern
+  und gehören zum Austausch der Einstellungen.
+
+### Geändert
+
+- **Zeitdifferenz als Spanne bei gesetztem Ende** (`4T-003282`).
+  **Verhaltensänderung**: Hat ein Ereignis ein Ende, zeigt die Zeitdifferenz die
+  Spanne vom Beginn bis zum Ende statt des Abstands bis heute, und die
+  Meilensteine werden darauf erkannt. Anteile mit dem Wert null entfallen,
+  ebenso die eigene Angabe «Dauer»; der Spaltenkopf heißt «Differenz zu heute
+  oder zum Ende». Bei jährlichen Ereignissen stehen Alter, Countdown und
+  Jubiläum in der Spalte «Ende». Der Jahrestag eines 29. Februar fällt in
+  Nicht-Schaltjahren auf den 1. März statt auf den 28. Februar. Drei Schalter
+  bringen Rechnung, Null-Anteile und Jahrestag einzeln zurück.
+- **Dashboard mit vier Kacheln** (`4T-003286`). **Verhaltensänderung**: Das
+  Dashboard zeigt «Anstehend» für die nächsten 30 Tage in vier Gruppen,
+  «Kürzlich vergangen» für die letzten sieben Tage, «Meilensteine» der nächsten
+  zehn Jahre und «Statistiken» statt der nächsten zehn Ereignisse. Filter wirken
+  dort nicht mehr, und ein Klick auf eine Zeile öffnet die Bearbeitung in der
+  Tabelle.
+- **Kalender mit Punkten und Tagesfenster** (`4T-003287`).
+  **Verhaltensänderung**: Der Monat zeigt je Ereignis einen Punkt in
+  Kategorie-Farbe statt des Textes, höchstens drei und danach «+n». Ein Klick
+  auf einen Tag öffnet das Tagesfenster mit allen Ereignissen des Tages. Die
+  Woche zeigt alle Einträge ohne Grenze. Neu sind dazu die Hervorhebung von
+  Wochenende und heute, die Kalenderwoche im Titel der Woche und das Alter bei
+  jährlichen Ereignissen; diese drei bleiben auch mit dem Schalter zum
+  bisherigen Kalender.
+- **Gantt-Ansicht mit offenen Balken** (`4T-003293`). **Verhaltensänderung**: Ein
+  vergangenes Ereignis ohne Ende erscheint als offener Balken bis heute statt als
+  Raute, jährliche Ereignisse stehen an ihrem ursprünglichen Datum statt am
+  nächsten Vorkommen, und die Achse reicht mindestens bis heute. Künftige
+  Ereignisse ohne Ende bleiben eine Raute.
+- **Verknüpfungen nach Vorgänger und Nachfolger getrennt** (`4T-003290`).
+  **Verhaltensänderung**: Unter dem Zeitpunkt stehen zwei Zahlen mit Pfeil statt
+  einer Gesamtzahl mit Auswahlfenster; ein Klick auf eine Zahl führt zu den
+  verknüpften Einträgen. Beim Bearbeiten werden Vorgänger und Nachfolger in
+  eigenen Dialogen festgelegt und gelöst. Selbst- und Doppel-Verknüpfungen sind
+  ausgeschlossen, und eine ungespeicherte Änderung der Zeile bleibt erhalten.
+- **Pflege und Kategorie-Farben** (`4T-003289`). Ein Doppelklick auf eine Zeile
+  öffnet ihre Bearbeitung, Notizen sind mehrzeilig, «Zurücksetzen» leert das
+  Formular, eine Kopie steht am Ende des Blocks, und PDF und Druck zeigen
+  Notizen ungekürzt. **Verhaltensänderung**: Ein Ende vor dem Zeitpunkt wird im
+  Formular abgewiesen statt nur angemerkt; im Quelltext bleibt der Hinweis. Die
+  Kategorien tragen neue Farben, einheitlich in allen Ansichten und im Export,
+  und ein Ereignis ohne Kategorie trägt die Kennzeichnung «Keine». Für die
+  Prüfung und die Farben gibt es je einen Schalter.
+- **Bereiche einmalig neu eingelesen** (`4T-003267`). Nach der Aktualisierung liest
+  die Anwendung jeden Bereich beim ersten Öffnen einmal neu ein, damit die
+  Sprungziele stimmen; die Dokumente bleiben unverändert.
+  **Verhaltensänderung**: Dasselbe geschieht, wenn man eine Erweiterung ein- oder
+  ausschaltet, die Überschriften beeinflusst, etwa «Attribute: Spans und
+  Überschrift-IDs».
+
+### Behoben
+
+- **Regelwidrige Werte zählen nicht mehr mit** (`4T-002409`). Verletzte ein Wert
+  in einer Datenbank-Tabelle die Pflicht-Angabe oder die Prüfregel seines
+  Feldes, rechneten Abfragen und Formeln trotzdem damit; nur die Anzeige des
+  Datensatzes kennzeichnete ihn. Ursache: Beim Lesen der Datensätze wurde nur
+  der Feld-Typ geprüft, Pflicht-Angabe und Prüfregel allein im Datensatz-Block
+  der Lese-Ansicht. Jetzt lassen Summen und Bedingungen einen solchen Wert aus,
+  in Tabellen-Form wie in Karteikarten. Der Datensatz selbst bleibt sichtbar.
+  **Verhaltensänderung**: Summen in vorhandenen Dokumenten können dadurch anders
+  ausfallen als bisher. Eine Abfrage, die gerade nach dem regelwidrigen Wert
+  sucht, findet ihn nicht mehr; dafür ist die Konsistenz-Prüfung da, die weiter
+  alle Befunde nennt.
+- **Neue Karteikarte aus der Liste** (`4T-002530`). In einer Listen-Maske, die
+  das Anlegen erlaubt, wurde «Neue Zeile» über einer Tabelle aus Karteikarten
+  abgewiesen. Ursache: Die Schreib-Schnittstelle wies eine neue Karteikarte ohne
+  Namen ab, und die Liste kannte beim Öffnen der Zeile noch keinen. Jetzt
+  erscheint eine leere Zeile, und erst «Speichern» legt die Karteikarte an; der
+  Wert in der Spalte des Schlüssels wird der Name ihrer Datei. «Abbrechen»
+  hinterlässt nichts. Ist der Schlüssel leer, schon vergeben oder als Dateiname
+  ungeeignet, steht die Meldung an der Zeile, und die Eingaben bleiben. Dasselbe
+  gilt für die Positionen in einer Maske. Kann die Liste keinen Namen liefern,
+  weil das Schlüssel-Feld keine bearbeitbare Spalte ist oder der Schlüssel
+  mehrteilig ist, nennt die Statusleiste den Weg über «Neue Karteikarte».
+- **Klick auf eine Zeile öffnet den Datensatz** (`4T-003242`). In einer
+  Abfrage-Tabelle über Datensätze öffnete nur der Verweis in der Spalte
+  «Datensatz» den Datensatz, ein Klick daneben blieb ohne Wirkung. Ursache: Die
+  Angaben, an denen ein Klick den Datensatz erkennt, standen nur am Verweis und
+  nicht an der Zeile. Jetzt öffnet ein Klick auf jede Stelle der Zeile den
+  Datensatz, auch wenn die Spalte ausgeblendet ist. Verweise, Knöpfe und
+  Eingabe-Felder in der Zeile behalten ihre eigene Wirkung, und wer Text
+  markiert, öffnet nichts. **Verhaltensänderung** in der Live-Ansicht: Ein Klick
+  auf eine Datenzeile zeigt nicht mehr den Quelltext der Abfrage; dafür dienen
+  die Kopfzeile der Tabelle und die Pfeiltasten. Der Klick öffnet den
+  Datensatz jetzt auch in der Tabellen-Kachel eines Dashboards; gruppierte
+  Tabellen sind nicht berührt.
+- **Zahl der Karteikarten sofort richtig** (`4T-002529`). Die Übersicht der
+  Datenbank zeigte nach «Neue Karteikarte» und «Als Karteikarte aufnehmen»
+  weiter die alte Zahl, bis man «Aktualisieren» drückte. Ursache: Die Seite
+  fragte nach den Handgriffen nicht nach, und der Index kannte eine neue Datei
+  erst mit der Meldung des Datei-Beobachters. Jetzt stimmt die Zahl unmittelbar
+  nach beiden Handgriffen.
+- **Einzahl in der Konsistenz-Prüfung** (`4T-002696`). Die Übersicht der
+  Datenbank schrieb auch bei der Zahl 1 die Mehrzahl, etwa «1 Tabellen mit 1
+  Datensätzen». Ursache: Der Satz war ein einziger Text mit festen Wörtern in
+  der Mehrzahl. Jetzt steht bei genau einer Tabelle, einem Datensatz oder einem
+  Befund die Einzahl.
+- **Grund, solange die Datenbank eingelesen wird** (`4T-003241`). «In der Maske
+  öffnen» war für eine Karteikarte ohne Erklärung nicht wählbar, solange der
+  Bereich noch eingelesen wurde. Ursache: Während des Einlesens kennt die
+  Anwendung die Tabellen noch nicht und hielt jedes Dokument für «keine
+  Karteikarte». Jetzt nennt die Kommando-Palette den Grund unter dem Eintrag,
+  und Tastenkürzel, Schaltfläche und Makro melden ihn in der Statusleiste.
+- **Eingeblendete Abfragen einer Karteikarte aktuell** (`4T-003221`). Änderte
+  man eine Abfrage, die eine Karteikarte unter ihrem Text einblendet, zeigte die
+  geöffnete Karteikarte weiter den alten Stand. Ursache: Der gemeinsame Weg, der
+  Einbettungen nachzieht, kannte die eingeblendeten Abfragen der Karteikarte
+  nicht. Jetzt erscheint die Änderung sofort, auch wenn sich die Liste der
+  eingeblendeten Abfragen ändert.
+- **Richtiger Grund bei mehreren Steckbriefen** (`4T-003222`). Hat eine
+  Datenbank mehr als einen Steckbrief, sind Änderungen gesperrt. Die Masken
+  begründeten das mit einer Rolle, die es nicht gibt. Ursache: Die Auskunft über
+  Rolle und Rechte einer Tabelle unterschied «keine Rolle» nicht von «mehrere
+  Steckbriefe». Jetzt nennen sie den wirklichen Grund.
+- **Fehler einer Ereignis-Abfrage in der eigenen Sprache** (`4T-002580`). Eine
+  fehlerhafte Abfrage in der Auswertung der Ereignisse zeigte einen englischen
+  Fehlertext. Ursache: Die Ansicht «Ereignisse» zeigte die interne
+  Fehlermeldung, statt ihre Kennung zu übersetzen. Jetzt erscheint der Fehler in
+  der Sprache der Oberfläche und im selben Wortlaut wie an jeder anderen
+  Abfrage.
+- **Statistik zählt nur wirklich ungespeicherte Dokumente** (`4T-002401`). Die
+  Bereichs-Statistik zählte ein gerade geöffnetes, unverändertes Dokument als
+  ungespeichert. Ursache: Ein Fenster meldet jedes geöffnete Dokument, und die
+  Statistik zählte jede Meldung, ohne das Merkmal «ungespeichert» anzusehen.
+  Jetzt zählt sie nur Dokumente mit offenen Änderungen.
+- **Statistik erscheint nach dem Einlesen von selbst** (`4T-002412`). Wer die
+  Bereichs-Statistik öffnete, während der Bereich noch eingelesen wurde, sah den
+  Hinweis darauf, bis er «Aktualisieren» drückte. Ursache: Die Seite hörte nicht
+  auf die Meldung, mit der das Einlesen endet. Jetzt erscheinen die Zahlen von
+  selbst, sobald das Einlesen fertig ist. Die Zahlen werden einmal nachgeholt
+  und danach nicht laufend erneuert.
+- **Gleicher Name mit anders gespeichertem Akzent** (`4T-003262`). Namen wie
+  «André» lassen sich auf zwei Arten speichern, die gleich aussehen. «Neue
+  Karteikarte» legte deshalb eine zweite Datei mit scheinbar demselben Namen an.
+  Ursache: Verglichen wurde der Dateiname Zeichen für Zeichen, und ein Akzent
+  kann im Zeichen enthalten oder angehängt sein. Jetzt erkennt die Anwendung die
+  vorhandene Karteikarte und meldet, dass es sie schon gibt. Das gilt jetzt auch
+  für die Kopie einer Karteikarte.
+- **Richtige Meldung bei unterbrochenem Schreiben** (`4T-003263`). Brach das
+  Schreiben mehrerer Datenbank-Dateien in einem seltenen Fehlerfall ab, meldete
+  die Anwendung, es sei nichts begonnen worden, obwohl der Auftrag schon
+  vorgemerkt war. Ursache: Ließ sich der Grund eines Fehlers selbst nicht lesen,
+  verließ dieser zweite Fehler die Sicherung um das Absichts-Protokoll; dabei
+  blieben auch Sperren liegen. Jetzt meldet sie, dass nur ein Teil geschrieben
+  ist, und führt den Auftrag beim nächsten Anlauf zu Ende.
+- **Kleinster und größter Wert über sehr große Mengen** (`4T-003264`). Der
+  kleinste und der größte Wert einer Abfrage oder einer Datentabelle brachen bei
+  sehr vielen Werten mit einem Fehler ab, gemessen bei 200 000. Ursache: Jeder
+  Wert wurde als eigenes Argument übergeben, und deren Zahl ist begrenzt. Jetzt
+  liefern beide auch dann ein Ergebnis.
+- **Tabellen-Menü bei Code-Blöcken in Zellen** (`4T-003265`). Enthielt eine
+  Zelle einer mehrzeiligen Tabelle einen Code-Block, der mit vier oder mehr
+  Zeichen eingefasst ist und selbst drei davon zeigt, übersah das Untermenü
+  «Tabelle» die folgenden Zeilen. Ursache: Die Struktur-Erkennung des Menüs
+  merkte sich vom öffnenden Zaun nur das Zeichen und nicht die Länge. Jetzt
+  sieht das Menü dieselben Zeilen wie die Anzeige, und «Zeile löschen» trifft
+  die richtige.
+- **CSV-Ausgabe ohne zusätzlichen Zeilenumbruch** (`4T-003501`). Gab man eine
+  Tabelle als CSV-Datei aus, die auf mehrere Dateien verteilt ist, endete der
+  letzte Wert mancher Datensätze mit einem Zeilenumbruch, und eine Übernahme in
+  eine Tabelle mit anderer Spalten-Folge speicherte ihn mit. Ursache: Die
+  Leerzeile hinter einem Datensatz zählte beim Lesen zum Wert seiner letzten
+  Spalte. Jetzt stehen in der CSV-Datei die Werte der Tabelle. Schon übernommene
+  Werte ändert das Programm nicht: Wer eine solche Datei in eine Tabelle mit
+  anderer Spalten-Folge übernommen hat, sieht dort die Spalte durch, die in der
+  Ausgangs-Tabelle die letzte war.
+- **Dokument-Historie läuft nach sehr vielen Zeilen weiter** (`4T-003511`). Wer
+  mehr als rund 125 000 Zeilen auf einmal einfügte, konnte diesen Stand in der
+  Historie nicht mehr abrufen. Wurde das Dokument danach umbenannt und
+  gespeichert, setzte die Historie aus, und das Programm nannte die Begleitdatei
+  defekt. Ursache: Beim Nachrechnen eines Stands wurde jede Zeile als eigenes
+  Argument übergeben, und deren Zahl ist begrenzt. Jetzt setzt das Programm die
+  Zeilen in Abschnitten ein. Eine schon geschriebene Begleitdatei ist wieder
+  lesbar; der Text des Dokuments war nie betroffen.
+- **Erst sichern, dann überschreiben** (`4T-003504`, **Verhaltensänderung**).
+  Hatte ein anderes Programm die Datei geändert, überschrieb «Eigene Version
+  behalten» die fremde Fassung auch dann, wenn sie sich nicht sichern ließ, und
+  das Programm meldete trotzdem, sie liege in der Historie. Das geschah, wenn
+  die Begleitdatei des Dokuments beschädigt, schreibgeschützt oder von einem
+  anderen Programm belegt war. Ursache: Das Ergebnis der Sicherung wurde nicht
+  ausgewertet. Jetzt schreibt das Programm in dieser Lage nichts, nennt den Grund
+  und bietet «Speichern unter…», «Ohne Sicherung speichern» und
+  «Abbrechen» an. Dasselbe gilt, wenn ein Speichern mehrere Dateien eines
+  geteilten Dokuments ändert, und für Workflows, die dann mit dem Grund enden.
+  Das automatische Speichern zeigt statt des Dialogs einen Hinweis und versucht
+  es weiter. Bleibt die Begleitdatei eines geteilten Dokuments unbrauchbar, fragt
+  das Programm bei jedem Speichern von Hand, das mehrere Teile ändert.
+- **Anhalten, wenn einer Tabelle eine Datei fehlt** (`4T-003494`,
+  **Verhaltensänderung**). Fehlte einer auf mehrere Dateien verteilten Tabelle
+  eine Datei, etwa weil ein Netz-Ordner sie noch nicht geliefert hatte, schrieb
+  das Programm trotzdem. Neue Datensätze gingen verloren, sobald die fehlende
+  letzte Datei wieder eintraf, und Werte konnten im falschen Feld stehen.
+  Ursache: Der Schreibweg fragte nicht, ob eine Datei fehlt. Jetzt hält das
+  Programm vor dem Schreiben an und nennt die Datei; das gilt auch für
+  das Hinzufügen, Verschieben und Löschen von Feldern, den Wechsel der
+  Ablage-Form, das Einlesen und Ausgeben und für Workflows. Vorhandene Datensätze lassen sich weiter ansehen und ändern. Eine
+  fehlende letzte Datei erkennt das Programm nur am Verzeichnis in der
+  Begleitdatei der Tabelle.
+- **Leere letzte Datei einer Tabelle** (`4T-003498`). Waren alle Datensätze der
+  letzten Datei einer geteilten Tabelle gelöscht, wies das Programm jeden neuen
+  Datensatz ab. Ursache: Eine Datei ohne Datensatz galt nicht als Teil der
+  Tabelle. Jetzt nimmt sie wieder Datensätze an. Damit gibt es auch einen Weg,
+  wenn eine Datei endgültig verloren ist; das Handbuch beschreibt ihn. Außerdem
+  werden Folge-Dateien, die mit einem Byte-Order-Mark beginnen, vollständig
+  gelesen und ausgegeben.
+- **Pakete mit Windows-Zeilenenden** (`4T-003506`). Beim Einlesen eines
+  Datenbank-Pakets, dessen Tabellen Windows-Zeilenenden tragen, bekam jeder Wert
+  einen zusätzlichen Zeilenumbruch, oder das Paket wurde wegen eines nicht
+  gefundenen Verweises abgewiesen. Ursache: Das Zeichen am Zeilenende blieb am
+  Wert hängen. Jetzt kommen die Werte so an, wie sie im Paket stehen, auch in
+  neuen Tabellen beim Aktualisieren. Schon eingelesene Werte ändert das Programm
+  nicht.
+- **Balken einer Box verdeckt keinen Buchstaben mehr** (`4T-003518`). Stand in
+  «Live» eine Hinweis-Box oder ein Zitat in einer Liste, lag der linke Balken
+  über dem ersten Buchstaben des Texts; dasselbe traf Listenpunkte in einer Box,
+  die mit drei Doppelpunkten beginnt. Ursache: Der Einzug, der umgebrochene
+  Zeilen einer Liste unter ihrem Text fortsetzt, zog den Text der ersten Zeile
+  unter den Balken. Jetzt steht der Text überall rechts vom Balken, auch in der
+  Zeile mit der Schreibmarke.
+- **Prüfung im Editor streicht in großen Dokumenten nichts Richtiges mehr an**
+  (`4T-003545`). Im hinteren Teil eines größeren Dokuments strich der Editor
+  nach dem Öffnen Stellen an, die richtig sind, etwa Internet-Adressen in einem
+  Verweis oder in einem Code-Block. Ursache: Die Prüfung las einen Stand, in dem
+  erst der Anfang des Dokuments ausgewertet war. Jetzt urteilt sie über das
+  fertig ausgewertete Dokument; echte Mängel im Text streicht sie weiter an.
+- **«Wiederherstellen» in der Dokument-Historie trifft das richtige Dokument**
+  (`4T-003563`). Wer in der Dokument-Historie «Wiederherstellen» wählte und
+  sofort danach die Historie eines anderen Dokuments öffnete, konnte den alten
+  Stand in diesem anderen Dokument wiederfinden: Sein Text war ersetzt, und mit
+  eingeschaltetem automatischem Speichern stand das kurz darauf in der Datei.
+  Umgekehrt ließ sich, solange die Liste des neuen Dokuments lud, noch eine
+  Zeile des vorigen anwählen. Ursache: Die Seite gibt es je Fenster einmal, und
+  «Wiederherstellen» sah erst nach dem Laden des alten Stands nach, welches
+  Dokument gerade gewählt ist. Jetzt gehört jeder Knopf zu dem Dokument, für das
+  seine Liste gezeichnet wurde, die Seite zeigt beim Wechsel sofort das neue
+  Dokument, und verspätete Antworten werden verworfen. War für das betroffene
+  Dokument die Historie eingeschaltet, steht sein früherer Text dort; die
+  Arbeit der letzten Minuten davor kann fehlen. War die Historie dagegen
+  ausgeschaltet und das automatische Speichern eingeschaltet, wurde die
+  Ersetzung gespeichert, und der vorherige Text lässt sich mit dem Programm
+  nicht zurückholen.
+- **Sicherheit: Nachgeholter Datenbank-Auftrag prüft seine Pfade erneut**
+  (`4T-003562`). Bricht ein Datenbank-Auftrag mitten im Schreiben ab, holt das
+  Programm ihn später nach. Dabei prüfte es die Pfade der betroffenen Dateien
+  nicht in jedem Fall unmittelbar vor dem Schreiben. Wer in einem gemeinsam
+  genutzten Bereich schreiben darf, hätte das in einem engen Zeitfenster
+  ausnutzen können, um eine Datei außerhalb des Bereichs zu verschieben, zu
+  ergänzen oder in den Papierkorb zu legen. Jetzt prüft das Programm jeden Pfad
+  unmittelbar vor dem Schreiben erneut. Am gewohnten Ablauf ändert sich nichts.
+- **Umbenennen lässt Verweise auf gleichnamige Dokumente unberührt**
+  (`4T-003568`, **Verhaltensänderung**). Tragen mehrere Dokumente im Bereich
+  denselben Namen und wurde eines davon umbenannt, schrieb das Programm jeden
+  Verweis über diesen Namen auf den neuen Namen um, auch Verweise, die das
+  gleichnamige Dokument in einem anderen Ordner meinten; sie zeigten danach ohne
+  Hinweis auf das falsche Dokument. Jetzt zieht ein Verweis über den Namen nur
+  noch nach, wenn er vorher das umbenannte Dokument öffnete. Ein Verweis auf das
+  gleichnamige Dokument im anderen Ordner bleibt Zeichen für Zeichen stehen. Ein
+  Verweis, bei dem das Öffnen zwischen mehreren Dokumenten wählen lässt, bleibt
+  ebenfalls stehen, und der Bericht nach dem Umbenennen nennt die Zahl der
+  betroffenen Dokumente und das erste davon. Unter Linux gilt das auch für einen
+  Verweis, dessen Schreibung von der des Dateinamens abweicht. Gibt es den
+  bisherigen Namen nur einmal, ist alles wie bisher. Verweise, die ein früheres
+  Umbenennen falsch umgeschrieben hat, stellt die Aktualisierung nicht wieder her.
+- **Klarer Hinweis, wenn einem geteilten Dokument eine Datei fehlt**
+  (`4T-003499`). Hinweis und Handbuch beschreiben jetzt, was zu tun ist, wenn eine
+  Datei eines geteilten Dokuments fehlt: zuerst die fehlende Datei zurückholen. Die
+  Begleitdatei bleibt in jedem Fall an ihrem Ort, denn sie enthält auch die
+  Historie, die Notiz und die Block-Eigenschaften des Dokuments.
+- **Rechte und Lösch-Schutz einer Datenbank** (`4T-003584`, `4T-003598`). Was eine
+  Datenbank den Rollen verbietet, galt in seltenen Fällen nicht; ebenso der Schutz
+  vor dem Löschen eines Datensatzes, auf den ein anderer verweist. Diese Fälle
+  sind behoben.
+- **Jährliche Ereignisse in Monat, Woche und Timeline** (`4T-003283`). Ein
+  jährlich wiederkehrendes Ereignis erschien dort nur im Jahr seines
+  ursprünglichen Datums. Ursache: Die Ansichten lasen allein dieses Datum und
+  werteten die Wiederkehr nicht aus. Jetzt steht es an jedem Jahrestag, nie vor
+  dem Ursprungsjahr. Monat und Woche behalten außerdem ihre Stelle beim Wechsel
+  der Ansicht; vorher setzte jeder Wechsel sie zurück.
+- **Zeitraum-Filter berücksichtigt das Ende** (`4T-003284`). Ein Ereignis, das
+  vor dem gewählten Zeitraum begann und hineinreichte, fehlte in der Anzeige.
+  Ursache: Der Filter verglich nur den Beginn. Jetzt genügt es, dass die Spanne
+  den Zeitraum berührt, beide Grenzen eingeschlossen. Filter bleiben beim
+  Zuklappen der Leiste bestehen, statt verloren zu gehen, und zwei Vorgaben
+  heißen «Vergangene Ereignisse» und «Zukünftige Ereignisse».
+- **Ereignis-Block mit privatem Kommentar: Speichern legte verborgene Einträge
+  offen, und die Pflege traf die falsche Zeile** (`4T-003353`). **Bitte einmal
+  nachsehen:** Wer in einem Ereignis-Block Einträge mit einem privaten Kommentar
+  über mehrere Zeilen verborgen hat (eine Zeile mit dem Marker davor, eine
+  danach) und den Block seit der Fassung 1.162.0 über die Tabelle geändert hat,
+  findet diese Einträge möglicherweise sichtbar wieder: Jedes Speichern über die
+  Tabelle, auch das Wechseln der Ansicht oder das Speichern eines Filters,
+  entfernte die Zeilen mit dem Marker, und die Einträge dazwischen standen
+  danach in der Anzeige und in jedem Export. Solche Blöcke bitte einmal im
+  Quelltext prüfen und die Marker neu setzen. Zugleich galten Bearbeiten,
+  Speichern, Duplizieren, Löschen und Verknüpfen in einem solchen Block für den
+  verborgenen Nachbarn statt für die angeklickte Zeile. Ursache: Die Tabelle
+  zählt ohne die verborgenen Einträge, das Dokument mit ihnen, und der Block
+  schrieb nur zurück, was er als Eintrag oder Steuer-Zeile kannte. Jetzt gilt
+  jede Pflege für die angeklickte Zeile, und jede Zeile, die weder Eintrag noch
+  Steuer-Zeile ist, bleibt beim Speichern wörtlich an ihrem Platz. Speichern
+  schreibt nicht, wenn an der Zeile inzwischen ein anderer Eintrag steht. Aus
+  derselben Ursache wurde ein mit Rückstrich maskierter Marker in einer Zelle
+  (zwei Prozentzeichen als gewöhnlicher Text) beim Speichern zu einem echten
+  Marker, und ein privater Kommentar dahinter in derselben Zelle konnte
+  sichtbar werden; jetzt bleibt die Maskierung beim Speichern, wie sie ist. Das
+  bisherige Auswahlfenster der Verknüpfungen (Schalter «Bisheriges Verhalten»)
+  zeigt weder private Kommentare noch verborgene Einträge.
+- **Ereignis-Block mit Leerzeile am Ende: Änderungen über die Tabelle wurden
+  verworfen** (`4T-003353`). Endete ein Ereignis-Block im Quelltext mit einer
+  Leerzeile, wies die Tabelle jede Änderung mit der Meldung «Ereignis-Block im
+  Quelltext nicht eindeutig gefunden, Änderung verworfen» ab. Ursache: Beim
+  Wiederfinden des Blocks im Dokument fiel nur ein Zeilenende am Schluss weg,
+  die Leerzeile machte Anzeige und Dokument ungleich. Jetzt lässt sich ein
+  solcher Block pflegen wie jeder andere.
+- **Datentabelle mit Leerzeile am Ende: Änderungen im Raster wurden verworfen,
+  Diagramm-Einträge fehlten im Kontextmenü** (`4T-003397`). Endete der Block
+  einer Datentabelle im Quelltext mit einer Leerzeile, wies das Raster in der
+  geteilten Ansicht und im Live-Modus jede Änderung mit der Meldung
+  «Datentabelle im Quelltext nicht eindeutig gefunden, Änderung verworfen» ab,
+  und der Rechtsklick auf die Tabelle bot «Diagramm zu dieser Tabelle einfügen»
+  nicht an. Ebenso fehlte «Diagramm bearbeiten» an einem Diagramm-Block mit
+  Leerzeile am Ende. Ursache wie beim Ereignis-Block darüber. Jetzt verhalten
+  sich solche Blöcke wie alle anderen; die Datentabelle schreibt den Block
+  dabei ohne die Leerzeile zurück.
+- **Datentabelle und Ereignis-Tabelle in einem Zitat oder Listenpunkt: Eine
+  Änderung konnte unbemerkt in einer anderen Tabelle landen** (`4T-003397`).
+  Stand eine solche Tabelle in einem Zitat, einem Hinweis-Kasten in
+  Zitat-Schreibweise (`> [!note]`), einem Listenpunkt oder einer
+  Begriffs-Erklärung und gab es im selben Dokument eine
+  zweite mit genau demselben Inhalt, schrieb eine Änderung in der geteilten
+  Ansicht und der Lese-Ansicht in diese zweite Tabelle. Jetzt wird die Änderung
+  dort mit der Meldung «… im Quelltext nicht eindeutig gefunden, Änderung
+  verworfen» abgewiesen; bearbeitet wird eine solche Tabelle im Quelltext.
+  Im Hinweis-Kasten aus Doppelpunkten (`::: note`), in Spalten und in einer
+  Box bleibt die Tabelle wie bisher direkt bedienbar. Das Handbuch nennt das
+  jetzt auf den Seiten «Datentabelle» und «Ereignisse».
+- **Diagramme nicht mehr verzerrt** (`4T-003239`). Wer eine Notiz in «Live» oder
+  «Quellcode» öffnete und danach nach «Gerendert» wechselte, sah Diagramme mit
+  verschobenen Beschriftungen und fehlenden Pfeilspitzen; ebenso im portablen
+  Export. Ursache: Gezeichnet wurde in einem gerade ausgeblendeten Block, in dem
+  sich keine Breite messen lässt. Jetzt entsteht jedes Diagramm in einer eigenen
+  Mess-Fläche und kommt fertig an seinen Platz.
+- **Auswahl bleibt an ihrer Stelle** (`4T-001801`). Änderte ein Block in «Live»
+  nach dem Erscheinen seine Höhe, etwa eine Abfrage, ein Dashboard oder ein
+  aufgeklappter Canvas-Block, lagen Auswahl und Schreibmarke darunter an der
+  falschen Stelle. Ursache: Der Editor erfuhr von der neuen Höhe nichts. Jetzt
+  meldet der Block sie ihm.
+- **Sprung aus dem Inhaltsverzeichnis in «Live»** (`4T-003247`). Nach einer
+  unterstrichenen Überschrift in einem Zitat oder einer Raute-Zeile direkt nach
+  HTML sprangen die Einträge auf die falsche Zeile. Ursache: Gesprungen wurde
+  nach dem Platz in der Liste, und Editor und Anzeige zählen dort verschieden.
+  Jetzt entscheidet der Anker der Überschrift.
+- **Mehrere Inhaltsverzeichnisse bremsen weniger** (`4T-003233`). In «Live» las
+  jedes Inhaltsverzeichnis bei jedem Tastendruck das ganze Dokument für sich.
+  Jetzt wird es einmal für alle gelesen.
+- **Geteilte Ansicht folgt auch bei Einbettungen** (`4T-003225`). Enthielt ein
+  Dokument eine Einbettung, sprang die gerenderte Seite beim Rollen in die
+  eingebettete Datei. Ursache: Deren Zeilen galten als Zeilen des offenen
+  Dokuments. Jetzt zeigen beide Hälften dieselbe Stelle, auch bei der Ausgabe
+  eines Skript-Blocks. Ein Klick auf ein Aufgaben-Kästchen in dieser Ausgabe
+  schaltete aus demselben Grund eine fremde Zeile um; er ändert jetzt nichts.
+- **Text in geschweiften Klammern bleibt stehen** (`4T-002576`). `a {foo}` in
+  einer Tabelle oder `*x*{foo}` im Satz erschien ohne das Klammer-Paar. Ursache:
+  Die Attribut-Schreibweise nahm auch Klammern ohne gültige Angabe weg. Jetzt
+  bleiben sie als Text stehen; in Überschriften entfallen sie weiterhin.
+- **Tabellen im portablen Dokument ganz** (`4T-002572`). Ein Formel-Block oder
+  ein rohes `<pre>` mit Leerzeile in einer Zelle einer Perspective-Tabelle brach
+  die Tabelle im exportierten Dokument ab. Jetzt bleibt sie ganz.
+- **«Live» zeigt Blöcke wie «Gerendert»** (`4T-003249`). Aufgaben, Trennlinien,
+  Formeln, Definitionslisten und Zeilen-Blöcke in einem Zitat, einer
+  Hinweis-Box oder einer Liste blieben in «Live» Quelltext, ebenso Blöcke mit
+  einem Zusatz hinter ihrem Namen; eingerückte Tabellen zeigten ihre Kopfzeile
+  doppelt. Ursache: «Live» suchte Blöcke nur am Zeilenanfang. Jetzt erscheinen
+  sie gesetzt, und das Kästchen einer Aufgabe lässt sich auch dort anklicken.
+- **Hinweis-Boxen in «Live»** (`4T-003250`). Eine Box mit einer Tabelle zeigte
+  Symbol und Titel mehrfach, eine zugeklappt angelegte Box stand offen und ließ
+  sich nicht klappen. Jetzt steht der Titel einmal, und Boxen lassen sich in
+  «Live» auf- und zuklappen, ohne das Dokument zu ändern. **Verhaltensänderung**:
+  Auszeichnung im eigenen Titel einer Box erscheint in «Live» jetzt als reiner
+  Text wie in «Gerendert».
+- **Verweise in Referenz-Form, Fußnoten und Abkürzungen in «Live»**
+  (`4T-003251`). Verweise und Bilder in Referenz-Form blieben Quelltext, Fußnoten
+  zeigten ihre Kennung statt der Nummer, und in Tabellen-Zellen fehlte beides.
+  Ursache: «Live» las die Definitionen des Dokuments nicht mit. Jetzt erscheinen
+  sie wie in «Gerendert», und die Definitions-Zeile einer Abkürzung ist verborgen,
+  solange die Schreibmarke nicht in ihr steht.
+- **Alle Formen von Überschriften in «Live»** (`4T-003252`). Schließende Rauten
+  blieben sichtbar, eine Unterstreichung mit Bindestrichen zeigte zusätzlich eine
+  Trennlinie, und von einem zweizeiligen Titel war nur die erste Zeile groß.
+  Jetzt erscheinen alle Formen wie in «Gerendert».
+- **Verweise in «Live»** (`4T-003253`). Die Raute in einer Web-Adresse erschien
+  als Schlagwort, ein verlinktes Bild verlor seinen Verweis, und ein Verweis mit
+  leerem Ziel blieb Quelltext. Jetzt erscheinen sie wie in «Gerendert».
+- **Auszeichnung im Text in «Live»** (`4T-003254`). Durchgestrichener Text,
+  Adressen, typografische Ersetzungen und mit Schrägstrich geschützte Zeichen
+  blieben in «Live» Quelltext. Ursache: «Live» erkannte Auszeichnung mit eigenen
+  Mustern. Jetzt gelten in beiden Ansichten dieselben Regeln, außer in der Zeile
+  mit der Schreibmarke. **Verhaltensänderung**: Eine Hervorhebung greift in keiner
+  Ansicht mehr über einen Zeilenwechsel.
+- **Klick auf einen Verweis in einer Perspective-Tabelle** (`4T-003266`). In
+  «Live» blieb ein Klick auf einen Verweis in einer Zelle ohne Wirkung. Ursache:
+  Die Tabelle hielt Klicks vom gemeinsamen Verweis-Weg fern. Jetzt öffnet er sein
+  Ziel; ein Klick daneben öffnet den Block wie bisher als Quelltext.
+- **Umbenennen nennt ausgelassene Verweise** (`4T-003243`). Ließ sich ein Verweis
+  im Kopf-Block eines Dokuments beim Umbenennen nicht sicher anpassen, blieb er
+  ohne Hinweis stehen; ein neuer Name mit Apostroph konnte den Kopf-Block
+  beschädigen. Jetzt nennt der Bericht jede ausgelassene Stelle, und ein Kopf-Block
+  wird nur geschrieben, wenn er danach dieselben Angaben trägt.
+- **Einrichtungs-Datei lässt eigene Ordner stehen** (`4T-003240`). Wer den
+  Vorlagen- oder Workflow-Ordner festgelegt und wieder geleert hatte, gab die
+  leere Angabe beim Exportieren der Einrichtung mit aus; beim Einlesen verlor der
+  andere Rechner dadurch seinen eigenen Ordner. Ursache: Auch ein leerer Text galt
+  als Inhalt. Jetzt bleibt der Ordner am Ziel unverändert.
+- **Vorschau der Einrichtungs-Datei ohne falschen Neustart-Hinweis**
+  (`4T-002439`). Sie nannte die Vorlagen unter den Einstellungen, die erst nach
+  einem Neustart wirken, obwohl sie sofort gelten. Der Hinweis entfällt dafür.
+- **Weitertippen beim Umschalten eines Panels** (`4T-002322`). Wer im Panel
+  «Bereich» einen neuen Namen tippte und dabei ein anderes Panel ein- oder
+  ausblendete, verlor die Schreibmarke. Ursache: Jede Änderung an der Seitenleiste
+  hängte alle Panels neu ein. Jetzt bleiben unveränderte Panels an ihrem Platz.
+- **Verlauf von «Zurück» vollständig** (`4T-003248`). Wechselte man den Reiter,
+  während «Zurück» oder «Vor» noch ein Dokument öffnete, fehlte dieser Schritt im
+  Verlauf. Ursache: Bis zum Ende des Lesens wurde gar nichts aufgezeichnet. Jetzt
+  steht jede Bewegung des Anwenders im Verlauf.
+- **«Zurück» nach den Journal-Pfeilen** (`4T-003223`). Ersetzten die Pfeile eines
+  Journals den Inhalt eines Reiters, der gerade nicht vorn stand, führte «Zurück»
+  an eine ältere Stelle. Jetzt führt es an die verlassene Stelle.
+- **Verweise ohne Ziel auch im Kopf-Block angestrichen** (`4T-002577`). Der Editor
+  prüfte Wiki-Verweise nur im Text des Dokuments. Jetzt streicht er sie auch als
+  Wert einer Eigenschaft im Kopf-Block an.
+- **Einbettungen und Markdown-Verweise ohne Ziel angestrichen** (`4T-003244`). Der
+  Editor strich nur Wiki-Verweise an. Jetzt prüft er auch Einbettungen und
+  Markdown-Verweise auf Dateien im Bereich, Bilder und Anhänge eingeschlossen;
+  Internet-Adressen prüft er nicht.
+- **Verweis mit Laufwerk ohne Schrägstrich** (`4T-003224`). Ein Klick auf
+  `[x](D:a.md)` blieb ohne Wirkung und ohne Meldung. Ursache: Der Buchstabe vor
+  dem Doppelpunkt galt als Adress-Art wie bei einer Webadresse. Jetzt nennt die
+  Meldung Grund und Ausweg wie bei `D:/a.md`.
+- **Suche im Bereich liest beim Weitertippen nicht von vorn** (`4T-003245`). Jeder
+  Tastendruck brach das Einlesen der Dateien ab, und die nächste Suche begann es
+  neu. Jetzt läuft das Einlesen zu Ende, nur die überholte Suche entfällt.
+- **Kanban-Befehle im Lese-Zustand ausgegraut** (`4T-002843`). «Einstellungen
+  dieser Tafel…» ließ sich bei ausgeschaltetem Bearbeiten wählen, öffnete aber
+  nichts. Jetzt sind Befehle, die das Dokument ändern, dort nicht wählbar.
+- **Kalender-Hinweis nennt das Buch** (`4T-003226`). Im Fenster eines Buchs oder
+  Bücherregals sprach der Hinweis auf nicht darstellbare Zeitrechnungen vom
+  «Bereich». Jetzt nennt er das Buch oder das Bücherregal.
+- **Bücherregal nennt den richtigen Grund** (`4T-003227`). Lehnte das Regal ein
+  Buch ab, stand in der Statusleiste stets «Die Datei ließ sich nicht schreiben.»
+  Jetzt steht dort, ob der Ordner kein Buch ist, fehlt oder schon im Regal steht.
+- **Inhaltsverzeichnis hebt den angeklickten Eintrag hervor** (`4T-003234`). In
+  «Gerendert» mit sichtbarer Titelzeile war nach einem Klick der Eintrag davor
+  hervorgehoben. Ursache: Die Höhe der Titelzeile war nicht eingerechnet. Jetzt
+  ist es der angeklickte.
+- **Bilder ziehen beim Verschieben ganzer Ordner nach** (`4T-003232`). Verschob
+  oder benannte ein Workflow einen ganzen Ordner um, zeigten Verweise auf Bilder
+  darin danach ins Leere oder still auf ein gleichnamiges Bild an anderer Stelle.
+  Jetzt ziehen die Verweise auf alle Dateien des Ordners nach. Bricht der Schritt
+  nach einem Teil der Dateien ab, gilt das für die schon verschobenen.
+- **Sprungziele wie in der Anzeige** (`4T-003267`). Ein Verweis in eine andere
+  Datei auf eine Überschrift mit eigener Kennung `{#eigen}`, mit
+  Unterstrich-Auszeichnung wie `_betont_`, mit einem Bild oder mit gleichnamigen
+  Nachbarn sprang beim Klick richtig, war aber als Verweis ohne Ziel
+  angestrichen, und die Vorschlagsliste nach `[[Datei#` bot Sprungziele an, die
+  nicht sprangen. Ursache: Der Bereichs-Index bildete Sprungziele nach eigener
+  Regel. Jetzt gilt überall die Regel der Anzeige.
+  **Verhaltensänderung**: Eine eigene Kennung mit Großbuchstaben oder
+  Sonderzeichen wie `{#MeinId}` oder `{#Mein.Id}` wird zuerst genau so gesucht,
+  wie der Verweis sie schreibt, danach in der kleingeschriebenen Form.
+  `[[#MeinId]]` springt damit, und `{#MeinId}` und `{#meinid}` sind zwei Ziele.
+  Trägt ein Dokument `## Foo {#Bar}` und `## bar`, führt `[[#Bar]]` zu «Foo»
+  statt wie bisher zu «bar».
+  **Verhaltensänderung**: `[[Ziel#Ein _schräger_ Titel]]` galt als gültig, sprang
+  aber nicht, und wird jetzt als Verweis ohne Ziel angestrichen. Ein
+  Markdown-Verweis `[a](#Mein Titel)` springt jetzt in der Anwendung, im
+  exportierten HTML weiterhin nicht. Überschriften in Zitaten und Listen kennt
+  der Index wie bisher nicht.
+- **Sidebar-Varianten beim Wechsel des Bereichs** (`4T-003268`). Wer eine
+  Sidebar-Variante eines Bereichs anlegte, umbenannte oder löschte und im selben
+  Augenblick den Bereich wechselte, dessen Änderung konnte im neuen Bereich
+  landen oder ohne Meldung verloren gehen, und kurz konnte ein älterer Stand
+  erscheinen. Ursache: Der Schreib-Befehl nannte seinen Bereich nicht. Jetzt
+  landet eine Änderung nie in einem anderen Bereich. Wird sie wegen des Wechsels
+  verworfen, sagt das eine Meldung mit dem Grund.
+- **Änderungen von außen auch beim Umbenennen gemeldet** (`4T-003269`). Änderte
+  ein anderes Programm ein geöffnetes Dokument, konnte die Meldung ausbleiben:
+  wenn das Dokument gerade umbenannt wurde, wenn die Meldung an ein Fenster
+  scheiterte oder wenn die Datei auf einem Netzlaufwerk lag und eben erst
+  geöffnet war. Wer dann speicherte, konnte die fremde Änderung überschreiben.
+  Ursache: Beim Umbenennen und beim Umstellen auf regelmäßiges Abfragen begann
+  die Beobachtung neu, ohne den Stand davor zu vergleichen. Jetzt erhält jedes
+  Fenster die Meldung, und eine gescheiterte wird nachgeholt.
+- **Tastatur-Fokus beim Auf- und Zuklappen der Trefferliste** (`4T-003270`).
+  Klappte man in der Suche im Bereich die Gruppe einer Datei auf oder zu oder
+  schaltete das Ersetzen ein oder aus, verlor die Trefferliste den
+  Tastatur-Fokus. Ursache: Die Liste wurde neu gezeichnet, ohne ihn zurückzugeben.
+  Jetzt bleibt er auf derselben Zeile oder, wenn sie zugeklappt ist, auf dem Kopf
+  ihrer Gruppe.
+- **Geänderte Überschrift bleibt im Inhaltsverzeichnis zugeklappt**
+  (`4T-003271`). Änderte man den Text einer zugeklappten Überschrift, stand sie im
+  Panel «Inhaltsverzeichnis» offen, im Text aber zugeklappt. Ursache: Das Panel
+  merkte sich den Zustand unter dem alten Text. Jetzt zeigen beide denselben
+  Zustand, und ein Klick auf das Dreieck im Panel klappt beide auf.
+- **Unterseiten-Verweise in geteilten Dokumenten ziehen nach** (`4T-003272`).
+  Stand ein Verweis wie `[[/Unter]]` in einem hinteren Teil eines in mehrere
+  Dateien geteilten Dokuments, passte das Umbenennen der Unterseite ihn nicht an;
+  er zeigte danach ins Leere, und «Links anpassen: Vorschau» zählte ihn nicht mit.
+  Ursache: Als Bezug galt der Name der Teil-Datei statt des Dokuments. Jetzt wird
+  er angepasst und mitgezählt. Beim Umbenennen des geteilten Dokuments selbst
+  zählt die Vorschau einen Verweis nicht mehr mit, der unverändert bleibt. Als Ort
+  nennt sie weiter den Namen der Teil-Datei.
+- **Datei, die nur wie ein Teil heißt** (`4T-003273`). In einer gewöhnlichen Datei
+  mit einem Namen wie `Notiz•part-00002.md` führte ein Klick auf `[[/X]]`
+  anderswohin, als «Backlinks», die Statistik und die Prüfung auf Verweise ohne
+  Ziel annahmen. Ursache: Editor und Index entschieden verschieden, ob die Datei
+  Teil eines geteilten Dokuments ist.
+  **Verhaltensänderung**: Ohne Zuordnungs-Zeile im Dateikopf ist sie kein Teil, und
+  der Verweis bezieht sich überall auf ihren eigenen Namen, hier also auf
+  `Notiz•part-00002∕X.md`.
+- **Format-Toolbar nennt das neue Tastenkürzel sofort** (`4T-003274`). Nach dem
+  Umbelegen unter «Einstellungen», Bereich «Tastenkürzel», nannte der Hinweistext
+  eines Knopfes wie «Fett» weiter das alte Kürzel, bis die Leiste neu aufgebaut
+  wurde. Ursache: Der Hinweistext entstand nur beim Aufbau der Leiste. Jetzt nennt
+  er sofort das geltende Kürzel, auch nach dem Zurücksetzen auf den Standard.
+- **Tastennamen in der Sprache der Oberfläche** (`4T-003275`). In den Sprachen
+  Englisch, Französisch, Spanisch und Italienisch standen in der Kommando-Palette,
+  im Hinweistext des Knopfes zum Zurücksetzen eines Tastenkürzels und in der
+  Meldung zu einem doppelt vergebenen Kürzel die deutschen Namen «Strg» und
+  «Umschalt». Ursache: Diese drei Stellen übersetzten die Namen nicht. Jetzt
+  stehen sie überall in der Sprache der Oberfläche.
+- **Suche im Bereich aus zwei Fenstern** (`4T-003276`). Suchte man in zwei Fenstern
+  desselben Bereichs, konnte eines keine Treffer zeigen, obwohl es welche gab.
+  Ursache: Der Suchlauf des einen Fensters galt durch den des anderen als
+  überholt. Jetzt zeigt jedes Fenster alle Treffer. Ändert «Ersetzen im Bereich»
+  während einer Suche Dateien, setzt die Suche auf dem neuen Stand neu auf.
+- **Notiz und Block-Eigenschaften** (`4T-003455`). Wer in eine Notiz tippte und
+  sofort danach einen anderen Reiter schloss, konnte das zuletzt Getippte
+  verlieren. Wer nach einer Eingabe in den Block-Eigenschaften sofort in einen
+  anderen Block klickte, konnte die Eigenschaften des ersten Blocks durch die des
+  zweiten ersetzen oder löschen. Ursache: Die Seitenleiste las die Begleitdatei,
+  während das eigene Schreiben noch lief, und beim Wechsel des Blocks wurde die
+  wartende Eingabe erst nach dem Aufbau der neuen Felder gelesen. Jetzt bleibt
+  beides erhalten.
+- **Letzte Eingaben beim Schließen des Fensters** (`4T-003458`). Eine Eingabe in
+  Notizen, Block-Eigenschaften, Properties oder einer Zelle einer Datentabelle
+  konnte ohne Hinweis fehlen, wenn man das Fenster unmittelbar danach schloss.
+  Ursache: Das verzögerte Schreiben begann erst beim Abbau des Fensters und kam
+  dann nicht mehr an. Jetzt wartet das Schließen auf das Schreiben und fragt nach,
+  wenn es nicht gelingt, etwa bei einer schreibgeschützten Begleitdatei.
+- **Dateien, die nicht in UTF-8 vorliegen** (`4T-003456`). In einer Datei mit
+  anderer Kodierung, etwa Windows-1252, gingen beim Schreiben Umlaute und andere
+  Sonderzeichen verloren, auch in einer nicht geöffneten, in der beim Umbenennen
+  ein Verweis angepasst wurde. Ursache: Das Programm las jede Datei als UTF-8 und
+  schrieb die Ersatzzeichen zurück. Jetzt bleibt eine solche Datei unverändert,
+  und das Programm nennt den Grund.
+  **Verhaltensänderung**: Sie öffnet nur noch lesend. Als UTF-8 gespeichert, etwa
+  im Editor von Windows, lässt sie sich wieder bearbeiten.
+
+### Dokumentation
+
+- **Handbuch zu den Ereignissen** (`4T-003291`). Die Handbuch-Seite «Ereignisse»
+  beschreibt in allen fünf Sprachen die neuen Ansichten, Suche und Filter, die
+  Pflege, die Verknüpfungen und den Abschnitt «Bisheriges Verhalten» der
+  Einstellungs-Seite; die Seite der Tastenkürzel nennt die drei Kürzel im
+  Ereignis-Block.
+- **Handbuch zu den Fehlerbehebungen** (`4T-003258`). Die Seiten
+  «Datenbank», «Perspective-Abfrage» und «Applikationen, Fenster und Bereiche»
+  beschreiben in allen fünf Sprachen das Verhalten nach den Behebungen dieses
+  Release.
+
 ## [1.166.2.9093] - 2026-12-25 — «Speichern unter…» eines geteilten Dokuments ergibt eine eigenständige Kopie, ungespeicherte Eingaben gelten in jedem Fenster, Kommentar und Anmerkung als zwei Befehle, dazu achtunddreißig weitere Fehlerbehebungen
 
 Zug

@@ -336,7 +336,7 @@ dorthin (Anforderung `4S-001237`, Einzelheiten im Abschnitt «Das Kommando»).
 
 **Die Kennzahl hängt an keinem Lauf.** Sie entsteht seit 4T-000831 aus der Auflistung beider Werkzeuge (`vitest list`, `playwright test --list`) und nicht mehr aus den Maschinen-Berichten eines Voll-Laufs. Damit ist gleichgültig, welcher Lauf zuletzt gefahren ist und mit welchem Reporter; die JSON-Berichte unter `test-berichte/` dürfen von jedem Teillauf überschrieben werden. Zuvor galt das Gegenteil, und daraus entstand ein Zielkonflikt mit der Wiederhol-Regel: Der isolierte Nachweis eines Flakes zerstörte den Bericht, aus dem die Kennzahl entstehen sollte. **Davon unberührt ist der Beleg eines roten Laufs** (4T-000934): Er hat einen anderen Zweck als die Kennzahl, nämlich die Diagnose eines Fehlschlags, und liegt deshalb als eigene Kopie unter `test-berichte/rot/` statt die Überschreib-Freiheit des Normalfalls einzuschränken (siehe „Belege roter Gate-Läufe" im Abschnitt „Rote Läufe einordnen").
 
-**Bestätigungs-Messung an einer gebauten Programmdatei** (seit dem 2026-10-02, 4T-002068). Ist ein Befund am Quellstand gemessen und soll an der gebauten Programmdatei bestätigt werden, startet der Start-Helfer `launchApp` statt `electron .` die Programmdatei, deren absoluten Pfad die Umgebungs-Variable `EM4ME_PROGRAMMDATEI` nennt. Gemeint ist bei einem Windows-Bau die `EM4me.exe` im entpackten Bau-Ordner `dist/win-unpacked/`, nicht die Portable-Hülle, die sich erst selbst entpackt. Das eigene Profil je Prüf-Instanz bleibt; das Quellstand-Argument und die Frische-Prüfung des Anzeige-Bündels (Regel 24) entfallen, weil die Programmdatei ihr eigenes gepacktes Bündel trägt. Ohne die Variable ist alles wie zuvor. Sein Lauf ist **kein Lauf-Nachweis** der Prüfdatei am Quellstand; er wird deshalb nicht in die Lauf-Spur aufgenommen. Mit einem Muster ist er Iteration; ohne Muster ist er ein Voll-Lauf und geht in der Prüfmaschine über den Pflicht-Zugang als eigenes Gate `e2e-programmdatei` (seit dem 2026-12-16, 4T-003220). Das Gate startet nichts, solange `EM4ME_PROGRAMMDATEI` keine Programmdatei nennt, urteilt dann «nicht gestartet, kein Lauf» und sichert keinen Beleg; am Rechner weist es die Start-Sperre ab. Ein Prüffall, der ein Modul des Hauptprozesses befragt, nimmt dessen Pfad aus `hauptModulPfad` (`test/e2e/helpers/haupt-zugriff.js`) und nie den Pfad im Repositorium: Gegen die Programmdatei lüde er sonst eine zweite, leere Kopie und würde rot, obwohl die Anwendung richtig arbeitet. Den Gebrauch hält der Wächter `test/unit/haupt-modul-pfad.test.js` fest. **Am Rechner wird dieser Weg nie ausgeführt.** Er startet die Programmdatei mit Fenster und gehört damit zu den Schritten, die nach der Regel «Nichts am Bildschirm des Rechners» nur abgeschirmt laufen dürfen. Der abgeschirmte Weg ist seit dem 2026-11-25 die Prüfmaschine: `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur <muster>`. Das Werkzeug prüft vor der Belegung der Maschine, ob der Bau zum Quellstand passt, und verweigert den Lauf, wenn der Programm-Code (`src/`, `package.json`, `package-lock.json`) Änderungen gegenüber dem Commit trägt oder eine seiner versionierten Dateien jünger ist als `dist/win-unpacked/resources/app.asar`. Die Prüfung hat eine Grenze: Ein Commit nach dem Bau, der unter `src/` nur Dateien löscht, hinterlässt keine jüngere Datei und bleibt unbemerkt; wer nach dem Bau Dateien entfernt, baut neu. Es protokolliert Commit, Baum-Kennung von `src`, Bau-Zeitpunkt und die SHA-256-Prüfsummen von `EM4me.exe` und `app.asar`, überträgt den Bau-Ordner mit Prüfsummen-Abgleich in die Maschine, prüft dort beide Dateien gegen die protokollierten Prüfsummen und setzt `EM4ME_PROGRAMMDATEI`. Der Bericht kommt nach `test-berichte/e2e-programmdatei.json` und nie nach `test-berichte/e2e.json`, damit ihn die Lauf-Spur nicht als Nachweis am Quellstand liest. Unter Linux gibt es den Weg nicht; Stand in der Tafel im Abschnitt [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt).
+**Bestätigungs-Messung an einer gebauten Programmdatei** (seit dem 2026-10-02, 4T-002068). Ist ein Befund am Quellstand gemessen und soll an der gebauten Programmdatei bestätigt werden, startet der Start-Helfer `launchApp` statt `electron .` die Programmdatei, deren absoluten Pfad die Umgebungs-Variable `EM4ME_PROGRAMMDATEI` nennt. Gemeint ist bei einem Windows-Bau die `EM4me.exe` im entpackten Bau-Ordner `dist/win-unpacked/`, nicht die Portable-Hülle, die sich erst selbst entpackt. Das eigene Profil je Prüf-Instanz bleibt; das Quellstand-Argument und die Frische-Prüfung des Anzeige-Bündels (Regel 24) entfallen, weil die Programmdatei ihr eigenes gepacktes Bündel trägt. Ohne die Variable ist alles wie zuvor. Sein Lauf ist **kein Lauf-Nachweis** der Prüfdatei am Quellstand; er wird deshalb nicht in die Lauf-Spur aufgenommen. Mit einem Muster ist er Iteration; ohne Muster ist er ein Voll-Lauf und geht in der Prüfmaschine über den Pflicht-Zugang als eigenes Gate `e2e-programmdatei` (seit dem 2026-12-16, 4T-003220). Das Gate startet nichts, solange `EM4ME_PROGRAMMDATEI` keine Programmdatei nennt, urteilt dann «nicht gestartet, kein Lauf» und sichert keinen Beleg; am Rechner weist es die Start-Sperre ab. Ein Prüffall, der ein Modul des Hauptprozesses befragt, nimmt dessen Pfad aus `hauptModulPfad` (`test/e2e/helpers/haupt-zugriff.js`) und nie den Pfad im Repositorium: Gegen die Programmdatei lüde er sonst eine zweite, leere Kopie und würde rot, obwohl die Anwendung richtig arbeitet. Den Gebrauch hält der Wächter `test/unit/haupt-modul-pfad.test.js` fest. **Am Rechner wird dieser Weg nie ausgeführt.** Er startet die Programmdatei mit Fenster und gehört damit zu den Schritten, die nach der Regel «Nichts am Bildschirm des Rechners» nur abgeschirmt laufen dürfen. Der abgeschirmte Weg ist seit dem 2026-11-25 die Prüfmaschine: `npm run build` am Rechner, danach `node scripts/test-windows-vm.js e2e --programmdatei --nur <muster>`. Das Werkzeug prüft vor der Belegung der Maschine, ob der Bau zum Quellstand passt, und verweigert den Lauf, wenn der Programm-Code (`src/`, `package.json`, `package-lock.json`) Änderungen gegenüber dem Commit trägt oder eine seiner versionierten Dateien jünger ist als `dist/win-unpacked/resources/app.asar` und im Inhalt von dem abweicht, womit gebaut wurde. Seit dem 2026-12-23 ist die Änderungszeit nur Vorfilter: Verglichen wird mit der eingepackten Fassung im Bündel und sonst mit dem Stand des Commits, den jeder Bau als Herkunft in sich trägt; eine reine Zeilenenden-Abweichung zählt nicht. Einen Bau ohne gültige Herkunfts-Angabe oder mit einem Bau-Commit, den der Clone nicht kennt, weist es ab. Die Prüfung hat eine Grenze: Ein Commit nach dem Bau, der unter `src/` nur Dateien löscht, hinterlässt keine jüngere Datei und bleibt unbemerkt; wer nach dem Bau Dateien entfernt, baut neu. Es protokolliert Commit, Baum-Kennung von `src`, Bau-Zeitpunkt und die SHA-256-Prüfsummen von `EM4me.exe` und `app.asar`, überträgt den Bau-Ordner mit Prüfsummen-Abgleich in die Maschine, prüft dort beide Dateien gegen die protokollierten Prüfsummen und setzt `EM4ME_PROGRAMMDATEI`. Der Bericht kommt nach `test-berichte/e2e-programmdatei.json` und nie nach `test-berichte/e2e.json`, damit ihn die Lauf-Spur nicht als Nachweis am Quellstand liest. Unter Linux gibt es den Weg nicht; Stand in der Tafel im Abschnitt [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt).
 
 ### Drei Regeln zum Umgang mit Läufen in der Release-Strecke
 
@@ -1073,8 +1073,11 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     die Bausteine in
     [e2e/helpers/haupt-zugriff.js](e2e/helpers/haupt-zugriff.js), nicht über
     `app.evaluate` direkt.** Ziel eines Bausteins ist das Anwendungs-Objekt
-    oder ein Fenster-Griff aus `app.browserWindow(page)`, dessen Auswertung
-    dasselbe Fehlerbild trägt (seit `4T-002061`). `hauptSenden` nimmt einen Befehl, dessen Rückgabe
+    oder ein Fenster-Griff aus `fensterGriff(app, page)`, dessen Auswertung
+    dasselbe Fehlerbild trägt (seit `4T-002061`). Auch der Abruf des Griffs ist
+    eine Abfrage an den Hauptprozess und kann seine Rückmeldung verlieren; ihn
+    holt deshalb nur `fensterGriff`, nie `app.browserWindow(…)` direkt (seit dem
+    2026-12-24, `4T-003423`). `hauptSenden` nimmt einen Befehl, dessen Rückgabe
     nicht gebraucht wird (Nachricht an ein Fenster, Dialog stellvertreten,
     Abfang-Haken setzen); bei genau diesem Fehlerbild gilt er als abgesetzt und
     wird **nicht** wiederholt, weil ein zweiter Aufruf den schon gelaufenen
@@ -1104,7 +1107,9 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     dem 2026-10-02, `4T-002061`): `test/unit/haupt-zugriff-direkt.test.js`
     meldet unter `test/e2e/**` außerhalb des Bausteins jeden Aufruf
     `app.evaluate(…)` samt Verwandten wie `first.app.evaluate(…)` und jedes
-    `.evaluate(…)` auf einem Fenster-Griff aus `app.browserWindow(…)`, und die
+    `.evaluate(…)` auf einem Fenster-Griff aus `fensterGriff(…)` oder
+    `app.browserWindow(…)`, dazu seit dem 2026-12-24 (`4T-003423`) ohne Ausnahme
+    jeden Aufruf `….browserWindow(…)` selbst, und die
     Ausnahmen stünden je Datei mit Zahl und Grund in
     `scripts/haupt-zugriff-direkt-ausnahmen.json`, einer Ratsche nach dem
     Muster von Regel 30, die nur schrumpft; die Liste ist leer.
@@ -1244,13 +1249,15 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     node scripts/gate-lauf.js test:uhr
     EM4ME_UHR_VERSATZ=P5Y node scripts/gate-lauf.js test
     EM4ME_UHR_VERSATZ=P1Y npx vitest run test/unit/<prüfdatei>.test.js
+    node scripts/pruefdatei-fahren.js test/unit/<prüfdatei>.test.js
     ```
 
     Der erste Aufruf ist der Wächter-Lauf, wie ihn die Gates fahren; er
     schreibt seinen Bericht nach `test-berichte/unit-uhr.json` und lässt
     `test-berichte/unit.json` dem unverschobenen Lauf. Der zweite ist ein
     Mess-Lauf mit beliebiger Verschiebung über den Pflicht-Zugang, der dritte
-    die freie Iteration an einer Prüfdatei. **Wer den Wächter rot sieht,
+    die freie Iteration an einer Prüfdatei, der vierte dieselbe Iteration unter
+    allen Bedingungen der Integration (Abschnitt «Rote Läufe einordnen»). **Wer den Wächter rot sieht,
     stellt den betroffenen Fall auf gestellte Uhr um** und ändert dabei nicht
     seinen Gegenstand; verlangt ein Fund eine Änderung am Anwendungs-Code,
     etwa eine fehlende Bezugs-Zeit, ist das eine eigene Aufgabe.
@@ -1327,6 +1334,23 @@ Sie hängen zusammen und sind aus einem Vorfall entstanden, bei dem die E2E-Voll
     Integration ihrer eigenen Korrektur drei Prüfdateien eines anderen
     Vorgangs (Liste `AUSNAHMEN` im Wächter). Anlass: Am 2026-12-23 hinterließen
     24 Prüfdateien zusammen 189 solcher Einträge.
+    **Auf den Aufbau eines Bereichs-Index wartet die Prüfdatei mit
+    `bisIndexSteht`** aus `test/unit/index-warte-helfer.js` (seit dem
+    2026-12-27, `4T-003529`), nie mit einer Schleife aus fester Zahl von
+    Versuchen und nie so, dass der Fall nach einer Frist still am Zwischenstand
+    weiterläuft. Die Hilfe fragt erneut, bis der Endzustand dasteht, je Aufruf
+    höchstens vier Fünftel der Zeitgrenze des Falls, und nennt beim Abbruch den
+    letzten Zustand; ein echter Hänger bleibt damit rot. Ihre Einbindung hebt
+    die Voreinstellung der Datei für Fälle (bisher 5 Sekunden) und für Vor- und
+    Nachbereitungen (bisher 10 Sekunden) auf 15 Sekunden
+    (`INDEX_WARTE_ZEITLIMIT`); eine eigene Angabe der Datei oder des Falls gilt
+    vor. Wer die Dauer
+    selbst prüft, misst sie im Fall und verlässt sich nicht auf die
+    Zeitgrenze. Anlass: Am 2026-12-27 war ein Fall der Rückverweise in einem
+    vollen Lauf rot, weil 500 Versuche zu 10 ms unter Last vor dem Aufbau
+    endeten; dieselbe oder eine gleichartige Schleife stand in 70 weiteren
+    Prüfdateien.
+
 37. **Kein Zeitgeber überlebt das Ende seiner Prüfdatei** (seit dem
     2026-11-26, `4T-002883`). Module des Programms entprellen mit Zeitgebern
     auf Modul-Ebene. Ist einer am Ende einer Prüfdatei noch offen und feuert
@@ -1605,7 +1629,16 @@ Drei Eigenschaften, die beim Ändern zu erhalten sind:
   Betrachtung der Ausgabe ist zulässig, **nachdem** der ungekürzte Beleg
   liegt; genau das garantiert der Zugang. Frei bleibt die schnelle
   Entwicklungs-Iteration an einzelnen Prüfdateien, solange ihr Ausgang nicht
-  berichtet wird. Unter Windows läuft die Iteration an einer
+  berichtet wird. **Vor dem Commit einer neuen oder geänderten Prüfdatei der
+  Einzel-Prüfungen** läuft `node scripts/pruefdatei-fahren.js <Prüfdatei>` (seit
+  dem 2026-12-25, `4T-003360`): Es fährt sie wie die Integration, mit der
+  Umgebung der Queue, mit echter und mit verschobener Uhr und bei Editor-Bezug
+  mit erschöpftem Zerlege-Budget. Der bloße Aufruf `npx vitest run <Prüfdatei>`
+  trägt nichts davon; seit dem 2026-11-15 war wiederholt eine Prüfdatei damit grün
+  und erst im Integrations-Lauf rot. Eine Abweichung bleibt: Wie jeder lokale Lauf
+  des Gate-Wegs trägt der Aufruf die Marke der nicht erzeugten Überblicke. Das
+  Werkzeug nimmt nur vorhandene Dateien unter `test/unit/` an und sichert keinen
+  Beleg. Unter Windows läuft die Iteration an einer
   Ablauf-Prüfdatei nie am Bildschirm des Rechners, sondern auf dem
   abgeschirmten Weg der Tafel im Abschnitt
   [«Abgeschirmte Wege je Schritt»](#abgeschirmte-wege-je-schritt).
@@ -1614,8 +1647,9 @@ Drei Eigenschaften, die beim Ändern zu erhalten sind:
   Pflicht-Zugang ist nicht mehr die vorgeschriebene, sondern die **einzige**
   Möglichkeit, einen Voll-Lauf zu starten. Beide Test-Konfigurationen rufen
   `scripts/gate-zugang.js` als `globalSetup`; es weist einen Voll-Lauf ohne die
-  Zugangs-Marke ab, die allein `gate-lauf.js` setzt — und damit beide
-  Pflicht-Zugänge, weil die Merge-Queue ihre Gates aus demselben Modul bezieht.
+  Zugangs-Marke ab. Für einen Voll-Lauf setzt sie allein `gate-lauf.js` — und damit
+  beide Pflicht-Zugänge, weil die Merge-Queue ihre Gates aus demselben Modul bezieht;
+  `pruefdatei-fahren.js` setzt sie nur für einzelne, vorhandene Prüfdateien.
   `npm test` und `npx vitest run` enden dadurch mit einer Meldung statt mit
   einem Lauf, `npx playwright test` ebenso. **Die Grenze zur freien Iteration
   liegt am Argument** (Entscheidung des Product Owners vom 2026-08-29): Ein
@@ -2117,7 +2151,9 @@ Dazu seit dem 2026-10-10 ein weiterer Hinweis ohne Sperr-Wirkung nach dem
 Mandats-Gate und dem Wächter der erzeugten Überblicke, vor dem Format-Check:
 `node scripts/gate-auswahl.js --gestagt --warnung`
 nennt gestagte Pfade ohne Muster in der Änderungsklassen-Karte, für die die
-Queue sonst stumm die vollen Gates führe. Die vollständige Beschreibung
+Queue sonst stumm die vollen Gates führe. Seit dem 2026-12-25 (`4T-003360`)
+nennt derselbe Schritt für gestagte Prüfdateien der Einzel-Prüfungen den
+Aufruf `node scripts/pruefdatei-fahren.js <Prüfdatei>`. Die vollständige Beschreibung
 nach Wirkung steht im Absatz «Die Aufrufe des Hooks nach Wirkung» oben; für
 den Wortlaut ist die Hook-Datei maßgeblich. Gemessen am 2026-09-22: rund
 25 Sekunden je Commit, rund 29 mit einer neu zu messenden gestagten
@@ -2326,14 +2362,16 @@ für die gemessene Menge und nicht darüber hinaus.
 Seit dem 2026-11-26 fährt jeder Lauf über den Gate-Weg mit der Umgebung der
 Integration: `scripts/gate-umgebung.js` bildet die Umgebung jedes
 Gate-Kindprozesses, und `prozessGate` in `scripts/gate-lauf.js` ruft es an
-genau einer Stelle auf. Ein lokaler Lauf vor dem Abliefern sieht damit
+genau einer Stelle auf. Seit dem 2026-12-25 nutzt sie außerdem
+`scripts/pruefdatei-fahren.js` für einzelne Prüfdateien; was die Tafel dem
+Gate-Weg zuschreibt, setzt auch dieser Aufruf. Ein lokaler Lauf vor dem Abliefern sieht damit
 dieselben Fälle rot wie der Queue-Lauf. Die Tafel nennt alle Variablen, die
 zwischen den drei Ebenen wirken (Erhebung vom 2026-11-26 über `scripts/`,
 `test/`, die beiden Test-Konfigurationen und die Hooks).
 
 | Variable | Gesetzt von | Gelesen von | Wirkung |
 |---|---|---|---|
-| `EM4ME_QUEUE_LAUF=1` | Merge-Queue für ihren ganzen Lauf; seit dem 2026-11-26 auch der Gate-Weg für jedes Gate-Kind | PM-Linter und Anforderungs-Linter über `sichtenAktiv` (`scripts/lint-pm-helfer.js`), der Wächter gegen gestagte Überblicke (`scripts/lint-erzeugte-sichten.js`, nur im pre-commit-Hook), der Lesestand-Nachzug in `scripts/stand-der-bereiche.js` (nur nach einem Commit) | schaltet die Prüfung der erzeugten Überblicke ein; lässt gestagte Überblicke im Queue-Commit durch; überspringt den Lesestand-Nachzug |
+| `EM4ME_QUEUE_LAUF=1` | Merge-Queue für ihren ganzen Lauf; seit dem 2026-11-26 auch der Gate-Weg für jedes Gate-Kind | PM-Linter und Anforderungs-Linter über `sichtenAktiv` (`scripts/lint-pm-helfer.js`), der Wächter gegen gestagte Überblicke (`scripts/lint-erzeugte-sichten.js`, nur im pre-commit-Hook), der Lesestand-Nachzug in `scripts/stand-der-bereiche.js` und die Sichten in `scripts/project-dashboard-refresh.js` (beide nur nach einem Commit) | schaltet die Prüfung der erzeugten Überblicke ein; lässt gestagte Überblicke im Queue-Commit durch; überspringt den Lesestand-Nachzug und die Sichten; in den Einzel-Prüfungen einmal zurückgestellt (Absatz «Regel für Prüfdateien») |
 | `EM4ME_UEBERBLICKE_UNERZEUGT=1` | Gate-Weg, nur im lokalen Lauf; die Queue setzt sie nie, eine vererbte entfernt der Gate-Weg dort | `sichtenAktiv` über `ueberblickeUnerzeugt` (`scripts/gate-umgebung.js`), nur zusammen mit der Zugangs-Marke | schaltet die Prüfung der erzeugten Überblicke im lokalen Lauf wieder aus, außer mit `--sichten` |
 | `EM4ME_GATE_ZUGANG=1` | Gate-Weg für jedes Gate-Kind | Zugangs-Sperre `scripts/gate-zugang.js` in beiden Test-Konfigurationen | lässt einen Voll-Lauf zu |
 | `EM4ME_UHR_VERSATZ=P5Y` | Gate-Weg, im Gate `test:uhr` und im gewählten Ausschnitt für geänderte Prüfdateien | `test/uhr-versatz.js` | verschiebt die Uhr der Prüffälle um fünf Jahre |
@@ -2348,7 +2386,14 @@ Variablen abhängt, setzt oder entfernt sie für ihre eigene Dauer selbst
 (`vi.stubEnv` mit `vi.unstubAllEnvs`, oder Sichern und Wiederherstellen von
 `process.env`). Sie verlässt sich nie darauf, wie sie aufgerufen wird, weil
 derselbe Fall einzeln, über den Gate-Weg und in der Queue unter
-verschiedenen Umgebungen läuft.
+verschiedenen Umgebungen läuft. **`EM4ME_QUEUE_LAUF` ist seit dem 2026-12-25
+(`4T-003360`) für alle Prüffälle einmal zurückgestellt**: Die
+Vorbereitungs-Datei `test/zeitgrenze-je-fall.js` entfernt sie, bevor die
+Prüfdatei lädt. Eine Prüfdatei entfernt sie also nicht mehr selbst; wer das
+Verhalten im Queue-Lauf prüft, setzt sie mit `vi.stubEnv` und leert, wenn es um
+die Überblicke geht, ebenso `EM4ME_UEBERBLICKE_UNERZEUGT`, weil der lokale Lauf
+diese Marke trägt. Die Überblicke prüft
+die Queue unabhängig davon in einem eigenen Schritt vor den Gates.
 
 **Die eine Ausnahme sind die erzeugten Überblicke.** Sie entstehen allein in
 der Queue, die sie vor den Gates frisch erzeugt; ein Arbeitsbereich erzeugt
@@ -2520,7 +2565,7 @@ steuern: Ein mechanischer Vorgang kann Ä7 auslösen (Umbenennung in einem
 | **Ä5 Main, Preload und Bau** | `src/main/**`, `scripts/build-*.js`, `package.json` (Feld `build`), `build/**` | Import-Graph-Ausschnitt plus `archive-build`, `build-version`, `auffang-ebene-main`, `spellcheck`, `bildmarke`, `release-hinweise`, `doku-pfade`, `datei-groessen`, `plattform-erosion`; Format und Lint | Smoke plus EXE-Smoke-Test |
 | **Ä6 Werkzeuge und Webseite** | `scripts/**` außer `build-*`, `web/**` außer `roadmap-zuordnung.json` und `inhalte/versionen/**` | Werkzeug- und Web-Wächter der berührten Familie plus `quellcode-export` (Positivliste), `doku-pfade` und `datei-groessen`; Format und Lint | keine; bei `scripts/web-bildschirmfotos.js` die Regressions-Spec `regression/4t-001829-bildschirmfoto-datei-zeile.spec.js` |
 | **Ä7 Geteilte Kern-Module** | `src/shared/**`, `src/renderer/index.html`, `src/demo/**` | **Voll-Suite unverändert** | Smoke plus alle Specs der berührten Funktionsbereiche |
-| **Ä8 Geänderte Prüffälle** | `test/unit/**/*.test.js`, `test/e2e/**/*.spec.js` | der geänderte Prüffall selbst plus `datei-groessen`, `aenderungsklassen`, `quellcode-export-listen` und `e2e-browser-rumpf`; Format und Lint; jede geänderte Prüfdatei unter `test/unit/` zusätzlich mit verschobener Uhr und, bei Editor-Bezug, mit erschöpftem Zerlege-Budget (Absatz „Geänderte Prüfdateien unter den Bedingungen der vollen Gates") | keine über die geänderte Spec hinaus |
+| **Ä8 Geänderte Prüffälle** | `test/unit/**/*.test.js`, `test/e2e/**/*.spec.js` | der geänderte Prüffall selbst plus `datei-groessen`, `aenderungsklassen`, `quellcode-export-listen` und `e2e-browser-rumpf`; Format und Lint; jede geänderte Prüfdatei unter `test/unit/` zusätzlich mit verschobener Uhr und, bei Editor-Bezug, mit erschöpftem Zerlege-Budget (Absatz „Geänderte Prüfdateien unter den Bedingungen der vollen Gates"), vor dem Commit einzeln mit `node scripts/pruefdatei-fahren.js <Prüfdatei>` | keine über die geänderte Spec hinaus |
 
 Den Ablauf-Anteil der Spalte «E2E» fährt eine Sitzung unter Windows nie am
 Bildschirm des Rechners, sondern auf dem abgeschirmten Weg der Tafel im
@@ -2747,6 +2792,28 @@ als sein eigener Ausschnitt. Die frühere Regel, die jede Änderung unter
 `test/` zurückfallen ließ, traf mit 137 von 248 Rückfällen der Erhebung
 genau den Vorgang, den die Konvention vorschreibt, nämlich Code-Änderung
 samt Regressionstest (Entscheidung des Product Owners vom 2026-08-14).
+
+**Ausnahme für die Klassen-Karte: eine reine Ergänzung um neue Dateien**
+(seit 4T-003377, Entscheidung der Steuerung vom 2026-12-23). Die Karte löst
+den Rückfall nicht aus, wenn sie gegenüber der Basis nur Einträge in Listen
+aufnimmt, die die Auswahl allein erweitern können (Ausschnitte, Datei-Listen,
+E2E-Specs, Muster einer Rückfall-Regel), jeder neue Eintrag ein Pfad ohne
+Muster-Zeichen ist, dessen Datei in derselben Änderung neu entsteht, und sich
+sonst höchstens die Begründungs-Texte (`grund`, `begruendung`, `hinweis`)
+ändern; dann laufen statt der vollen Gates die Prüfdateien der Karte im
+Ausschnitt mit (`KARTEN_PRUEFUNGEN` in `scripts/gate-karten-vergleich.js`),
+und das Protokoll nennt die neuen Einträge. Ob eine Datei neu ist, gilt gegen
+den Stand vor dem Lauf; der neue Pfad einer umbenannten Datei ist nicht neu.
+Ein Eintrag für eine bestehende Datei, auch eine im Lauf umbenannte,
+ein neuer Ausschluss oder ein neues Klassen-Muster (beide können eine neue
+Datei aus den vollen Gates in einen kleineren Ausschnitt verschieben), ein
+entfernter, verschobener oder umgestellter Eintrag, ein erster Eintrag in
+eine bisher leere Liste (eine leere Liste kann selbst den vollen Lauf
+auslösen, etwa ein leerer Ausschnitt oder leere Specs bei Pflicht-E2E), eine
+im Lauf entfernte Datei, jeder andere
+geänderte Wert, eine weitere geänderte Datei der Regel und ein nicht
+führbarer Vergleich (alte Karte unlesbar, git-Fehler, Nachhol-Runde der
+Queue mit zwei Basen) lassen es beim Rückfall.
 
 Ebenso zurück fällt eine Änderung unter `addon_examples/`. Die
 Beispiel-Erweiterung geht nicht in die Anwendung ein, ist aber zugleich
@@ -3041,7 +3108,9 @@ node scripts/test-windows-vm.js e2e
 
 Das Werkzeug fährt **die Gates `e2e` und `ausschnitt`**; ein anderes Gate, mehr als ein Gate und ein Aufruf ohne Gate enden vor dem ersten Schritt mit einer Meldung, weil Unit-Suite und Sammel-Gate am Rechner über `node scripts/gate-lauf.js` laufen. In der Maschine fällt dasselbe Kommando wie am Rechner, `node scripts/gate-lauf.js e2e`, in einer angemeldeten Windows-Sitzung, deren Fenster auf keinem Bildschirm des Rechners erscheinen. Vor jedem Lauf räumt das Werkzeug Arbeitsspeicher frei, setzt die Maschine auf einen Wiederherstellungspunkt zurück und kopiert den Arbeitsbaum hinein; das Protokoll nennt Rüstzeit («Ruestzeit bis zum ersten Gate»), Dauer des Gates und Wanduhr des Laufs. `--nur <muster>` ist der Diagnose-Weg wie beim Linux-Prüfstand: In der Maschine fällt dann `npm run test:e2e -- <muster>` statt des Gate-Wegs, ohne Sicherung der Rot-Belege. Seit dem 2026-11-25 ist der Schalter wiederholbar, je Muster ein eigenes `--nur`, etwa `node scripts/test-windows-vm.js e2e --nur test/e2e/smoke --nur tabelle.spec.js:42`; alle Muster laufen in einem Lauf und zahlen die Rüstzeit einmal. Jedes Muster wird einzeln gegen die Steuerzeichen von `cmd.exe` geprüft, und ein Muster mit Leerzeichen wird abgewiesen, weil die Muster mit Leerzeichen getrennt in die Maschine reisen.
 
-**Teil-Ablauf: das Gate `ausschnitt` in der Maschine** (seit dem 2026-11-25). `node scripts/test-windows-vm.js ausschnitt [--basis <ref>]` fährt den Ablauf-Anteil des Prüf-Ausschnitts eines Zweigs, nicht die ganze Suite. Der Rechner bestimmt die Ablauf-Prüfdateien mit derselben Auswahl wie `node scripts/gate-lauf.js ausschnitt`, also gegen dieselbe Basis und nach derselben Klassen-Karte; die Maschine fährt nur diese Dateien, und der Rechner nimmt den Bericht nach dem Rückweg in die Lauf-Spur auf. Zu den Dateien der Ablauf-Pflicht kommen die geänderten Ablauf-Prüfdateien des Zweigs hinzu: Sie stehen als Klasse Ä8 selbst im Ausschnitt, das Gate am Rechner fährt sie aber nie, und unter Windows liefen sie sonst erst im Voll-Lauf der Release-Strecke. Sie kommen aus dem Änderungs-Umfang gegen die Basis, deshalb auch dann, wenn eine Klasse mit voller Suite die Datei-Liste der Auswahl leert. Drei Fälle: Gibt es weder Ablauf-Pflicht noch geänderte Ablauf-Prüfdateien, endet das Werkzeug mit Rückgabewert 0, ohne die Maschine zu prüfen oder zu belegen. Sind die Dateien bekannt, fahren sie in der Maschine als `npm run test:e2e -- <dateien>` unter dem Maschinen-Gate `e2e-ausschnitt`. Ist die Ablauf-Pflicht nicht ermittelbar, trägt ein Dateiname ein Zeichen, das der Weg in die Maschine abweist, oder wäre die Liste länger als 7500 Zeichen, fährt die Maschine die volle Ablauf-Suite über den Gate-Weg; das Protokoll nennt den Grund. Die Grenze hält Abstand zur Kommandozeile von `cmd.exe` mit 8191 Zeichen, über die die Maschine das Kommando startet; alle Ablauf-Prüfdateien zusammen waren am 2026-11-25 rund 10 400 Zeichen lang. `--nur` und `--programmdatei` gelten nicht mit dem Teil-Ablauf, `--basis` allein mit ihm; lässt sich eine ausdrücklich genannte Basis nicht auflösen, bricht das Werkzeug mit Rückgabewert 2 ab, ohne die Maschine zu belegen, statt die volle Suite zu fahren. Weil der Teil-Ablauf in der Maschine am Gate-Weg vorbeiläuft, sichert der Rechner einen roten Bericht selbst unter `test-berichte/rot/` im Namensschema des Gate-Wegs. Die letzte Zeile des Laufs nennt das Kommando für den Nachweis am Rechner, `node scripts/gate-lauf.js ausschnitt` mit derselben Basis. Die Liste der Gates, die die Maschine annimmt, steht im Werkzeug, in `fahren.ps1` und in `lauf.ps1`; ein Prüffall hält ihren Gleichlauf fest.
+**Teil-Ablauf: das Gate `ausschnitt` in der Maschine** (seit dem 2026-11-25). `node scripts/test-windows-vm.js ausschnitt [--basis <ref>]` fährt den Ablauf-Anteil des Prüf-Ausschnitts eines Zweigs, nicht die ganze Suite. Der Rechner bestimmt die Ablauf-Prüfdateien mit derselben Auswahl wie `node scripts/gate-lauf.js ausschnitt`, also gegen dieselbe Basis und nach derselben Klassen-Karte; die Maschine fährt nur diese Dateien, und der Rechner nimmt den Bericht nach dem Rückweg in die Lauf-Spur auf. Zu den Dateien der Ablauf-Pflicht kommen die geänderten Ablauf-Prüfdateien des Zweigs hinzu: Sie stehen als Klasse Ä8 selbst im Ausschnitt, das Gate am Rechner fährt sie aber nie, und unter Windows liefen sie sonst erst im Voll-Lauf der Release-Strecke. Sie kommen aus dem Änderungs-Umfang gegen die Basis, deshalb auch dann, wenn eine Klasse mit voller Suite die Datei-Liste der Auswahl leert. Drei Fälle: Gibt es weder Ablauf-Pflicht noch geänderte Ablauf-Prüfdateien, endet das Werkzeug mit Rückgabewert 0, ohne die Maschine zu prüfen oder zu belegen. Sind die Dateien bekannt, fahren sie in der Maschine unter dem Maschinen-Gate `e2e-ausschnitt`; seit dem 2026-12-23 übergibt die Maschine sie als Datei-Liste, `npm run test:e2e -- --test-list test-berichte/ausschnitt-liste.txt .spec.js`, und nicht mehr als Argumente. Playwright liest ein Datei-Argument als regulären Ausdruck und prüft ihn unter Windows gegen den Pfad mit Rückstrichen und gegen die Datei-URL mit Prozent-kodierten Umlauten; eine Prüfdatei mit Umlaut im Namen traf so nie und fiel am 2026-12-04 ohne Meldung aus dem Lauf. Die Liste vergleicht wörtlich, je Zeile ein Pfad relativ zu `test/e2e`. Das Muster `.spec.js` hinter der Liste trifft jede Prüfdatei und schränkt nichts ein; es macht den Aufruf für den unveränderten Pflicht-Zugang als gezielten Lauf kenntlich. **Eine übergebene, aber nicht gefahrene Datei macht den Lauf rot:** Nach dem Rückweg vergleicht der Rechner die übergebenen Dateien mit denen des Berichts, unabhängig von Schrägstrich oder Rückstrich und von der Unicode-Form; fehlt eine, nennt er jede mit «uebergeben, aber nicht gefahren», endet mit einem Rückgabewert ungleich 0, auch wenn alle gefahrenen Fälle grün sind, und sichert den Bericht als Beleg. Fehlt der Bericht nach dem Rückweg oder ist er nicht auswertbar, ist der Teil-Ablauf ebenso rot, weil Playwright eine leere Auswahl über die Liste nicht selbst meldet. Ist die Ablauf-Pflicht nicht ermittelbar, trägt ein Dateiname ein Zeichen, das der Weg in die Maschine abweist, oder wäre die Liste länger als 7500 Zeichen, fährt die Maschine die volle Ablauf-Suite über den Gate-Weg; das Protokoll nennt den Grund. Die Grenze stammt aus der Zeit, als die Dateien als Argumente über die Kommandozeile von `cmd.exe` mit höchstens 8191 Zeichen reisten; seit der Datei-Liste trägt sie diesen Grund nicht mehr, bleibt aber bis zu ihrer Überprüfung stehen, weil ihr Rückfall die volle Suite und damit die sichere Richtung ist. Alle Ablauf-Prüfdateien zusammen waren am 2026-11-25 rund 10 400 Zeichen lang. `--nur` und `--programmdatei` gelten nicht mit dem Teil-Ablauf, `--basis` allein mit ihm; lässt sich eine ausdrücklich genannte Basis nicht auflösen, bricht das Werkzeug mit Rückgabewert 2 ab, ohne die Maschine zu belegen, statt die volle Suite zu fahren. Weil der Teil-Ablauf in der Maschine am Gate-Weg vorbeiläuft, sichert der Rechner einen roten Bericht selbst unter `test-berichte/rot/` im Namensschema des Gate-Wegs. Die letzte Zeile des Laufs nennt das Kommando für den Nachweis am Rechner, `node scripts/gate-lauf.js ausschnitt` mit derselben Basis. Die Liste der Gates, die die Maschine annimmt, steht im Werkzeug, in `fahren.ps1` und in `lauf.ps1`; ein Prüffall hält ihren Gleichlauf fest.
+
+**Nur-Muster werden zweimal geprüft** (seit dem 2026-12-23). `node scripts/test-windows-vm.js e2e --nur <muster>` bleibt ein Muster-Aufruf, und Playwright meldet ein Muster ohne Treffer nur, wenn der ganze Lauf leer bleibt. Das Werkzeug stellt deshalb die Lesart von Playwright am Rechner nach, bevor es die Maschine belegt: Trifft ein Muster keine Ablauf-Prüfdatei des Arbeitsbaums (versioniert oder neu und nicht von Git ignoriert; die Maschine bekommt den Arbeitsbaum), oder verfehlt es unter Windows eine Datei, die es dem Pfad nach meint, bricht es mit Rückgabewert 2 ab und nennt das Muster. Das zweite trifft jedes Muster mit Schrägstrich und Umlaut, etwa `funktionen/vor-und-zurück`; die Meldung nennt den Umweg, das Muster ohne den Teil ab dem Umlaut (`funktionen/vor-und-zur`) oder ohne Verzeichnis-Anteil (`vor-und-zurück`). Nach dem Rückweg muss jedes Muster mindestens eine Datei des Berichts treffen; sonst nennt das Werkzeug es mit «Muster ohne Treffer im Bericht» und endet mit einem Rückgabewert ungleich 0.
 
 **Zwei Wiederherstellungspunkte und Abschalten nach dem Lauf** (seit dem 2026-11-25, Entscheidung des Product Owners vom 2026-10-27, Empfehlung pauschal übernommen). Der Punkt «sauber» aus dem Aufsetzen kennt kein `node_modules`; ein Lauf von dort fährt in der Maschine `npm ci`, im Betrieb bis zu einer halben Stunde. Nach einem solchen Lauf mit erfolgreichem `npm ci` setzt das Werkzeug den zweiten Punkt «pakete»: dieselbe Maschine mit `node_modules`, ohne Auftrag, Protokoll, Marke, Kopie des Stands und Programmdatei des Laufs. Die Prüfsumme der `package-lock.json`, mit der er entstand, steht im Steckbrief der Maschine. Vor jedem Lauf vergleicht das Werkzeug sie mit der `package-lock.json` des Arbeitsbaums: Ist sie gleich, setzt es auf «pakete» zurück, und `npm ci` entfällt. Ist sie verschieden, fehlt der Punkt «pakete» oder scheitert das Zurücksetzen dorthin, setzt es auf «sauber» zurück. Das Protokoll nennt den gewählten Punkt samt Grund, «npm ci in der Maschine entfaellt», das neue Setzen von «pakete» und einen Befund, wenn es unterbleibt. Ein Aufsetzen oder Erneuern der Maschine schreibt den Steckbrief neu und verwirft damit den Punkt «pakete»; der nächste Lauf geht von «sauber» aus. Nach jedem Lauf, auch nach einem Abbruch, schaltet das Werkzeug die Maschine ab, damit sie keinen Arbeitsspeicher des Rechners belegt; die Zeile «Maschine nach dem Lauf abgeschaltet» sagt, ob es gelang. Ein gescheitertes Abschalten ist ein Befund und ändert den Rückgabewert nicht. Fehlt eine Vorbedingung, bleibt die Maschine unberührt und wird auch nicht abgeschaltet. `--sperr-zustand <belegt|frei|unbekannt>` erzwingt den Sperr-Zustand für einen Nachweis; ohne den Schalter liest das Werkzeug die Release-Sperre am Rechner und reicht sie als `EM4ME_RELEASE_SPERRE` in die Maschine, die den Ablage-Ort nicht erreicht, wie beim Container (Abschnitt «Linux-Prüfumgebung im Container», Absatz «Sperr-Zustand im Container»).
 

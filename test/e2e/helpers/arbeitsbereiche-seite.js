@@ -6,7 +6,7 @@
 'use strict';
 
 const { expect } = require('@playwright/test');
-const { hauptSenden } = require('./haupt-zugriff');
+const { fensterGriff, hauptSenden } = require('./haupt-zugriff');
 
 // Die Seite steht im System-Bereich einer Spalte. Ohne Spalten-Bindung, weil
 // die Seite in der aktiven Spalte entsteht und je Fenster höchstens einmal da
@@ -17,7 +17,7 @@ const SEITE = '.pane-system .workspaces-page';
  * Öffnet die Seite über den Kanal des Menüpunkts «Datei → Arbeitsbereiche →
  * Arbeitsbereiche verwalten…» und wartet, bis sie steht.
  *
- * Gesendet wird an das Fenster GENAU DIESER Seite (`app.browserWindow(page)`),
+ * Gesendet wird an das Fenster GENAU DIESER Seite (`fensterGriff(app, page)`),
  * nicht an `getAllWindows()[0]`: Mehrere Fälle legen Arbeitsbereiche mit eigenem
  * Fenster an, und ein Send an ein fremdes Fenster sähe aus wie eine kaputte
  * Oberfläche (Befund aus 4T-001753). Gepollt wird, weil ein Send vor dem Ende
@@ -30,7 +30,7 @@ const SEITE = '.pane-system .workspaces-page';
  */
 async function oeffneArbeitsbereicheSeite(app, page) {
   const seite = page.locator(SEITE);
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   await expect
     .poll(
       async () => {
@@ -61,7 +61,7 @@ async function oeffneArbeitsbereicheSeite(app, page) {
 async function paletteTreffer(app, page, text) {
   const modal = page.locator('#command-palette-modal');
   if (!(await modal.isVisible())) {
-    const fenster = await app.browserWindow(page);
+    const fenster = await fensterGriff(app, page);
     await hauptSenden(fenster, (w) => w.webContents.send('menu:openCommandPalette'));
     if (!(await modal.isVisible())) return -1;
   }

@@ -243,6 +243,12 @@ const SCHNITTSTELLE = [
     { position: 0, tabelle: TAB, datei: 'Kunden•part-00002.md', grund: 'ohneZuordnung' },
     'Nicht ausgeführt: Die Datei «Kunden•part-00002.md» gehört nach ihrem Namen zu dieser Tabelle, nach ihrem Dateikopf aber nicht. Bitte Name und Dateikopf dieser Datei in Übereinstimmung bringen. Es wurde nichts geändert.',
   ],
+  // 4T-003494: Der geteilten Tabelle fehlt eine Datei.
+  [
+    LAGEN.teilFehlt,
+    { position: 0, tabelle: TAB, datei: 'Kunden•part-00002.md' },
+    'Nicht ausgeführt: Von dieser Tabelle fehlt die Datei «Kunden•part-00002.md». Bitte legen Sie die Datei wieder in den Ordner der Tabelle; ist sie verloren, nennt das Handbuch unter «Aufteilung großer Datenbestände» den Ausweg. Es wurde nichts geändert.',
+  ],
   // 4T-003219: Zurücklesen vor dem Schreiben und die unlesbare Karteikarte.
   [
     LAGEN.karteikarteNichtLesbar,
@@ -371,6 +377,12 @@ const REGELWERK = [
     REGEL_LAGEN.teilPasstNicht,
     { feld: 'Ort', zieltabelle: 'Orte', datei: 'Orte•part-00002.md' },
     'Nicht ausgeführt: Die Datei «Orte•part-00002.md» gehört nach ihrem Namen zur Tabelle «Orte», nach ihrem Dateikopf aber nicht; diese Tabelle muss für die Änderung geprüft werden. Bitte Name und Dateikopf dieser Datei in Übereinstimmung bringen. Es wurde nichts geändert.',
+  ],
+  // 4T-003494: Der zu prüfenden Tabelle fehlt eine Datei.
+  [
+    REGEL_LAGEN.teilFehlt,
+    { feld: 'Ort', zieltabelle: 'Orte', datei: 'Orte•part-00002.md' },
+    'Nicht ausgeführt: Von der Tabelle «Orte» fehlt die Datei «Orte•part-00002.md»; diese Tabelle muss für die Änderung geprüft werden. Bitte legen Sie die Datei wieder in den Ordner der Tabelle; ist sie verloren, nennt das Handbuch unter «Aufteilung großer Datenbestände» den Ausweg. Es wurde nichts geändert.',
   ],
   [
     REGEL_LAGEN.katalogNichtBereit,

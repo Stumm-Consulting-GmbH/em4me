@@ -62,6 +62,7 @@ const {
 const { AENDERUNGSBELEGE } = require('../../shared/paket/paket-beschreibung.js');
 const { markierteDateien } = require('./table-catalog.js');
 const { dateienDerTabelle, relativerPfad } = require('./tabellen-dateien.js');
+const { KEIN_UTF8, istBearbeitbar } = require('../documents/text-bytes.js');
 
 /** Die Rollen einer Datei im Paket. */
 const PAKET_ROLLEN = Object.freeze({
@@ -97,6 +98,7 @@ const FEHLER = Object.freeze({
   positivListe: 'Eine Datei besteht die Positiv-Liste des Pakets nicht.',
   ausserhalb: 'Eine Datei liegt nicht im Bereich.',
   lesenFehlgeschlagen: 'Eine Datei ließ sich nicht lesen.',
+  [KEIN_UTF8]: 'Eine Text-Datei liegt nicht in UTF-8 vor.',
 });
 
 function fehler(code, angaben = {}) {
@@ -118,6 +120,19 @@ async function lies(fsp, pfad, kodierung) {
   } catch (err) {
     return { ok: false, grund: alsText(err) };
   }
+}
+
+// 4T-003456: Der Fehler zur ersten Text-Datei, die nicht in UTF-8 vorliegt, oder
+// null. Ihr Text trüge im Paket Ersatzzeichen statt der Umlaute. Nur ein Text
+// mit Ersatzzeichen wird dafür noch einmal als Bytes gelesen.
+async function ohneUtf8(fsp, wurzel, dateien) {
+  for (const { pfad, text } of dateien) {
+    if (typeof text !== 'string' || !text.includes('\uFFFD')) continue;
+    const roh = await lies(fsp, path.join(wurzel, pfad));
+    if (!roh.ok) return fehler('lesenFehlgeschlagen', { pfad });
+    if (!istBearbeitbar(Buffer.from(roh.daten))) return fehler(KEIN_UTF8, { pfad });
+  }
+  return null;
 }
 
 // Ein Eintrag mit absolutem und relativem Pfad, oder null außerhalb.
@@ -429,6 +444,9 @@ async function stellePaketZusammen({
       weitereDokumente += 1;
     }
   }
+
+  const fremd = await ohneUtf8(fsp, wurzel, dateien);
+  if (fremd) return fremd;
 
   return {
     ok: true,

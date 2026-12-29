@@ -175,4 +175,5 @@ export function dropTreeOp(tree, sourcePath, target, fromUnlinked = false) {
 export const SCHREIB_BAUSTEIN_KEYS = {
   busy: 'save.writeBusy',
   collision: 'save.writeCollision',
+  keinUtf8: 'save.notUtf8', // 4T-003456
 };

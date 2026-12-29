@@ -20,15 +20,12 @@
 
 const { escapeHtml } = require('./slug.js');
 const {
-  eventDiff,
   spanDiff,
-  eventMilestones,
-  nextOccurrence,
+  entryTimeDiff,
+  diffLineParts,
+  recurrenceInfo,
   EVENT_CATEGORIES,
-  EVENT_CATEGORY_COLORS,
   parseIsoDate,
-  addDaysIso,
-  eventIndexById,
 } = require('../events/events-core.js');
 const {
   parsePerspectiveEvents,
@@ -36,34 +33,41 @@ const {
   effectiveEventsView,
   EVENT_VIEWS,
 } = require('../events/events-fence.js');
+const { ganttRows, ganttAxis, ganttOffsets } = require('../events/events-views.js');
+const { EVENTS_LEGACY_VORGABE } = require('../events/events-legacy.js');
+// 4T-003289: kleine Bausteine (Kennzeichnung, Formular, Zeilen-Färbung).
 const {
-  upcomingEventOccurrences,
-  upcomingEventMilestones,
-  categoryCounts,
-  timelineGroups,
-  calendarDayMap,
-  ganttRows,
-  ganttAxis,
-  ganttOffsets,
-} = require('../events/events-views.js');
-// 4T-000514: Monats-Gitter des Journal-Kalenders (Wochenstart Montag) als
-// gemeinsame Kalender-Mathematik.
-const { monthGrid } = require('../journal-core.js');
+  notesHtml,
+  badgeHtml,
+  portableBadgeHtml,
+  buildAddFormHtml,
+  EDIT_TIP_HTML,
+  diffLineKind,
+  portableDiffLineHtml,
+  portableMilestoneHtml,
+  localTodayIso,
+  eventChipHtml,
+  countdownLabel,
+  composeMilestoneText,
+  resolveEventRef,
+  linkNumbersHtml,
+  ganttLinkCountHtml,
+} = require('./perspective-events-parts.js');
+// 4T-003286: Übersicht mit vier Kacheln.
+const {
+  buildEventsDashboardHtml,
+  DASHBOARD_MILESTONE_HORIZON,
+} = require('./perspective-events-dashboard.js');
+// 4T-003287: Monats- und Wochen-Kalender.
+const { buildEventsCalendarHtml } = require('./perspective-events-calendar.js');
+// 4T-003285: Zeitachse, mit Schalter 4 die bisherige Liste.
+const { buildEventsTimelineHtml } = require('./perspective-events-timeline.js');
 
 // Ober-Grenze der gerenderten Einträge (Muster MAX_RENDER_ROWS der
 // Datatable, dokumentierte Grenze statt virtuellem Scrolling): darüber
 // zeigt der Viewer nur Kopf und Hinweis; der Portable-Export schreibt
 // weiterhin alle Einträge.
 const MAX_EVENT_RENDER_ROWS = 1000;
-
-// Heutiges Datum als lokaler ISO-Tag (Kalendertag des Nutzers, bewusst
-// nicht UTC — der Stichtag der Differenz-Rechnung ist der Wandkalender).
-function localTodayIso() {
-  const d = new Date();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
 
 // --- Text-Komposition (gemeinsam für Viewer-Lokalisierung und Portable) -------------
 
@@ -74,33 +78,25 @@ function unitText(n, base, L) {
   return `${n} ${L(n === 1 ? `events.unit.${base}` : `events.unit.${base}s`)}`;
 }
 
-// Staffelungs-Zeilen der Referenz: Tage immer; Wochen-/Monats-/Jahres-
-// Staffel nur, wenn ihre Leit-Einheit größer null ist (vermeidet
-// "0 Jahre, 0 Monate, …"-Rauschen bei kurzen Differenzen).
-function composeDiffLines(diff, L) {
-  if (!diff || !diff.valid) return [];
-  const t = diff.tiers;
-  const lines = [unitText(t.days.days, 'day', L)];
-  if (t.weeks.weeks > 0) {
-    lines.push(`${unitText(t.weeks.weeks, 'week', L)}, ${unitText(t.weeks.days, 'day', L)}`);
-  }
-  if (t.months.months > 0) {
-    lines.push(
-      `${unitText(t.months.months, 'month', L)}, ${unitText(t.months.weeks, 'week', L)}, ` +
-        unitText(t.months.days, 'day', L),
-    );
-  }
-  if (t.years.years > 0) {
-    lines.push(
-      `${unitText(t.years.years, 'year', L)}, ${unitText(t.years.months, 'month', L)}, ` +
-        `${unitText(t.years.weeks, 'week', L)}, ${unitText(t.years.days, 'day', L)}`,
-    );
-  }
-  return lines;
+// Staffelungs-Zeilen; welche Anteile und Zeilen stehen, sagt diffLineParts im
+// Rechen-Kern (4T-003282), hier kommen nur die Worte dazu.
+function composeDiffLines(diff, L, legacy) {
+  return diffLineParts(diff, legacy).map((parts) => diffLineText(parts, L));
 }
 
-// Kompakte Spannen-Angabe (Zeitpunkt bis Ende): Jahres-Staffel ohne
-// Null-Anteile; ganz ohne Anteile bleibt "0 Tage".
+function diffLineText(parts, L) {
+  return parts.map(({ n, unit }) => unitText(n, unit, L)).join(', ');
+}
+
+// Spaltenkopf der Zeitdifferenz: Er nennt beide Bezüge, den Stichtag und das
+// Ende (4T-003282); mit Schalter 1 gilt nur der Stichtag, also der alte Text.
+function diffColumnKey(legacy) {
+  return legacy && legacy.spanDiff ? 'events.column.diff' : 'events.column.diffOrEnd';
+}
+
+// Kompakte Spannen-Angabe (Zeitpunkt bis Ende) des Dauer-Zusatzes, den seit
+// 4T-003282 nur noch Schalter 1 zeigt: Jahres-Staffel ohne Null-Anteile; ganz
+// ohne Anteile bleibt "0 Tage".
 function composeSpanText(span, L) {
   if (!span || !span.valid) return '';
   const t = span.tiers.years;
@@ -112,22 +108,28 @@ function composeSpanText(span, L) {
   return parts.join(', ');
 }
 
-function composeMilestoneText(milestone, L) {
-  return L(`events.milestone.${milestone.kind}`).replace('{n}', String(milestone.value));
-}
-
-// Wiederkehr-Zeile: nächstes Jahres-Vorkommen mit Countdown und Jahres-Nummer.
-function composeCountdownText(occ, L) {
-  if (!occ) return '';
-  const inText =
-    occ.inDays === 0
-      ? L('events.recurring.today')
-      : occ.inDays === 1
-        ? L('events.recurring.inDay')
-        : L('events.recurring.inDays').replace('{n}', String(occ.inDays));
-  const yearText =
-    occ.years > 0 ? ` · ${L('events.recurring.year').replace('{n}', String(occ.years))}` : '';
-  return `${occ.dateIso} · ${inText}${yearText}`;
+// Wiederkehr-Zeilen der Ende-Zelle (4T-003282): nächstes Vorkommen mit dem
+// dann erreichten Alter, Countdown bzw. «heute!» und ein nahes Jubiläum.
+// info kommt aus recurrenceInfo. Beim Ursprung in der Zukunft gibt es noch
+// kein Alter, deshalb steht dort nur der Tag.
+function composeRecurringLines(info, L) {
+  if (!info) return [];
+  const age = info.age > 0 ? ` ${L('events.recurring.age').replace('{n}', String(info.age))}` : '';
+  const lines = [
+    { kind: 'next', text: `${info.dateIso}${age}` },
+    {
+      kind: 'countdown',
+      text: info.inDays === 0 ? L('events.recurring.now') : countdownLabel(info.inDays, L),
+    },
+  ];
+  if (info.jubilee) {
+    const { value, inYears } = info.jubilee;
+    const key =
+      inYears === 1 ? 'events.recurring.jubileeInYear' : 'events.recurring.jubileeInYears';
+    const text = L(key).replace('{n}', String(value)).replace('{years}', String(inYears));
+    lines.push({ kind: 'jubilee', text });
+  }
+  return lines;
 }
 
 // --- Viewer-HTML ----------------------------------------------------------------------
@@ -167,53 +169,6 @@ function hintIconsHtml(codes) {
     .join('');
 }
 
-function notesHtml(notes) {
-  if (!notes) return '';
-  const lines = String(notes).split('\n').map(escapeHtml);
-  return `<div class="pev-notes">${lines.join('<br>')}</div>`;
-}
-
-// Kategorie-Badge: bekannte Werte lokalisieren über data-i18n
-// (events.category.<wert>); unbekannte Werte zeigen den Roh-Text (der
-// weiche Hinweis sitzt daneben).
-function badgeHtml(category) {
-  const cat = String(category || '').trim();
-  if (cat === '') return '';
-  const known = EVENT_CATEGORIES.includes(cat);
-  const i18n = known ? ` data-i18n="events.category.${cat}"` : '';
-  return `<span class="pev-badge" data-ev-cat="${escapeHtml(cat)}"${i18n}>${escapeHtml(cat)}</span>`;
-}
-
-// Anlage-Formularzeile (statisches Markup; Verhalten bindet der Editor).
-// Pflicht ist nur der Ereignis-Text, der Zeitpunkt fällt leer auf heute
-// (Referenz-Verhalten); Platzhalter und Titel lokalisiert der Renderer.
-function buildAddFormHtml() {
-  const dateField = (name) =>
-    `<span class="pev-form-date"><input type="text" class="pev-form-input pev-form-${name}" ` +
-    `data-i18n-placeholder="events.form.datePlaceholder" autocomplete="off" spellcheck="false">` +
-    `<button type="button" class="pev-form-pick" data-ev-pick="${name}" ` +
-    `data-i18n-title="events.form.pickDate" tabindex="-1" hidden>📅</button></span>`;
-  const options = ['<option value="" data-i18n="events.category.none"></option>'];
-  for (const cat of EVENT_CATEGORIES) {
-    options.push(`<option value="${cat}" data-i18n="events.category.${cat}">${cat}</option>`);
-  }
-  return (
-    '<div class="pev-add-form">' +
-    dateField('date') +
-    dateField('end') +
-    `<select class="pev-form-input pev-form-category">${options.join('')}</select>` +
-    '<input type="text" class="pev-form-input pev-form-text" ' +
-    'data-i18n-placeholder="events.form.textPlaceholder" autocomplete="off">' +
-    '<input type="text" class="pev-form-input pev-form-notes" ' +
-    'data-i18n-placeholder="events.form.notesPlaceholder" autocomplete="off">' +
-    '<label class="pev-form-recurring"><input type="checkbox" class="pev-form-recurring-box">' +
-    '<span data-i18n="events.form.recurring">recurring</span></label>' +
-    '<button type="button" class="pev-add-btn"><span aria-hidden="true">+</span> ' +
-    '<span data-i18n="events.form.add">add</span></button>' +
-    '</div>'
-  );
-}
-
 // Interaktive Ereignis-Tabelle: Struktur mit data-Attributen; die
 // Differenz-Spalte bleibt leer (events-view.js rechnet und lokalisiert
 // über den Container-Stichtag). Editier-Affordanzen sind immer im Markup
@@ -224,6 +179,7 @@ function buildAddFormHtml() {
 // gibt es in der Aggregations-Sicht nicht (Workshop-Punkt 5).
 function buildEventsTableHtml(model, opts = {}) {
   const aggregation = !!opts.aggregation;
+  const legacy = opts.legacy || EVENTS_LEGACY_VORGABE;
   const entries = model.entries || [];
   const truncated = entries.length > MAX_EVENT_RENDER_ROWS;
   // Titel-Fallback-Einträge (event-text leer, logischer Name greift)
@@ -246,7 +202,7 @@ function buildEventsTableHtml(model, opts = {}) {
     '<th class="pev-col-category" data-ev-sort="category" data-i18n="events.column.category">category</th>',
   );
   out.push('<th class="pev-col-text" data-ev-sort="text" data-i18n="events.column.text">text</th>');
-  out.push('<th class="pev-col-diff" data-i18n="events.column.diff">diff</th>');
+  out.push(`<th class="pev-col-diff" data-i18n="${diffColumnKey(legacy)}">diff</th>`);
   // Aktions-Spalte mit eigenem Kopf (PO-Befund C1: kopflose Spalte wirkte
   // wie ein Versehen); sichtbar nur in editierbaren Kontexten (CSS).
   if (!truncated) {
@@ -265,19 +221,17 @@ function buildEventsTableHtml(model, opts = {}) {
           ? ` data-ev-source="${escapeHtml(e.source.path)}" data-ev-mtime="${e.source.mtimeMs || 0}"`
           : '';
       out.push(`<tr class="${rowCls}" data-ev-row="${i}"${sourceAttr}>`);
-      // 4T-000516: Verknüpfungs-Indikator in der Zeitpunkt-Spalte (Referenz-
-      // Platzierung); die Aufklapp-Liste baut der Editor.
-      const linkCount = (e.predecessors || []).length + (e.successors || []).length;
-      const linkInd =
-        linkCount > 0
-          ? `<button type="button" class="pev-link-ind" data-i18n-title="events.link.indicator" tabindex="-1">⛓${linkCount}</button>`
-          : '';
+      // 4T-003290: getrennte Zahlen der Vorgänger und Nachfolger unter dem
+      // Zeitpunkt; mit Schalter 9 das bisherige Ketten-Zeichen neben dem Datum.
+      const links = linkNumbersHtml(entries, e, legacy);
       out.push(
-        `<td class="pev-cell pev-date">${escapeHtml(e.date)}${linkInd}${cellHints('date')}</td>`,
+        legacy.links
+          ? `<td class="pev-cell pev-date">${escapeHtml(e.date)}${links}${cellHints('date')}</td>`
+          : `<td class="pev-cell pev-date">${escapeHtml(e.date)}${cellHints('date')}${links}</td>`,
       );
       out.push(`<td class="pev-cell pev-end">${escapeHtml(e.end)}${cellHints('end')}</td>`);
       out.push(
-        `<td class="pev-cell pev-category">${badgeHtml(e.category)}${cellHints('category')}</td>`,
+        `<td class="pev-cell pev-category">${badgeHtml(e.category, legacy)}${cellHints('category')}</td>`,
       );
       const textCls = e.textFallback ? 'pev-text-main pev-text-fallback' : 'pev-text-main';
       const sourceLine =
@@ -292,8 +246,11 @@ function buildEventsTableHtml(model, opts = {}) {
         `<td class="pev-cell pev-diff" data-ev-date="${escapeHtml(e.date)}" ` +
           `data-ev-end="${escapeHtml(e.end)}"${e.recurring ? ' data-ev-recurring="x"' : ''}></td>`,
       );
-      const linkBtn =
-        '<button type="button" class="pev-link-btn" data-i18n-title="events.link.action" tabindex="-1">🔗</button>';
+      // Der Knopf «Verknüpfen» der Aktions-Spalte gehört zum bisherigen
+      // Auswahlfenster; ohne Schalter 9 pflegen die Dialoge der Bearbeitungszeile.
+      const linkBtn = legacy.links
+        ? '<button type="button" class="pev-link-btn" data-i18n-title="events.link.action" tabindex="-1">🔗</button>'
+        : '';
       if (aggregation) {
         out.push(
           '<td class="pev-cell pev-actions">' +
@@ -324,6 +281,7 @@ function buildEventsTableHtml(model, opts = {}) {
         `${entries.length} &gt; ${MAX_EVENT_RENDER_ROWS}</div>`,
     );
   } else if (!aggregation) {
+    if (entries.length > 0) out.push(EDIT_TIP_HTML);
     out.push(buildAddFormHtml());
   }
   return out.join('');
@@ -331,35 +289,15 @@ function buildEventsTableHtml(model, opts = {}) {
 
 // --- Zusatz-Ansichten (4T-000514) --------------------------------------------------------
 // Dashboard, Monats-/Wochen-Kalender und Timeline als reine HTML-Builder
-// über der gefilterten Index-Menge. L ist der Label-Resolver (Pipeline:
+// über der gefilterten Index-Menge; das Dashboard nimmt seit 4T-003286 alle
+// Einträge und nur mit Schalter 5 die gefilterten. L ist der Label-Resolver (Pipeline:
 // aufgeloeste Sprachdatei-Map aus markdown.js; Client: t()); lang steuert
 // die Intl-Monats-/Wochentags-Namen (Muster Kalender-Panel). Die Ansichten
 // sind reine Darstellung ohne Schreib-Logik; Ereignis-Chips tragen
 // data-ev-jump für den Sprung zur Tabellen-Zeile.
-
-function intlMonthLabel(lang, y, monthIndex) {
-  try {
-    return new Intl.DateTimeFormat(lang || 'de', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(Date.UTC(y, monthIndex, 15)));
-  } catch {
-    return `${y}-${String(monthIndex + 1).padStart(2, '0')}`;
-  }
-}
-
-function intlWeekdayLabel(lang, iso) {
-  const parts = parseIsoDate(iso);
-  if (!parts) return '';
-  try {
-    return new Intl.DateTimeFormat(lang || 'de', { weekday: 'short', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(parts.y, parts.m - 1, parts.d)),
-    );
-  } catch {
-    return iso;
-  }
-}
+// 4T-003286: Das Dashboard steht in perspective-events-dashboard.js.
+// 4T-003287: Der Kalender steht in perspective-events-calendar.js, Chip,
+// Monatsname und Stichtag in perspective-events-parts.js.
 
 // Ansichts-Umschalter (statisch, lokalisiert über data-i18n).
 function buildEventsViewBarHtml(effective) {
@@ -369,207 +307,6 @@ function buildEventsViewBarHtml(effective) {
       `<button type="button" class="pev-viewbtn${v === effective ? ' active' : ''}" ` +
         `data-ev-viewbtn="${v}" data-i18n="events.view.${v}">${v}</button>`,
     );
-  }
-  out.push('</div>');
-  return out.join('');
-}
-
-// Kompakter Ereignis-Chip (Sprung-Ziel data-ev-jump = Modell-Index).
-// opts.style trägt Inline-Positionen (4T-000722: Gantt-Balken und -Rauten
-// sitzen prozentual auf der Zeitachse), opts.title einen abweichenden
-// Titel — der Chip bleibt sonst in allen Ansichten derselbe, damit die
-// Kategorie-Farben und der Klick-Weg nur einmal existieren.
-function eventChipHtml(model, index, opts = {}) {
-  const e = model.entries[index];
-  if (!e) return '';
-  const cat = String(e.category || '').trim();
-  const catAttr = EVENT_CATEGORIES.includes(cat) ? ` data-ev-cat="${cat}"` : '';
-  const kindCls = opts.kind ? ` pev-chip-${opts.kind}` : '';
-  const label = opts.label != null ? opts.label : e.text || e.date;
-  const styleAttr = opts.style ? ` style="${escapeHtml(opts.style)}"` : '';
-  const title = opts.title != null ? opts.title : e.text || e.date;
-  return (
-    `<button type="button" class="pev-event-chip${kindCls}"${catAttr}${styleAttr} ` +
-    `data-ev-jump="${index}" title="${escapeHtml(title)}">${escapeHtml(label)}</button>`
-  );
-}
-
-function countdownLabel(inDays, L) {
-  if (inDays === 0) return L('events.recurring.today');
-  if (inDays === 1) return L('events.recurring.inDay');
-  return L('events.recurring.inDays').replace('{n}', String(inDays));
-}
-
-// Dashboard: anstehende Ereignisse, erreichte und nahende Meilensteine,
-// Kategorie-Statistik (Referenz-Umfang, Workshop-Punkt 7).
-const DASHBOARD_MILESTONE_HORIZON = 30;
-
-function buildEventsDashboardHtml(model, indices, { todayIso, L }) {
-  const today = todayIso || localTodayIso();
-  const upcoming = upcomingEventOccurrences(model.entries, indices, today, 10);
-  const milestones = upcomingEventMilestones(
-    model.entries,
-    indices,
-    today,
-    DASHBOARD_MILESTONE_HORIZON,
-  );
-  const cats = categoryCounts(model.entries, indices);
-  const out = ['<div class="pev-dashboard">'];
-
-  out.push('<div class="pev-dash-section">');
-  out.push(`<div class="pev-dash-title">${escapeHtml(L('events.dashboard.upcoming'))}</div>`);
-  if (upcoming.length === 0) {
-    out.push(`<div class="pev-dash-empty">${escapeHtml(L('events.dashboard.empty'))}</div>`);
-  }
-  for (const u of upcoming) {
-    out.push(
-      '<div class="pev-dash-item">' +
-        `<span class="pev-dash-date">${escapeHtml(u.dateIso)}</span>` +
-        eventChipHtml(model, u.index) +
-        `<span class="pev-dash-in">${escapeHtml(countdownLabel(u.inDays, L))}</span></div>`,
-    );
-  }
-  out.push('</div>');
-
-  out.push('<div class="pev-dash-section">');
-  out.push(`<div class="pev-dash-title">${escapeHtml(L('events.dashboard.milestones'))}</div>`);
-  if (milestones.length === 0) {
-    out.push(
-      `<div class="pev-dash-empty">${escapeHtml(
-        L('events.dashboard.noMilestones').replace('{n}', String(DASHBOARD_MILESTONE_HORIZON)),
-      )}</div>`,
-    );
-  }
-  for (const m of milestones) {
-    const when = m.inDays === 0 ? L('events.dashboard.reached') : countdownLabel(m.inDays, L);
-    out.push(
-      '<div class="pev-dash-item">' +
-        `<span class="pev-milestone-badge">★ ${escapeHtml(composeMilestoneText(m, L))}</span>` +
-        eventChipHtml(model, m.index) +
-        `<span class="pev-dash-in">${escapeHtml(when)}</span></div>`,
-    );
-  }
-  out.push('</div>');
-
-  out.push('<div class="pev-dash-section">');
-  out.push(`<div class="pev-dash-title">${escapeHtml(L('events.dashboard.categories'))}</div>`);
-  out.push('<div class="pev-dash-cats">');
-  for (const c of cats) {
-    const label =
-      c.category === '' ? L('events.category.none') : L(`events.category.${c.category}`);
-    const catAttr = EVENT_CATEGORIES.includes(c.category) ? ` data-ev-cat="${c.category}"` : '';
-    out.push(
-      `<span class="pev-dash-cat"><span class="pev-badge"${catAttr}>${escapeHtml(label)}</span>` +
-        `<span class="pev-dash-count">${c.count}</span></span>`,
-    );
-  }
-  out.push('</div></div>');
-
-  out.push('</div>');
-  return out.join('');
-}
-
-// Monats-/Wochen-Kalender: Raster mit Navigation und Heute-Zugriff;
-// Zeitspannen als durchlaufende Balken (kind start/mid/end).
-const CALENDAR_MAX_CHIPS = { month: 3, week: 8 };
-
-function buildEventsCalendarHtml(model, indices, { todayIso, anchorIso, mode, L, lang }) {
-  const today = todayIso || localTodayIso();
-  const anchor = parseIsoDate(anchorIso || today) ? anchorIso || today : today;
-  const anchorParts = parseIsoDate(anchor);
-  const isWeek = mode === 'week';
-  let dayRows;
-  let title;
-  if (isWeek) {
-    const weekday =
-      (new Date(Date.UTC(anchorParts.y, anchorParts.m - 1, anchorParts.d)).getUTCDay() + 6) % 7;
-    const monday = addDaysIso(anchor, -weekday);
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const iso = addDaysIso(monday, i);
-      days.push({ iso, day: Number(iso.slice(8, 10)), inMonth: true });
-    }
-    dayRows = [days];
-    title = `${monday} – ${addDaysIso(monday, 6)}`;
-  } else {
-    dayRows = monthGrid(anchorParts.y, anchorParts.m - 1).map((row) => row.days);
-    title = intlMonthLabel(lang, anchorParts.y, anchorParts.m - 1);
-  }
-  const first = dayRows[0][0].iso;
-  const last = dayRows[dayRows.length - 1][6].iso;
-  const byDay = calendarDayMap(model.entries, indices, first, last);
-  const maxChips = CALENDAR_MAX_CHIPS[isWeek ? 'week' : 'month'];
-
-  const prevTitle = L(isWeek ? 'events.cal.prevWeek' : 'calendar.prevMonth');
-  const nextTitle = L(isWeek ? 'events.cal.nextWeek' : 'calendar.nextMonth');
-  const out = [
-    `<div class="pev-calendar pev-cal-${isWeek ? 'week' : 'month'}" data-ev-cal-anchor="${escapeHtml(anchor)}">`,
-    '<div class="pev-cal-head">',
-    `<button type="button" class="pev-cal-nav pev-cal-prev" title="${escapeHtml(prevTitle)}">‹</button>`,
-    `<span class="pev-cal-title">${escapeHtml(title)}</span>`,
-    `<button type="button" class="pev-cal-nav pev-cal-next" title="${escapeHtml(nextTitle)}">›</button>`,
-    `<button type="button" class="pev-cal-nav pev-cal-today-btn">${escapeHtml(L('calendar.today'))}</button>`,
-    '</div>',
-    '<div class="pev-cal-grid">',
-  ];
-  for (const day of dayRows[0]) {
-    out.push(`<div class="pev-cal-weekday">${escapeHtml(intlWeekdayLabel(lang, day.iso))}</div>`);
-  }
-  for (const row of dayRows) {
-    for (const day of row) {
-      const cls = ['pev-cal-day'];
-      if (!day.inMonth) cls.push('pev-cal-out');
-      if (day.iso === today) cls.push('pev-cal-today');
-      out.push(`<div class="${cls.join(' ')}" data-ev-day="${day.iso}">`);
-      out.push(`<div class="pev-cal-num">${day.day}</div>`);
-      const hits = byDay.get(day.iso) || [];
-      hits.slice(0, maxChips).forEach((hit) => {
-        const showText = hit.kind === 'single' || hit.kind === 'start';
-        out.push(
-          eventChipHtml(model, hit.index, {
-            kind: hit.kind,
-            label: showText ? undefined : ' ',
-          }),
-        );
-      });
-      if (hits.length > maxChips) {
-        out.push(
-          `<div class="pev-cal-more">${escapeHtml(
-            L('events.cal.more').replace('{n}', String(hits.length - maxChips)),
-          )}</div>`,
-        );
-      }
-      out.push('</div>');
-    }
-  }
-  out.push('</div></div>');
-  return out.join('');
-}
-
-// Timeline: chronologische Band-Darstellung mit Jahres-/Monats-Gruppierung.
-function buildEventsTimelineHtml(model, indices, { L, lang }) {
-  const groups = timelineGroups(model.entries, indices);
-  const out = ['<div class="pev-timeline">'];
-  if (groups.length === 0) {
-    out.push(`<div class="pev-dash-empty">${escapeHtml(L('events.view.empty'))}</div>`);
-  }
-  for (const yearGroup of groups) {
-    out.push(`<div class="pev-tl-year">${yearGroup.year}</div>`);
-    for (const monthGroup of yearGroup.months) {
-      out.push(
-        `<div class="pev-tl-month">${escapeHtml(
-          intlMonthLabel(lang, yearGroup.year, monthGroup.monthIndex),
-        )}</div>`,
-      );
-      for (const item of monthGroup.items) {
-        out.push(
-          '<div class="pev-tl-item">' +
-            `<span class="pev-tl-date">${escapeHtml(item.dateIso)}</span>` +
-            eventChipHtml(model, item.index) +
-            '</div>',
-        );
-      }
-    }
   }
   out.push('</div>');
   return out.join('');
@@ -607,45 +344,42 @@ function pct(value) {
   return Math.round(value * 10000) / 10000;
 }
 
-// Verknüpfungs-Ziel auflösen: Art 1 über die kurze Kennung, Art 2 über
-// den logischen Datei-Namen (aggLinksOf in events-editor.js nutzt
-// dieselbe Zuordnung). Unauflösbare Bezüge liefern keine Linie.
-function ganttResolveRef(entries, ref) {
-  const byId = eventIndexById(entries, ref);
-  if (byId >= 0) return byId;
-  const name = String(ref == null ? '' : ref)
-    .trim()
-    .toLowerCase();
-  if (name === '') return -1;
-  return (entries || []).findIndex((e) => e.source && String(e.source.name).toLowerCase() === name);
-}
-
 // Label-Spalte einer Zeile: Text, Wiederkehr-Markierung, Meilenstein-Stern
 // (Texte im Titel, damit die Spalte schmal bleibt) und Verknüpfungs-Zähler.
-function ganttLabelHtml(model, row, todayIso, L) {
+function ganttLabelHtml(model, row, todayIso, L, legacy) {
   const e = model.entries[row.index];
   const textCls = e.textFallback ? 'pev-gantt-name pev-text-fallback' : 'pev-gantt-name';
   const name = e.text || e.date;
   // Titel auch am Namen: die Spalte kürzt lange Texte mit Auslassung.
   const bits = [`<span class="${textCls}" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`];
-  if (row.shifted) {
-    bits.push(
-      `<span class="pev-gantt-mark" title="${escapeHtml(L('events.gantt.recurring'))}">↻</span>`,
-    );
+  // 4T-003293: Gekennzeichnet ist jeder Wiederkehrende an seinem Ursprung;
+  // mit Schalter 10 wie bisher nur der auf das nächste Vorkommen verschobene.
+  if (row.recurring) {
+    const markKey = row.shifted ? 'events.gantt.recurring' : 'events.gantt.recurringOrigin';
+    bits.push(`<span class="pev-gantt-mark" title="${escapeHtml(L(markKey))}">↻</span>`);
   }
-  const milestones = eventMilestones(e.date, todayIso);
+  const { milestones } = entryTimeDiff(e, todayIso, legacy);
   if (milestones.length > 0) {
     const text = milestones.map((m) => composeMilestoneText(m, L)).join(' · ');
     bits.push(`<span class="pev-milestone-badge" title="${escapeHtml(text)}">★</span>`);
   }
-  const linkCount = (e.predecessors || []).length + (e.successors || []).length;
-  if (linkCount > 0) {
-    bits.push(
-      `<span class="pev-gantt-link-count" title="${escapeHtml(L('events.link.indicator'))}">` +
-        `⛓${linkCount}</span>`,
-    );
-  }
+  bits.push(ganttLinkCountHtml(model.entries, e, L, legacy));
   return `<div class="pev-gantt-label">${bits.join('')}</div>`;
+}
+
+// Position einer Zeile auf der Achse; ein offener Balken endet an der
+// Heute-Linie (4T-003293), damit setzen auch die Verbindungslinien dort an.
+function ganttRowOffsets(axis, row) {
+  return ganttOffsets(axis, row.startIso, row.endIso, { open: row.open });
+}
+
+// Hinweistext eines Balkens oder einer Raute: Name und Zeitraum; der offene
+// Balken nennt statt eines Endes «seit JJJJ-MM-TT» (4T-003293). Der Name kommt
+// aus dem Dokument und wird beim Einsetzen in das Attribut escaped.
+function ganttChipTitle(e, row, L) {
+  const name = e.text || e.date;
+  if (row.open) return `${name} · ${L('events.gantt.since').replace('{date}', row.startIso)}`;
+  return `${name} · ${row.endIso ? `${row.startIso} – ${row.endIso}` : row.startIso}`;
 }
 
 // Overlay über der Zeit-Fläche: Heute-Linie und Abhängigkeits-Linien vom
@@ -670,11 +404,11 @@ function ganttOverlayHtml(model, rows, axis, todayIso, L) {
   rows.forEach((row, i) => {
     const e = model.entries[row.index];
     for (const ref of e.predecessors || []) {
-      const predIndex = ganttResolveRef(model.entries, ref);
+      const predIndex = resolveEventRef(model.entries, ref);
       const predRow = rowByIndex.get(predIndex);
       if (predRow === undefined) continue;
-      const from = ganttOffsets(axis, rows[predRow].startIso, rows[predRow].endIso);
-      const to = ganttOffsets(axis, row.startIso, row.endIso);
+      const from = ganttRowOffsets(axis, rows[predRow]);
+      const to = ganttRowOffsets(axis, row);
       if (!from || !to) continue;
       parts.push(
         `<line class="pev-gantt-link" x1="${pct(from.leftPct + from.widthPct)}%" ` +
@@ -686,16 +420,23 @@ function ganttOverlayHtml(model, rows, axis, todayIso, L) {
   return `<svg class="pev-gantt-overlay" aria-hidden="true">${parts.join('')}</svg>`;
 }
 
-function buildEventsGanttHtml(model, indices, { todayIso, L, lang }) {
+// Ohne Angabe gilt wie in Tabelle und Kalender die Vorgabe der Schalter.
+function buildEventsGanttHtml(
+  model,
+  indices,
+  { todayIso, L, lang, legacy = EVENTS_LEGACY_VORGABE },
+) {
   const today = todayIso || localTodayIso();
-  const rows = ganttRows(model.entries, indices, today);
+  const rows = ganttRows(model.entries, indices, today, legacy);
   if (rows.length > MAX_EVENT_RENDER_ROWS) {
     return (
       `<div class="pev-gantt"><div class="pev-limit" data-ev-total="${rows.length}">` +
       `${rows.length} &gt; ${MAX_EVENT_RENDER_ROWS}</div></div>`
     );
   }
-  const axis = ganttAxis(rows);
+  // 4T-003293: Die Achse reicht mindestens bis heute; Schalter 10 lässt sie
+  // wie bisher mit dem letzten Eintrag enden.
+  const axis = ganttAxis(rows, legacy.gantt ? null : today);
   if (!axis) {
     return `<div class="pev-gantt"><div class="pev-dash-empty">${escapeHtml(
       L('events.view.empty'),
@@ -716,21 +457,21 @@ function buildEventsGanttHtml(model, indices, { todayIso, L, lang }) {
   out.push('<div class="pev-gantt-body">');
   for (const row of rows) {
     const e = model.entries[row.index];
-    const off = ganttOffsets(axis, row.startIso, row.endIso);
+    const off = ganttRowOffsets(axis, row);
     if (!off) continue;
-    const range = row.endIso ? `${row.startIso} – ${row.endIso}` : row.startIso;
     const style =
       row.kind === 'bar'
         ? `left: ${off.leftPct}%; width: ${off.widthPct}%`
         : `left: ${pct(off.leftPct + off.widthPct / 2)}%`;
     out.push('<div class="pev-gantt-row">');
-    out.push(ganttLabelHtml(model, row, today, L));
+    out.push(ganttLabelHtml(model, row, today, L, legacy));
     out.push('<div class="pev-gantt-track">');
     out.push(
       eventChipHtml(model, row.index, {
         kind: row.kind === 'bar' ? 'gantt-bar' : 'gantt-point',
+        cls: row.open ? 'pev-chip-gantt-open' : '',
         label: ' ',
-        title: `${e.text || e.date} · ${range}`,
+        title: ganttChipTitle(e, row, L),
         style,
       }),
     );
@@ -748,6 +489,9 @@ function buildEventsGanttHtml(model, indices, { todayIso, L, lang }) {
 // wirksame Ansicht kommt aus der view:-Direktive; der Client baut die
 // Zusatz-Ansichten bei Filter-/Navigations-Aenderungen mit t() neu
 // (events-editor.js), die Pipeline liefert den initialen Stand.
+// 4T-003294 (Epic 3E-000504): opts.legacy ist der Stand der Schalter
+// «Bisheriges Verhalten» (src/shared/events/events-legacy.js); die
+// Bau-Funktionen der Ansichten bekommen ihn neben dem Stichtag.
 function renderPerspectiveEventsViewer(content, opts = {}) {
   const model = parsePerspectiveEvents(content);
   if (model.errors.length > 0) return buildEventsErrorsHtml(model.errors);
@@ -764,7 +508,8 @@ function renderPerspectiveEventsViewer(content, opts = {}) {
   const effective = effectiveEventsView(model);
   const todayIso = opts.todayIso || localTodayIso();
   const allIndices = model.entries.map((_, i) => i);
-  const viewOpts = { todayIso, L, lang: opts.lang || 'de' };
+  const legacy = opts.legacy || EVENTS_LEGACY_VORGABE;
+  const viewOpts = { todayIso, L, lang: opts.lang || 'de', legacy };
   const out = [buildEventsViewBarHtml(effective)];
   out.push(`<div class="pev-display" data-ev-display="${effective}">`);
   if (effective === 'dashboard') {
@@ -776,7 +521,7 @@ function renderPerspectiveEventsViewer(content, opts = {}) {
   } else if (effective === 'gantt') {
     out.push(buildEventsGanttHtml(model, allIndices, viewOpts));
   } else {
-    out.push(buildEventsTableHtml(model));
+    out.push(buildEventsTableHtml(model, { legacy }));
   }
   out.push('</div>');
   return out.join('');
@@ -788,10 +533,12 @@ function renderPerspectiveEventsViewer(content, opts = {}) {
 // (PO-Festlegung 2026-07-15: Art 1 mit Staffelung zum Export-Stichtag;
 // Art 2 und Struktur-Fehler bleiben unverändert -> null). labels ist die
 // von markdown.js aufgelöste Key->Text-Map (Fallback ist der Key).
+// 4T-003294: opts.legacy trägt auch hier den Stand der Schalter.
 function convertPerspectiveEventsBlockToHtml(content, opts = {}) {
   const model = parsePerspectiveEvents(content);
   if (model.errors.length > 0 || model.query !== null) return null;
   const todayIso = opts.todayIso || localTodayIso();
+  const legacy = opts.legacy || EVENTS_LEGACY_VORGABE;
   const labels = opts.labels || {};
   const L = (key) => (typeof labels[key] === 'string' ? labels[key] : key);
   const th = (key) => `<th scope="col" style="text-align: left;">${escapeHtml(L(key))}</th>`;
@@ -801,35 +548,20 @@ function convertPerspectiveEventsBlockToHtml(content, opts = {}) {
   out.push(th('events.column.end'));
   out.push(th('events.column.category'));
   out.push(th('events.column.text'));
-  out.push(th('events.column.diff'));
+  out.push(th(diffColumnKey(legacy)));
   out.push('</tr></thead>');
   if ((model.entries || []).length > 0) {
     out.push('<tbody>');
     for (const e of model.entries) {
       out.push('<tr>');
       out.push(`<td>${escapeHtml(e.date)}</td>`);
-      // Ende-Zelle mit kompakter Dauer-Angabe (wie die interaktive Sicht).
-      let endInner = escapeHtml(e.end);
-      const span = e.date && e.end ? spanDiff(e.date, e.end) : null;
-      if (span && span.valid && !span.invalidOrder) {
-        endInner +=
-          `<br><span style="opacity: 0.7; font-size: 0.85em;">` +
-          `${escapeHtml(L('events.span.label'))}: ${escapeHtml(composeSpanText(span, L))}</span>`;
-      }
-      out.push(`<td>${endInner}</td>`);
-      // Kategorie-Badge mit fester Hell-Farbzuordnung (Inline-Styles; das
-      // Export-Dokument hat kein Theme — Hell ist die neutrale Lesefarbe).
-      const cat = String(e.category || '').trim();
-      if (cat !== '' && EVENT_CATEGORY_COLORS[cat]) {
-        const c = EVENT_CATEGORY_COLORS[cat].light;
-        out.push(
-          `<td><span style="background-color: ${c.bg}; color: ${c.fg}; ` +
-            'border-radius: 0.7em; padding: 0.1em 0.6em; font-size: 0.85em; white-space: nowrap;">' +
-            `${escapeHtml(L(`events.category.${cat}`))}</span></td>`,
-        );
-      } else {
-        out.push(`<td>${escapeHtml(cat)}</td>`);
-      }
+      // Ende-Zelle mit Wiederkehr-Zeilen und Dauer-Zusatz wie die interaktive
+      // Sicht.
+      const endLines = eventEndLines(e, todayIso, L, legacy).map(
+        ({ text }) => `<span style="opacity: 0.7; font-size: 0.85em;">${escapeHtml(text)}</span>`,
+      );
+      out.push(`<td>${[escapeHtml(e.end), ...endLines].filter(Boolean).join('<br>')}</td>`);
+      out.push(`<td>${portableBadgeHtml(e.category, L, legacy)}</td>`);
       let textInner = escapeHtml(e.text);
       if (e.notes) {
         textInner += `<br><span style="opacity: 0.7; font-size: 0.85em;">${escapeHtml(
@@ -837,7 +569,7 @@ function convertPerspectiveEventsBlockToHtml(content, opts = {}) {
         ).replace(/\n/g, '<br>')}</span>`;
       }
       out.push(`<td>${textInner}</td>`);
-      out.push(`<td>${portableDiffCellHtml(e, todayIso, L)}</td>`);
+      out.push(`<td>${portableDiffCellHtml(e, todayIso, L, legacy)}</td>`);
       out.push('</tr>');
     }
     out.push('</tbody>');
@@ -846,35 +578,43 @@ function convertPerspectiveEventsBlockToHtml(content, opts = {}) {
   return out.join('');
 }
 
-function portableDiffCellHtml(entry, todayIso, L) {
-  const diff = eventDiff(entry.date, todayIso);
-  if (!diff.valid) return '';
-  const parts = [];
-  const dirKey =
-    diff.direction === 'past'
-      ? 'events.diff.past'
-      : diff.direction === 'future'
-        ? 'events.diff.future'
-        : 'events.diff.today';
-  parts.push(`<span style="opacity: 0.7;">${escapeHtml(L(dirKey))}</span>`);
-  if (diff.direction !== 'today') {
-    for (const line of composeDiffLines(diff, L)) parts.push(escapeHtml(line));
+// Inhalt der Differenz-Zelle für Anzeige und Export: Richtung nur beim Abstand
+// zum Stichtag (eine Spanne hat keine), Staffelungs-Zeilen mit ihrer Art
+// (4T-003289, diffLineKind), Meilensteine.
+function eventDiffContent(entry, todayIso, L, legacy = EVENTS_LEGACY_VORGABE) {
+  const content = entryTimeDiff(entry, todayIso, legacy);
+  const { isSpan, diff, milestones } = content;
+  if (!diff.valid) return { direction: '', lines: [], milestones: [] };
+  const rows = !isSpan && diff.direction === 'today' ? [] : diffLineParts(diff, legacy);
+  return {
+    direction: isSpan ? '' : L(`events.diff.${diff.direction}`),
+    lines: rows.map((parts) => ({
+      text: diffLineText(parts, L),
+      kind: diffLineKind(parts, content, legacy),
+    })),
+    milestones: milestones.map((m) => `★ ${composeMilestoneText(m, L)}`),
+  };
+}
+
+// Zusatz-Zeilen der Ende-Zelle für Anzeige und Export: die Wiederkehr und, nur
+// mit Schalter 1, die Dauer.
+function eventEndLines(entry, todayIso, L, legacy = EVENTS_LEGACY_VORGABE) {
+  const lines = composeRecurringLines(recurrenceInfo(entry, todayIso, legacy), L);
+  const span = legacy.spanDiff ? spanDiff(entry.date, entry.end) : null;
+  if (span && span.valid && !span.invalidOrder) {
+    lines.push({ kind: 'span', text: `${L('events.span.label')}: ${composeSpanText(span, L)}` });
   }
-  for (const m of eventMilestones(entry.date, todayIso)) {
-    parts.push(
-      '<span style="background-color: #fff3cd; color: #7a5c00; border-radius: 0.7em; ' +
-        `padding: 0 0.5em;">★ ${escapeHtml(composeMilestoneText(m, L))}</span>`,
-    );
+  return lines;
+}
+
+function portableDiffCellHtml(entry, todayIso, L, legacy) {
+  const content = eventDiffContent(entry, todayIso, L, legacy);
+  const parts = content.lines.map(portableDiffLineHtml);
+  if (content.direction !== '') {
+    parts.unshift(`<span style="opacity: 0.7;">${escapeHtml(content.direction)}</span>`);
   }
-  if (entry.recurring) {
-    const occ = nextOccurrence(entry.date, todayIso);
-    if (occ) {
-      parts.push(
-        `<span style="opacity: 0.7;">${escapeHtml(L('events.recurring.label'))}: ` +
-          `${escapeHtml(composeCountdownText(occ, L))}</span>`,
-      );
-    }
-  }
+  for (const text of content.milestones) parts.push(portableMilestoneHtml(text, legacy));
+  if (parts.length === 0) return '';
   return `<span style="font-size: 0.85em; white-space: nowrap;">${parts.join('<br>')}</span>`;
 }
 
@@ -886,6 +626,7 @@ const PORTABLE_EVENT_LABEL_KEYS = [
   'events.column.category',
   'events.column.text',
   'events.column.diff',
+  'events.column.diffOrEnd',
   'events.span.label',
   'events.diff.past',
   'events.diff.future',
@@ -903,15 +644,18 @@ const PORTABLE_EVENT_LABEL_KEYS = [
   'events.milestone.months',
   'events.milestone.years',
   'events.milestone.jubilee',
-  'events.recurring.label',
   'events.recurring.today',
   'events.recurring.inDay',
   'events.recurring.inDays',
-  'events.recurring.year',
+  'events.recurring.now',
+  'events.recurring.age',
+  'events.recurring.jubileeInYear',
+  'events.recurring.jubileeInYears',
   ...EVENT_CATEGORIES.map((c) => `events.category.${c}`),
   // 4T-000514: Zusatz-Ansichten (Pipeline-seitige Lokalisierung; der Client
   // baut mit t() neu). calendar.* sind die bestehenden Kalender-Keys.
   'events.category.none',
+  'events.category.noneBadge',
   'events.view.empty',
   'events.dashboard.upcoming',
   'events.dashboard.milestones',
@@ -919,16 +663,56 @@ const PORTABLE_EVENT_LABEL_KEYS = [
   'events.dashboard.categories',
   'events.dashboard.empty',
   'events.dashboard.noMilestones',
+  // 4T-003286: Kacheln der Übersicht.
+  'events.dashboard.card.upcoming',
+  'events.dashboard.card.recent',
+  'events.dashboard.card.stats',
+  'events.dashboard.group.today',
+  'events.dashboard.group.week',
+  'events.dashboard.group.month',
+  'events.dashboard.group.later',
+  'events.dashboard.tomorrow',
+  'events.dashboard.yesterday',
+  'events.dashboard.daysAgo',
+  'events.dashboard.ageShort',
+  'events.dashboard.birthday',
+  'events.dashboard.anniversary',
+  'events.dashboard.inYear',
+  'events.dashboard.inYears',
+  'events.dashboard.emptyUpcoming',
+  'events.dashboard.emptyRecent',
+  'events.dashboard.emptyMilestones',
+  'events.dashboard.emptyStats',
+  'events.dashboard.total',
+  'events.dashboard.totalOne',
+  'events.dashboard.oldest',
+  'events.dashboard.next',
   'events.cal.prevWeek',
   'events.cal.nextWeek',
   'events.cal.more',
+  // 4T-003287: Kalenderwoche, «+n» der Punkte und das Tagesfenster.
+  'events.cal.weekTitle',
+  'events.cal.moreDots',
+  'events.day.open',
   'calendar.today',
   'calendar.prevMonth',
   'calendar.nextMonth',
+  // 4T-003285: Kopf und Leer-Text der Zeitachse.
+  'events.timeline.earlier',
+  'events.timeline.later',
+  'events.timeline.zoom',
+  'events.timeline.months',
+  'events.timeline.empty',
   // 4T-000722: Gantt-Ansicht (Wiederkehr-Markierung und Verknüpfungs-Zähler;
   // Heute-Linie und Meilenstein-Texte nutzen die Keys darüber).
   'events.gantt.recurring',
+  // 4T-003293: Kennzeichnung am Ursprungs-Datum und «seit» des offenen Balkens.
+  'events.gantt.recurringOrigin',
+  'events.gantt.since',
   'events.link.indicator',
+  // 4T-003290: Kopf des Hinweistexts an den getrennten Zahlen.
+  'events.link.tipPredecessors',
+  'events.link.tipSuccessors',
 ];
 
 module.exports = {
@@ -940,7 +724,9 @@ module.exports = {
   composeDiffLines,
   composeSpanText,
   composeMilestoneText,
-  composeCountdownText,
+  composeRecurringLines,
+  eventDiffContent,
+  eventEndLines,
   // 4T-000514: Zusatz-Ansichten (Client-Neubau in events-editor.js).
   buildEventsTableHtml,
   buildEventsViewBarHtml,

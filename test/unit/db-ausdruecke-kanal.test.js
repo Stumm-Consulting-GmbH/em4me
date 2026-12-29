@@ -19,6 +19,7 @@ import { registerDatabaseIpc } from '../../src/main/ipc/database.js';
 import { datenbankBruecke } from '../../src/main/preload-datenbank.js';
 import { backlinksFor, releaseRoot, rootForActiveFile } from '../../src/main/backlinks.js';
 import { clearCaches } from '../../src/main/index/record-table-read.js';
+import { bisIndexSteht } from './index-warte-helfer.js';
 
 const require_ = createRequire(import.meta.url);
 const { vergissAlleDefinitionen } = require_('../../src/main/index/datensatz-erfassung.js');
@@ -104,10 +105,7 @@ async function bereich() {
   fs.writeFileSync(loans, LOANS, 'utf8');
   let ergebnis = backlinksFor(loans);
   openRoots.add(rootForActiveFile(loans));
-  for (let i = 0; i < 500 && ergebnis.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    ergebnis = backlinksFor(loans);
-  }
+  ergebnis = await bisIndexSteht(ergebnis, () => backlinksFor(loans));
   expect(ergebnis.status).toBe('ready');
   return rootForActiveFile(loans);
 }

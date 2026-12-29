@@ -9,7 +9,8 @@
 // Antwort-Form der Schreib-Kanäle: `{ ok: true, … }` oder
 // `{ ok: false, error, code? }`. `code` nennt den Ausgang des gemeinsamen
 // Schreibers (`busy`, `collision`, `defekt`); Kanäle ohne `code` (Regal) tragen
-// dieselbe Kennung in `error`. Eine geworfene Ausnahme kommt hier als fehlende
+// dieselbe Kennung in `error`. Das Regal lehnt außerdem fachlich ab, ohne einen
+// Schreib-Versuch; auch diese Kennungen stehen in `error`. Eine geworfene Ausnahme kommt hier als fehlende
 // Antwort an.
 'use strict';
 
@@ -22,6 +23,21 @@ const GRUND_KEYS = {
   collision: 'save.writeCollision',
   defekt: 'save.writeDefect',
   suspended: 'save.writeDefect',
+  // 4T-003456: Eine Begleitdatei schreibt nur die Anwendung, in UTF-8; andere
+  // Bytes darin heißen, dass sie beschädigt ist.
+  keinUtf8: 'save.writeDefect',
+  // 4T-003268: Der Bereich hat gewechselt, bevor geschrieben wurde; am
+  // Schreiben ist nichts gescheitert.
+  'area-changed': 'sidebarVariants.areaChanged',
+  // Fachliche Ablehnungen der Regal-Zuordnung (src/main/books/shelves.js): Am
+  // Schreiben ist nichts gescheitert, der allgemeine Grund wäre falsch.
+  'not-a-book': 'shelfView.rejectedNotABook',
+  'unknown-dir': 'shelfView.rejectedFolderMissing',
+  'duplicate-book': 'shelfView.rejectedDuplicate',
+  'unknown-book': 'shelfView.rejectedNotInShelf',
+  'no-shelf': 'shelfView.noShelf',
+  invalid: 'shelf.invalidSettingsMessage',
+  'invalid-name': 'shelf.createInvalidNameMessage',
 };
 
 // Gelungen ist nur eine vorhandene Antwort ohne `ok: false`.

@@ -116,6 +116,7 @@ describe('realer Aufbau: eine Prüfdatei lässt einen gehaltenen Index stehen', 
     const alsUrl = (p) => JSON.stringify(p.split(path.sep).join('/'));
     const backlinks = alsUrl(path.join(WURZEL, 'src', 'main', 'backlinks.js'));
     const helfer = alsUrl(path.join(WURZEL, 'test', 'unit', 'index-abbau-helfer.js'));
+    const warten = alsUrl(path.join(WURZEL, 'test', 'unit', 'index-warte-helfer.js'));
     const kopf = (zusatz) =>
       [
         "import { it, expect, afterAll } from 'vitest';",
@@ -123,17 +124,14 @@ describe('realer Aufbau: eine Prüfdatei lässt einen gehaltenen Index stehen', 
         "import os from 'node:os';",
         "import path from 'node:path';",
         `import { backlinksFor, releaseRoot, rootForActiveFile } from ${backlinks};`,
+        `import { bisIndexSteht } from ${warten};`,
         ...zusatz,
         "const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), 'em4me-index-probe-bereich-'));",
         "const datei = path.join(wurzel, 'a.md');",
         "fs.writeFileSync(datei, '# A\\n');",
         "it('baut einen gehaltenen Index auf', async () => {",
-        "  backlinksFor(datei, 'probe:1');",
-        '  for (let i = 0; i < 200; i++) {',
-        "    if (backlinksFor(datei, 'probe:1').status === 'ready') break;",
-        '    await new Promise((r) => setTimeout(r, 25));',
-        '  }',
-        "  expect(backlinksFor(datei, 'probe:1').status).toBe('ready');",
+        "  const frage = () => backlinksFor(datei, 'probe:1');",
+        "  expect((await bisIndexSteht(frage(), frage)).status).toBe('ready');",
         '});',
       ].join('\n');
     fs.writeFileSync(

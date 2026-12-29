@@ -26,7 +26,7 @@ const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp, warteAufRendererBereit } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
-const { hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
+const { fensterGriff, hauptSenden, hauptLesen } = require('../helpers/haupt-zugriff');
 
 const BASIS = path.resolve(__dirname, '..', '..', 'fixtures', 'smoke', 'basis.md');
 
@@ -78,7 +78,7 @@ function capturedMenuLabels(app) {
 }
 
 // 4T-001738: Der Menü-Eintrag «Neues Fenster» aus dem Fenster GENAU DIESER
-// Seite heraus. Gesendet wird über `app.browserWindow(page)` und nicht über
+// Seite heraus. Gesendet wird über `fensterGriff(app, page)` und nicht über
 // einen Index in getAllWindows(), weil die Applikation danach zwei Fenster hat
 // und der Absender die Applikation des neuen Fensters bestimmt (E5).
 // 4T-001948: Vorher steht das Warten auf die Renderer-Bereitschaft der Seite,
@@ -86,7 +86,7 @@ function capturedMenuLabels(app) {
 // puffert; Begründung und Messung am Helfer warteAufRendererBereit.
 async function neuesFensterAusMenue(app, page) {
   await warteAufRendererBereit(page);
-  const fenster = await app.browserWindow(page);
+  const fenster = await fensterGriff(app, page);
   await hauptSenden(fenster, (w) => w.webContents.send('menu:newWindow'));
 }
 
@@ -271,7 +271,7 @@ test.describe('LA-04: Menüpunkt «Neues Fenster» (4T-001738)', () => {
       // AK7: Das neue Fenster ist ein vollwertiges Mitglied der Applikation —
       // ein Reiter lässt sich hineinbewegen (derselbe Kanal, den das
       // Reiter-Kontextmenü benutzt).
-      const zielFenster = await app.browserWindow(page2);
+      const zielFenster = await fensterGriff(app, page2);
       const zielId = await hauptLesen(zielFenster, (w) => w.webContents.id);
       const transfer = await page.evaluate(
         ({ id, p }) => window.api.appendTabToWindow(id, { path: p, content: '', dirty: false }),

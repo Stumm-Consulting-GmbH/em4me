@@ -412,8 +412,12 @@ describe('Outgoing-Links und Snippets (panels/panel-outgoing.js)', () => {
 
 describe('Navigation und Persistenz-Logik (views/)', () => {
   // R3-06 (4T-000186): Anker-Normalisierung.
-  it('normalizedAnchorId slugifiziert Headings und strippt ^ bei Block-IDs', () => {
-    expect(anchorNav.normalizedAnchorId('Mein Abschnitt')).toBe('mein-abschnitt');
+  // 4T-003267: Überschriften als Kandidaten, erst wörtlich, dann der Slug.
+  it('normalizedAnchorId gibt Kandidaten für Headings und strippt ^ bei Block-IDs', () => {
+    expect(anchorNav.normalizedAnchorId('Mein Abschnitt')).toEqual([
+      { ueberschrift: 'Mein Abschnitt' },
+      'mein-abschnitt',
+    ]);
     expect(anchorNav.normalizedAnchorId('^block-42')).toBe('block-42');
     expect(anchorNav.normalizedAnchorId('  ')).toBe('');
   });

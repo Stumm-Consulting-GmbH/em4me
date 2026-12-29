@@ -43,6 +43,7 @@ const regelKennung = inhaltsKennung((regel) => {
 const { splitAreaLink } = require('../../shared/area-link-syntax');
 // 4T-003181: eine geteilte Vorlage ganz und ohne Zuordnungs-Zeile lesen.
 const { leseEigenstaendig } = require('../documents/eigenstaendiger-text');
+const { KEIN_UTF8, istBearbeitbar } = require('../documents/text-bytes');
 
 // 4T-002649: Grenzen der globalen Konfiguration. Pfad-Länge wie die Kanäle des
 // Workflow-Ordners; die Zahl der Regeln liegt weit über jedem Hand-Bestand.
@@ -225,7 +226,11 @@ function registerTemplatesIpc(handle, deps) {
         }
         return { ok: true, path: abs, content: ganz.text };
       }
-      const raw = await fs.readFile(abs, 'utf8');
+      // 4T-003456 (Story 4S-001314): Aus einer Vorlage, die nicht in UTF-8
+      // vorliegt, entsteht keine Datei; ihr Text trüge Ersatzzeichen hinein.
+      const bytes = await fs.readFile(abs);
+      if (!istBearbeitbar(bytes)) return { ok: false, error: KEIN_UTF8 };
+      const raw = bytes.toString('utf8');
       return { ok: true, path: abs, content: raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err) };

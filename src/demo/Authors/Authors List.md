@@ -16,4 +16,4 @@ SORT name
 
 Click the column **Record** of a row to open the author in the form of the table. There, **Open card** leads to the card itself, and the command **Open in form** in the command palette leads back from the card to the form. A click on an author anywhere else, on a search result, on a record in a query or on a reference, opens the card directly.
 
-New authors are not created here, because a card index creates its records with **New card** in the database overview; this list therefore allows only changes.
+This list allows only changes. With `create` in `allow` it would also carry **New row**: the name entered there becomes the file name of the new card, just as with **New card** in the database overview.

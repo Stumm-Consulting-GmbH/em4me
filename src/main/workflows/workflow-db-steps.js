@@ -320,10 +320,14 @@ function createWorkflowDbSteps(deps) {
       ctx.root,
       { anweisungen: [vorbereitet.anweisung] },
       {
+        // 4T-003494: Fehlt der Tabelle eine Datei, hält der Schritt immer an.
+        automatisch: true,
         vorSchreiben: (dateien) => {
           for (const datei of dateien) {
             merke(datei.pfad, datei.neu);
-            geschrieben.push(datei.pfad);
+            // 4T-003494: Die Begleitdatei mit dem Verzeichnis der Dateien steht
+            // nicht im Index und wird dort nicht nachgetragen.
+            if (path.extname(datei.pfad) !== '.mdd') geschrieben.push(datei.pfad);
           }
         },
       },

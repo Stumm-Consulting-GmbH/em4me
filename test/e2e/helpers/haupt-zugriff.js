@@ -41,13 +41,19 @@
 //
 // **Fenster-Griff als Ziel** (4T-002061). Das Ziel ist entweder das
 // Anwendungs-Objekt aus `launchApp` oder ein Fenster-Griff aus
-// `app.browserWindow(page)`; der Rumpf bekommt dann das Fenster-Objekt als
+// `fensterGriff(app, page)`; der Rumpf bekommt dann das Fenster-Objekt als
 // erstes Argument, wie bei `fenster.evaluate`. Beide Wege laufen in Playwright
 // über denselben Ausführungs-Kontext des Hauptprozesses (das Anwendungs-Objekt
 // wertet selbst über einen Griff auf das Electron-Modul aus) und tragen damit
 // dasselbe Fehlerbild; das Erkennungsmuster ist nicht an den Anfang der Meldung
 // gebunden und trifft beide Fassungen. Der Baustein ruft nur `.evaluate` auf
 // seinem Ziel auf und braucht dafür keinen eigenen Zweig.
+//
+// **Auch der Abruf des Griffs ist eine Abfrage** (4T-003423). `app.browserWindow`
+// fragt den Hauptprozess und verliert seine Rückmeldung ebenso; an
+// `oeffneDokumentImFenster` war das am 2026-12-23 die Ursache der roten Fälle
+// DB-VER-01 und DB-VER-03. Einen Griff liefert deshalb nur `fensterGriff`; der
+// Wächter test/unit/haupt-zugriff-direkt.test.js weist den ungeschützten Abruf ab.
 //
 // **Das laufende Modul statt einer Kopie** (4T-003220). Will ein Fall ein Modul
 // des Hauptprozesses befragen, muss er genau die Datei laden, die die Anwendung
@@ -91,7 +97,7 @@ function spur(text) {
  * Setzt im Hauptprozess einen Befehl ab, dessen Rückgabe nicht gebraucht wird.
  *
  * @param {import('@playwright/test').ElectronApplication|import('@playwright/test').JSHandle} ziel
- *   Anwendungs-Objekt oder Fenster-Griff aus `app.browserWindow(page)`.
+ *   Anwendungs-Objekt oder Fenster-Griff aus `fensterGriff(app, page)`.
  * @param {Function} fn Rumpf, wie für `ziel.evaluate`.
  * @param {*} [arg] Argument, wie für `ziel.evaluate`.
  * @returns {Promise<undefined>}
@@ -111,7 +117,7 @@ async function hauptSenden(ziel, fn, arg) {
  * Ergebnis. Bei verlorener Rückmeldung wird sie sofort erneut gestellt.
  *
  * @param {import('@playwright/test').ElectronApplication|import('@playwright/test').JSHandle} ziel
- *   Anwendungs-Objekt oder Fenster-Griff aus `app.browserWindow(page)`.
+ *   Anwendungs-Objekt oder Fenster-Griff aus `fensterGriff(app, page)`.
  * @param {Function} fn Rumpf, wie für `ziel.evaluate`; ohne Nebenwirkung.
  * @param {*} [arg] Argument, wie für `ziel.evaluate`.
  * @returns {Promise<*>} Rückgabe des Rumpfes.
@@ -131,6 +137,21 @@ async function hauptLesen(ziel, fn, arg) {
     `${HINWEIS} Nach ${LESE_HOECHSTZAHL} Versuchen aufgegeben. Letzter Fehler: ${letzter.message}`,
     { cause: letzter },
   );
+}
+
+/**
+ * Holt den Griff auf das Fenster des Hauptprozesses, das genau diese Seite
+ * zeigt. Der Abruf hat keine Nebenwirkung und wird bei verlorener Rückmeldung
+ * wie jede Abfrage sofort erneut gestellt.
+ *
+ * @param {import('@playwright/test').ElectronApplication} app
+ *   Anwendungs-Objekt aus `launchApp`.
+ * @param {import('@playwright/test').Page} page Seite des gesuchten Fensters.
+ * @returns {Promise<import('@playwright/test').JSHandle>} Griff auf das
+ *   `BrowserWindow`, Ziel für `hauptSenden` und `hauptLesen`.
+ */
+function fensterGriff(app, page) {
+  return hauptLesen({ evaluate: () => app.browserWindow(page) });
 }
 
 /**
@@ -167,4 +188,11 @@ async function hauptModulPfad(app, modul) {
   return lage.geladen;
 }
 
-module.exports = { hauptSenden, hauptLesen, hauptModulPfad, LESE_HOECHSTZAHL, SPUR_PRAEFIX };
+module.exports = {
+  fensterGriff,
+  hauptSenden,
+  hauptLesen,
+  hauptModulPfad,
+  LESE_HOECHSTZAHL,
+  SPUR_PRAEFIX,
+};

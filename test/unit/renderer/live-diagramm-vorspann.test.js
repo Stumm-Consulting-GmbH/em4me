@@ -27,8 +27,9 @@ import { buildChartInput } from '../../../src/shared/markdown/perspective-chart.
 // misst, das Lese-Ansicht und Live-Modus bekommen.
 import { buildChart } from '../../../src/main/preload-diagramme.js';
 
-const { chartOtherTarget, chartTableName, chartWidgetKey, diagrammVorspaenne, fenceBody } =
+const { chartOtherTarget, chartTableName, chartWidgetKey, diagrammVorspaenne } =
   await import('../../../src/renderer/modules/live/live-chart-vorspann.js');
+const { zaunInhalt } = await import('../../../src/renderer/modules/live/live-block-praefix.js');
 const { mermaidHash } = await import('../../../src/renderer/modules/render-mermaid.js');
 const { buildBlockWidgetValue, liveBasePathFacet } =
   await import('../../../src/renderer/modules/live/live-block-field.js');
@@ -93,7 +94,7 @@ function widgets(state, farben = 'light|') {
         node.name === 'FencedCode' &&
         state.doc.lineAt(node.from).text.includes('perspective-chart')
       ) {
-        const body = fenceBody(state, node.node);
+        const body = zaunInhalt(state.doc.sliceString(node.from, node.to));
         diagramme.push({
           source: state.doc.sliceString(node.from, node.to),
           body,
@@ -117,6 +118,24 @@ function widgets(state, farben = 'light|') {
 function dok(...teile) {
   return teile.join('\n\n');
 }
+
+// 4T-003249: Welche Zeile einen Code-Block schließt, sagt die gemeinsame Regel in
+// fence-level.js. Die Fälle halten fest, dass der Inhalt ihr folgt.
+describe('Inhalt eines Code-Blocks ohne Zaun-Zeilen (4T-003249)', () => {
+  it.each([
+    ['gleich langer Schluss', '```mermaid\nA\n```', 'A'],
+    ['längerer Schluss', '```mermaid\nA\n`````', 'A'],
+    ['Tilden', '~~~mermaid\nA\n~~~', 'A'],
+    ['kürzere Zeile bleibt Inhalt', '````mermaid\nA\n```', 'A\n```'],
+    ['anderes Zeichen bleibt Inhalt', '```mermaid\nA\n~~~', 'A\n~~~'],
+    ['Zeile mit Sprache bleibt Inhalt', '```mermaid\nA\n```js', 'A\n```js'],
+    ['ohne Schluss', '```mermaid\nA\nB', 'A\nB'],
+    ['nur die öffnende Zeile', '```mermaid', ''],
+    ['kein Zaun', 'A\n```', ''],
+  ])('%s', (_name, quelle, inhalt) => {
+    expect(zaunInhalt(quelle)).toBe(inhalt);
+  });
+});
 
 describe('Vorspann des Diagramm-Widgets (4T-002021, D5, AK9)', () => {
   it('allein die genannte Tabelle samt Namens-Zeile, auch hinter dem Diagramm', () => {

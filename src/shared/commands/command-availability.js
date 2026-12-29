@@ -357,8 +357,8 @@ const AVAILABILITY_CATALOG = [
   // 4T-002282 (Epic 3E-000348): Die Bedingung des Dialogs «Gestaltung dieser
   // Präsentation…», der in den Dateikopf schreibt: eine Präsentation, die
   // geschrieben werden darf — weder Handbuch- noch System-Seite und im
-  // Änderungs-Modus. Anders als bei den Tafel-Befehlen steht `editMode` hier im
-  // Katalog, weil die Story die Verfügbarkeit nur in einer änderbaren
+  // Änderungs-Modus. `editMode` steht hier im Katalog (wie bei
+  // `tafelAenderbar`), weil die Story die Verfügbarkeit nur in einer änderbaren
   // Präsentation zusagt; der Main übernimmt das Feld aus dem gemeldeten
   // Zustand (wie bei `datentabelleAenderbar`). Die Ansicht spielt keine Rolle:
   // Der Kopf ist in jeder Ansicht derselbe.
@@ -372,16 +372,36 @@ const AVAILABILITY_CATALOG = [
   // von `canvasKarte` und aus demselben Grund: Die Karte entsteht in der
   // gezeigten Tafel, und die gibt es nur in dieser Ansicht.
   //
-  // Dass eine Karte GEWAEHLT und das Dokument AENDERBAR ist, steht bewusst
-  // nicht im Katalog — dieselbe Begruendung wie bei den Flaechen-Befehlen:
-  // Beides sind Zustaende der Ansicht, die der Kontext des Modells nicht kennt
-  // und die bei jedem Klick ueber die Prozess-Bruecke gemeldet werden muessten.
-  // Beide Faelle faengt der Guard der Einbettung mit einem gesagten Fehlschlag
-  // ab.
+  // Seit 4T-002843 tragen sie allein die beiden Anzeige-Schalter der Tafel:
+  // Sie ändern das Dokument nicht und wirken auch im Lese-Zustand. Die
+  // schreibenden Befehle tragen `tafelAenderbar` darunter.
+  //
+  // Dass eine Karte GEWÄHLT ist, steht bewusst nicht im Katalog, mit derselben
+  // Begründung wie bei den Flächen-Befehlen: Das ist ein Zustand der Ansicht,
+  // den der Kontext des Modells nicht kennt und der bei jedem Klick über die
+  // Prozess-Brücke gemeldet werden müsste. Den Fall fängt der Guard der
+  // Einbettung mit einem gesagten Fehlschlag ab.
   {
     name: 'tafelKarte',
     felder: ['systemTab', 'tafelTab', 'viewMode'],
     pruefe: (c) => !c.systemTab && !!c.tafelTab && c.viewMode === 'kanban',
+  },
+  // 4T-002843 (Epic 3E-000499): Die Bedingung der schreibenden Tafel-Befehle:
+  // `tafelKarte` an einem Dokument, das geschrieben werden darf, im Zuschnitt
+  // von `praesentationAenderbar`. Bis dahin waren sie im Lese-Zustand wählbar,
+  // bewirkten nichts und sagten es erst nach dem Anwählen. `editMode` wechselt
+  // nicht mit jedem Klick und wird ohnehin gemeldet. Der Guard der Einbettung
+  // bleibt: Ein selbst belegtes Tastenkürzel fragt diese Bedingung nicht.
+  {
+    name: 'tafelAenderbar',
+    felder: ['hasTab', 'manualTab', 'systemTab', 'editMode', 'viewMode', 'tafelTab'],
+    pruefe: (c) =>
+      !!c.hasTab &&
+      !c.manualTab &&
+      !c.systemTab &&
+      !!c.editMode &&
+      !!c.tafelTab &&
+      c.viewMode === 'kanban',
   },
   // 4T-001852 (Epic 3E-000110): Die Bedingung des Umwandelns. Sie verlangt ein
   // geoeffnetes Dokument, das geschrieben werden darf (weder Handbuch- noch
@@ -395,9 +415,9 @@ const AVAILABILITY_CATALOG = [
   // anderen Feld zu folgern.
   //
   // **Dass das Dokument im Aenderungs-Modus steht, gehoert bewusst nicht in
-  // den Katalog** — dieselbe Begruendung wie bei den Tafel-Befehlen darueber:
-  // Das ist ein Zustand der Ansicht, den der Kontext des Modells nicht fuehrt;
-  // der Guard des Kommandos faengt ihn mit einem gesagten Fehlschlag ab.
+  // den Katalog**, anders als bei `tafelAenderbar` darüber: 4T-002843 hat
+  // allein die Befehle der offenen Tafel umgestellt. Der Guard des Kommandos
+  // fängt den Fall mit einem gesagten Fehlschlag ab.
   {
     name: 'leeresDokumentOhneTafel',
     felder: ['hasTab', 'manualTab', 'systemTab', 'tafelTab', 'leeresDokument'],
@@ -409,9 +429,10 @@ const AVAILABILITY_CATALOG = [
   // Tafel- und Mindmap-Ansicht heraus, in denen die Lage nichts bedeutet) und
   // die jeweilige Lage. Die Lese-Ansicht fällt schon über `editorContext`
   // heraus. Anders als `editor` tragen beide einen Menü-Eintrag; der Main
-  // übernimmt `editMode` deshalb seither aus dem gemeldeten Zustand. Kein
-  // bestehender Menü-Eintrag liest `editMode` — die drei Bedingungen, die es
-  // tun, sind menüfrei, und der Wächter hält das fest.
+  // übernimmt `editMode` deshalb seither aus dem gemeldeten Zustand. Welche
+  // weiteren Menü-Einträge `editMode` lesen dürfen (heute die von
+  // `praesentationAenderbar` und `tafelAenderbar`), hält der Wächter
+  // diagramm-menue-ort.test.js fest.
   {
     name: 'datentabelleAenderbar',
     felder: ['hasTab', 'manualTab', 'systemTab', 'editMode', 'viewMode', 'inDatentabelle'],

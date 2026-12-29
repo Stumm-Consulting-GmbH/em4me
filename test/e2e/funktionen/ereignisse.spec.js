@@ -13,6 +13,7 @@ const { test, expect } = require('@playwright/test');
 const { launchApp, closeApp } = require('../helpers/app');
 const { SEL } = require('../helpers/selectors');
 const { hauptSenden } = require('../helpers/haupt-zugriff');
+const { VERKNUEPFUNGS_KNOPF, DIALOG } = require('../helpers/ereignisse');
 
 const FIXTURE = path.resolve(__dirname, '..', '..', 'fixtures', 'funktionen', 'ereignisse.md');
 // 4T-000722: eigene Fixture für die Gantt-Ansicht (zwei verkettete Spannen
@@ -48,16 +49,18 @@ test.describe('EV-01: Ereignis-Fence rendert Tabelle mit Badges und Differenz', 
       await expect(fence.locator('.pev-table')).toBeVisible();
       // Lokalisierte Spalten-Köpfe (DE).
       await expect(fence.locator('th.pev-col-date')).toHaveText('Zeitpunkt');
-      await expect(fence.locator('th.pev-col-diff')).toHaveText('Zeitdifferenz');
+      await expect(fence.locator('th.pev-col-diff')).toHaveText('Differenz zu heute oder zum Ende');
       // Kategorie-Badge mit lokalisiertem Label.
       await expect(fence.locator('.pev-badge[data-ev-cat="projekt"]')).toHaveText('Projekt');
       // Differenz-Spalte: Richtung und mindestens die Tages-Staffel.
       const diff = fence.locator('tr[data-ev-row="0"] td.pev-diff');
       await expect(diff.locator('.pev-diff-dir')).toHaveText('vergangen');
       await expect(diff.locator('.pev-diff-line').first()).toContainText('Tage');
-      // Wiederkehrender Eintrag traegt die Wiederkehr-Zeile.
-      const recurring = fence.locator('tr[data-ev-row="1"] td.pev-diff .pev-countdown');
-      await expect(recurring).toContainText('Wiederkehr');
+      // Wiederkehrender Eintrag: Vorkommen mit Alter und Countdown stehen seit
+      // 4T-003282 in der Ende-Zelle.
+      const ende = fence.locator('tr[data-ev-row="1"] td.pev-end');
+      await expect(ende.locator('.pev-next')).toHaveText(/^\d{4}-03-10 \(\d+\.\)$/);
+      await expect(ende.locator('.pev-countdown')).toHaveText(/^(in \d+ Tag(en)?|heute!)$/);
     } finally {
       await closeApp(app, userData, { force: true });
     }
@@ -213,28 +216,44 @@ test.describe('EV-05: Sortierung und Filter-Leiste', () => {
       await fence.locator('th[data-ev-sort="date"]').click();
       await expect(fence.locator('tbody tr').first()).toHaveAttribute('data-ev-row', '1');
       await expect(fence.locator('th[data-ev-sort="date"]')).toHaveClass(/pev-sort-asc/);
-      // Filter-Leiste öffnen, Volltext filtert mit Zähler und <mark>.
-      await fence.locator('.pev-filter-toggle').click();
-      const bar = fence.locator('.pev-filter-bar');
-      await expect(bar).toBeVisible();
-      await bar.locator('.pev-filter-text').fill('geburtstag');
+      // 4T-003288: Die Suche steht ohne geöffnetes Panel über der Anzeige und
+      // filtert mit Zähl-Zeile und <mark>.
+      await expect(fence.locator('.pev-filter-count')).toHaveText('2 Einträge');
+      await expect(fence.locator('.pev-filter-bar')).toHaveCount(0);
+      const suche = fence.locator('.pev-toolbar .pev-filter-text');
+      await suche.fill('geburtstag');
       await expect(fence.locator('tr[data-ev-row="0"]')).toHaveClass(/pev-row-hidden/);
       await expect(fence.locator('tr[data-ev-row="1"]')).not.toHaveClass(/pev-row-hidden/);
       await expect(fence.locator('.pev-filter-count')).toHaveText('1 von 2 Einträgen');
       await expect(fence.locator('tr[data-ev-row="1"] .pev-text-main mark')).toHaveText(
         'Geburtstag',
       );
-      // Aktiver Filter als Chip mit Zähler-Badge; Chip-Entfernen setzt zurück.
-      await expect(fence.locator('.pev-filter-badge')).toHaveText('1');
-      await expect(fence.locator('.pev-filter-chip')).toContainText('Text: geburtstag');
-      await fence.locator('.pev-filter-chip-remove').click();
+      // Die Suche zählt am Filter-Knopf nicht und bekommt keine Filter-Marke.
+      await expect(fence.locator('.pev-filter-badge')).toHaveCount(0);
+      await expect(fence.locator('.pev-filter-chip')).toHaveCount(0);
+      await suche.fill('');
       await expect(fence.locator('tr[data-ev-row="0"]')).not.toHaveClass(/pev-row-hidden/);
-      await expect(fence.locator('.pev-filter-count')).toHaveCount(0);
-      // Kategorie-Chip plus Preset „Zukünftige" kombiniert: nichts sichtbar.
-      await fence.locator('.pev-filter-cat[data-cat="geburtstag"]').click();
-      await fence.locator('.pev-filter-preset').selectOption('future');
+      await expect(fence.locator('.pev-filter-count')).toHaveText('2 Einträge');
+      // Kategorie plus Preset „Zukünftige" kombiniert: nichts sichtbar, zwei
+      // Marken unter der Suche.
+      await fence.locator('.pev-filter-toggle').click();
+      const bar = fence.locator('.pev-filter-bar');
+      await expect(bar).toBeVisible();
+      await bar.locator('.pev-filter-cat[data-cat="geburtstag"]').click();
+      await bar.locator('.pev-filter-preset').selectOption('future');
       await expect(fence.locator('.pev-filter-count')).toHaveText('0 von 2 Einträgen');
       await expect(fence.locator('.pev-filter-badge')).toHaveText('2');
+      await expect(fence.locator('.pev-filter-chips .pev-filter-chip')).toHaveCount(2);
+      await expect(fence.locator('.pev-filter-chips .pev-filter-chip').first()).toContainText(
+        'Geburtstag',
+      );
+      // Zugeklappt bleibt der Knopf mit den Filtern sichtbar hervorgehoben.
+      await fence.locator('.pev-filter-toggle').click();
+      await expect(fence.locator('.pev-filter-toggle')).toHaveClass(/has-filters/);
+      await expect(fence.locator('.pev-filter-chips .pev-filter-chip')).toHaveCount(2);
+      // Sortier-Auswahl und Spaltenkopf teilen einen Zustand.
+      await fence.locator('.pev-sort-select').selectOption('text');
+      await expect(fence.locator('th[data-ev-sort="text"]')).toHaveClass(/pev-sort-asc/);
     } finally {
       await closeApp(app, userData, { force: true });
     }
@@ -262,7 +281,7 @@ test.describe('EV-06: Gespeicherte Filter als filter:-Direktiven', () => {
       const freshBar = freshFence.locator('.pev-filter-bar');
       await expect(freshBar.locator('.pev-filter-saved option[value="Runde"]')).toHaveCount(1);
       await freshBar.locator('.pev-filter-cat[data-cat="geburtstag"]').click(); // Kategorie wieder abwählen
-      await expect(freshFence.locator('.pev-filter-count')).toHaveCount(0);
+      await expect(freshFence.locator('.pev-filter-count')).toHaveText('2 Einträge');
       await freshBar.locator('.pev-filter-saved').selectOption('Runde');
       await expect(freshFence.locator('.pev-filter-count')).toHaveText('1 von 2 Einträgen');
       // Die Dropdown-Auswahl bleibt nach dem Anwenden erhalten; Löschen
@@ -276,11 +295,49 @@ test.describe('EV-06: Gespeicherte Filter als filter:-Direktiven', () => {
   });
 });
 
+// 4T-003288 (Story 4S-000373): Strg+F, Strg+Umschalt+F und Esc gelten bei Fokus
+// im Ereignis-Block für seine Filter-Leiste; außerhalb des Blocks bleiben
+// Suchleiste und Fokus-Modus der Anwendung unverändert erreichbar. Der
+// Menüpunkt «Fokus-Modus» meldet sein Kürzel deshalb nicht beim System an.
+test.describe('EV-05b: Kürzel der Filter-Leiste', () => {
+  test('im Block öffnen die Kürzel Suche und Filter, außerhalb die Suchleiste der Anwendung', async () => {
+    const { app, page, userData } = await launchApp({ args: [FIXTURE] });
+    try {
+      await waitForTab(page);
+      const { fence, editor } = await openSplit(page);
+      // Klick in den Block auf eine freie Stelle neben den Knöpfen.
+      await fence.locator('.pev-filter-count').click();
+      await page.keyboard.press('Control+f');
+      await expect(fence.locator('.pev-toolbar .pev-filter-text')).toBeFocused();
+      await expect(page.locator(SEL.searchBar)).toBeHidden();
+      await page.keyboard.type('geburtstag');
+      await expect(fence.locator('.pev-filter-count')).toHaveText('1 von 2 Einträgen');
+      await page.keyboard.press('Control+Shift+F');
+      await expect(fence.locator('.pev-filter-bar')).toBeVisible();
+      await expect(fence.locator('.pev-filter-from')).toBeFocused();
+      await expect(page.locator('body')).not.toHaveClass(/focus-mode/);
+      // Esc bei offenem Panel setzt alles zurück und schließt es.
+      await page.keyboard.press('Escape');
+      await expect(fence.locator('.pev-filter-bar')).toHaveCount(0);
+      await expect(fence.locator('.pev-toolbar .pev-filter-text')).toHaveValue('');
+      await expect(fence.locator('.pev-filter-count')).toHaveText('2 Einträge');
+      // Außerhalb des Blocks: Strg+F öffnet die Suchleiste der Anwendung.
+      await editor.click();
+      await page.keyboard.press('Control+f');
+      await expect(page.locator(SEL.searchBar)).toBeVisible();
+      await expect(page.locator(SEL.searchInput)).toBeFocused();
+    } finally {
+      await closeApp(app, userData, { force: true });
+    }
+  });
+});
+
 // 4T-000514 (Epic 3E-000092): Zusatz-Ansichten — Umschalter persistiert die
-// view:-Direktive, Dashboard rendert die Sektionen, der Ereignis-Klick
-// springt transient zur Tabellen-Zeile (kein Dokument-Write).
+// view:-Direktive, das Dashboard zeigt seine vier Kacheln (4T-003286), der
+// Klick auf eine Zeile wechselt transient zur Tabelle (kein Dokument-Write)
+// und öffnet dort die Bearbeitung des Eintrags.
 test.describe('EV-09: Ansichts-Umschalter und Dashboard', () => {
-  test('Umschalter schreibt view:-Direktive; Dashboard-Sektionen; Chip-Klick springt zur Tabelle', async () => {
+  test('Umschalter schreibt view:-Direktive; Dashboard-Kacheln; Zeilen-Klick öffnet die Bearbeitung', async () => {
     const { app, page, userData } = await launchApp({ args: [FIXTURE] });
     try {
       await waitForTab(page);
@@ -293,20 +350,29 @@ test.describe('EV-09: Ansichts-Umschalter und Dashboard', () => {
         .locator(SEL.markdownBody0)
         .locator('.perspective-events[data-ev-index="0"]');
       await expect(freshFence.locator('.pev-dashboard')).toBeVisible();
-      await expect(freshFence.locator('.pev-dash-title').first()).toHaveText(
-        'Anstehende Ereignisse',
-      );
-      // Wiederkehr-Vorkommen der Anna erscheint als anstehendes Ereignis.
-      const chip = freshFence.locator('.pev-dashboard .pev-event-chip', {
+      await expect(freshFence.locator('.pev-dash-card .pev-dash-title')).toHaveText([
+        'Anstehend',
+        'Kürzlich vergangen',
+        'Meilensteine',
+        'Statistiken',
+      ]);
+      await expect(freshFence.locator('.pev-dash-total')).toHaveText('2 Ereignisse gesamt');
+      // Unabhängig vom Tag des Laufs: Ein runder Geburtstag der Anna liegt immer
+      // in den nächsten zehn Jahren.
+      const zeile = freshFence.locator('.pev-dash-card[data-ev-card="milestones"] .pev-dash-row', {
         hasText: 'Geburtstag Anna',
       });
-      await expect(chip.first()).toBeVisible();
-      // Chip-Klick wechselt transient zur Tabelle (Direktive bleibt).
-      await chip.first().click();
+      await expect(zeile.first()).toBeVisible();
+      // Der Klick wechselt transient zur Tabelle (Direktive bleibt) und öffnet
+      // die Bearbeitung der Zeile.
+      await zeile.first().click();
       await expect(freshFence.locator('.pev-table')).toBeVisible();
       await expect(editor).toContainText('view: dashboard');
       await expect(freshFence.locator('.pev-viewbtn[data-ev-viewbtn="table"]')).toHaveClass(
         /active/,
+      );
+      await expect(freshFence.locator('tr.pev-editing .pev-edit-text')).toHaveValue(
+        'Geburtstag Anna',
       );
     } finally {
       await closeApp(app, userData, { force: true });
@@ -365,8 +431,9 @@ test.describe('EV-15: Gantt-Ansicht mit Balken, Raute und Abhängigkeits-Linie',
       await expect(gantt.locator('.pev-gantt-tick').first()).toBeVisible();
       await expect(gantt.locator('.pev-gantt-overlay .pev-gantt-today')).toHaveCount(1);
       await expect(gantt.locator('.pev-gantt-overlay .pev-gantt-link')).toHaveCount(1);
-      // Verknüpfungs-Zähler in der Label-Spalte beider verketteter Zeilen.
-      await expect(gantt.locator('.pev-gantt-link-count')).toHaveCount(2);
+      // Verknüpfungs-Zahlen in der Label-Spalte beider verketteter Zeilen, je
+      // Richtung getrennt (4T-003290).
+      await expect(gantt.locator('.pev-gantt-link-count')).toHaveText(['→ 1', '← 1']);
       // Balken-Klick wechselt transient zur Tabelle; die Direktive bleibt.
       await gantt.locator('.pev-chip-gantt-bar').first().click();
       await expect(freshFence.locator('.pev-table')).toBeVisible();
@@ -398,9 +465,13 @@ test.describe('EV-15: Gantt-Ansicht mit Balken, Raute und Abhängigkeits-Linie',
     try {
       await waitForTab(page);
       const { fence } = await openSplit(page);
-      // Der Filter-Knopf trägt opacity: 0 und wird erst beim Überfahren des
-      // Containers sichtbar — seine Klick-Fläche besteht aber unabhängig davon.
+      // Der Filter-Knopf trägt ohne aktive Filter opacity: 0 und wird erst beim
+      // Überfahren des Containers sichtbar — seine Klick-Fläche besteht aber
+      // unabhängig davon. Seit 4T-003288 steht unter der Ansichts-Leiste die
+      // Zeile mit Suche und Sortier-Auswahl; sie darf die Leiste ebenso wenig
+      // überdecken.
       await fence.hover();
+      await expect(fence.locator('.pev-toolbar')).toBeVisible();
       const filter = fence.locator('.pev-filter-toggle');
       const gantt = fence.locator('.pev-viewbtn[data-ev-viewbtn="gantt"]');
       await expect(filter).toHaveCount(1);
@@ -423,7 +494,12 @@ test.describe('EV-15: Gantt-Ansicht mit Balken, Raute und Abhängigkeits-Linie',
             deckkraft: s.opacity,
           };
         };
-        return { filter: lies(f), gantt: lies(g) };
+        return {
+          filter: lies(f),
+          gantt: lies(g),
+          leisteUnten: Math.round(el.querySelector('.pev-switcher').getBoundingClientRect().bottom),
+          sucheOben: Math.round(el.querySelector('.pev-toolbar').getBoundingClientRect().top),
+        };
       });
 
       // Rechteck-Schnitt in beiden Achsen: nur dann verdeckt das eine das andere.
@@ -436,6 +512,10 @@ test.describe('EV-15: Gantt-Ansicht mit Balken, Raute und Abhängigkeits-Linie',
           `filter: ${JSON.stringify(mass.filter)}\n` +
           `gantt : ${JSON.stringify(mass.gantt)}`,
       ).toBe(false);
+      expect(
+        mass.sucheOben,
+        `Such-Zeile ragt in die Ansichts-Leiste: ${JSON.stringify(mass)}`,
+      ).toBeGreaterThanOrEqual(mass.leisteUnten);
 
       // Und der Klick muss ankommen, nicht nur die Geometrie stimmen: Playwright
       // scheitert hier mit «intercepts pointer events», wenn etwas davorliegt.
@@ -622,9 +702,9 @@ test.describe('EV-11: Aggregation über Frontmatter (Art 2)', () => {
       await expect(fence.locator('tbody tr')).toHaveCount(2, { timeout: 20000 });
       await expect(fence.locator('.pev-text-fallback', { hasText: 'Anna' })).toBeVisible();
       await expect(fence.locator('.pev-source').first()).toBeVisible();
-      await expect(
-        fence.locator('tr', { hasText: 'Anna' }).locator('.pev-countdown'),
-      ).toContainText('Wiederkehr');
+      await expect(fence.locator('tr', { hasText: 'Anna' }).locator('.pev-countdown')).toHaveText(
+        /^(in \d+ Tag(en)?|heute!)$/,
+      );
       // Keine Anlage-/Duplizier-/Lösch-Affordanzen in der Aggregation.
       await expect(fence.locator('.pev-add-form')).toHaveCount(0);
       await expect(fence.locator('.pev-dup-btn')).toHaveCount(0);
@@ -660,53 +740,12 @@ test.describe('EV-11: Aggregation über Frontmatter (Art 2)', () => {
   });
 });
 
-// 4T-000516 (Epic 3E-000092): Verknüpfungen — Art 1 (Fence-intern mit
-// Kennungs-Vergabe, bidirektionaler Pflege, Bereinigung beim Löschen)
-// und Art 2 (Datei-zu-Datei mit Gegenrichtungs-Schreiben).
-test.describe('EV-12: Verknüpfungen im Fence (Art 1)', () => {
-  test('Verknüpfen vergibt Kennungen bidirektional; Indikator und Sprung; Löschen bereinigt', async () => {
-    const { app, page, userData } = await launchApp({ args: [FIXTURE] });
-    try {
-      await waitForTab(page);
-      await hauptSenden(app, ({ ipcMain }) => {
-        ipcMain.removeHandler('events:confirmDelete');
-        ipcMain.handle('events:confirmDelete', () => true);
-      });
-      const { fence, editor } = await openSplit(page);
-      const row0 = fence.locator('tr[data-ev-row="0"]');
-      await row0.hover();
-      await row0.locator('.pev-link-btn').click();
-      const popup = page.locator('.pev-link-popup');
-      await expect(popup).toBeVisible();
-      // Anna als Nachfolger von Projektstart verknüpfen.
-      const annaItem = popup.locator('.pev-link-item', { hasText: 'Geburtstag Anna' });
-      await annaItem.locator('.pev-link-kind', { hasText: 'Nachfolger' }).click();
-      // Kennungen und beide Listen stehen im Quelltext.
-      await expect(editor).toContainText(/\| e1 \|/);
-      await expect(editor).toContainText(/\| e2 \|/);
-      await popup.locator('.pev-link-search').press('Escape');
-      await expect(page.locator('.pev-link-popup')).toHaveCount(0);
-      // Indikator ⛓1 an beiden Zeilen; Aufklappen und Springen.
-      const freshFence = page
-        .locator(SEL.markdownBody0)
-        .locator('.perspective-events[data-ev-index="0"]');
-      await expect(freshFence.locator('.pev-link-ind')).toHaveCount(2);
-      await freshFence.locator('tr[data-ev-row="1"] .pev-link-ind').click();
-      await expect(page.locator('.pev-link-popup')).toBeVisible();
-      await page.locator('.pev-link-popup .pev-link-jump', { hasText: 'Projektstart' }).click();
-      await expect(page.locator('.pev-link-popup')).toHaveCount(0);
-      // Löschen des verknüpften Eintrags bereinigt die Gegenseite.
-      const annaRow = freshFence.locator('tr[data-ev-row="1"]');
-      await annaRow.hover();
-      await annaRow.locator('.pev-del-btn').click();
-      await expect(editor).not.toContainText('e2');
-      await expect(page.locator(SEL.markdownBody0).locator('.pev-link-ind')).toHaveCount(0);
-    } finally {
-      await closeApp(app, userData, { force: true });
-    }
-  });
-});
-
+// 4T-000516 (Epic 3E-000092): Verknüpfungen der Aggregation (Art 2) —
+// Datei-zu-Datei mit Gegenrichtungs-Schreiben.
+// 4T-003290 (Epic 3E-000504): Bedienung nach dem Vorbild — getrennte Zahlen
+// unter dem Zeitpunkt, Liste an der Zahl, in der Bearbeitungszeile die Dialoge
+// «festlegen» und «pflegen». Die Fälle zum eingebetteten Bestand (EV-12,
+// EV-12b, EV-12c) stehen in ereignisse-verknuepfungen.spec.js.
 test.describe('EV-13: Verknüpfungen der Aggregation (Art 2)', () => {
   test('Datei-zu-Datei-Verknüpfung pflegt beide Frontmatter-Seiten (auch nicht geöffnet)', async () => {
     const { app, page, userData } = await launchApp();
@@ -718,11 +757,15 @@ test.describe('EV-13: Verknüpfungen der Aggregation (Art 2)', () => {
       await expect(fence.locator('tbody tr')).toHaveCount(2, { timeout: 20000 });
       const annaRow = fence.locator('tr.pev-agg-row', { hasText: 'Anna' });
       await annaRow.hover();
-      await annaRow.locator('.pev-link-btn').click();
-      const popup = page.locator('.pev-link-popup');
-      await expect(popup).toBeVisible();
-      const projItem = popup.locator('.pev-link-item', { hasText: 'Projektstart Alpha' });
-      await projItem.locator('.pev-link-kind', { hasText: 'Nachfolger' }).click();
+      await annaRow.locator('.pev-edit-btn').click();
+      // Im Edit-Modus trägt die Zeile Eingabefelder statt Text.
+      const offen = fence.locator('tr.pev-editing');
+      await offen.locator(VERKNUEPFUNGS_KNOPF('successor', 'add')).click();
+      const dialog = page.locator(DIALOG);
+      await expect(dialog).toBeVisible();
+      await dialog.locator('label.pev-linkdlg-row', { hasText: 'Projektstart Alpha' }).click();
+      await dialog.locator('.pev-linkdlg-add').click();
+      await expect(page.locator('.pev-linkdlg-modal')).toHaveCount(0);
       // Beide Frontmatter-Seiten sind geschrieben (Gegenrichtung inklusive).
       await expect
         .poll(() => fs.readFileSync(path.join(dir, 'Anna.md'), 'utf8'), { timeout: 10000 })
@@ -730,10 +773,21 @@ test.describe('EV-13: Verknüpfungen der Aggregation (Art 2)', () => {
       await expect
         .poll(() => fs.readFileSync(path.join(dir, 'Projekt.md'), 'utf8'), { timeout: 10000 })
         .toMatch(/event-predecessors:[\s\S]{0,40}Anna/);
-      // Indikator erscheint nach dem Index-Nachzug an beiden Zeilen.
-      await expect(page.locator(SEL.markdownBody0).locator('.pev-link-ind')).toHaveCount(2, {
-        timeout: 20000,
-      });
+      // Die Bearbeitungszeile steht weiter, die Anzahl am Knopf zieht nach.
+      await expect(offen.locator(VERKNUEPFUNGS_KNOPF('successor', 'manage'))).toHaveText('→ 1');
+      await offen.locator('.pev-cancel-btn').click();
+      // Die getrennten Zahlen erscheinen nach dem Index-Nachzug an beiden Zeilen.
+      const koerper = page.locator(SEL.markdownBody0);
+      await expect(koerper.locator('.pev-link-num')).toHaveCount(2, { timeout: 20000 });
+      await expect(koerper.locator('.pev-link-num[data-ev-link="successor"]')).toHaveText('→ 1');
+      await expect(koerper.locator('.pev-link-num[data-ev-link="predecessor"]')).toHaveText('← 1');
+      // Der Eintrag der Liste öffnet die Quell-Datei, der Klick auf die Zahl nicht.
+      await koerper.locator('.pev-link-num[data-ev-link="successor"]').click();
+      const liste = page.locator('.pev-link-numlist');
+      await expect(liste).toBeVisible();
+      await expect(page.locator(SEL.tabs0).filter({ hasText: 'Projekt' })).toHaveCount(0);
+      await liste.locator('.pev-link-jump', { hasText: 'Projektstart Alpha' }).click();
+      await expect(page.locator(SEL.tabs0).filter({ hasText: 'Projekt' })).toBeVisible();
     } finally {
       await closeApp(app, userData, { force: true });
       removeDir(dir);

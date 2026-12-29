@@ -41,8 +41,8 @@ const {
   nummerAus,
 } = require('../../shared/database/record-identity.js');
 const { pathCompareKey } = require('../../shared/platform.js');
-// Die Anker-Form einer Überschrift, wie `anchorExistsInFile` sie vergleicht.
-const { githubLikeSlug } = require('../../shared/markdown/slug.js');
+// Die Anker-Formen einer Überschrift, wie `anchorExistsInFile` sie vergleicht.
+const { ankerKandidaten } = require('../../shared/markdown/slug.js');
 
 // Als Funktion, damit kein Aufrufer die Liste einer fremden Antwort hält.
 function keiner() {
@@ -131,7 +131,7 @@ function indexPfadFuer(entry, absPfad) {
  * **Überschrift und Block-Anker gehen vor.** Im fertigen Link des
  * Anzeige-Prozesses ist das `^` schon entfernt; der Klick kann einen
  * Datensatz-Anker deshalb nicht von einem Überschriften-Anker unterscheiden.
- * Trägt die Ziel-Datei eine Überschrift, deren Anker-Form (`githubLikeSlug`,
+ * Trägt die Ziel-Datei eine Überschrift, deren Anker-Form (`ankerKandidaten`,
  * dieselbe Quelle wie in `anchorExistsInFile`) dem Anker entspricht, oder einen
  * Block-Anker dieses Namens, springt der Klick wie bisher dorthin.
  *
@@ -149,7 +149,8 @@ function verweisZiel(entry, zielPfad, anker) {
   if (!istTabellenDatei(entry, pfad)) return null;
   const meta = entry.anchorsPerFile && entry.anchorsPerFile.get(pfad);
   if (meta && meta.blockIds && meta.blockIds.has(text)) return null;
-  if (meta && meta.headings && meta.headings.has(githubLikeSlug(text))) return null;
+  // 4T-003267: auch die wörtliche Kennung einer Überschrift (`{#R1}`) geht vor.
+  if (meta && meta.headings && ankerKandidaten(text).some((k) => meta.headings.has(k))) return null;
   const { status, kennung } = loeseDatensatzVerweis(entry, pfad, text);
   if (status !== 'kennung' && status !== 'anzeige') return null;
   return { tabelle: kopfDateiFuer(pfad) || pfad, kennung };

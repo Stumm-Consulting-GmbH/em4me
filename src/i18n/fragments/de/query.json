@@ -80,6 +80,7 @@
   "query.syntax.havingWithoutGroupBy": "Ungültige Abfrage: HAVING prüft Gruppen und steht nur zusammen mit GROUP BY; einzelne Treffer filtert WHERE",
   "query.syntax.havingUngrouped": "Ungültige Abfrage: '{name}' steht in HAVING weder in GROUP BY noch in einer Aggregat-Funktion; einzelne Treffer filtert WHERE",
   "query.syntax.placeholderPosition": "Ungültige Abfrage: Ein Platzhalter ($name) steht nur in WHERE oder HAVING (Position {pos})",
+  "query.syntax.eventsFilesOnly": "Ungültige Abfrage: Die Ereignisse werden aus Dateien gelesen; BLOCKS, TASKS und RECORDS sind hier nicht möglich",
   "query.group.none": "(ohne Wert)",
   "query.tasks.count.one": "1 Aufgabe",
   "query.tasks.count.other": "{n} Aufgaben",

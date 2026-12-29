@@ -595,7 +595,7 @@ describe('Lese-Kanäle bei mehreren Steckbriefen (4T-002931, AK3)', () => {
         herkunft: herkunftVon(),
         tabellenPfad: KOPF,
       });
-      expect(tabelle).toEqual({ rolle: null, rechte: GESPERRT });
+      expect(tabelle).toEqual({ rolle: null, rechte: GESPERRT, steckbriefMehrdeutig: true });
     });
   }
 

@@ -169,14 +169,16 @@ export function istLoeschbar(daten) {
 
 // 4T-002311 (Story AK4): Der Satz, wenn die Rolle das Ändern verwehrt, mit
 // Rolle und Tabelle; ersetzt über eine Funktion, damit ein `$` im Namen kein
-// Ersetzungs-Muster ist.
+// Ersetzungs-Muster ist. Bei mehreren Steckbriefen gilt keine Rolle; der Satz
+// nennt dann diesen Grund und den Ausweg.
 function rolleKeinUpdateText(daten, tabellenPfad) {
   const rolle = typeof daten.rolle === 'string' && daten.rolle !== '' ? daten.rolle : '—';
   const tabelle = String(tabellenPfad || '')
     .split(/[\\/]/)
     .pop()
     .replace(/\.md$/i, '');
-  return t('database.form.rolleKeinUpdate')
+  const key = daten.steckbriefMehrdeutig ? 'steckbriefMehrdeutig' : 'rolleKeinUpdate';
+  return t(`database.form.${key}`)
     .replace('{rolle}', () => rolle)
     .replace('{tabelle}', () => tabelle);
 }

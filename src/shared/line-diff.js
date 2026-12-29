@@ -18,6 +18,19 @@
 // Schuetzt vor O(n*m)-Speicher bei extrem grossen Dokumenten.
 const MAX_LCS_CELLS = 4_000_000;
 
+// 4T-003511: `splice` nimmt neue Zeilen nur als einzelne Aufruf-Parameter, und
+// deren Zahl ist durch den Aufruf-Stapel begrenzt (gemessen: Abbruch ab rund
+// 125.000). Eingesetzt wird deshalb in Abschnitten weit unter dieser Grenze.
+const EINSETZ_ABSCHNITT = 20_000;
+
+// Ersetzt ab `at` die nächsten `weg` Zeilen durch `neu`, beliebig viele.
+function ersetzeZeilen(lines, at, weg, neu) {
+  lines.splice(at, weg, ...neu.slice(0, EINSETZ_ABSCHNITT));
+  for (let i = EINSETZ_ABSCHNITT; i < neu.length; i += EINSETZ_ABSCHNITT) {
+    lines.splice(at + i, 0, ...neu.slice(i, i + EINSETZ_ABSCHNITT));
+  }
+}
+
 function splitLines(text) {
   return String(text ?? '').split('\n');
 }
@@ -111,7 +124,7 @@ function applyOps(baseText, ops) {
         throw new Error('line-diff: Delta passt nicht zum Basistext');
       }
     }
-    lines.splice(at, del.length, ...ins);
+    ersetzeZeilen(lines, at, del.length, ins);
     offset += ins.length - del.length;
   }
   return joinLines(lines);

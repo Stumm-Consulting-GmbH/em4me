@@ -267,8 +267,21 @@ async function karteikarteDerVorlage(angabe, tabelle, { bereichsWurzel, fsp, tab
   return dokument;
 }
 
+// 4T-003262: Der Name eines vorhandenen Eintrags, der gleich aussieht wie der
+// neue Dateiname und sich nur in der Zeichen-Zerlegung unterscheidet, sonst
+// null. Das Dateisystem hält «André» mit fertigem und mit zusammengesetztem
+// Akzent für zwei Dateien; `lstat` findet die vorhandene deshalb nicht.
+// Verglichen wird wie in `karteikarte.js` in NFC, Groß- und Kleinschreibung
+// nach der Regel der Plattform.
+async function gleichAussehenderEintrag(ordner, dateiname) {
+  const schluessel = (name) => pathCompareKey(name.normalize('NFC'));
+  const gesucht = schluessel(dateiname);
+  const namen = await fs.readdir(ordner);
+  return namen.find((name) => schluessel(name) === gesucht) || null;
+}
+
 // Die Datei einer neuen Karteikarte: Name als Dateiname geprüft, Datei noch
-// nicht vorhanden.
+// nicht vorhanden, auch nicht in anderer Zeichen-Zerlegung.
 async function neueDatei(schritt, bereichsWurzel, fsp) {
   const { anweisung, bestand } = schritt;
   const stelle = { position: anweisung.position, tabelle: anweisung.tabelle };
@@ -281,13 +294,25 @@ async function neueDatei(schritt, bereichsWurzel, fsp) {
   // beschnitten und trägt keine Endung, damit Datei und Wert dasselbe nennen.
   if (dateiname === null || dateiname !== `${name}.md`)
     return { lage: befund(LAGEN.karteiNameUngueltig, { ...stelle, name }) };
-  const pfad = path.join(path.dirname(bestand.pfad), dateiname);
+  const ordner = path.dirname(bestand.pfad);
+  const pfad = path.join(ordner, dateiname);
+  const vorhanden = (datei) => ({
+    lage: befund(LAGEN.karteiDateiVorhanden, { ...stelle, name, datei }),
+  });
+  const unlesbar = (err) => ({
+    lage: befund(LAGEN.lesenFehlgeschlagen, { ...stelle, grund: alsText(err) }),
+  });
   try {
     await fs.lstat(pfad);
-    return { lage: befund(LAGEN.karteiDateiVorhanden, { ...stelle, name, datei: pfad }) };
+    return vorhanden(pfad);
   } catch (err) {
-    if (!err || err.code !== 'ENOENT')
-      return { lage: befund(LAGEN.lesenFehlgeschlagen, { ...stelle, grund: alsText(err) }) };
+    if (!err || err.code !== 'ENOENT') return unlesbar(err);
+  }
+  try {
+    const eintrag = await gleichAussehenderEintrag(ordner, dateiname);
+    if (eintrag !== null) return vorhanden(path.join(ordner, eintrag));
+  } catch (err) {
+    return unlesbar(err);
   }
   // 4T-002405 (F5 A): Eine Kopie bekommt den Text der Vorlage, unter der Sperre
   // frisch gelesen, als Grundlage; die Datei bleibt eine neue (`text: null`),
@@ -391,8 +416,10 @@ async function loeseKarteiZiele(schritte, bereichsWurzel, fsp) {
     }
     // Zwei Anweisungen desselben Auftrags an dieselbe Datei.
     // Plattformfester Vergleichs-Schlüssel (Erosions-Wächter E2): Kleinschreibung
-    // allein wäre auf Linux falsch.
-    const schluessel = pathCompareKey(gefunden.datei.pfad);
+    // allein wäre auf Linux falsch. Neue Namen zählen in NFC (4T-003262); zwei
+    // aufzunehmende Dokumente sind vorhandene, also verschiedene Dateien.
+    const { pfad } = gefunden.datei;
+    const schluessel = pathCompareKey(neu ? pfad.normalize('NFC') : pfad);
     if (neuePfade.has(schluessel)) {
       lagen.push(befund(LAGEN.karteiDateiVorhanden, { ...stelle, datei: gefunden.datei.pfad }));
       continue;
@@ -542,6 +569,7 @@ async function planeBelegUebertragung(bestand, fsp) {
 }
 
 module.exports = {
+  schluesselFeld,
   leseKarteikarten,
   ergaenzeKarteiWerte,
   loeseKarteiZiele,

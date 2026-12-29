@@ -17,7 +17,7 @@ import {
 } from '../../../shared/markdown/table-edit.js';
 // 4T-002055 (Epic 3E-000360): die Zitat-Präfix-Regel aus der Heimat der
 // Anker-Erkennung, die Zitat-Präfixe beliebiger Tiefe kennt.
-import { zitatPraefixWie, zitatTiefe } from '../../../shared/block-anchors.js';
+import { behaelterPraefixWie } from '../../../shared/block-anchors.js';
 
 // --- Block in einem Zitat (4T-002055) ----------------------------------------
 //
@@ -44,10 +44,11 @@ function textVorStelle(doc, von) {
 
 // Die Präfixe der Zeilen des Blocks, der an `von` beginnt und `zeilenzahl`
 // Zeilen hat: je Zeile der Text des Präfixes im Dokument, die erste leer.
-// `null`, wenn der Block in keinem Zitat steht.
+// `null`, wenn der Block am Zeilenanfang beginnt. 4T-003249: auch in einem
+// Listen-Eintrag und bei eingerücktem Beginn.
 export function zitatPraefixeAb(doc, von, zeilenzahl) {
   const vorlage = textVorStelle(doc, von);
-  if (zitatTiefe(vorlage) === 0) return null;
+  if (behaelterPraefixWie('', vorlage) === null) return null;
   let ende = von;
   let text = '';
   while (text.split('\n').length < zeilenzahl + 1 && ende < doc.length) {
@@ -55,7 +56,7 @@ export function zitatPraefixeAb(doc, von, zeilenzahl) {
     text = doc.sliceString(von, ende);
   }
   const zeilen = text.split('\n').slice(0, zeilenzahl);
-  return zeilen.map((zeile, i) => (i === 0 ? '' : zitatPraefixWie(zeile, vorlage)));
+  return zeilen.map((zeile, i) => (i === 0 ? '' : behaelterPraefixWie(zeile, vorlage)));
 }
 
 // Der Block-Text ohne die Präfixe: `docText` ist der Text des Dokuments ab der

@@ -29,6 +29,10 @@
 // Ein Dokument ohne Kennung, eine Datei in einem Ordner mit keiner oder zwei
 // Kartei-Tabellen und jede andere Datei bleiben auf dem bisherigen Weg.
 //
+// **Der Nachtrag im Index** (`trageKarteikartenNach`, 4T-002529) steht hier, weil
+// er ebenfalls an einem Auftrag mit Karteikarte hängt; ihn ruft der Kanal
+// `database:auftrag`.
+//
 // **Im Aus-Zustand der Erweiterung «Datenbank»** erkennt die Weiche nichts, und
 // beide Kanäle behandeln eine Karteikarte wie jede Datei.
 'use strict';
@@ -131,11 +135,16 @@ function erzeugeKarteiWeichen({ schreibSchnittstelle, erweiterungAktiv, fsp }) {
   // Workflow reicht `vorSchreiben` mit, damit eine Karte, die er über die Weiche
   // anlegt, keinen Ereignis-Workflow auslöst. Ohne Angabe ruft die Weiche die
   // Schnittstelle wie bisher mit zwei Argumenten; für das Panel ändert sich nichts.
+  // 4T-003494: `automatisch` geht mit, damit ein Workflow auch auf diesem Weg an
+  // einer Tabelle mit fehlender Datei anhält.
   function fuehreAus(bereichsWurzel, auftrag, optionen) {
     const vorSchreiben = optionen ? optionen.vorSchreiben : undefined;
     if (typeof vorSchreiben !== 'function')
       return schreibSchnittstelle.fuehreAuftragAus(bereichsWurzel, auftrag);
-    return schreibSchnittstelle.fuehreAuftragAus(bereichsWurzel, auftrag, { vorSchreiben });
+    return schreibSchnittstelle.fuehreAuftragAus(bereichsWurzel, auftrag, {
+      vorSchreiben,
+      ...(optionen.automatisch === true ? { automatisch: true } : {}),
+    });
   }
 
   /**
@@ -270,4 +279,26 @@ function erzeugeKarteiWeichen({ schreibSchnittstelle, erweiterungAktiv, fsp }) {
   return { karteikarteVon, loescheKarteikarte, kopierHandlung, karteiTabelleIn };
 }
 
-module.exports = { KARTEI_FEHLER, erzeugeKarteiWeichen };
+/**
+ * Trägt die geschriebenen Dateien eines gelungenen Auftrags mit Karteikarte vor
+ * der Antwort des Kanals in den Index nach. Der Datei-Beobachter meldet sie erst
+ * später; die Übersicht bekäme auf ihre Nachfrage sonst die alte Zahl der
+ * Karteikarten (Vorbild: `workflow-db-schreibstand.js`). Ein Fehler dabei kostet
+ * nur die frühe Zahl, die Karteikarte ist geschrieben.
+ *
+ * @param {{trageDateienNach: Function}} backlinks Fassade des Bereichs-Index.
+ * @param {string} bereichsWurzel Wurzel des Bereichs.
+ * @param {object[]} anweisungen Anweisungen des Auftrags.
+ * @param {object} ergebnis Ergebnis der Schreib-Schnittstelle.
+ */
+function trageKarteikartenNach(backlinks, bereichsWurzel, anweisungen, ergebnis) {
+  if (!ergebnis || ergebnis.ok !== true || !Array.isArray(ergebnis.dateien)) return;
+  if (!anweisungen.some((a) => a.karteikarte !== null && typeof a.karteikarte === 'object')) return;
+  try {
+    backlinks.trageDateienNach(bereichsWurzel, ergebnis.dateien);
+  } catch (err) {
+    console.warn('[database:auftrag] Index nicht nachgetragen:', bereichsWurzel, err);
+  }
+}
+
+module.exports = { KARTEI_FEHLER, erzeugeKarteiWeichen, trageKarteikartenNach };

@@ -25,6 +25,8 @@ const SPEICHER_FEHLER_SAETZE = Object.freeze({
   'outside-folder': 'save.error.outside',
   busy: 'save.writeBusy',
   collision: 'save.writeCollision',
+  // 4T-003456: Die Datei liegt nicht in UTF-8 vor (documents/text-bytes.js).
+  keinUtf8: 'save.notUtf8',
 });
 
 /**

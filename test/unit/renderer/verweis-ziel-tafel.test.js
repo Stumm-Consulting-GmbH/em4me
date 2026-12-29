@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { bisIndexSteht } from '../index-warte-helfer.js';
 
 // Hauptprozess-Module über require, damit Index, Speicher und Kanal-Gruppe
 // dieselbe Modul-Instanz teilen (Muster verweise-ohne-ziel.test.js).
@@ -289,10 +290,7 @@ const FAELLE = [
 async function indexBereit() {
   const start = path.join(wurzel, 'Ziel.md');
   let r = backlinks.backlinksFor(start, 'test:ziel-tafel', wurzel);
-  for (let i = 0; i < 500 && r.status === 'indexing'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    r = backlinks.backlinksFor(start, 'test:ziel-tafel', wurzel);
-  }
+  r = await bisIndexSteht(r, () => backlinks.backlinksFor(start, 'test:ziel-tafel', wurzel));
   expect(r.status).not.toBe('indexing');
 }
 
